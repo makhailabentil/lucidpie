@@ -25,6 +25,15 @@ PAYPAL_ACCESS_TOKEN_URL = f"{PAYPAL_BASE_URL}/v1/oauth2/token"
 PAYPAL_ORDERS_URL = f"{PAYPAL_BASE_URL}/v2/checkout/orders"
 
 # Pricing plans
+# Cost calculation:
+# - OpenAI GPT-4o-mini: ~$0.15/1M input, $0.60/1M output (parsing: ~3K tokens = $0.002)
+# - Anthropic Claude Sonnet 4: ~$3/1M input, $15/1M output (generation: ~20K-70K tokens)
+# - Average generation (5 pages): ~20K tokens = $0.06 input + $0.30 output = $0.36
+# - Worst case (10 pages, large files): ~70K tokens = $0.21 input + $1.05 output = $1.26
+# - Total per generation: $0.36 average, $1.26 worst case
+# - With 50% profit margin + 10% overhead: ~$2.00 per generation minimum
+# - Monthly subscriptions need to cover max usage + profit
+
 PRICING_PLANS = {
     "single": {
         "name": "Single Use",
@@ -35,20 +44,20 @@ PRICING_PLANS = {
     "starter": {
         "name": "Starter",
         "credits": 5,
-        "price": 4.99,
+        "price": 7.99,  # 5 × $1.60 = $8.00 (covers costs + profit)
         "description": "5 cheatsheet generations"
     },
     "pro": {
         "name": "Pro",
         "credits": 20,
-        "price": 9.99,
+        "price": 39.99,  # 20 × $2.00 = $40.00 (covers max usage + 50% profit)
         "description": "20 cheatsheet generations per month"
     },
     "unlimited": {
         "name": "Unlimited",
         "credits": -1,  # -1 means unlimited (treated as 1000 credits)
-        "price": 14.99,
-        "description": "Unlimited generations per month"
+        "price": 79.99,  # Covers ~50 generations/month at max usage ($1.26 × 50 = $63) + profit
+        "description": "Unlimited generations per month (fair use: ~50/month)"
     }
 }
 
