@@ -208,6 +208,42 @@ async def about_page():
         }
     )
 
+@app.get("/privacy")
+async def privacy_page():
+    """Serve the privacy policy page."""
+    # ALWAYS read file directly - never use cache
+    html_path = _static_dir / "privacy.html"
+    if html_path.exists():
+        html_content = html_path.read_text(encoding="utf-8")
+    else:
+        html_content = "<html><body><h1>Error: privacy.html not found</h1></body></html>"
+    return HTMLResponse(
+        content=html_content,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0"
+        }
+    )
+
+@app.get("/terms")
+async def terms_page():
+    """Serve the terms of service page."""
+    # ALWAYS read file directly - never use cache
+    html_path = _static_dir / "terms.html"
+    if html_path.exists():
+        html_content = html_path.read_text(encoding="utf-8")
+    else:
+        html_content = "<html><body><h1>Error: terms.html not found</h1></body></html>"
+    return HTMLResponse(
+        content=html_content,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0"
+        }
+    )
+
 @app.get("/generate")
 async def generate_page():
     """Serve the generate page."""

@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="/static/favicon2.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <title>Privacy Policy - LucidPie</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script>
+        // Disable browser's automatic scroll restoration and scroll to top immediately
+        if ('scrollRestoration' in history) {
+            history.scrollRestoration = 'manual';
+        }
+        // Scroll to top immediately - run before page fully loads
+        window.scrollTo(0, 0);
+        document.addEventListener('DOMContentLoaded', function() {
+            window.scrollTo(0, 0);
+            document.documentElement.scrollTop = 0;
+            document.body.scrollTop = 0;
+        });
+    </script>
+    <style>
+        html {
+            scrollbar-gutter: stable;
+        }
+        body {
+            background: #fbfbfa !important;
+            background-image: none !important;
+            color: #000000 !important;
+            scrollbar-gutter: stable;
+            padding-top: 75px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .content-container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 3rem 2rem;
+            flex: 1;
+        }
+        .content-container h1 {
+            font-size: 2.5rem;
+            margin-bottom: 1.5rem;
+            color: #000;
+            text-align: center;
+        }
+        .content-container h2 {
+            font-size: 1.5rem;
+            margin-top: 2rem;
+            margin-bottom: 1rem;
+            color: #000;
+        }
+        .content-container p {
+            line-height: 1.8;
+            margin-bottom: 1rem;
+            color: #333;
+        }
+        .content-container ul {
+            margin-left: 2rem;
+            margin-bottom: 1rem;
+        }
+        .content-container li {
+            line-height: 1.8;
+            margin-bottom: 0.5rem;
+            color: #333;
+        }
+        @media (max-width: 768px) {
+            .content-container {
+                padding: 2rem 1.5rem;
+            }
+            .content-container h1 {
+                font-size: 2rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-logo">
+                <a href="/"><span>LucidPie</span></a>
+            </div>
+            <button class="hamburger-menu" id="hamburgerMenu" aria-label="Toggle menu" aria-expanded="false">
+                <span></span>
+                <span></span>
+                <span></span>
+            </button>
+            <ul class="nav-links" id="navLinks">
+                <li><a href="/">Home</a></li>
+                <li><a href="/about">About</a></li>
+                <li><a href="/pricing">Pricing</a></li>
+                <li><a href="/generate">Generate</a></li>
+                <li><a href="/dashboard" id="dashboardLink" style="display: none;">Dashboard</a></li>
+                <li><a href="/login" id="loginLink">Login</a></li>
+                <li><a href="/signup" id="signupLink">Sign Up</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <div class="content-container">
+        <h1>Privacy Policy</h1>
+        <p><strong>Last Updated: January 2025</strong></p>
+        
+        <p>At LucidPie, operated by Bentil Intelligent Systems LLC, we are committed to protecting your privacy. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our service.</p>
+        
+        <h2>Information We Collect</h2>
+        <p>We collect information that you provide directly to us, including:</p>
+        <ul>
+            <li>Account information (name, email address, password)</li>
+            <li>Files and documents you upload for processing</li>
+            <li>Payment information processed through secure third-party providers</li>
+            <li>Usage data and preferences</li>
+        </ul>
+        
+        <h2>How We Use Your Information</h2>
+        <p>We use the information we collect to:</p>
+        <ul>
+            <li>Provide, maintain, and improve our services</li>
+            <li>Process your cheatsheet generation requests</li>
+            <li>Manage your account and process payments</li>
+            <li>Communicate with you about your account and our services</li>
+            <li>Ensure security and prevent fraud</li>
+        </ul>
+        
+        <h2>Data Storage and Security</h2>
+        <p>We implement appropriate technical and organizational measures to protect your personal information. Uploaded files are processed and stored securely. We retain your data only as long as necessary to provide our services and comply with legal obligations.</p>
+        
+        <h2>Third-Party Services</h2>
+        <p>We use third-party services for payment processing (PayPal) and authentication (Google, Facebook). These services have their own privacy policies governing the use of your information.</p>
+        
+        <h2>Your Rights</h2>
+        <p>You have the right to:</p>
+        <ul>
+            <li>Access your personal information</li>
+            <li>Correct inaccurate information</li>
+            <li>Request deletion of your account and data</li>
+            <li>Opt out of certain communications</li>
+        </ul>
+        
+        <h2>Contact Us</h2>
+        <p>If you have questions about this Privacy Policy, please contact us at <a href="mailto:bentilintelligentsystems@gmail.com">bentilintelligentsystems@gmail.com</a>.</p>
+    </div>
+    
+    <footer style="text-align: center; padding: 2rem 1rem; margin-top: 3rem; color: #666; font-size: 0.9rem; border-top: 1px solid rgba(0,0,0,0.1);">
+        <div style="display: flex; justify-content: center; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 1rem;">
+            <a href="mailto:bentilintelligentsystems@gmail.com" style="color: #666; text-decoration: none; transition: color 0.3s;">Contact Us</a>
+            <a href="/privacy" style="color: #666; text-decoration: none; transition: color 0.3s;">Privacy Policy</a>
+            <a href="/terms" style="color: #666; text-decoration: none; transition: color 0.3s;">Terms of Service</a>
+        </div>
+        <p style="margin: 0; white-space: nowrap;">© 2025 Bentil Intelligent Systems LLC. All rights reserved.</p>
+    </footer>
+    <style>
+        footer a:hover {
+            color: #000 !important;
+        }
+        @media (max-width: 480px) {
+            footer div {
+                gap: 1rem !important;
+                font-size: 0.85rem !important;
+            }
+            footer p {
+                font-size: 0.75rem !important;
+            }
+        }
+    </style>
+    
+    <script src="/static/app.js"></script>
+    <script>
+        // Hamburger menu toggle
+        const hamburgerMenu = document.getElementById('hamburgerMenu');
+        const navLinks = document.getElementById('navLinks');
+        
+        if (hamburgerMenu && navLinks) {
+            hamburgerMenu.addEventListener('click', function() {
+                hamburgerMenu.classList.toggle('active');
+                navLinks.classList.toggle('active');
+                const isExpanded = hamburgerMenu.classList.contains('active');
+                hamburgerMenu.setAttribute('aria-expanded', isExpanded);
+            });
+            
+            // Close menu when clicking on a link
+            const navLinksItems = navLinks.querySelectorAll('a');
+            navLinksItems.forEach(link => {
+                link.addEventListener('click', function() {
+                    hamburgerMenu.classList.remove('active');
+                    navLinks.classList.remove('active');
+                    hamburgerMenu.setAttribute('aria-expanded', 'false');
+                });
+            });
+            
+            // Close menu when clicking outside
+            document.addEventListener('click', function(event) {
+                const isClickInsideNav = navLinks.contains(event.target) || hamburgerMenu.contains(event.target);
+                if (!isClickInsideNav && navLinks.classList.contains('active')) {
+                    hamburgerMenu.classList.remove('active');
+                    navLinks.classList.remove('active');
+                    hamburgerMenu.setAttribute('aria-expanded', 'false');
+                }
+            });
+        }
+    </script>
+</body>
+</html>
+

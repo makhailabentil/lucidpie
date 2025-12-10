@@ -293,8 +293,24 @@
     </div>
     
     <footer style="text-align: center; padding: 2rem 1rem; margin-top: 3rem; color: #666; font-size: 0.9rem; border-top: 1px solid rgba(0,0,0,0.1);">
+        <div style="display: flex; justify-content: center; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 1rem;">
+            <a href="mailto:bentilintelligentsystems@gmail.com" style="color: #666; text-decoration: none; transition: color 0.3s;">Contact Us</a>
+            <a href="/privacy" style="color: #666; text-decoration: none; transition: color 0.3s;">Privacy Policy</a>
+            <a href="/terms" style="color: #666; text-decoration: none; transition: color 0.3s;">Terms of Service</a>
+        </div>
         <p style="margin: 0; white-space: nowrap;">© 2025 Bentil Intelligent Systems LLC. All rights reserved.</p>
     </footer>
+    <style>
+        footer a:hover {
+            color: #000 !important;
+        }
+        @media (max-width: 480px) {
+            footer div {
+                gap: 1rem !important;
+                font-size: 0.85rem !important;
+            }
+        }
+    </style>
     <style>
         @media (max-width: 768px) {
             footer p {
