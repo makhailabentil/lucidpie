@@ -117,6 +117,20 @@
             color: #f44336 !important;
             border-color: #f44336 !important;
         }
+        .auth-header img {
+            max-width: 120px;
+            width: 100%;
+            height: auto;
+            margin: 0 auto 1rem;
+            display: block;
+            mix-blend-mode: multiply;
+        }
+        @media (max-width: 768px) {
+            .auth-header img {
+                max-width: 100px;
+                margin-bottom: 0.75rem;
+            }
+        }
     </style>
 </head>
 <body>
@@ -156,6 +170,7 @@
     <div class="auth-container">
         <div class="auth-card">
             <div class="auth-header">
+                <img src="/static/lucidpie (3).png" alt="LucidPie" style="width: 120px; height: auto; margin: 0 auto 1rem; display: block; mix-blend-mode: multiply;">
                 <h1>LucidPie</h1>
                 <p class="subtitle">Create your account</p>
             </div>
