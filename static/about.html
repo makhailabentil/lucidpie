@@ -33,15 +33,19 @@
             scrollbar-gutter: stable;
             padding-top: 75px;
             min-height: 100vh;
+            display: flex;
+            flex-direction: column;
         }
         .about-container {
             max-width: 1000px;
             margin: 0 auto;
             padding: 3rem 2rem;
-            text-align: center;
-            margin-bottom: 0;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
         }
         .about-content {
+            flex: 1;
             text-align: center;
         }
         .about-header {
@@ -178,128 +182,6 @@
             border-color: #333333 !important;
             color: #ffffff !important;
         }
-        .logo-section {
-            background: #fbfbfa !important;
-            padding: 3rem 2rem !important;
-            text-align: center !important;
-            border-top: 1px solid #e0e0e0 !important;
-            width: 100% !important;
-            margin: 0 !important;
-            box-sizing: border-box !important;
-        }
-        .logo-section p {
-            font-size: 0.9rem;
-            color: #666666;
-            margin-bottom: 2rem;
-            font-weight: 400;
-            letter-spacing: 0.05em;
-            text-transform: uppercase;
-        }
-        .logo-grid {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 3rem;
-            max-width: 1200px;
-            margin: 0 auto;
-        }
-        .logo-item {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            opacity: 1;
-            transition: opacity 0.3s ease;
-        }
-        .logo-item:hover {
-            opacity: 0.8;
-        }
-        .logo-item img {
-            max-height: 80px;
-            max-width: 200px;
-            width: auto;
-            height: auto;
-            object-fit: contain;
-        }
-        .logo-item img[src="/static/1.png"],
-        .logo-item img[src="/static/4.png"] {
-            max-height: 120px;
-            max-width: 300px;
-        }
-        .logo-item img[src="/static/3.png"] {
-            max-height: 100px;
-            max-width: 250px;
-        }
-        .logo-item img[src="/static/5.png"],
-        .logo-item img[src="/static/11.png"] {
-            max-height: 60px;
-            max-width: 150px;
-        }
-        .logo-item img[src="/static/12.png"] {
-            max-height: 70px;
-            max-width: 175px;
-        }
-        @media (max-width: 768px) {
-            .logo-section {
-                padding: 2rem 1rem;
-            }
-            .logo-section p {
-                font-size: 0.8rem;
-                margin-bottom: 1.5rem;
-            }
-            .logo-grid {
-                gap: 1.5rem;
-            }
-            .logo-item img {
-                max-height: 50px;
-                max-width: 120px;
-            }
-            .logo-item img[src="/static/1.png"],
-            .logo-item img[src="/static/4.png"] {
-                max-height: 70px;
-                max-width: 180px;
-            }
-            .logo-item img[src="/static/3.png"] {
-                max-height: 60px;
-                max-width: 150px;
-            }
-            .logo-item img[src="/static/5.png"],
-            .logo-item img[src="/static/11.png"] {
-                max-height: 40px;
-                max-width: 100px;
-            }
-            .logo-item img[src="/static/12.png"] {
-                max-height: 45px;
-                max-width: 110px;
-            }
-        }
-        @media (max-width: 480px) {
-            .logo-grid {
-                gap: 1rem;
-            }
-            .logo-item img {
-                max-height: 40px;
-                max-width: 100px;
-            }
-            .logo-item img[src="/static/1.png"],
-            .logo-item img[src="/static/4.png"] {
-                max-height: 55px;
-                max-width: 140px;
-            }
-            .logo-item img[src="/static/3.png"] {
-                max-height: 50px;
-                max-width: 120px;
-            }
-            .logo-item img[src="/static/5.png"],
-            .logo-item img[src="/static/11.png"] {
-                max-height: 35px;
-                max-width: 85px;
-            }
-            .logo-item img[src="/static/12.png"] {
-                max-height: 38px;
-                max-width: 95px;
-            }
-        }
     </style>
 </head>
 <body>
@@ -405,53 +287,9 @@
         </div>
     </div>
     
-    <div class="logo-section">
-        <p>Trusted by students at</p>
-        <div class="logo-grid">
-            <div class="logo-item">
-                <img src="/static/1.png" alt="Partner Logo">
-            </div>
-            <div class="logo-item">
-                <img src="/static/2.png" alt="Partner Logo">
-            </div>
-            <div class="logo-item">
-                <img src="/static/3.png" alt="Partner Logo">
-            </div>
-            <div class="logo-item">
-                <img src="/static/4.png" alt="Partner Logo">
-            </div>
-            <div class="logo-item">
-                <img src="/static/5.png" alt="Partner Logo">
-            </div>
-            <div class="logo-item">
-                <img src="/static/6.png" alt="Partner Logo">
-            </div>
-            <div class="logo-item">
-                <img src="/static/7.png" alt="Partner Logo">
-            </div>
-            <div class="logo-item">
-                <img src="/static/8.png" alt="Partner Logo">
-            </div>
-            <div class="logo-item">
-                <img src="/static/9.png" alt="Partner Logo">
-            </div>
-            <div class="logo-item">
-                <img src="/static/10.png" alt="Partner Logo">
-            </div>
-            <div class="logo-item">
-                <img src="/static/11.png" alt="Partner Logo">
-            </div>
-            <div class="logo-item">
-                <img src="/static/12.png" alt="Partner Logo">
-            </div>
-            <div class="logo-item">
-                <img src="/static/13.png" alt="Partner Logo">
-            </div>
-            <div class="logo-item">
-                <img src="/static/14.png" alt="Partner Logo">
-            </div>
-        </div>
-    </div>
+    <footer style="text-align: center; padding: 2rem 1rem; margin-top: 3rem; color: #666; font-size: 0.9rem; border-top: 1px solid rgba(0,0,0,0.1);">
+        <p style="margin: 0;">© 2025 Bentil Intelligent Systems LLC. All rights reserved.</p>
+    </footer>
     
     <script src="/static/app.js"></script>
     <script src="/static/auth.js"></script>

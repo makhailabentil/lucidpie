@@ -226,6 +226,10 @@
         </div>
     </div>
     
+    <footer style="text-align: center; padding: 2rem 1rem; margin-top: 2rem; color: #666; font-size: 0.9rem; border-top: 1px solid rgba(0,0,0,0.1);">
+        <p style="margin: 0;">© 2025 Bentil Intelligent Systems LLC. All rights reserved.</p>
+    </footer>
+    
     <script src="/static/auth.js"></script>
     <script>
         // Hamburger menu toggle
@@ -252,6 +256,18 @@
             
             // Close menu when clicking outside
             document.addEventListener('click', function(event) {
+                const isClickInsideNav = navLinks.contains(event.target) || hamburgerMenu.contains(event.target);
+                if (!isClickInsideNav && navLinks.classList.contains('active')) {
+                    hamburgerMenu.classList.remove('active');
+                    navLinks.classList.remove('active');
+                    hamburgerMenu.setAttribute('aria-expanded', 'false');
+                }
+            });
+        }
+    </script>
+</body>
+</html>
+
                 const isClickInsideNav = navLinks.contains(event.target) || hamburgerMenu.contains(event.target);
                 if (!isClickInsideNav && navLinks.classList.contains('active')) {
                     hamburgerMenu.classList.remove('active');
