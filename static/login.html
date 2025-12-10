@@ -281,15 +281,3 @@
     </script>
 </body>
 </html>
-
-                const isClickInsideNav = navLinks.contains(event.target) || hamburgerMenu.contains(event.target);
-                if (!isClickInsideNav && navLinks.classList.contains('active')) {
-                    hamburgerMenu.classList.remove('active');
-                    navLinks.classList.remove('active');
-                    hamburgerMenu.setAttribute('aria-expanded', 'false');
-                }
-            });
-        }
-    </script>
-</body>
-</html>
