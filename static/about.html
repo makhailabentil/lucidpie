@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="/static/navbar-logo.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <title>About - LucidPie</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script>
+        // Disable browser's automatic scroll restoration and scroll to top immediately
+        if ('scrollRestoration' in history) {
+            history.scrollRestoration = 'manual';
+        }
+        // Scroll to top immediately - run before page fully loads
+        window.scrollTo(0, 0);
+        document.addEventListener('DOMContentLoaded', function() {
+            window.scrollTo(0, 0);
+            document.documentElement.scrollTop = 0;
+            document.body.scrollTop = 0;
+        });
+    </script>
+    <style>
+        html {
+            scrollbar-gutter: stable;
+        }
+        body {
+            background: #fbfbfa !important;
+            background-image: none !important;
+            color: #000000 !important;
+            scrollbar-gutter: stable;
+            padding-top: 75px;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .about-container {
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 3rem 2rem;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+        .about-content {
+            flex: 1;
+            text-align: center;
+        }
+        .about-header {
+            text-align: center;
+            margin-bottom: 4rem;
+        }
+        .about-header h1 {
+            font-size: 3rem;
+            font-weight: 700;
+            color: #000000;
+            margin-bottom: 1rem;
+            font-family: 'Lato', sans-serif;
+            letter-spacing: -0.02em;
+        }
+        .about-header p {
+            font-size: 1.3rem;
+            color: #666666;
+            font-weight: 400;
+        }
+        .about-section {
+            margin-bottom: 4rem;
+            padding: 0;
+            text-align: center;
+        }
+        .about-section h2 {
+            font-size: clamp(1.8rem, 4vw, 2.5rem);
+            font-weight: 700;
+            color: #000000;
+            margin-bottom: 1.5rem;
+            font-family: 'Lato', sans-serif;
+            letter-spacing: -0.01em;
+        }
+        .about-section p {
+            font-size: 1.1rem;
+            line-height: 1.8;
+            color: #333333;
+            margin-bottom: 1.5rem;
+            text-align: center;
+        }
+        .about-section ul, .about-section ol {
+            font-size: 1.1rem;
+            line-height: 1.8;
+            color: #333333;
+            padding-left: 0;
+            list-style-position: inside;
+            display: inline-block;
+            text-align: left;
+        }
+        .about-section li {
+            margin-bottom: 1rem;
+        }
+        .about-cta {
+            text-align: center;
+            margin-top: 1.5rem;
+            padding-bottom: 1.4rem;
+        }
+        .btn-primary {
+            background: #000000 !important;
+            color: #ffffff !important;
+            border: 2px solid #000000 !important;
+            padding: 1rem 2.5rem !important;
+            font-size: 1.1rem !important;
+            font-weight: 600 !important;
+            border-radius: 8px !important;
+            text-decoration: none !important;
+            display: inline-block !important;
+            transition: all 0.3s ease !important;
+            font-family: 'Lato', sans-serif !important;
+        }
+        .btn-primary:hover {
+            background: #333333 !important;
+            border-color: #333333 !important;
+            color: #ffffff !important;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+        /* Responsive layout */
+        @media (max-width: 768px) {
+            .about-container {
+                padding: 2rem 1.5rem;
+            }
+            .about-section[style*="display: flex"] {
+                flex-direction: column !important;
+                gap: 2rem !important;
+            }
+            .about-header {
+                margin-bottom: 3rem;
+            }
+        }
+        /* Ensure navbar logo icon is hidden */
+        .navbar .logo-icon {
+            display: none !important;
+        }
+        /* Ensure nav-logo has no gap and matches other pages */
+        .navbar .nav-logo {
+            gap: 0 !important;
+        }
+        /* Ensure navbar matches other pages exactly */
+        .navbar .nav-logo span {
+            font-size: 2rem !important;
+            font-weight: 700 !important;
+            color: #000000 !important;
+            font-family: 'Lato', sans-serif !important;
+            letter-spacing: -0.02em !important;
+        }
+        /* Ensure navbar buttons match other pages */
+        .navbar .nav-links a#loginLink {
+            padding: 0.4rem 1rem !important;
+            border: 2px solid #000000 !important;
+            border-radius: 5px !important;
+            background: transparent !important;
+            color: #000000 !important;
+            font-weight: 600 !important;
+            font-size: 0.9rem !important;
+            margin-left: 0.5rem !important;
+        }
+        .navbar .nav-links a#loginLink:hover {
+            background: #000000 !important;
+            color: #ffffff !important;
+            border-color: #000000 !important;
+        }
+        .navbar .nav-links a#signupLink {
+            padding: 0.4rem 1rem !important;
+            border: 2px solid #000000 !important;
+            border-radius: 5px !important;
+            background: #000000 !important;
+            color: #ffffff !important;
+            font-weight: 600 !important;
+            font-size: 0.9rem !important;
+            margin-left: 0.5rem !important;
+        }
+        .navbar .nav-links a#signupLink:hover {
+            background: #333333 !important;
+            border-color: #333333 !important;
+            color: #ffffff !important;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="/" class="nav-logo" style="display: flex; align-items: center;">
+                <span style="font-size: 2rem; font-weight: 700; color: #000000 !important; font-family: 'Lato', sans-serif; letter-spacing: -0.02em;">LucidPie</span>
+            </a>
+            <button class="hamburger-menu" id="hamburgerMenu" aria-label="Toggle menu" aria-expanded="false">
+                <span></span>
+                <span></span>
+                <span></span>
+            </button>
+            <div class="nav-links" id="navLinks">
+                <a href="/">Home</a>
+                <a href="/about" class="active">About</a>
+                <a href="/pricing">Pricing</a>
+                <a href="/generate">Generate</a>
+                <a href="/login" id="loginLink">Login</a>
+                <a href="/signup" id="signupLink">Sign Up</a>
+                <div class="profile-container" id="profileContainer" style="display: none;">
+                    <div class="profile-circle" id="profileCircle" onclick="toggleProfileDropdown(event)" tabindex="0" role="button" aria-label="User menu" aria-haspopup="true" aria-expanded="false">U</div>
+                    <div class="profile-dropdown" id="profileDropdown">
+                        <div class="profile-dropdown-header">Account</div>
+                        <a href="/dashboard" class="profile-dropdown-item">Dashboard</a>
+                        <a href="/generate" class="profile-dropdown-item">Generate Cheatsheet</a>
+                        <a href="#" class="profile-dropdown-item" id="generationHistoryLink">Generation History</a>
+                        <a href="/pricing" class="profile-dropdown-item">Billing & Subscription</a>
+                        <a href="/about" class="profile-dropdown-item">Help & Support</a>
+                        <a href="#" class="profile-dropdown-item logout" onclick="logout(); return false;">Logout</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+    
+    <div class="about-container">
+        <div class="about-header">
+            <h1>About LucidPie</h1>
+            <p>Understanding, Without the Struggle</p>
+        </div>
+        
+        <div class="about-content">
+            <div class="about-section">
+                <h2>It's 2:00 AM. Your exam is tomorrow.</h2>
+                <p>
+                    You're staring at pages of notes that don't make sense. Lecture slides that feel like a foreign language. Textbooks with more questions than answers.
+                </p>
+                <p>
+                    You think: <em>"If someone could just explain this to me, I'd be fine."</em>
+                </p>
+                <p>
+                    We hear you. Understanding is hard. It doesn't have to be.
+                </p>
+            </div>
+            
+            <div class="about-section">
+                <h2>Here. We did it for you.</h2>
+                <p>
+                    LucidPie isn't a cheat. It isn't a hack. It's your unreasonably smart friend who takes everything you've learned: the scattered notes, the confusing lectures, the overwhelming textbooks. And translates it into something that finally makes sense.
+                </p>
+                <p>
+                    We believe learning should feel effortless. Not because you're cutting corners, but because clarity is your right.
+                </p>
+            </div>
+            
+            <div class="about-section">
+                <h2>A companion. A translator. A friend.</h2>
+                <p>
+                    When your materials are everywhere: Canvas, PDFs, handwritten notes, study guides. We bring them together. Not as a jumbled mess, but as a clear, coherent story that you can actually understand.
+                </p>
+                <p>
+                    We identify what matters. We connect the dots. We give you the peace of mind that comes from finally understanding.
+                </p>
+            </div>
+            
+            <div class="about-section">
+                <h2>How it works</h2>
+                <p>
+                    Upload your materials. We read them, understand them, and organize them. You get clarity. That's it.
+                </p>
+            </div>
+            
+            <div class="about-section" style="margin-top: 2rem;">
+                <h2>Understanding, Without the Struggle</h2>
+                <p>
+                    This isn't just what we do. It's what we believe. Learning shouldn't be a battle. Understanding shouldn't feel impossible. You shouldn't have to struggle to make sense of what you're trying to learn.
+                </p>
+                <p>
+                    We're here to make it simple. To make it clear. To give you the confidence that comes from finally understanding.
+                </p>
+            </div>
+            
+            <div style="margin-top: 0; padding-top: 0;">
+                <div class="about-section" style="text-align: center; margin-bottom: 0;">
+                    <img src="/static/lucidpie (1).png" alt="LucidPie" style="max-width: 500px; width: 100%; height: auto; object-fit: contain; mix-blend-mode: multiply;">
+                </div>
+                
+                <div class="about-cta">
+                    <a href="/generate" class="btn btn-primary">Get Started</a>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="/static/app.js"></script>
+    <script src="/static/auth.js"></script>
+    <script>
+        // Check authentication status
+        checkAuth();
+        
+        // Hamburger menu toggle
+        const hamburgerMenu = document.getElementById('hamburgerMenu');
+        const navLinks = document.getElementById('navLinks');
+        
+        if (hamburgerMenu && navLinks) {
+            hamburgerMenu.addEventListener('click', function() {
+                hamburgerMenu.classList.toggle('active');
+                navLinks.classList.toggle('active');
+                const isExpanded = hamburgerMenu.classList.contains('active');
+                hamburgerMenu.setAttribute('aria-expanded', isExpanded);
+            });
+            
+            // Close menu when clicking on a link
+            const navLinksItems = navLinks.querySelectorAll('a');
+            navLinksItems.forEach(link => {
+                link.addEventListener('click', function() {
+                    hamburgerMenu.classList.remove('active');
+                    navLinks.classList.remove('active');
+                    hamburgerMenu.setAttribute('aria-expanded', 'false');
+                });
+            });
+            
+            // Close menu when clicking outside
+            document.addEventListener('click', function(event) {
+                const isClickInsideNav = navLinks.contains(event.target) || hamburgerMenu.contains(event.target);
+                if (!isClickInsideNav && navLinks.classList.contains('active')) {
+                    hamburgerMenu.classList.remove('active');
+                    navLinks.classList.remove('active');
+                    hamburgerMenu.setAttribute('aria-expanded', 'false');
+                }
+            });
+        }
+    </script>
+</body>
+</html>
+

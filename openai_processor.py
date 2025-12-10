@@ -1,0 +1,1705 @@
+"""
+Content processing and cheatsheet generation.
+Uses OpenAI for parsing and Anthropic Claude for generation (configurable).
+"""
+
+import os
+import base64
+from typing import List, Dict, Optional
+from pathlib import Path
+
+try:
+    from openai import OpenAI
+    OPENAI_AVAILABLE = True
+except ImportError:
+    OPENAI_AVAILABLE = False
+
+try:
+    import anthropic
+    ANTHROPIC_AVAILABLE = True
+except ImportError:
+    ANTHROPIC_AVAILABLE = False
+
+from .production_config import (
+    OPENAI_API_KEY, OPENAI_MODEL, OPENAI_DETAIL, USE_OPENAI_OCR,
+    ANTHROPIC_API_KEY, ANTHROPIC_MODEL, USE_ANTHROPIC
+)
+
+
+class OpenAIProcessor:
+    """Processor for file parsing and cheatsheet generation."""
+    
+    def __init__(self, model: str = None):
+        """Initialize OpenAI and optionally Anthropic clients."""
+        self.client = None
+        self.anthropic_client = None
+        
+        # OpenAI for parsing (cost-effective for vision tasks)
+        self.model = model or os.environ.get('OPENAI_MODEL', OPENAI_MODEL)
+        if OPENAI_AVAILABLE and OPENAI_API_KEY:
+            try:
+                self.client = OpenAI(api_key=OPENAI_API_KEY)
+                print(f"✓ OpenAI initialized for parsing (model: {self.model})")
+            except Exception as e:
+                print(f"⚠ Warning: Failed to initialize OpenAI: {e}")
+        
+        # Anthropic for generation (better at long-form content)
+        if ANTHROPIC_AVAILABLE and ANTHROPIC_API_KEY and USE_ANTHROPIC:
+            try:
+                self.anthropic_client = anthropic.Anthropic(api_key=ANTHROPIC_API_KEY)
+                print(f"✓ Anthropic initialized for generation (model: {ANTHROPIC_MODEL})")
+            except Exception as e:
+                print(f"⚠ Warning: Failed to initialize Anthropic: {e}")
+        
+        if not self.client and not self.anthropic_client:
+            print("⚠ No AI providers available")
+    
+    def parse_file(self, file_path: str) -> Dict:
+        """
+        Parse any file type using OpenAI.
+        
+        Args:
+            file_path: Path to file to parse
+            
+        Returns:
+            Parsed content dictionary
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        file_path = Path(file_path)
+        ext = file_path.suffix.lower()
+        
+        # Read file content
+        if ext in ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tiff', '.tif']:
+            # Image file - use Vision API
+            return self._parse_image(file_path)
+        elif ext in ['.docx', '.pptx', '.pdf']:
+            # Binary formats - extract text first, then process with OpenAI
+            return self._parse_binary_file(file_path)
+        else:
+            # Text-based file - read and process
+            return self._parse_text_file(file_path)
+    
+    def _parse_image(self, file_path: Path) -> Dict:
+        """Parse image using OpenAI Vision API with comprehensive extraction."""
+        try:
+            with open(file_path, 'rb') as f:
+                image_data = base64.b64encode(f.read()).decode('utf-8')
+            
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": """Extract ALL text, content, and information from this image with maximum detail.
+
+CRITICAL REQUIREMENTS:
+1. Extract EVERY piece of text visible in the image - headers, body text, captions, labels, equations, formulas, code, tables, diagrams
+2. Preserve the exact structure, hierarchy, and organization
+3. Identify ALL sections, subsections, topics, and concepts
+4. Extract ALL mathematical equations, formulas, and notation exactly as shown
+5. Extract ALL tables with their complete data
+6. Extract ALL definitions, key terms, concepts, and important information
+7. Preserve relationships between concepts (e.g., "A is used for B", "X causes Y")
+8. Include ALL examples, use cases, and applications mentioned
+9. Extract ALL technical terms, acronyms, and their meanings
+10. Preserve formatting cues (bold, italics, bullet points, numbering)
+
+CRITICAL OUTPUT REQUIREMENTS:
+- Return ONLY the extracted content from the image
+- Do NOT include any meta-commentary like "I'm unable to extract", "Here's the extracted content", "If you need help", etc.
+- Do NOT describe the extraction process
+- Do NOT add any conversational text
+- Output ONLY the actual content that appears in the image
+
+Return the content in a comprehensive, well-structured format that captures EVERYTHING important for creating a study cheatsheet. Be thorough and detailed - extract everything, not just summaries. Output ONLY the extracted content, nothing else."""
+                            },
+                            {
+                                "type": "image_url",
+                                "image_url": {
+                                    "url": f"data:image/jpeg;base64,{image_data}",
+                                    "detail": OPENAI_DETAIL
+                                }
+                            }
+                        ]
+                    }
+                ],
+                max_tokens=4096,
+                temperature=0.1  # Lower temperature for more accurate extraction
+            )
+            
+            text = response.choices[0].message.content
+            # Clean AI artifacts from extracted text
+            text = self._clean_ai_artifacts(text)
+            sections = self._extract_sections_from_text(text)
+            
+            return {
+                'text': text,
+                'sections': sections,
+                'metadata': {
+                    'file_name': file_path.name,
+                    'ocr_method': 'openai_vision',
+                    'text_length': len(text)
+                }
+            }
+        except Exception as e:
+            raise ValueError(f"Failed to parse image with OpenAI: {str(e)}")
+    
+    def _parse_binary_file(self, file_path: Path) -> Dict:
+        """Parse binary files (DOCX, PPTX, PDF) by extracting text first, then processing with OpenAI."""
+        try:
+            # Import traditional parsers to extract text from binary formats
+            from .parsers import DOCXParser, PPTXParser, PDFParser
+            
+            ext = file_path.suffix.lower()
+            
+            # Extract text using appropriate parser
+            if ext == '.docx':
+                parser = DOCXParser()
+            elif ext == '.pptx':
+                parser = PPTXParser()
+            elif ext == '.pdf':
+                parser = PDFParser()
+            else:
+                raise ValueError(f"Unsupported binary format: {ext}")
+            
+            # Extract raw content from binary file
+            parsed_content = parser.parse(str(file_path))
+            extracted_text = parsed_content.get('text', '')
+            sections = parsed_content.get('sections', [])
+            metadata = parsed_content.get('metadata', {})
+            
+            if not extracted_text or len(extracted_text.strip()) < 10:
+                raise ValueError(f"Failed to extract meaningful text from {file_path.name}")
+            
+            # Now process the extracted text with OpenAI for better content extraction
+            # Process in chunks if file is large
+            chunk_size = 12000  # Leave room for prompt
+            chunks = [extracted_text[i:i+chunk_size] for i in range(0, len(extracted_text), chunk_size)]
+            
+            all_extracted = []
+            for i, chunk in enumerate(chunks):
+                response = self.client.chat.completions.create(
+                    model=self.model,
+                    messages=[
+                        {
+                            "role": "system",
+                            "content": """You are an expert content extraction assistant. Your goal is to extract ALL important information from documents for creating comprehensive study materials. Be thorough and detailed."""
+                        },
+                        {
+                            "role": "user",
+                            "content": f"""Extract ALL important content from this document{' (part ' + str(i+1) + ' of ' + str(len(chunks)) + ')' if len(chunks) > 1 else ''}:
+
+{chunk}
+
+CRITICAL REQUIREMENTS:
+1. Extract ALL key concepts, definitions, and important information
+2. Preserve ALL technical terms, formulas, equations, and notation
+3. Extract ALL examples, use cases, and applications
+4. Identify ALL relationships between concepts
+5. Preserve the structure and hierarchy (sections, subsections, topics)
+6. Include ALL important details, not just summaries
+7. Extract ALL tables, lists, and structured data
+8. Preserve ALL context and explanations
+
+Return the content in a comprehensive, well-structured format that captures EVERYTHING important."""
+                        }
+                    ],
+                    max_tokens=4096,
+                    temperature=0.1  # Lower temperature for accuracy
+                )
+                all_extracted.append(response.choices[0].message.content)
+            
+            extracted_text = '\n\n'.join(all_extracted)
+            # Clean AI artifacts from extracted text
+            extracted_text = self._clean_ai_artifacts(extracted_text)
+            sections = self._extract_sections_from_text(extracted_text)
+            
+            return {
+                'text': extracted_text,
+                'sections': sections,
+                'metadata': {
+                    'file_name': file_path.name,
+                    'original_length': len(parsed_content.get('text', '')),
+                    'extracted_length': len(extracted_text),
+                    'source_metadata': metadata,
+                    'processing_method': 'openai_enhanced'
+                }
+            }
+        except Exception as e:
+            raise ValueError(f"Failed to parse binary file with OpenAI: {str(e)}")
+    
+    def _parse_text_file(self, file_path: Path) -> Dict:
+        """Parse text-based file using OpenAI with comprehensive extraction."""
+        try:
+            # Read file content
+            with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
+                content = f.read()
+            
+            # Process in chunks if file is large
+            chunk_size = 12000  # Leave room for prompt
+            chunks = [content[i:i+chunk_size] for i in range(0, len(content), chunk_size)]
+            
+            all_extracted = []
+            for i, chunk in enumerate(chunks):
+                response = self.client.chat.completions.create(
+                    model=self.model,
+                    messages=[
+                        {
+                            "role": "system",
+                            "content": """You are an expert content extraction assistant. Your goal is to extract ALL important information from documents for creating comprehensive study materials. Be thorough and detailed."""
+                        },
+                        {
+                            "role": "user",
+                            "content": f"""Extract ALL important content from this document{' (part ' + str(i+1) + ' of ' + str(len(chunks)) + ')' if len(chunks) > 1 else ''}:
+
+{chunk}
+
+CRITICAL REQUIREMENTS:
+1. Extract ALL key concepts, definitions, and important information
+2. Preserve ALL technical terms, formulas, equations, and notation
+3. Extract ALL examples, use cases, and applications
+4. Identify ALL relationships between concepts
+5. Preserve the structure and hierarchy (sections, subsections, topics)
+6. Include ALL important details, not just summaries
+7. Extract ALL tables, lists, and structured data
+8. Preserve ALL context and explanations
+
+Return the content in a comprehensive, well-structured format that captures EVERYTHING important."""
+                        }
+                    ],
+                    max_tokens=4096,
+                    temperature=0.1  # Lower temperature for accuracy
+                )
+                all_extracted.append(response.choices[0].message.content)
+            
+            extracted_text = '\n\n'.join(all_extracted)
+            # Clean AI artifacts from extracted text
+            extracted_text = self._clean_ai_artifacts(extracted_text)
+            sections = self._extract_sections_from_text(extracted_text)
+            
+            return {
+                'text': extracted_text,
+                'sections': sections,
+                'metadata': {
+                    'file_name': file_path.name,
+                    'original_length': len(content),
+                    'extracted_length': len(extracted_text)
+                }
+            }
+        except Exception as e:
+            raise ValueError(f"Failed to parse file with OpenAI: {str(e)}")
+    
+    def _extract_sections_from_text(self, text: str) -> List[Dict]:
+        """Extract sections from text using simple heuristics."""
+        sections = []
+        lines = text.split('\n')
+        current_section = None
+        
+        for line in lines:
+            stripped = line.strip()
+            if not stripped:
+                continue
+            
+            # Check if line looks like a header
+            if (stripped.isupper() and 3 < len(stripped) < 80) or \
+               stripped.startswith('#') or \
+               (len(stripped) < 80 and not stripped.endswith(('.', ',', ';', ':'))):
+                if current_section:
+                    sections.append(current_section)
+                current_section = {
+                    'title': stripped.lstrip('#').strip(),
+                    'content': '',
+                    'level': 1
+                }
+            else:
+                if current_section:
+                    current_section['content'] += line + '\n'
+                else:
+                    current_section = {
+                        'title': 'Content',
+                        'content': line + '\n',
+                        'level': 1
+                    }
+        
+        if current_section:
+            sections.append(current_section)
+        
+        return sections if sections else [{'title': 'Content', 'content': text, 'level': 1}]
+    
+    def process_and_generate_cheatsheet(
+        self,
+        parsed_contents: List[Dict],
+        title: str,
+        max_pages: int = 1,
+        include_toc: bool = False
+    ) -> str:
+        """
+        Process content and generate LaTeX cheatsheet.
+        Uses Anthropic Claude if available (better for long content), otherwise OpenAI.
+        
+        Args:
+            parsed_contents: List of parsed content dictionaries
+            title: Document title
+            max_pages: Target number of pages
+            
+        Returns:
+            LaTeX document as string
+        """
+        print(f"[DEBUG] OpenAI Processor received:")
+        print(f"  - max_pages: {max_pages}")
+        print(f"  - title: {title}")
+        print(f"  - parsed_contents count: {len(parsed_contents)}")
+        
+        if not self.client and not self.anthropic_client:
+            raise ValueError("No AI client initialized")
+        
+        # Use Claude for generation if available (better at long-form content)
+        if self.anthropic_client:
+            return self._generate_with_claude(parsed_contents, title, max_pages, include_toc)
+        
+        # Combine all content with file context
+        all_text = []
+        for i, content in enumerate(parsed_contents):
+            text = content.get('text', '')
+            metadata = content.get('metadata', {})
+            file_name = metadata.get('file_name', f'File {i+1}')
+            
+            if text:
+                all_text.append(f"=== Content from {file_name} ===\n{text}\n")
+        
+        combined_text = '\n\n'.join(all_text)
+        
+        # For multi-page documents, use iterative generation
+        if max_pages > 2:
+            return self._generate_multipage_cheatsheet(combined_text, title, max_pages, include_toc)
+        
+        # For 1-2 pages, use single generation
+        max_chars = max_pages * 6000
+        if len(combined_text) > max_chars:
+            half = max_chars // 2
+            combined_text = combined_text[:half] + "\n\n[...]\n\n" + combined_text[-half:]
+        
+        # Build TOC instruction based on include_toc parameter
+        toc_instruction = "Include table of contents: \\tableofcontents \\newpage" if include_toc else "DO NOT include table of contents"
+        
+        # Use OpenAI to generate high-quality cheatsheet
+        response = self.client.chat.completions.create(
+            model=self.model,
+            messages=[
+                {
+                    "role": "system",
+                    "content": """You are an expert LaTeX document generator specializing in creating comprehensive, high-quality study cheatsheets. Your cheatsheets are used by students for exams and study purposes.
+
+Your cheatsheets must be:
+- COMPREHENSIVE: Include ALL important information with detailed explanations
+- WELL-ORGANIZED: Use proper LaTeX structure (\\section{}, \\subsection{}, \\subsubsection{})
+- DENSE BUT READABLE: Maximum information per page while remaining clear
+- PROFESSIONAL: Proper formatting, equations, tables, lists, and typography
+- STUDY-WORTHY: Include definitions, explanations, examples, formulas with context, relationships, and use cases
+
+STRUCTURE REQUIREMENTS:
+- Use \\section{} for major topics (e.g., "Networking Fundamentals", "Distributed Systems", "Storage Systems")
+- Use \\subsection{} for subtopics within a section (e.g., "Network Layers", "TCP Congestion Control")
+- Use \\subsubsection{} for detailed topics (e.g., "How NAT Works", "AIMD Algorithm")
+- Use \\textbf{} for emphasis on key terms and concepts
+- Use \\texttt{} for code, technical terms, and system names
+- Use proper math mode ($...$ for inline, \\[...\\] for display) for all equations
+- Use itemize/enumerate for lists - these are MORE compact than tables
+- DO NOT USE TABLES - tables waste space in two-column layouts. Instead use:
+  * Bullet lists with \\textbf{term}: description format
+  * Nested itemize environments for comparisons
+  * \\textbf{} and \\textit{} for emphasis
+- Put course metadata (course codes, instructor, email) in the title area or a single "Course Information" section
+
+CONTENT REQUIREMENTS:
+- For EVERY concept: Explain what it is, why it matters, how it works, and when it's used
+- For EVERY formula: Show the formula AND explain what it means, when to use it, and what variables represent
+- For EVERY term: Provide clear, complete definitions
+- Include concrete examples for abstract concepts
+- Include comparisons and contrasts using bullet lists (NOT tables)
+- Include important relationships, dependencies, and connections
+- Include use cases, applications, and real-world examples
+- Include important properties, characteristics, advantages, and disadvantages
+- Make it information-dense but still readable and well-organized
+- NEVER use tables - always use bullet lists instead (more space-efficient)
+
+CRITICAL: Generate ONLY the LaTeX document content. Do NOT include:
+- Any meta-commentary or explanations about the document
+- Phrases like "If you need further assistance", "Let me know if you have questions", etc.
+- Any indication that this was AI-generated
+- Any conversational text or disclaimers
+- Any text that isn't part of the actual cheatsheet content
+
+Output ONLY the LaTeX code for the document itself, nothing else."""
+                },
+                {
+                    "role": "user",
+                    "content": f"""You are creating an EXCEPTIONAL, COMPREHENSIVE study cheatsheet that students will use for exams. This must be like a professional exam study guide - detailed, well-organized, and containing ALL important information with explanations.
+
+Title: {title}
+REQUESTED PAGES: {max_pages} page(s)
+
+*** GENERATE {max_pages} PAGES OF COMPREHENSIVE CONTENT ***
+
+This is a {max_pages}-PAGE cheatsheet. You must generate EXTENSIVE content to fill {max_pages} full pages.
+
+The more pages requested, the MORE content you must generate:
+- Include MORE sections and subsections
+- Include MORE detailed explanations for EVERY concept  
+- Include MORE examples (2-3 per concept)
+- Include MORE comparisons, use cases, and real-world applications
+- Include MORE bullet points with detailed information
+- NEVER stop early - keep generating content until you have covered ALL topics comprehensively
+
+DO NOT use tables - use bullet lists for ALL comparisons and structured data.
+
+SOURCE CONTENT (extract ALL important information from this):
+{combined_text[:min(50000, max_pages * 10000)]}
+
+EXAMPLE OF EXACT TEMPLATE FORMAT (follow this pattern exactly):
+
+\\documentclass{{article}}
+\\usepackage{{graphicx}}
+\\usepackage{{amsmath, amssymb}}
+\\usepackage{{geometry}}
+\\geometry{{margin=0.75in}}
+\\usepackage{{fancyhdr}}
+\\usepackage{{multicol}}
+\\setlength{{\\columnsep}}{{0.3in}}
+\\pagestyle{{fancy}}
+\\renewcommand{{\\headrulewidth}}{{1pt}}
+\\lhead{{\\textbf{{Cloud Computing}}}}
+\\chead{{}}
+\\rhead{{\\textbf{{Cloud Computing Study Guide}}}}
+\\cfoot{{\\thepage}}
+% Compact spacing for maximum content density
+\\setlength{{\\parskip}}{{0.1em}}
+\\setlength{{\\parsep}}{{0.05em}}
+\\setlength{{\\itemsep}}{{0.05em}}
+\\setlength{{\\topsep}}{{0.1em}}
+\\setlength{{\\partopsep}}{{0pt}}
+\\titlespacing*{{\\section}}{{0pt}}{{0.1em}}{{0.1em}}
+\\titlespacing*{{\\subsection}}{{0pt}}{{0.1em}}{{0.08em}}
+\\titlespacing*{{\\subsubsection}}{{0pt}}{{0.08em}}{{0.05em}}
+\\begin{{document}}
+\\begin{{multicols}}{{2}}
+
+\\section{{Networking Fundamentals}}
+\\subsection{{Network Layers (OSI/TCP-IP Model)}}
+\\subsubsection{{Layered Architecture Concept}}
+\\textbf{{Hierarchy of Functional Components:}}
+\\begin{{itemize}}
+\\item Each layer provides services to layer above, uses services from layer below
+\\item Layer N: Provides services to Layer N+1, uses services from Layer N-1
+\\item Benefits: Modularity, separation of concerns, easier to design and maintain
+\\end{{itemize}}
+
+\\textbf{{Key Concept: IP is the "Thin Waist"}}
+\\begin{{itemize}}
+\\item IP sits in the middle and connects everything
+\\item Different applications (HTTP, SMTP) can use different physical networks (Ethernet, WiFi)
+\\item This design makes the internet scalable and flexible
+\\end{{itemize}}
+
+\\subsection{{TCP Congestion Control}}
+\\subsubsection{{AIMD (Additive Increase, Multiplicative Decrease)}}
+\\begin{{itemize}}
+\\item \\textbf{{Additive Increase}}: When no congestion, slowly increase window size (add 1 packet per RTT)
+\\item \\textbf{{Multiplicative Decrease}}: When congestion detected, cut window in half (window = window/2)
+\\item \\textbf{{Why this works}}: Gradually probe for capacity, back off quickly when congestion detected
+\\end{{itemize}}
+
+\\subsection{{Failure Detectors}}
+\\subsubsection{{Types and Comparison}}
+\\textbf{{Centralized Detector:}}
+\\begin{{itemize}}
+\\item Complete: $\\checkmark$ (can detect all failures)
+\\item Fast detection: $O(1)$ time complexity
+\\item Network overhead: $O(n)$
+\\end{{itemize}}
+
+\\textbf{{Ring Detector:}}
+\\begin{{itemize}}
+\\item Complete: $\\checkmark$
+\\item Fast detection: $O(1)$
+\\item Network overhead: $O(n)$
+\\end{{itemize}}
+
+\\textbf{{All-to-all Detector:}}
+\\begin{{itemize}}
+\\item Complete: $\\checkmark$
+\\item Fast detection: $O(n^2)$ - slower due to pairwise checks
+\\item Network overhead: $O(n^2)$ - highest overhead
+\\end{{itemize}}
+
+CRITICAL REQUIREMENTS:
+
+1. COMPREHENSIVENESS (MOST IMPORTANT):
+   - Extract and include EVERY important concept, definition, theorem, principle, and key fact
+   - Include ALL formulas, equations, algorithms, and mathematical notation - format them properly with explanations
+   - Include ALL examples, use cases, applications, and real-world scenarios
+   - Include ALL relationships, dependencies, and connections between concepts
+   - Include ALL technical terms, acronyms, and their full definitions WITH explanations
+   - Include ALL important details, not just high-level summaries
+   - Include ALL comparisons and structured data from the source (use bullet lists, NOT tables)
+   - Include ALL important properties, characteristics, advantages, and disadvantages
+   - Include ALL key insights, implications, and consequences
+   - For EVERY concept: Explain what it is, why it matters, how it works, and when it's used
+   - For EVERY formula: Show the formula AND explain what it means, when to use it, and what variables represent
+   - Be THOROUGH - this is a study guide, students need comprehensive information with context
+
+2. PROPER STRUCTURE (CRITICAL):
+   - Use \\section{{}} ONLY for major topics (e.g., "Networking Fundamentals", "Distributed Systems", "Storage Systems")
+   - Use \\subsection{{}} for subtopics within a section (e.g., "Network Layers", "TCP Congestion Control")
+   - Use \\subsubsection{{}} for detailed topics when needed
+   - Group related information together in paragraphs and lists
+   - Put course metadata (course code, semester, instructor, email) in the title area or a single "Course Information" section
+   - Use proper paragraph text for explanations, not sections for every sentence
+   - DO NOT create sections for: course codes, emails, dates, single words, or short phrases
+
+3. FORMATTING:
+   - Use \\textbf{{}} for emphasis on key terms and concepts
+   - Use \\texttt{{}} for code, technical terms, and system names
+   - Use proper LaTeX math mode for ALL equations ($...$ for inline, \\[...\\] for display)
+   - Use itemize/enumerate for lists with proper nesting
+   - *** DO NOT USE TABLES *** - Tables waste space in two-column layouts
+   - For comparisons, use bullet lists with this format:
+     \\begin{{itemize}}
+     \\item \\textbf{{Option A}}: Property1: value, Property2: value, Property3: value
+     \\item \\textbf{{Option B}}: Property1: value, Property2: value, Property3: value
+     \\end{{itemize}}
+   - For structured data, use nested itemize:
+     \\begin{{itemize}}
+     \\item \\textbf{{Category 1}}:
+       \\begin{{itemize}}
+       \\item Detail 1
+       \\item Detail 2
+       \\end{{itemize}}
+     \\end{{itemize}}
+   - Use \\hrule for section separators when appropriate
+
+4. CONTENT QUALITY AND DENSITY - MAXIMIZE FOR PAGE FILLING:
+   - Write EXTENSIVE, detailed explanations with multiple examples for EVERY concept
+   - Include full context, background, and real-world applications for each topic
+   - Explain relationships, comparisons, and trade-offs between concepts in detail
+   - Provide MULTIPLE concrete examples with step-by-step explanations for each concept
+   - Include ALL properties, characteristics, advantages, disadvantages, and use cases
+   - Make it comprehensive - students should learn deeply from this
+   - CRITICAL: For EVERY concept, include: (1) definition with context, (2) why it matters, (3) detailed how it works, (4) 2-3 examples with explanations, (5) use cases, (6) advantages/disadvantages, (7) comparisons, (8) real-world applications
+   - Add MORE subsections, MORE examples, MORE explanations, MORE details to fill pages
+   - NEVER use brief bullet points - expand each point with full sentences and explanations
+   - Headers like "How It Works:", "Types:", etc. should be \\subsection{{}} or \\subsubsection{{}} on own line
+   - MAXIMIZE CONTENT: Keep generating detailed content until pages are COMPLETELY filled from top to bottom
+
+5. TECHNICAL REQUIREMENTS - USE EXACT TEMPLATE WITH TWO-COLUMN LAYOUT:
+   - Use this EXACT template format (no variations):
+     \\documentclass{{article}}
+     \\usepackage{{graphicx}}
+     \\usepackage{{amsmath, amssymb}}
+     \\usepackage{{geometry}}
+     \\geometry{{margin=0.75in}}
+     \\usepackage{{fancyhdr}}
+     \\usepackage{{multicol}}
+     \\usepackage{{titlesec}}
+     \\usepackage{{tabularx}}
+     \\usepackage{{adjustbox}}
+     \\setlength{{\\columnsep}}{{0.3in}}
+     \\pagestyle{{fancy}}
+     \\renewcommand{{\\headrulewidth}}{{1pt}}
+     \\lhead{{\\textbf{{Course Title}}}}
+     \\chead{{}}
+     \\rhead{{\\textbf{{Document Title}}}}
+     \\cfoot{{\\thepage}}
+     % Compact spacing for maximum content density
+     \\setlength{{\\parskip}}{{0.1em}}
+     \\setlength{{\\parsep}}{{0.05em}}
+     \\setlength{{\\itemsep}}{{0.05em}}
+     \\setlength{{\\topsep}}{{0.1em}}
+     \\setlength{{\\partopsep}}{{0pt}}
+     \\titlespacing*{{\\section}}{{0pt}}{{0.1em}}{{0.1em}}
+     \\titlespacing*{{\\subsection}}{{0pt}}{{0.1em}}{{0.08em}}
+     \\titlespacing*{{\\subsubsection}}{{0pt}}{{0.08em}}{{0.05em}}
+     \\begin{{document}}
+     \\begin{{multicols}}{{2}}
+     [CONTENT GOES HERE - NO \\maketitle, NO \\title, NO \\author]
+     \\end{{multicols}}
+     \\end{{document}}
+   - DO NOT include \\title, \\author, or \\maketitle commands
+   - DO NOT add any header beyond the fancy header template above
+   - Extract course title from content and use it in \\lhead
+   - Leave \\chead empty ({{}})
+   - Use the document title (the "title" parameter) in \\rhead - this is the cheatsheet document name
+   - CRITICAL: Wrap ALL content between \\begin{{multicols}}{{2}} and \\end{{multicols}}
+   - Use smaller margins (0.75in) and column separation (0.3in) to maximize space
+   - Start content directly with \\section{{}} after \\begin{{multicols}}{{2}}
+   - Sections will automatically span both columns - use \\subsection{{}} and \\subsubsection{{}} for column-specific content
+   - CRITICAL COLUMN WIDTH ENFORCEMENT:
+     * NO content should exceed \\columnwidth
+     * NEVER allow columns to overlap - all content must respect column boundaries
+     * Use bullet lists instead of tables for all comparisons and structured data
+   - {toc_instruction}
+   - Fit within {max_pages} page(s) while being comprehensive - the two-column layout allows 2x more content per page
+
+CRITICAL STRUCTURE RULES:
+- DO NOT create a section for every line of text - group related content together
+- DO NOT put course codes, emails, dates as separate sections
+- DO NOT put single words or short phrases as sections
+- DO NOT USE TABLES - use bullet lists instead (more space-efficient)
+- USE sections only for major topics
+- USE subsections for subtopics
+- USE paragraphs and bullet lists for detailed explanations
+- USE nested itemize for comparisons and structured data
+
+CRITICAL OUTPUT REQUIREMENTS:
+- Output ONLY the LaTeX code for the document
+- Do NOT include any meta-commentary, explanations, or conversational text
+- Do NOT include phrases like "If you need help", "Let me know", "Here is the extracted", etc.
+- Do NOT include any text that indicates AI generation
+- Start directly with \\documentclass and end with \\end{{document}}
+- Write comprehensive, detailed content like a professional study guide
+
+Generate the complete {max_pages}-page LaTeX document now. Output ONLY the LaTeX code:"""
+                }
+            ],
+            max_tokens=16384,  # Maximum tokens for comprehensive output
+            temperature=0.1  # Lower temperature for more consistent, high-quality output
+        )
+        
+        latex_doc = response.choices[0].message.content
+        
+        # Extract LaTeX if it's wrapped in markdown code blocks
+        if '```latex' in latex_doc:
+            latex_doc = latex_doc.split('```latex')[1].split('```')[0]
+        elif '```' in latex_doc:
+            # Find first ``` and last ```
+            parts = latex_doc.split('```')
+            if len(parts) >= 3:
+                # Take the content between first and last ```
+                latex_doc = '```'.join(parts[1:-1])
+        
+        # Remove leading tabs from section commands
+        latex_doc = self._remove_section_tabs(latex_doc)
+        
+        # Clean up any AI-generated meta-commentary
+        latex_doc = self._clean_ai_artifacts(latex_doc)
+        
+        # Remove table of contents if include_toc is False
+        if not include_toc:
+            import re
+            # Remove \tableofcontents and \newpage that follows it (use raw strings to avoid escape issues)
+            latex_doc = re.sub(r'\\tableofcontents\s*\\newpage\s*', '', latex_doc, flags=re.MULTILINE)
+            latex_doc = re.sub(r'\\tableofcontents\s*', '', latex_doc, flags=re.MULTILINE)
+        
+        # Apply fancy header template format (removes \maketitle, \title, \author, adds fancy header)
+        latex_doc = self._apply_fancy_header_template(latex_doc, title)
+        
+        # Clean and normalize all tables for proper formatting and column handling
+        latex_doc = self._clean_and_normalize_tables(latex_doc)
+        
+        # Fix common LaTeX structure issues
+        latex_doc = self._fix_latex_structure(latex_doc)
+        
+        # Note: Removed page truncation - model rarely generates excess content
+        # The PDF will be whatever length the content naturally produces
+        
+        # Ensure document ends properly
+        if not latex_doc.strip().endswith('\\end{document}'):
+            latex_doc = latex_doc.rstrip() + '\n\\end{document}'
+        
+        return latex_doc
+    
+    def _generate_multipage_cheatsheet(
+        self,
+        combined_text: str,
+        title: str,
+        max_pages: int,
+        include_toc: bool
+    ) -> str:
+        """
+        Generate a multi-page cheatsheet by making multiple API calls
+        and combining the content sections.
+        """
+        # Calculate sections: ~1 section per page (each section generates ~1 page in two-column)
+        target_sections = max(3, max_pages)
+        
+        # First, generate a structured outline
+        outline_response = self.client.chat.completions.create(
+            model=self.model,
+            messages=[
+                {
+                    "role": "system",
+                    "content": f"You are creating an outline for a {max_pages}-page study cheatsheet. List {target_sections} major section titles that would cover the source content comprehensively. Output ONLY the section titles, one per line, nothing else."
+                },
+                {
+                    "role": "user",
+                    "content": f"Source content:\n{combined_text[:8000]}\n\nList {target_sections} section titles:"
+                }
+            ],
+            max_tokens=500,
+            temperature=0.3
+        )
+        
+        sections = [s.strip().lstrip('0123456789.-) ') for s in outline_response.choices[0].message.content.strip().split('\n') if s.strip()]
+        sections = sections[:target_sections]  # Limit to target
+        
+        print(f"Generating {len(sections)} sections for {max_pages} pages...")
+        
+        # Generate content for each section
+        all_section_content = []
+        for i, section_title in enumerate(sections):
+            print(f"  Generating section {i+1}/{len(sections)}: {section_title[:50]}...")
+            
+            section_response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": """Generate detailed LaTeX content for ONE section of a study cheatsheet.
+Output ONLY LaTeX code starting with \\section{} - no preamble, no \\begin{document}.
+Use \\subsection{} and \\subsubsection{} for organization.
+Use bullet lists (\\begin{itemize}) for comparisons - NO TABLES.
+Include: definitions, explanations, examples, use cases, advantages/disadvantages.
+Be COMPREHENSIVE and DETAILED - this is for exam study."""
+                    },
+                    {
+                        "role": "user",
+                        "content": f"""Generate comprehensive LaTeX content for this section:
+
+Section: {section_title}
+
+Source material:
+{combined_text[:6000]}
+
+Generate detailed content with subsections, examples, and bullet lists. Output ONLY the LaTeX code:"""
+                    }
+                ],
+                max_tokens=1200,  # Reduced to control output length per section
+                temperature=0.2
+            )
+            
+            section_content = section_response.choices[0].message.content.strip()
+            # Clean up any markdown or extra formatting
+            if '```' in section_content:
+                section_content = section_content.replace('```latex', '').replace('```', '')
+            # Remove leading tabs from section commands
+            section_content = self._remove_section_tabs(section_content.strip())
+            all_section_content.append(section_content)
+        
+        # Combine into full document
+        preamble = f"""\\documentclass{{article}}
+\\usepackage{{graphicx}}
+\\usepackage{{amsmath, amssymb}}
+\\usepackage{{geometry}}
+\\geometry{{margin=0.75in}}
+\\usepackage{{fancyhdr}}
+\\usepackage{{multicol}}
+\\usepackage{{titlesec}}
+\\setlength{{\\columnsep}}{{0.3in}}
+\\pagestyle{{fancy}}
+\\renewcommand{{\\headrulewidth}}{{1pt}}
+\\lhead{{\\textbf{{Study Guide}}}}
+\\chead{{}}
+\\rhead{{\\textbf{{{title}}}}}
+\\cfoot{{\\thepage}}
+\\setlength{{\\parskip}}{{0.1em}}
+\\setlength{{\\parsep}}{{0.05em}}
+\\setlength{{\\itemsep}}{{0.05em}}
+\\setlength{{\\topsep}}{{0.1em}}
+\\setlength{{\\partopsep}}{{0pt}}
+\\titlespacing*{{\\section}}{{0pt}}{{0.3em}}{{0.2em}}
+\\titlespacing*{{\\subsection}}{{0pt}}{{0.2em}}{{0.1em}}
+\\titlespacing*{{\\subsubsection}}{{0pt}}{{0.1em}}{{0.05em}}
+\\begin{{document}}
+\\begin{{multicols}}{{2}}
+"""
+        
+        postamble = """
+\\end{multicols}
+\\end{document}"""
+        
+        full_content = '\n\n'.join(all_section_content)
+        latex_doc = preamble + full_content + postamble
+        
+        # Clean up tables
+        latex_doc = self._clean_and_normalize_tables(latex_doc)
+        
+        return latex_doc
+    
+    def _generate_with_claude(
+        self,
+        parsed_contents: List[Dict],
+        title: str,
+        max_pages: int,
+        include_toc: bool
+    ) -> str:
+        """
+        Generate cheatsheet using Anthropic Claude.
+        Claude excels at generating long, comprehensive content in a single call.
+        """
+        # Combine all content
+        all_text = []
+        for i, content in enumerate(parsed_contents):
+            text = content.get('text', '')
+            metadata = content.get('metadata', {})
+            file_name = metadata.get('file_name', f'File {i+1}')
+            if text:
+                all_text.append(f"=== {file_name} ===\n{text}")
+        
+        combined_text = '\n\n'.join(all_text)
+        
+        # Truncate if too long (Claude has 200K context but we want to be cost-efficient)
+        if len(combined_text) > 15000:
+            combined_text = combined_text[:7500] + "\n\n[...content truncated...]\n\n" + combined_text[-7500:]
+        
+        print(f"[DEBUG] Claude generation:")
+        print(f"  - max_pages received: {max_pages}")
+        print(f"  - combined_text length: {len(combined_text)} chars")
+        print(f"Using Claude to generate {max_pages}-page cheatsheet...")
+        
+        # Calculate content limits based on page count
+        target_lines = max_pages * 85  # ~85 lines per page in two-column
+        max_lines = max_pages * 95     # Soft maximum
+        
+        # More aggressive prompt for higher page counts
+        if max_pages >= 6:
+            # Extra aggressive for 6-10 pages
+            page_instruction = f"""CRITICAL: You MUST generate enough content to fill EXACTLY {max_pages} FULL PAGES.
+This means you need approximately {target_lines} to {max_lines} lines of actual content.
+For {max_pages} pages, you MUST include EXTENSIVE content:
+- At least {max_pages} major sections, each with multiple subsections
+- Comprehensive explanations with detailed examples for EVERY concept
+- Multiple use cases, real-world applications, and scenarios
+- Detailed comparisons, advantages/disadvantages for all major topics
+- In-depth explanations of complex topics with step-by-step breakdowns
+- Multiple examples per concept (at least 2-3 examples per major topic)
+- Extensive bullet lists with detailed explanations
+DO NOT stop generating until you have enough content for {max_pages} complete pages. Generate MORE content, not less!"""
+        elif max_pages >= 5:
+            # Aggressive for 5 pages
+            page_instruction = f"""CRITICAL: You MUST generate enough content to fill EXACTLY {max_pages} FULL PAGES.
+This means you need approximately {target_lines} to {max_lines} lines of actual content.
+For {max_pages} pages, you MUST include:
+- Multiple detailed sections with comprehensive explanations
+- Extensive examples and use cases
+- Detailed comparisons and advantages/disadvantages
+- In-depth explanations of complex topics
+- Multiple subsections per major topic
+DO NOT stop generating until you have enough content for {max_pages} complete pages."""
+        else:
+            page_instruction = f"Content MUST fit on EXACTLY {max_pages} page(s) - NO MORE"
+        
+        prompt = f"""Generate a comprehensive LaTeX study cheatsheet that fills EXACTLY {max_pages} page(s).
+
+TITLE: {title}
+TARGET: {max_pages} page(s) - YOU MUST GENERATE ENOUGH CONTENT TO FILL ALL {max_pages} PAGES
+
+SOURCE CONTENT:
+{combined_text}
+
+CRITICAL REQUIREMENTS:
+1. {page_instruction}
+2. Target approximately {target_lines} lines of content (aim for {max_lines} lines for {max_pages} pages)
+3. Use two-column layout with \\begin{{multicols}}{{2}}
+4. NO TABLES - use bullet lists (\\begin{{itemize}}) for comparisons
+5. For {max_pages} pages: Include EXTENSIVE detail, multiple examples, comprehensive explanations
+6. Use \\section{{}}, \\subsection{{}}, \\subsubsection{{}} for organization
+7. Use \\textbf{{}} for key terms, \\texttt{{}} for code/technical terms
+8. Include detailed explanations, examples, use cases, advantages/disadvantages
+9. Be COMPREHENSIVE - this is for exam study, include everything important
+
+OUTPUT FORMAT - Generate ONLY this LaTeX structure:
+
+\\documentclass{{article}}
+\\usepackage{{graphicx}}
+\\usepackage{{amsmath, amssymb}}
+\\usepackage{{geometry}}
+\\geometry{{margin=0.75in}}
+\\usepackage{{fancyhdr}}
+\\usepackage{{multicol}}
+\\usepackage{{titlesec}}
+\\setlength{{\\columnsep}}{{0.3in}}
+\\pagestyle{{fancy}}
+\\renewcommand{{\\headrulewidth}}{{1pt}}
+\\lhead{{\\textbf{{Study Guide}}}}
+\\chead{{}}
+\\rhead{{\\textbf{{{title}}}}}
+\\cfoot{{\\thepage}}
+\\setlength{{\\parskip}}{{0.1em}}
+\\titlespacing*{{\\section}}{{0pt}}{{0.3em}}{{0.2em}}
+\\titlespacing*{{\\subsection}}{{0pt}}{{0.2em}}{{0.1em}}
+\\begin{{document}}
+\\begin{{multicols}}{{2}}
+
+[GENERATE COMPREHENSIVE CONTENT HERE - MUST FILL {max_pages} FULL PAGES, TARGET {target_lines}-{max_lines} LINES]
+
+\\end{{multicols}}
+\\end{{document}}
+
+IMPORTANT: Generate the COMPLETE LaTeX document with enough content to fill ALL {max_pages} pages. Do not stop early!"""
+
+        try:
+            # Scale tokens aggressively with pages - need more tokens for longer content
+            # 1 page = ~3000 tokens, 5 pages = ~20000, 10 pages = ~50000
+            # Claude Sonnet 4 supports up to 200K tokens, so we can be very generous
+            # Use exponential scaling for higher page counts to ensure enough content
+            if max_pages <= 3:
+                base_tokens_per_page = 3000
+            elif max_pages <= 5:
+                base_tokens_per_page = 4000  # More tokens for 4-5 pages
+            else:
+                base_tokens_per_page = 5000  # Even more for 6-10 pages
+            
+            token_limit = max(2500, max_pages * base_tokens_per_page)
+            # Cap at 70000 to ensure we have plenty of room for very long documents (10 pages)
+            # This gives 10 pages * 5000 = 50,000 tokens, with headroom up to 70,000
+            token_limit = min(70000, token_limit)
+            print(f"[DEBUG] Claude generation for {max_pages} page(s):")
+            print(f"  - Token limit: {token_limit} (base: {base_tokens_per_page} tokens/page)")
+            print(f"  - Target lines: {target_lines}-{max_lines}")
+            print(f"  - Using {'EXTRA AGGRESSIVE' if max_pages >= 6 else 'AGGRESSIVE' if max_pages >= 5 else 'STANDARD'} prompt")
+            
+            response = self.anthropic_client.messages.create(
+                model=ANTHROPIC_MODEL,
+                max_tokens=token_limit,
+                messages=[
+                    {"role": "user", "content": prompt}
+                ]
+            )
+            
+            latex_doc = response.content[0].text
+            
+            # Clean up markdown code blocks if present
+            if '```latex' in latex_doc:
+                latex_doc = latex_doc.split('```latex')[1].split('```')[0]
+            elif '```' in latex_doc:
+                parts = latex_doc.split('```')
+                if len(parts) >= 2:
+                    latex_doc = parts[1]
+            
+            # Remove leading tabs from section commands
+            latex_doc = self._remove_section_tabs(latex_doc)
+            
+            # Clean up tables (convert to lists)
+            latex_doc = self._clean_and_normalize_tables(latex_doc)
+            
+            # Ensure proper document structure
+            if not latex_doc.strip().startswith('\\documentclass'):
+                # Add preamble if missing
+                preamble = f"""\\documentclass{{article}}
+\\usepackage{{graphicx}}
+\\usepackage{{amsmath, amssymb}}
+\\usepackage{{geometry}}
+\\geometry{{margin=0.75in}}
+\\usepackage{{fancyhdr}}
+\\usepackage{{multicol}}
+\\usepackage{{titlesec}}
+\\setlength{{\\columnsep}}{{0.3in}}
+\\pagestyle{{fancy}}
+\\renewcommand{{\\headrulewidth}}{{1pt}}
+\\lhead{{\\textbf{{Study Guide}}}}
+\\chead{{}}
+\\rhead{{\\textbf{{{title}}}}}
+\\cfoot{{\\thepage}}
+\\begin{{document}}
+\\begin{{multicols}}{{2}}
+"""
+                latex_doc = preamble + latex_doc + "\n\\end{multicols}\n\\end{document}"
+            
+            if not latex_doc.strip().endswith('\\end{document}'):
+                latex_doc = latex_doc.rstrip() + '\n\\end{document}'
+            
+            # Apply strict page limit truncation
+            latex_doc = self._enforce_page_limit(latex_doc, max_pages)
+            
+            print("✓ Claude generation complete")
+            return latex_doc
+            
+        except Exception as e:
+            print(f"⚠ Claude generation failed: {e}, falling back to OpenAI")
+            # Fall back to OpenAI iterative generation
+            return self._generate_multipage_cheatsheet(combined_text, title, max_pages, include_toc)
+    
+    def _enforce_page_limit(self, latex_doc: str, max_pages: int) -> str:
+        """
+        Truncate LaTeX content to strictly fit within the page limit.
+        In two-column layout, approximately 90-100 lines of content per page.
+        """
+        import re
+        
+        # Lines per page estimate for two-column layout with compact spacing
+        # Being more generous: ~95 lines per page allows good content density
+        lines_per_page = 95
+        max_content_lines = max_pages * lines_per_page
+        
+        # Find the content between multicols
+        multicol_start = latex_doc.find('\\begin{multicols}')
+        multicol_end = latex_doc.rfind('\\end{multicols}')
+        
+        if multicol_start == -1 or multicol_end == -1:
+            return latex_doc
+        
+        # Extract parts
+        preamble = latex_doc[:multicol_start]
+        # Find the end of \begin{multicols}{2}
+        content_start = latex_doc.find('}', multicol_start + len('\\begin{multicols}')) + 1
+        content = latex_doc[content_start:multicol_end]
+        postamble = latex_doc[multicol_end:]
+        
+        # Count non-empty lines in content
+        lines = content.split('\n')
+        non_empty_lines = [l for l in lines if l.strip()]
+        
+        print(f"[DEBUG] Page limit enforcement:")
+        print(f"  - max_pages: {max_pages}")
+        print(f"  - max_content_lines: {max_content_lines}")
+        print(f"  - actual non-empty lines: {len(non_empty_lines)}")
+        
+        if len(non_empty_lines) <= max_content_lines:
+            print(f"  - Content fits within limit, no truncation needed")
+            return latex_doc
+        
+        print(f"  - TRUNCATING from {len(non_empty_lines)} to {max_content_lines} lines")
+        
+        # Truncate content while keeping structure intact
+        kept_lines = []
+        line_count = 0
+        open_envs = []  # Track open environments
+        
+        for line in lines:
+            stripped = line.strip()
+            
+            # Track environments
+            if '\\begin{' in stripped:
+                env_match = re.search(r'\\begin\{(\w+)\}', stripped)
+                if env_match:
+                    open_envs.append(env_match.group(1))
+            if '\\end{' in stripped:
+                env_match = re.search(r'\\end\{(\w+)\}', stripped)
+                if env_match and open_envs and open_envs[-1] == env_match.group(1):
+                    open_envs.pop()
+            
+            # Count non-empty lines
+            if stripped:
+                line_count += 1
+            
+            # Stop when we hit the limit, but finish current environment
+            if line_count > max_content_lines and not open_envs:
+                break
+            
+            kept_lines.append(line)
+            
+            # Hard stop if we're way over
+            if line_count > max_content_lines + 10:
+                break
+        
+        # Close any remaining open environments
+        for env in reversed(open_envs):
+            kept_lines.append(f'\\end{{{env}}}')
+        
+        truncated_content = '\n'.join(kept_lines)
+        return preamble + '\\begin{multicols}{2}\n' + truncated_content + '\n' + postamble
+
+    def _fix_latex_structure(self, text: str) -> str:
+        """Fix common LaTeX structure issues like improper section usage."""
+        import re
+        
+        lines = text.split('\n')
+        fixed_lines = []
+        in_table = False
+        course_info_items = []
+        collecting_course_info = False
+        
+        # Patterns for metadata that shouldn't be sections - use more flexible matching
+        def is_metadata_section(stripped):
+            """Check if a section line is metadata that shouldn't be a section."""
+            if not stripped.startswith('\\section{'):
+                return False
+            content = stripped[9:-1] if stripped.endswith('}') else stripped[9:]  # Extract content between {}
+            content_lower = content.lower()
+            
+            # Check various metadata patterns
+            metadata_indicators = [
+                'en.601', 'course code', 'fall 20', 'spring 20', 'summer 20',
+                '@', 'email', 'instructor', 'professor', 'university',
+                'slides are from', 'acknowledgment', 'institution',
+                'course information', 'semester', 'name:', 'email:',
+                'title:', 'topic:', 'key-value stores',  # This is a topic, not metadata
+            ]
+            
+            # Special case: if it's just a course code pattern
+            if re.match(r'EN\.\d+', content, re.IGNORECASE):
+                return True
+            
+            # Check if it contains metadata indicators
+            for indicator in metadata_indicators:
+                if indicator in content_lower:
+                    # But exclude if it's a real topic like "Key-value Stores" as a section title
+                    if 'key-value' in content_lower and len(content.split()) <= 3:
+                        return False
+                    return True
+            
+            # Check if it's very short (likely metadata)
+            if len(content.strip()) < 30 and not any(c.islower() for c in content if c.isalpha()):
+                return True
+                
+            return False
+        
+        # Patterns for table rows that shouldn't be sections
+        table_row_pattern = r'^\\section\{\|.*\|\}'
+        table_separator_pattern = r'^\\section\{\|.*-+.*\|\}'
+        
+        i = 0
+        while i < len(lines):
+            line = lines[i]
+            stripped = line.strip()
+            
+            # Check if this is a table row being used as a section
+            if re.match(table_row_pattern, stripped) or re.match(table_separator_pattern, stripped):
+                # Extract table content
+                content = re.sub(r'^\\section\{', '', stripped)
+                content = re.sub(r'\}$', '', content)
+                # Remove markdown formatting
+                content = re.sub(r'\*\*', '', content)
+                
+                if not in_table:
+                    # Start a new table - determine columns from first row
+                    num_cols = content.count('|') - 1
+                    if num_cols > 0:
+                        col_spec = '|' + 'l|' * num_cols
+                        fixed_lines.append(f'\\section{{Failure Detectors}}')
+                        fixed_lines.append('')
+                        fixed_lines.append(f'\\begin{{tabular}}{{{col_spec}}}')
+                        fixed_lines.append('\\hline')
+                        in_table = True
+                
+                # Convert to LaTeX table row
+                if re.match(table_separator_pattern, stripped):
+                    fixed_lines.append('\\hline')
+                else:
+                    # Split by | and clean up
+                    cells = [c.strip() for c in content.split('|') if c.strip()]
+                    if cells:
+                        # Format cells, handling math notation
+                        formatted_cells = []
+                        for cell in cells:
+                            # Check if cell contains O() notation (should be math)
+                            if 'O(' in cell or 'O(' in cell:
+                                cell = cell.replace('O(', '$O(').replace(')', ')$')
+                            formatted_cells.append(cell)
+                        fixed_lines.append(' & '.join(formatted_cells) + ' \\\\')
+                        fixed_lines.append('\\hline')
+                
+                i += 1
+                continue
+            
+            # Check if this is metadata that shouldn't be a section
+            if is_metadata_section(stripped):
+                # Extract content
+                content = re.sub(r'^\\section\{', '', stripped)
+                content = re.sub(r'\}$', '', content)
+                # Remove markdown formatting and clean up
+                content = re.sub(r'\*\*', '', content)
+                content = re.sub(r'^- ', '', content)  # Remove leading dash
+                content = re.sub(r'^.*?: ', '', content)  # Remove labels like "Course Code:"
+                if content.strip():
+                    course_info_items.append(content.strip())
+                i += 1
+                continue
+            
+            # If we were collecting course info and hit a real section, add course info section
+            if course_info_items and stripped.startswith('\\section{') and not is_metadata_section(stripped):
+                if not any('Course Information' in l for l in fixed_lines[-20:]):
+                    # Find where to insert (after \newpage, before first real section)
+                    insert_pos = len(fixed_lines)
+                    for j in range(len(fixed_lines) - 1, max(0, len(fixed_lines) - 20), -1):
+                        if '\\newpage' in fixed_lines[j]:
+                            insert_pos = j + 1
+                            break
+                    
+                    fixed_lines.insert(insert_pos, '\\section{Course Information}')
+                    fixed_lines.insert(insert_pos + 1, '')
+                    for info in course_info_items:
+                        fixed_lines.insert(insert_pos + 2, f'\\textbf{{{info.split(":")[0] if ":" in info else info}}}: {info.split(":")[1] if ":" in info and len(info.split(":")) > 1 else ""}')
+                    fixed_lines.insert(insert_pos + 2 + len(course_info_items), '')
+                    course_info_items = []
+            
+            # Close table if we hit a real section
+            if in_table and stripped.startswith('\\section{') and not re.match(table_row_pattern, stripped) and not re.match(table_separator_pattern, stripped):
+                fixed_lines.append('\\end{tabular}')
+                fixed_lines.append('')
+                in_table = False
+            
+            fixed_lines.append(line)
+            i += 1
+        
+        # Close any open table
+        if in_table:
+            fixed_lines.append('\\end{tabular}')
+            fixed_lines.append('')
+        
+        # Add course info if we still have it at the end
+        if course_info_items:
+            # Find insertion point after \newpage
+            insert_pos = len(fixed_lines)
+            for j in range(len(fixed_lines) - 1, max(0, len(fixed_lines) - 20), -1):
+                if '\\newpage' in fixed_lines[j]:
+                    insert_pos = j + 1
+                    break
+            
+            fixed_lines.insert(insert_pos, '\\section{Course Information}')
+            fixed_lines.insert(insert_pos + 1, '')
+            for info in course_info_items:
+                if ':' in info:
+                    parts = info.split(':', 1)
+                    fixed_lines.insert(insert_pos + 2, f'\\textbf{{{parts[0].strip()}}}: {parts[1].strip()}')
+                else:
+                    fixed_lines.insert(insert_pos + 2, info)
+            fixed_lines.insert(insert_pos + 2 + len(course_info_items), '')
+        
+        # Remove empty "Content" section if it's empty
+        result = '\n'.join(fixed_lines)
+        result = re.sub(r'\\section\{Content\}\s*\n\s*\n', '', result)
+        
+        return result
+    
+    def _truncate_to_page_budget(
+        self,
+        latex_doc: str,
+        max_pages: int,
+        lines_per_page: int = 80,  # Conservative estimate for two-column layout with compact spacing
+    ) -> str:
+        """
+        Heuristically truncate the LaTeX body so it does not exceed an
+        approximate page budget, based on non-empty line count in the
+        two-column template.
+        
+        - Only touches content between \\begin{multicols}{2} and \\end{multicols}
+        - Tries to keep LaTeX valid by closing any open environments
+        """
+        import re
+        
+        if max_pages <= 0:
+            return latex_doc
+        
+        lines = latex_doc.split('\n')
+        
+        # Locate multicol environment
+        begin_idx = None
+        end_idx = None
+        for i, line in enumerate(lines):
+            if '\\begin{multicols}' in line:
+                begin_idx = i
+            if '\\end{multicols}' in line:
+                end_idx = i
+                break
+        
+        # If we can't find the multicol block, just return as-is
+        if begin_idx is None or end_idx is None or end_idx <= begin_idx:
+            return latex_doc
+        
+        pre = lines[: begin_idx + 1]          # includes \begin{multicols}
+        body = lines[begin_idx + 1 : end_idx]
+        post = lines[end_idx:]                # includes \end{multicols}, \end{document}, etc.
+        
+        allowed_lines = max_pages * lines_per_page
+        
+        truncated_body: list[str] = []
+        env_stack: list[str] = []
+        non_empty_count = 0
+        
+        # Simple patterns for environments we care about
+        begin_pattern = re.compile(r'\\begin\{([a-zA-Z*]+)\}')
+        end_pattern = re.compile(r'\\end\{([a-zA-Z*]+)\}')
+        
+        for line in body:
+            stripped = line.strip()
+            
+            # Estimate content density with non-empty lines only
+            if stripped:
+                non_empty_count += 1
+            
+            if non_empty_count > allowed_lines:
+                # We stop here; don't add this line
+                break
+            
+            # Track environments before we hit the budget
+            for m in begin_pattern.finditer(line):
+                env = m.group(1)
+                # Ignore top-level/document stuff just in case
+                if env not in ('document', 'multicols'):
+                    env_stack.append(env)
+            
+            for m in end_pattern.finditer(line):
+                env = m.group(1)
+                if env in env_stack:
+                    # Pop the last matching env (LIFO)
+                    # In simple cases this will be correct
+                    for idx in range(len(env_stack) - 1, -1, -1):
+                        if env_stack[idx] == env:
+                            env_stack.pop(idx)
+                            break
+            
+            truncated_body.append(line)
+        
+        # Close any still-open environments to keep LaTeX valid
+        for env in reversed(env_stack):
+            truncated_body.append(f'\\end{{{env}}}')
+        
+        new_lines = pre + truncated_body + post
+        return '\n'.join(new_lines)
+    
+    def _clean_and_normalize_tables(self, latex_doc: str) -> str:
+        """
+        Convert any tables to bullet lists for more compact output.
+        Tables waste space in two-column layouts - bullet lists are more efficient.
+        """
+        import re
+        
+        result = latex_doc
+        
+        # Pattern to find all table environments (with optional preceding formatting)
+        table_pattern = re.compile(
+            r'(\\renewcommand\{\\arraystretch\}[^\n]*\n)?'
+            r'(\\setlength\{\\tabcolsep\}[^\n]*\n)?'
+            r'(\\footnotesize\s*\n)?'
+            r'(\\begin\{adjustbox\}[^\n]*\n)?'
+            r'\\begin\{(tabularx|tabular)\}'
+            r'(?:\{[^}]*\})?'  # optional width for tabularx
+            r'\{[^}]*\}'       # column spec
+            r'(.*?)'
+            r'\\end\{(?:tabularx|tabular)\}'
+            r'(\n?\\end\{adjustbox\})?',
+            re.DOTALL
+        )
+        
+        def table_to_list(match: re.Match) -> str:
+            """Convert a table to a bullet list."""
+            body = match.group(6)  # Table body content
+            
+            # Parse rows from table body
+            rows = []
+            header_row = None
+            
+            for line in body.split('\n'):
+                stripped = line.strip()
+                if not stripped or stripped == '\\hline':
+                    continue
+                if '&' in stripped:
+                    # Remove \\ and split by &
+                    row_content = stripped.replace('\\\\', '').strip()
+                    cells = [c.strip() for c in row_content.split('&')]
+                    # Clean up LaTeX commands in cells
+                    cleaned_cells = []
+                    for cell in cells:
+                        # Remove \textbf{} wrapper but keep content
+                        cell = re.sub(r'\\textbf\{([^}]*)\}', r'\1', cell)
+                        cell = cell.strip()
+                        if cell:
+                            cleaned_cells.append(cell)
+                    if cleaned_cells:
+                        if header_row is None:
+                            header_row = cleaned_cells
+                        else:
+                            rows.append(cleaned_cells)
+            
+            if not rows and not header_row:
+                return ''  # Empty table, remove entirely
+            
+            # Convert to bullet list format
+            list_items = []
+            
+            if header_row and rows:
+                # Table with header - format as "Label: value1, value2, ..."
+                for row in rows:
+                    if len(row) >= 1:
+                        label = row[0]
+                        if len(row) > 1 and len(header_row) > 1:
+                            # Format with header labels
+                            parts = []
+                            for i, cell in enumerate(row[1:], 1):
+                                if i < len(header_row) and cell:
+                                    parts.append(f"{header_row[i]}: {cell}")
+                            if parts:
+                                list_items.append(f'\\item \\textbf{{{label}}}: {", ".join(parts)}')
+                            else:
+                                list_items.append(f'\\item \\textbf{{{label}}}')
+                        else:
+                            list_items.append(f'\\item \\textbf{{{label}}}')
+            elif header_row:
+                # Just header row - list each item
+                for item in header_row:
+                    if item:
+                        list_items.append(f'\\item {item}')
+            
+            if list_items:
+                return '\\begin{itemize}\n' + '\n'.join(list_items) + '\n\\end{itemize}'
+            return ''
+        
+        result = table_pattern.sub(table_to_list, result)
+        
+        # Clean up any empty lines left behind
+        result = re.sub(r'\n{3,}', '\n\n', result)
+        
+        return result
+    
+
+    def _clean_ai_artifacts(self, text: str) -> str:
+        """Remove AI-generated meta-commentary and conversational text."""
+        import re
+        
+        skip_indicators = [
+            "i'm unable to",
+            "i'm unable to extract",
+            "unable to extract text",
+            "unable to extract content",
+            "if you need further assistance",
+            "let me know if you have",
+            "let me know how you'd like",
+            "feel free to ask",
+            "i hope this helps",
+            "i can help",
+            "i can help summarize",
+            "i can help explain",
+            "here is the extracted",
+            "here's the extracted",
+            "here is the extracted text",
+            "here's the extracted content",
+            "this is a comprehensive extraction",
+            "if you describe the content",
+            "if you describe",
+            "provide specific details",
+            "share specific details",
+            "generated by",
+            "created using",
+            "this document was",
+            "disclaimer",
+            "note: this",
+            "however, if you",
+            "however, if you describe",
+        ]
+        
+        # Split into lines first for line-level filtering
+        lines = text.split('\n')
+        filtered_lines = []
+        
+        for line in lines:
+            line_lower = line.lower().strip()
+            
+            # Skip entire lines that are clearly AI meta-commentary
+            if any(indicator in line_lower for indicator in skip_indicators):
+                # But keep it if it's part of actual technical content
+                if not any(phrase in line_lower for phrase in [
+                    'if you need to', 'if you need a', 'if you need the', 
+                    'if you need an', 'if you need this', 'if you need that'
+                ]):
+                    continue  # Skip this line
+            
+            # Also check for sentences within the line
+            # Split by sentence boundaries
+            sentences = re.split(r'([.!?]\s*)', line)
+            cleaned_sentences = []
+            
+            for i in range(0, len(sentences), 2):
+                if i >= len(sentences):
+                    break
+                sentence = sentences[i]
+                punct = sentences[i + 1] if i + 1 < len(sentences) else ''
+                
+                sentence_lower = sentence.lower().strip()
+                # Skip sentences that contain AI meta-commentary
+                if any(indicator in sentence_lower for indicator in skip_indicators):
+                    # But keep it if it's part of actual technical content
+                    if not any(phrase in sentence_lower for phrase in [
+                        'if you need to', 'if you need a', 'if you need the', 
+                        'if you need an', 'if you need this', 'if you need that'
+                    ]):
+                        continue  # Skip this sentence
+                
+                cleaned_sentences.append(sentence + punct)
+            
+            cleaned_line = ''.join(cleaned_sentences)
+            if cleaned_line.strip():  # Only add non-empty lines
+                filtered_lines.append(cleaned_line)
+        
+        # Remove duplicate consecutive empty lines
+        result_lines = []
+        prev_empty = False
+        for line in filtered_lines:
+            is_empty = not line.strip()
+            if is_empty and prev_empty:
+                continue
+            prev_empty = is_empty
+            result_lines.append(line)
+        
+        return '\n'.join(result_lines)
+    
+    def _remove_section_tabs(self, text: str) -> str:
+        """Remove leading tabs from section commands (\\section{}, \\subsection{}, \\subsubsection{})."""
+        import re
+        lines = text.split('\n')
+        cleaned_lines = []
+        
+        for line in lines:
+            # Check if line starts with tabs followed by a section command
+            if re.match(r'^\t+\\(section|subsection|subsubsection)\{', line):
+                # Remove leading tabs
+                cleaned_line = line.lstrip('\t')
+                cleaned_lines.append(cleaned_line)
+            else:
+                cleaned_lines.append(line)
+        
+        return '\n'.join(cleaned_lines)
+    
+    def _apply_fancy_header_template(self, latex_doc: str, title: str) -> str:
+        """Apply the fancy header template format to the LaTeX document."""
+        import re
+        
+        # Extract course title from title (try to find course code or use title)
+        course_title = "Course Title"
+        if "Cloud Computing" in title:
+            course_title = "Cloud Computing"
+        elif "EN.601" in title or "EN.601" in latex_doc:
+            # Try to extract course code
+            match = re.search(r'EN\.\d+[^}]*', latex_doc)
+            if match:
+                course_title = match.group(0).split('|')[0].strip() if '|' in match.group(0) else match.group(0).strip()
+            else:
+                course_title = "Cloud Computing"
+        elif "Calculus" in title:
+            course_title = "Calculus"
+        else:
+            # Use first part of title as course title
+            course_title = title.split('-')[0].split('|')[0].strip() if '-' in title or '|' in title else title[:30]
+        
+        # Remove \maketitle, \title, \author, \date commands
+        latex_doc = re.sub(r'\\maketitle\s*', '', latex_doc, flags=re.MULTILINE)
+        latex_doc = re.sub(r'\\title\{[^}]*\}\s*', '', latex_doc, flags=re.MULTILINE)
+        latex_doc = re.sub(r'\\author\{[^}]*\}\s*', '', latex_doc, flags=re.MULTILINE)
+        latex_doc = re.sub(r'\\date\{[^}]*\}\s*', '', latex_doc, flags=re.MULTILINE)
+        
+        # Check if fancy header already exists
+        if '\\usepackage{fancyhdr}' in latex_doc and '\\lhead' in latex_doc:
+            # Already has fancy header, just ensure format is correct
+            return latex_doc
+        
+        # Rebuild the document with the template
+        lines = latex_doc.split('\n')
+        new_lines = []
+        i = 0
+        found_documentclass = False
+        found_begin_document = False
+        
+        # Process line by line
+        while i < len(lines):
+            line = lines[i]
+            stripped = line.strip()
+            
+            # Find \documentclass
+            if stripped.startswith('\\documentclass'):
+                found_documentclass = True
+                # Keep documentclass but remove [12pt] or other options to match template
+                if '[' in stripped and ']' in stripped:
+                    # Extract just the class name
+                    doc_class = re.search(r'\\documentclass\[[^\]]*\]\{([^}]+)\}', stripped)
+                    if doc_class:
+                        new_lines.append('\\documentclass{article}')
+                    else:
+                        new_lines.append('\\documentclass{article}')
+                else:
+                    new_lines.append('\\documentclass{article}')
+                i += 1
+                continue
+            
+            # Skip old packages and settings that we'll replace
+            if found_documentclass and not found_begin_document:
+                if (stripped.startswith('\\usepackage') or 
+                    stripped.startswith('\\geometry') or
+                    stripped.startswith('\\setstretch') or
+                    stripped.startswith('\\title') or
+                    stripped.startswith('\\author') or
+                    stripped.startswith('\\date') or
+                    stripped == ''):
+                    i += 1
+                    continue
+                
+                # When we hit \begin{document}, insert template before it
+                if stripped.startswith('\\begin{document}'):
+                    # Insert template packages and fancy header
+                    new_lines.append('\\usepackage{graphicx}')
+                    new_lines.append('\\usepackage{amsmath, amssymb}')
+                    new_lines.append('\\usepackage{geometry}')
+                    new_lines.append('\\geometry{margin=0.75in}')
+                    new_lines.append('\\usepackage{fancyhdr}')
+                    new_lines.append('\\usepackage{multicol}')
+                    new_lines.append('\\usepackage{titlesec}')
+                    new_lines.append('\\usepackage{tabularx}')
+                    new_lines.append('\\usepackage{adjustbox}')
+                    new_lines.append('\\usepackage{array}')
+                    new_lines.append('\\newcolumntype{Y}{>{\\raggedright\\arraybackslash}X}')
+                    new_lines.append('\\setlength{\\columnsep}{0.3in}')
+                    new_lines.append('\\pagestyle{fancy}')
+                    new_lines.append('\\renewcommand{\\headrulewidth}{1pt}')
+                    new_lines.append(f'\\lhead{{\\textbf{{{course_title}}}}}')
+                    new_lines.append('\\chead{}')
+                    # Escape document title for LaTeX
+                    escaped_title = (title
+                                   .replace('&', '\\&')
+                                   .replace('%', '\\%')
+                                   .replace('$', '\\$')
+                                   .replace('#', '\\#')
+                                   .replace('^', '\\textasciicircum{}')
+                                   .replace('_', '\\_')
+                                   .replace('{', '\\{')
+                                   .replace('}', '\\}'))
+                    new_lines.append(f'\\rhead{{\\textbf{{{escaped_title}}}}}')
+                    new_lines.append('\\cfoot{\\thepage}')
+                    new_lines.append('% Compact spacing for maximum content density')
+                    new_lines.append('\\setlength{\\parskip}{0.1em}')
+                    new_lines.append('\\setlength{\\parsep}{0.05em}')
+                    new_lines.append('\\setlength{\\itemsep}{0.05em}')
+                    new_lines.append('\\setlength{\\topsep}{0.1em}')
+                    new_lines.append('\\setlength{\\partopsep}{0pt}')
+                    new_lines.append('\\titlespacing*{\\section}{0pt}{0.1em}{0.1em}')
+                    new_lines.append('\\titlespacing*{\\subsection}{0pt}{0.1em}{0.08em}')
+                    new_lines.append('\\titlespacing*{\\subsubsection}{0pt}{0.08em}{0.05em}')
+                    new_lines.append('\\begin{document}')
+                    new_lines.append('\\begin{multicols}{2}')
+                    found_begin_document = True
+                    i += 1
+                    continue
+            
+            # Keep all other lines
+            new_lines.append(line)
+            i += 1
+        
+        result = '\n'.join(new_lines)
+        
+        # Ensure \begin{document} is followed by \begin{multicols}{2} if not already present
+        if '\\begin{multicols}' not in result:
+            result = re.sub(
+                r'\\begin\{document\}',
+                '\\begin{document}\n\\begin{multicols}{2}',
+                result,
+                flags=re.MULTILINE
+            )
+        
+        # Ensure \end{document} is preceded by \end{multicols} if not already present
+        if '\\end{multicols}' not in result:
+            result = re.sub(
+                r'\\end\{document\}',
+                '\\end{multicols}\n\\end{document}',
+                result,
+                flags=re.MULTILINE
+            )
+        
+        # Ensure \begin{document} is followed by content, not \maketitle
+        result = re.sub(r'\\begin\{document\}\s*\\maketitle\s*', '\\begin{document}\n\\begin{multicols}{2}\n\n', result, flags=re.MULTILINE)
+        result = re.sub(r'\\begin\{document\}\s*\n\s*\n\s*\n+', '\\begin{document}\n\\begin{multicols}{2}\n\n', result, flags=re.MULTILINE)
+        
+        return result
+

@@ -1,0 +1,1193 @@
+"""
+FastAPI web application for LucidPie.
+Provides REST API and serves frontend for generating cheatsheets.
+"""
+
+import os
+import re
+import shutil
+import tempfile
+import uuid
+import asyncio
+from pathlib import Path
+from typing import List, Optional
+import uvicorn
+
+from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Query, Depends, Header, Request
+from fastapi.requests import Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from pydantic import BaseModel
+
+from .api import CheatsheetGenerator
+from .config import GeneratorConfig
+from .auth import (
+    create_user, authenticate_user, verify_token, get_user_credits, use_credit, add_credits,
+    create_token, find_user_by_oauth, find_user_by_email
+)
+from .database import create_generation, get_user_generations
+from .payments import get_pricing_plans, create_paypal_order, process_payment
+from .production_config import (
+    PRODUCTION, HOST, PORT, MAX_UPLOAD_SIZE,
+    UPLOAD_DIR, OUTPUT_DIR, ALLOWED_ORIGINS,
+    CLEANUP_INTERVAL, FILE_RETENTION, TESSERACT_CMD
+)
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class SignupRequest(BaseModel):
+    name: str
+    email: str
+    password: str
+
+# Set Tesseract path if provided (for Docker/containerized deployments)
+if TESSERACT_CMD:
+    try:
+        import pytesseract
+        pytesseract.pytesseract.tesseract_cmd = TESSERACT_CMD
+    except ImportError:
+        pass
+
+# Create FastAPI app
+app = FastAPI(
+    title="LucidPie API",
+    description="Generate LaTeX cheatsheets from various file formats",
+    version="1.0.0"
+)
+
+# CORS middleware for frontend
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Create directories
+UPLOAD_DIR.mkdir(exist_ok=True)
+OUTPUT_DIR.mkdir(exist_ok=True)
+
+# Security
+security = HTTPBearer(auto_error=False)
+
+# Load and cache HTML files at module import time
+_html_cache = {}
+_static_dir = Path(__file__).parent / "static"
+
+def _load_html_file(filename: str) -> str:
+    """Load HTML file from static directory."""
+    html_path = _static_dir / filename
+    if html_path.exists():
+        try:
+            return html_path.read_text(encoding="utf-8")
+        except Exception as e:
+            print(f"✗ Error reading {filename}: {e}")
+            return f"<html><body><h1>Error loading {filename}</h1></body></html>"
+    return f"<html><body><h1>File {filename} not found</h1></body></html>"
+
+# Pre-load all HTML files
+_html_cache["index"] = _load_html_file("index.html")
+_html_cache["login"] = _load_html_file("login.html")
+_html_cache["signup"] = _load_html_file("signup.html")
+_html_cache["pricing"] = _load_html_file("pricing.html")
+_html_cache["dashboard"] = _load_html_file("dashboard.html")
+_html_cache["about"] = _load_html_file("about.html")
+_html_cache["generate"] = _load_html_file("generate.html")
+print(f"✓ Loaded {len(_html_cache)} HTML files")
+
+# Authentication dependency
+async def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)):
+    """Get current user from JWT token."""
+    if not credentials:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    payload = verify_token(credentials.credentials)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    return payload
+
+# Serve static files (CSS, JS) - mount after routes to avoid conflicts
+# Note: Static files are served via FastAPI's StaticFiles
+
+# HTML Routes
+@app.get("/")
+async def read_root():
+    """Serve the main page."""
+    # ALWAYS read file directly - never use cache (for live updates in Docker)
+    html_path = _static_dir / "index.html"
+    if html_path.exists():
+        html_content = html_path.read_text(encoding="utf-8")
+    else:
+        html_content = "<html><body><h1>Error: index.html not found</h1></body></html>"
+    return HTMLResponse(
+        content=html_content,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0"
+        }
+    )
+
+@app.get("/login")
+async def login_page():
+    """Serve the login page."""
+    # ALWAYS read file directly - never use cache
+    html_path = _static_dir / "login.html"
+    if html_path.exists():
+        html_content = html_path.read_text(encoding="utf-8")
+    else:
+        html_content = "<html><body><h1>Error: login.html not found</h1></body></html>"
+    return HTMLResponse(
+        content=html_content,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0"
+        }
+    )
+
+@app.get("/signup")
+async def signup_page():
+    """Serve the signup page."""
+    # ALWAYS read file directly - never use cache
+    html_path = _static_dir / "signup.html"
+    if html_path.exists():
+        html_content = html_path.read_text(encoding="utf-8")
+    else:
+        html_content = "<html><body><h1>Error: signup.html not found</h1></body></html>"
+    return HTMLResponse(
+        content=html_content,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0"
+        }
+    )
+
+@app.get("/pricing")
+async def pricing_page():
+    """Serve the pricing page."""
+    # ALWAYS read file directly - never use cache (so Docker mount changes are visible)
+    html_path = _static_dir / "pricing.html"
+    if html_path.exists():
+        html_content = html_path.read_text(encoding="utf-8")
+    else:
+        html_content = "<html><body><h1>Error: pricing.html not found</h1></body></html>"
+    return HTMLResponse(
+        content=html_content,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0"
+        }
+    )
+
+@app.get("/about")
+async def about_page():
+    """Serve the about page."""
+    # ALWAYS read file directly - never use cache (for live updates in Docker)
+    html_path = _static_dir / "about.html"
+    if html_path.exists():
+        html_content = html_path.read_text(encoding="utf-8")
+    else:
+        html_content = "<html><body><h1>Error: about.html not found</h1></body></html>"
+    return HTMLResponse(
+        content=html_content,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0"
+        }
+    )
+
+@app.get("/generate")
+async def generate_page():
+    """Serve the generate page."""
+    # ALWAYS read file directly - never use cache
+    html_path = _static_dir / "generate.html"
+    if html_path.exists():
+        html_content = html_path.read_text(encoding="utf-8")
+    else:
+        html_content = "<html><body><h1>Error: generate.html not found</h1></body></html>"
+    return HTMLResponse(
+        content=html_content,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0"
+        }
+    )
+
+@app.get("/dashboard")
+async def dashboard_page():
+    """Serve the dashboard page."""
+    return HTMLResponse(
+        content=_html_cache.get("dashboard", "<html><body><h1>Error</h1></body></html>"),
+        headers={"Cache-Control": "no-cache, no-store, must-revalidate"}
+    )
+
+
+@app.post("/api/generate")
+async def generate_cheatsheet(
+    files: List[UploadFile] = File(...),
+    title: str = Form("Cheatsheet"),
+    max_pages: int = Form(1),
+    optimal_pages: str = Form("false"),
+    authorization: Optional[str] = Header(None)
+):
+    """
+    Generate cheatsheet from uploaded files.
+    Requires authentication and credits.
+    
+    Args:
+        files: List of uploaded files
+        title: Document title
+        max_pages: Maximum number of pages
+        optimal_pages: If "true", generate comprehensive coverage of all topics
+        authorization: Bearer token for authentication
+    
+    Returns:
+        JSON with session_id for downloading
+    """
+    # Check authentication
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required. Please login or sign up.")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token. Please login again.")
+    
+    user_id = payload["user_id"]
+    
+    # Check and use credit
+    if not use_credit(user_id):
+        raise HTTPException(
+            status_code=402, 
+            detail="Insufficient credits. Please purchase more credits to generate cheatsheets."
+        )
+    
+    # Handle optimal pages option - calculate based on content, not hardcoded 50
+    is_optimal = optimal_pages.lower() == "true"
+    
+    # DEBUG: Log received values
+    print(f"[DEBUG] Received request:")
+    print(f"  - max_pages from form: {max_pages}")
+    print(f"  - optimal_pages: {optimal_pages}")
+    print(f"  - is_optimal: {is_optimal}")
+    
+    # Don't set max_pages here for optimal - we'll calculate it after parsing content
+    if not files:
+        raise HTTPException(status_code=400, detail="No files uploaded")
+    
+    # Supported file extensions
+    SUPPORTED_EXTENSIONS = {
+        '.pdf', '.docx', '.pptx', '.txt', '.md', '.markdown',
+        '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tiff', '.tif'
+    }
+    
+    # Validate file types and sizes
+    total_size = 0
+    invalid_files = []
+    for file in files:
+        # Check file extension
+        file_ext = Path(file.filename).suffix.lower()
+        if file_ext not in SUPPORTED_EXTENSIONS:
+            invalid_files.append(f"{file.filename} (unsupported type: {file_ext})")
+            continue
+        
+        # Check file size
+        file.file.seek(0, 2)  # Seek to end
+        size = file.file.tell()
+        file.file.seek(0)  # Reset
+        total_size += size
+        if size > MAX_UPLOAD_SIZE:
+            raise HTTPException(
+                status_code=400,
+                detail=f"File {file.filename} exceeds maximum size of {MAX_UPLOAD_SIZE / 1024 / 1024:.1f}MB"
+            )
+    
+    if invalid_files:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file types detected. Please upload only: PDF, DOCX, PPTX, Images, Text, or Markdown files.\n\nInvalid files:\n" + "\n".join(invalid_files)
+        )
+    
+    # Create unique session ID
+    session_id = str(uuid.uuid4())
+    session_dir = UPLOAD_DIR / session_id
+    session_dir.mkdir(exist_ok=True)
+    
+    try:
+        # Save uploaded files
+        saved_files = []
+        print(f"Processing {len(files)} files for session {session_id}")
+        
+        for i, file in enumerate(files):
+            file_path = session_dir / file.filename
+            with open(file_path, "wb") as f:
+                shutil.copyfileobj(file.file, f)
+            saved_files.append(str(file_path))
+            if (i + 1) % 10 == 0:
+                print(f"Saved {i + 1}/{len(files)} files...")
+        
+        print(f"All files saved. Starting generation with parallel processing...")
+        
+        # Create generator config with defaults (no TOC by default)
+        config = GeneratorConfig(
+            max_pages=max_pages,
+            target_chars_per_page=3000,
+            paper_size="a4paper",
+            font_size=11,
+            title=title,
+            author="",
+            include_toc=False  # No table of contents by default
+        )
+        
+        # Generate cheatsheet (LaTeX)
+        generator = CheatsheetGenerator(config)
+        output_file = OUTPUT_DIR / f"{session_id}.tex"
+        
+        try:
+            print(f"Generating cheatsheet from {len(saved_files)} files...")
+            print(f"Files to process: {[Path(f).name for f in saved_files]}")
+            
+            # For optimal pages, calculate based on content size
+            actual_max_pages = max_pages
+            parsed_content = None
+            
+            print(f"[DEBUG] Mode: {'OPTIMAL' if is_optimal else 'MANUAL'}")
+            print(f"[DEBUG] Initial max_pages: {max_pages}")
+            
+            if is_optimal:
+                # Parse files first to estimate content
+                print("Calculating optimal page count...")
+                parsed_content = generator.parse_files(saved_files)
+                total_chars = sum(len(c.get('text', '')) for c in parsed_content)
+                # ~2500 chars per page in two-column layout, max 10 pages
+                estimated_pages = max(1, min(10, (total_chars // 2500) + 1))
+                actual_max_pages = estimated_pages
+                print(f"Content size: {total_chars} chars -> Optimal pages: {actual_max_pages}")
+            else:
+                print(f"[DEBUG] MANUAL MODE - Using exact page count: {max_pages}")
+            
+            print(f"[DEBUG] FINAL actual_max_pages being sent to generator: {actual_max_pages}")
+            
+            # Pass pre-parsed content to avoid double parsing
+            generator.generate_from_files(
+                saved_files,
+                str(output_file),
+                title=title,
+                max_pages=actual_max_pages,
+                parsed_contents=parsed_content  # None if not optimal, pre-parsed if optimal
+            )
+            print(f"Generation complete: {output_file}")
+            
+            # Verify the output file has content
+            if output_file.exists():
+                with open(output_file, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                    if 'No content available' in content or len(content) < 500:
+                        print(f"Warning: Generated LaTeX file seems empty or minimal")
+                        print(f"File size: {len(content)} bytes")
+        except ValueError as e:
+            # Re-raise ValueError as 400 (user error)
+            raise HTTPException(status_code=400, detail=str(e))
+        except Exception as e:
+            # Clean up on error
+            import traceback
+            error_msg = f"Error processing files: {str(e)}"
+            print(f"Generation error: {error_msg}")
+            print(traceback.format_exc())
+            raise HTTPException(
+                status_code=500,
+                detail=error_msg
+            )
+        
+        # Save generation history
+        try:
+            create_generation(
+                user_id=user_id,
+                title=title,
+                files=[Path(f).name for f in saved_files],
+                max_pages=actual_max_pages,
+                output_file=str(output_file),
+                session_id=session_id,
+                is_optimal=is_optimal
+            )
+        except Exception as e:
+            print(f"Warning: Could not save generation history: {str(e)}")
+        
+        # Return session ID for downloading
+        return JSONResponse({
+            "session_id": session_id,
+            "title": title,
+            "status": "success"
+        })
+    
+    except ValueError as e:
+        # User-friendly error messages (e.g., missing tesseract)
+        raise HTTPException(status_code=400, detail=str(e))
+    except ImportError as e:
+        # Missing dependencies
+        raise HTTPException(status_code=500, detail=f"Missing dependency: {str(e)}")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error generating cheatsheet: {str(e)}")
+    
+    finally:
+        # Cleanup uploaded files after a delay (or use background task)
+        # For now, we'll keep them for debugging
+        pass
+
+
+async def compile_latex_to_pdf(tex_file: Path) -> Optional[Path]:
+    """Compile LaTeX file to PDF using pdflatex."""
+    import subprocess
+    import shutil
+    
+    # Check if pdflatex is available
+    if not shutil.which('pdflatex'):
+        print("pdflatex not found in PATH")
+        return None
+    
+    # Ensure tex_file is an absolute path
+    tex_file = tex_file.resolve()
+    pdf_file = tex_file.with_suffix('.pdf')
+    output_dir = tex_file.parent
+    
+    # Ensure output directory exists
+    output_dir.mkdir(parents=True, exist_ok=True)
+    
+    try:
+        # Run pdflatex twice (first pass for references, second for final output)
+        # Use absolute path for tex_file and run from output directory
+        for run in [1, 2]:
+            result = subprocess.run(
+                [
+                    'pdflatex',
+                    '-interaction=nonstopmode',
+                    '-output-directory', str(output_dir),
+                    str(tex_file)  # Use absolute path
+                ],
+                capture_output=True,
+                text=True,
+                timeout=60,
+                cwd=str(output_dir)  # Run from output directory
+            )
+            
+            if result.returncode != 0:
+                error_msg = result.stderr or result.stdout
+                # Limit error message length to avoid log spam
+                error_preview = error_msg[:1000] if error_msg else "Unknown error"
+                print(f"PDF compilation warning (run {run}): {error_preview}")
+                # Still try second run even if first fails - LaTeX often has warnings but still produces PDF
+        
+        # Check if PDF was created (even if pdflatex returned non-zero, PDF might still be valid)
+        if pdf_file.exists() and pdf_file.stat().st_size > 0:
+            print(f"✓ PDF compiled successfully: {pdf_file.name} ({pdf_file.stat().st_size} bytes)")
+            return pdf_file
+        else:
+            # PDF not created - check for common issues
+            print(f"✗ PDF file not created or is empty at {pdf_file}")
+            # Check if there are LaTeX error files
+            log_file = tex_file.with_suffix('.log')
+            if log_file.exists():
+                with open(log_file, 'r', encoding='utf-8', errors='ignore') as f:
+                    log_content = f.read()
+                    # Look for critical errors
+                    if 'Fatal' in log_content or 'Error' in log_content:
+                        error_lines = [line for line in log_content.split('\n') if 'Error' in line or 'Fatal' in line][:5]
+                        print(f"LaTeX errors found: {error_lines}")
+            # Print more debug info
+            if pdf_file.exists():
+                print(f"  File exists but size is {pdf_file.stat().st_size} bytes")
+            else:
+                print(f"  File does not exist at {pdf_file}")
+            return None
+    
+    except FileNotFoundError:
+        print("pdflatex not found. Please install a LaTeX distribution.")
+        return None
+    except subprocess.TimeoutExpired:
+        print("PDF compilation timed out.")
+        return None
+    except Exception as e:
+        print(f"Error compiling PDF: {str(e)}")
+        import traceback
+        print(traceback.format_exc())
+        return None
+
+
+def generate_docx_from_tex(tex_file: Path, output_file: Path, title: str) -> Path:
+    """Generate DOCX file from LaTeX content."""
+    try:
+        from docx import Document
+        from docx.shared import Pt
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+        import re
+        
+        # Read LaTeX file
+        with open(tex_file, 'r', encoding='utf-8') as f:
+            latex_content = f.read()
+        
+        # Create DOCX document
+        doc = Document()
+        
+        # Add title
+        title_para = doc.add_heading(title, 0)
+        title_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        
+        # Remove LaTeX commands and extract content
+        # Remove document class, packages, begin/end document
+        content = re.sub(r'\\documentclass.*?\{.*?\}', '', latex_content)
+        content = re.sub(r'\\usepackage.*?\{.*?\}', '', content)
+        content = re.sub(r'\\begin\{document\}', '', content)
+        content = re.sub(r'\\end\{document\}', '', content)
+        content = re.sub(r'\\maketitle', '', content)
+        
+        # Remove LaTeX sectioning commands but keep text
+        content = re.sub(r'\\section\*?\{(.*?)\}', r'\n\n\1\n', content)
+        content = re.sub(r'\\subsection\*?\{(.*?)\}', r'\n\n\1\n', content)
+        content = re.sub(r'\\subsubsection\*?\{(.*?)\}', r'\n\n\1\n', content)
+        
+        # Remove other LaTeX commands
+        content = re.sub(r'\\textbf\{(.*?)\}', r'\1', content)
+        content = re.sub(r'\\textit\{(.*?)\}', r'\1', content)
+        content = re.sub(r'\\texttt\{(.*?)\}', r'\1', content)
+        content = re.sub(r'\\emph\{(.*?)\}', r'\1', content)
+        content = re.sub(r'\\url\{(.*?)\}', r'\1', content)
+        content = re.sub(r'\\href\{(.*?)\}\{(.*?)\}', r'\2 (\1)', content)
+        
+        # Remove itemize/enumerate environments but keep items
+        content = re.sub(r'\\begin\{itemize\}', '', content)
+        content = re.sub(r'\\end\{itemize\}', '', content)
+        content = re.sub(r'\\begin\{enumerate\}', '', content)
+        content = re.sub(r'\\end\{enumerate\}', '', content)
+        content = re.sub(r'\\item\s+', '• ', content)
+        
+        # Remove math mode (simplified)
+        content = re.sub(r'\$.*?\$', '[math]', content)
+        content = re.sub(r'\\\[.*?\\\]', '[math]', content)
+        
+        # Remove remaining LaTeX commands
+        content = re.sub(r'\\[a-zA-Z]+\*?(\[.*?\])?(\{.*?\})*', '', content)
+        content = re.sub(r'\{|\}', '', content)
+        
+        # Split into paragraphs
+        paragraphs = [p.strip() for p in content.split('\n\n') if p.strip()]
+        
+        for para in paragraphs:
+            if not para:
+                continue
+            
+            # Check if it's a heading (all caps or starts with #)
+            lines = para.split('\n')
+            if len(lines) == 1 and (lines[0].isupper() or len(lines[0]) < 50):
+                doc.add_heading(lines[0], level=2)
+            else:
+                # Regular paragraph
+                p = doc.add_paragraph()
+                # Handle bullet points
+                if para.startswith('•'):
+                    p.style = 'List Bullet'
+                    para = para[1:].strip()
+                
+                # Split by newlines to handle line breaks
+                for line in para.split('\n'):
+                    if line.strip():
+                        run = p.add_run(line.strip() + ' ')
+                        run.font.size = Pt(11)
+        
+        # Save document
+        doc.save(output_file)
+        return output_file
+    
+    except ImportError:
+        raise HTTPException(
+            status_code=500,
+            detail="python-docx is required for DOCX generation. Please install it."
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error generating DOCX: {str(e)}"
+        )
+
+
+@app.get("/api/download/{session_id}")
+async def download_cheatsheet(session_id: str, format: str = Query("tex", regex="^(tex|pdf|docx)$")):
+    """
+    Download cheatsheet in specified format.
+    
+    Args:
+        session_id: Session ID from generation
+        format: Output format (tex, pdf, or docx)
+    
+    Returns:
+        File download
+    """
+    tex_file = OUTPUT_DIR / f"{session_id}.tex"
+    
+    if not tex_file.exists():
+        raise HTTPException(status_code=404, detail="Cheatsheet not found. Please generate it first.")
+    
+    title = "Cheatsheet"  # Default title
+    
+    # Try to extract title from LaTeX file
+    try:
+        with open(tex_file, 'r', encoding='utf-8') as f:
+            content = f.read()
+            title_match = re.search(r'\\title\{(.*?)\}', content)
+            if title_match:
+                title = title_match.group(1)
+    except:
+        pass
+    
+    title_safe = title.replace(' ', '_')
+    
+    if format == "tex":
+        return FileResponse(
+            tex_file,
+            media_type="application/x-tex",
+            filename=f"{title_safe}.tex"
+        )
+    
+    elif format == "pdf":
+        try:
+            pdf_file = await compile_latex_to_pdf(tex_file)
+            if pdf_file and pdf_file.exists():
+                return FileResponse(
+                    pdf_file,
+                    media_type="application/pdf",
+                    filename=f"{title_safe}.pdf"
+                )
+            else:
+                # Fallback: return LaTeX file with error message
+                raise HTTPException(
+                    status_code=500,
+                    detail="PDF compilation failed. LaTeX distribution (pdflatex) may not be installed or there was a compilation error. Please try downloading the LaTeX (.tex) file instead and compile it locally."
+                )
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(
+                status_code=500,
+                detail=f"PDF compilation error: {str(e)}. Please try downloading the LaTeX (.tex) file instead."
+            )
+    
+    elif format == "docx":
+        docx_file = OUTPUT_DIR / f"{session_id}.docx"
+        generate_docx_from_tex(tex_file, docx_file, title)
+        return FileResponse(
+            docx_file,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            filename=f"{title_safe}.docx"
+        )
+    
+    else:
+        raise HTTPException(status_code=400, detail=f"Unsupported format: {format}. Use tex, pdf, or docx.")
+
+
+@app.get("/api/health")
+async def health_check():
+    """Health check endpoint."""
+    return {"status": "healthy", "version": "1.0.0"}
+
+
+@app.get("/api/formats")
+async def get_supported_formats():
+    """Get list of supported file formats."""
+    return {
+        "formats": [
+            {"ext": ".pdf", "name": "PDF", "description": "Portable Document Format"},
+            {"ext": ".docx", "name": "Word Document", "description": "Microsoft Word"},
+            {"ext": ".pptx", "name": "PowerPoint", "description": "Microsoft PowerPoint"},
+            {"ext": ".png", "name": "PNG Image", "description": "Image (OCR required)"},
+            {"ext": ".jpg", "name": "JPEG Image", "description": "Image (OCR required)"},
+            {"ext": ".jpeg", "name": "JPEG Image", "description": "Image (OCR required)"},
+            {"ext": ".txt", "name": "Text File", "description": "Plain text"},
+            {"ext": ".md", "name": "Markdown", "description": "Markdown format"},
+        ]
+    }
+
+
+# Authentication endpoints
+@app.post("/api/auth/login")
+async def api_login(request: LoginRequest):
+    """Login endpoint."""
+    try:
+        user = authenticate_user(request.email, request.password)
+        if not user:
+            raise HTTPException(status_code=401, detail="Invalid email or password")
+        
+        token = create_token(user["user_id"], user["email"])
+        return JSONResponse({
+            "token": token,
+            "user": {
+                "user_id": user["user_id"],
+                "email": user["email"],
+                "name": user.get("name", ""),
+                "credits": get_user_credits(user["user_id"])
+            }
+        })
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Login error: {str(e)}")
+
+
+@app.post("/api/auth/signup")
+async def api_signup(request: SignupRequest):
+    """Signup endpoint."""
+    try:
+        user = create_user(request.email, request.password, request.name)
+        token = create_token(user["user_id"], user["email"])
+        return JSONResponse({
+            "token": token,
+            "user": {
+                "user_id": user["user_id"],
+                "email": user["email"],
+                "name": user.get("name", ""),
+                "credits": get_user_credits(user["user_id"])
+            }
+        })
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Signup error: {str(e)}")
+
+
+# OAuth endpoints
+@app.get("/auth/google")
+async def oauth_google():
+    """Initiate Google OAuth login."""
+    # Get OAuth credentials from environment
+    google_client_id = os.getenv("GOOGLE_CLIENT_ID")
+    if not google_client_id:
+        raise HTTPException(status_code=500, detail="Google OAuth not configured")
+    
+    # Generate state token for security
+    import secrets
+    state = secrets.token_urlsafe(32)
+    
+    # Store state in session (in production, use proper session storage)
+    # For now, we'll pass it in the redirect URL
+    redirect_uri = f"{os.getenv('BASE_URL', 'http://localhost:8000')}/auth/callback/google"
+    google_oauth_url = (
+        f"https://accounts.google.com/o/oauth2/v2/auth?"
+        f"client_id={google_client_id}&"
+        f"redirect_uri={redirect_uri}&"
+        f"response_type=code&"
+        f"scope=openid email profile&"
+        f"state={state}"
+    )
+    
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse(url=google_oauth_url)
+
+
+@app.get("/auth/facebook")
+async def oauth_facebook():
+    """Initiate Facebook OAuth login."""
+    facebook_app_id = os.getenv("FACEBOOK_APP_ID")
+    if not facebook_app_id:
+        raise HTTPException(status_code=500, detail="Facebook OAuth not configured")
+    
+    import secrets
+    state = secrets.token_urlsafe(32)
+    
+    redirect_uri = f"{os.getenv('BASE_URL', 'http://localhost:8000')}/auth/callback/facebook"
+    facebook_oauth_url = (
+        f"https://www.facebook.com/v18.0/dialog/oauth?"
+        f"client_id={facebook_app_id}&"
+        f"redirect_uri={redirect_uri}&"
+        f"state={state}&"
+        f"scope=email"
+    )
+    
+    from fastapi.responses import RedirectResponse
+    return RedirectResponse(url=facebook_oauth_url)
+
+
+@app.get("/auth/callback/{provider}")
+async def oauth_callback(provider: str, code: str = Query(...), state: str = Query(None)):
+    """Handle OAuth callback from provider."""
+    if provider not in ["google", "facebook"]:
+        raise HTTPException(status_code=400, detail="Invalid OAuth provider")
+    
+    try:
+        import httpx
+        
+        if provider == "google":
+            # Exchange code for token
+            google_client_id = os.getenv("GOOGLE_CLIENT_ID")
+            google_client_secret = os.getenv("GOOGLE_CLIENT_SECRET")
+            redirect_uri = f"{os.getenv('BASE_URL', 'http://localhost:8000')}/auth/callback/google"
+            
+            async with httpx.AsyncClient() as client:
+                token_response = await client.post(
+                    "https://oauth2.googleapis.com/token",
+                    data={
+                        "code": code,
+                        "client_id": google_client_id,
+                        "client_secret": google_client_secret,
+                        "redirect_uri": redirect_uri,
+                        "grant_type": "authorization_code"
+                    }
+                )
+                token_data = token_response.json()
+                access_token = token_data.get("access_token")
+                
+                # Get user info
+                user_response = await client.get(
+                    "https://www.googleapis.com/oauth2/v2/userinfo",
+                    headers={"Authorization": f"Bearer {access_token}"}
+                )
+                user_data = user_response.json()
+                
+                email = user_data.get("email")
+                name = user_data.get("name", "")
+                oauth_id = user_data.get("id")
+        
+        elif provider == "facebook":
+            facebook_app_id = os.getenv("FACEBOOK_APP_ID")
+            facebook_app_secret = os.getenv("FACEBOOK_APP_SECRET")
+            redirect_uri = f"{os.getenv('BASE_URL', 'http://localhost:8000')}/auth/callback/facebook"
+            
+            async with httpx.AsyncClient() as client:
+                token_response = await client.get(
+                    "https://graph.facebook.com/v18.0/oauth/access_token",
+                    params={
+                        "client_id": facebook_app_id,
+                        "client_secret": facebook_app_secret,
+                        "redirect_uri": redirect_uri,
+                        "code": code
+                    }
+                )
+                token_data = token_response.json()
+                access_token = token_data.get("access_token")
+                
+                # Get user info
+                user_response = await client.get(
+                    "https://graph.facebook.com/v18.0/me",
+                    params={
+                        "fields": "id,name,email",
+                        "access_token": access_token
+                    }
+                )
+                user_data = user_response.json()
+                
+                email = user_data.get("email")
+                name = user_data.get("name", "")
+                oauth_id = user_data.get("id")
+        
+        if not email:
+            raise HTTPException(status_code=400, detail="Could not retrieve email from OAuth provider")
+        
+        # Check if user exists by OAuth ID
+        user = find_user_by_oauth(provider, oauth_id)
+        
+        if not user:
+            # Check if user exists by email (link accounts)
+            user = find_user_by_email(email)
+            if user:
+                # Link OAuth to existing account
+                from .auth import load_users, save_users
+                users = load_users()
+                users[email]["oauth_provider"] = provider
+                users[email]["oauth_id"] = oauth_id
+                save_users(users)
+                user = users[email]
+            else:
+                # Create new user
+                user = create_user(email, name=name, oauth_provider=provider, oauth_id=oauth_id)
+        
+        # Create token and redirect
+        token = create_token(user["user_id"], user["email"])
+        
+        # Redirect to dashboard with token
+        from fastapi.responses import RedirectResponse
+        redirect_url = f"/dashboard?token={token}"
+        return RedirectResponse(url=redirect_url)
+    
+    except Exception as e:
+        import traceback
+        print(f"OAuth error: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"OAuth authentication failed: {str(e)}")
+
+
+@app.get("/api/user/me")
+async def get_current_user_info(authorization: Optional[str] = Header(None)):
+    """Get current user information."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    email = payload["email"]
+    
+    # Get user from database
+    user = find_user_by_email(email)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    # Get credits
+    credits = get_user_credits(user_id)
+    
+    # Get generation count
+    from .database import get_user_generations
+    generations = get_user_generations(user_id)
+    total_generated = len(generations)
+    
+    return JSONResponse({
+        "user_id": user["user_id"],
+        "email": user["email"],
+        "name": user.get("name", ""),
+        "subscription": user.get("subscription", "free"),
+        "credits": credits,
+        "total_generated": total_generated
+    })
+
+
+@app.get("/api/user/generations")
+async def get_generations(authorization: Optional[str] = Header(None)):
+    """Get user's cheatsheet generation history."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    generations = get_user_generations(user_id)
+    
+    return JSONResponse({"generations": generations})
+
+
+@app.post("/api/payment/create-order")
+async def create_payment_order(
+    request: Request,
+    plan_id: str = Form(...),
+    authorization: Optional[str] = Header(None)
+):
+    """Create a PayPal order for a pricing plan."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    # Build return URLs
+    base_url = str(request.base_url).rstrip('/')
+    return_url = f"{base_url}/payment/success?order_id={{order_id}}"
+    cancel_url = f"{base_url}/pricing?cancelled=true"
+    
+    # Create PayPal order
+    order = create_paypal_order(plan_id, user_id, return_url, cancel_url)
+    
+    if not order:
+        raise HTTPException(status_code=500, detail="Failed to create PayPal order")
+    
+    return JSONResponse({
+        "order_id": order["order_id"],
+        "approval_url": order["approval_url"]
+    })
+
+
+@app.post("/api/payment/capture")
+async def capture_payment(
+    order_id: str = Form(...),
+    authorization: Optional[str] = Header(None)
+):
+    """Capture a PayPal order after user approval."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    # Get order details to find plan_id
+    from .payments import capture_paypal_order, PAYPAL_ORDERS_URL, get_paypal_access_token
+    import httpx
+    
+    capture_result = capture_paypal_order(order_id)
+    if not capture_result:
+        raise HTTPException(status_code=400, detail="Failed to capture order")
+    
+    # Extract plan_id from reference_id
+    purchase_units = capture_result.get("purchase_units", [])
+    if not purchase_units:
+        raise HTTPException(status_code=400, detail="Invalid order")
+    
+    reference_id = purchase_units[0].get("reference_id", "")
+    # reference_id format: "plan_{plan_id}_{user_id}"
+    if not reference_id.startswith("plan_"):
+        raise HTTPException(status_code=400, detail="Invalid order reference")
+    
+    plan_id = reference_id.split("_")[1]
+    
+    # Process payment and add credits
+    success = process_payment(user_id, plan_id, order_id)
+    
+    if not success:
+        raise HTTPException(status_code=400, detail="Failed to process payment")
+    
+    return JSONResponse({
+        "success": True,
+        "order_id": order_id,
+        "plan_id": plan_id,
+        "message": "Payment processed successfully"
+    })
+
+
+@app.get("/payment/success")
+async def payment_success(
+    request: Request,
+    order_id: Optional[str] = None,
+    token: Optional[str] = None,
+    PayerID: Optional[str] = None
+):
+    """Handle PayPal payment success callback."""
+    # This page will be shown after user approves payment on PayPal
+    # The actual capture happens via /api/payment/capture endpoint
+    html_content = """
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <title>Payment Processing - LucidPie</title>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <style>
+            body {
+                font-family: Arial, sans-serif;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+                min-height: 100vh;
+                margin: 0;
+                background: #f5f2ef;
+            }
+            .container {
+                text-align: center;
+                padding: 2rem;
+                background: white;
+                border-radius: 8px;
+                box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            }
+            .spinner {
+                border: 4px solid #f3f3f3;
+                border-top: 4px solid #22c55e;
+                border-radius: 50%;
+                width: 40px;
+                height: 40px;
+                animation: spin 1s linear infinite;
+                margin: 0 auto 1rem;
+            }
+            @keyframes spin {
+                0% { transform: rotate(0deg); }
+                100% { transform: rotate(360deg); }
+            }
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <div class="spinner"></div>
+            <h2>Processing your payment...</h2>
+            <p>Please wait while we confirm your payment.</p>
+        </div>
+        <script>
+            const orderId = new URLSearchParams(window.location.search).get('order_id') || new URLSearchParams(window.location.search).get('token');
+            const token = localStorage.getItem('token');
+            
+            if (orderId && token) {
+                // Capture the payment
+                fetch('/api/payment/capture', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': 'Bearer ' + token,
+                        'Content-Type': 'application/x-www-form-urlencoded'
+                    },
+                    body: 'order_id=' + encodeURIComponent(orderId)
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        window.location.href = '/dashboard?payment=success';
+                    } else {
+                        window.location.href = '/pricing?payment=failed';
+                    }
+                })
+                .catch(error => {
+                    console.error('Payment capture error:', error);
+                    window.location.href = '/pricing?payment=error';
+                });
+            } else {
+                window.location.href = '/pricing?payment=error';
+            }
+        </script>
+    </body>
+    </html>
+    """
+    return HTMLResponse(content=html_content)
+
+
+# Mount static files if they exist (but not root, we handle that separately)
+static_dir = Path(__file__).parent / "static"
+if static_dir.exists():
+    # Only mount sub-paths, not root
+    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
+
+def run_server(host: str = "0.0.0.0", port: int = 8000, reload: bool = False):
+    """Run the web server."""
+    if PRODUCTION and not reload:
+        # Production: optimized settings, no reload, proper timeouts
+        uvicorn.run(
+            "lucidpie.web_app:app",
+            host=host,
+            port=port,
+            reload=False,
+            log_level="info",
+            access_log=True,
+            timeout_keep_alive=30,  # Longer keep-alive for large uploads
+            limit_concurrency=100,
+            backlog=2048,
+            timeout_graceful_shutdown=60  # Give time for ongoing requests to complete
+        )
+    else:
+        # Development: with reload
+        uvicorn.run(
+            "lucidpie.web_app:app",
+            host=host,
+            port=port,
+            reload=reload,
+            timeout_keep_alive=5
+        )
+
+
+if __name__ == "__main__":
+    run_server(reload=True)
+

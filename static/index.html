@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="/static/navbar-logo.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <title>LucidPie - AI-Powered Study Notes</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script>
+        // Disable browser's automatic scroll restoration and scroll to top immediately
+        if ('scrollRestoration' in history) {
+            history.scrollRestoration = 'manual';
+        }
+        // Scroll to top immediately - run before page fully loads
+        window.scrollTo(0, 0);
+        document.addEventListener('DOMContentLoaded', function() {
+            window.scrollTo(0, 0);
+            document.documentElement.scrollTop = 0;
+            document.body.scrollTop = 0;
+        });
+    </script>
+    <style>
+        .hero-section {
+            text-align: center;
+            padding: 1rem 2rem;
+            color: #000000;
+            background: #fbfbfa;
+            position: relative;
+            z-index: 1;
+            min-height: calc(100vh - 75px);
+            width: 100vw;
+            margin-top: 75px;
+            margin-left: calc(50% - 50vw);
+            margin-right: calc(50% - 50vw);
+            padding-left: 2rem;
+            padding-right: 2rem;
+            padding-top: 0;
+            padding-bottom: 2rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-start;
+            align-items: center;
+            box-sizing: border-box;
+            gap: 1rem;
+        }
+        
+        .hero-section::before {
+            display: none;
+        }
+        
+        .hero-section::after {
+            display: none;
+        }
+        
+        /* Make body/html fill full page height - no scrolling */
+        html {
+            scrollbar-gutter: stable; /* Reserve space for scrollbar to prevent layout shift */
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+            overflow-y: auto;
+        }
+        
+        /* Ensure background covers full page */
+        body {
+            background: #fbfbfa;
+            scrollbar-gutter: stable;
+        }
+        
+        body.dark-mode {
+            background: #fbfbfa;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+            overflow-y: hidden;
+        }
+        
+        .hero-section::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: transparent;
+            z-index: -1;
+            pointer-events: none;
+        }
+        
+        .hero-section > * {
+            position: relative;
+            z-index: 2;
+        }
+        
+        .hero-section h1 {
+            font-size: clamp(2rem, 4.5vw, 3.5rem);
+            margin: 0;
+            margin-top: -0.5rem;
+            font-weight: 900;
+            color: #000000;
+            display: block;
+            position: relative;
+            z-index: 2;
+            letter-spacing: -0.01em;
+            line-height: 1.1;
+            white-space: nowrap;
+            width: 100%;
+            box-sizing: border-box;
+            padding: 0 1rem;
+        }
+        
+        /* Responsive: allow wrapping on smaller screens */
+        @media (max-width: 768px) {
+            .hero-section {
+                padding: 0.5rem 1rem;
+                padding-left: 1rem;
+                padding-right: 1rem;
+                padding-top: 4.5rem;
+                min-height: calc(100vh - 75px);
+                gap: 0.75rem;
+            }
+            
+            .hero-section h1 {
+                font-size: clamp(1.5rem, 5vw, 2.5rem);
+                white-space: normal;
+                padding: 0 0.5rem;
+                line-height: 1.2;
+                margin-top: 0;
+            }
+            
+            .hero-section .subtitle {
+                font-size: clamp(1rem, 3.5vw, 1.2rem);
+                padding: 0 1rem;
+                line-height: 1.4;
+            }
+            
+            .hero-image {
+                max-width: 400px;
+                margin: 0.25rem auto 0 auto;
+            }
+            
+            .hero-button {
+                padding: 0.875rem 2rem;
+                font-size: 1rem;
+                margin-top: 0.75rem;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            .hero-section {
+                padding: 0.25rem 0.75rem;
+                padding-left: 0.75rem;
+                padding-right: 0.75rem;
+                padding-top: 4rem;
+                gap: 0.5rem;
+            }
+            
+            .hero-section h1 {
+                font-size: clamp(1.2rem, 4vw, 2rem);
+                padding: 0 0.25rem;
+                line-height: 1.15;
+            }
+            
+            .hero-section .subtitle {
+                font-size: clamp(0.9rem, 3vw, 1.1rem);
+                padding: 0 0.5rem;
+                line-height: 1.35;
+            }
+            
+            .hero-image {
+                max-width: 280px;
+                margin: 0 auto 0 auto;
+            }
+            
+            .hero-button {
+                padding: 0.75rem 1.75rem;
+                font-size: 0.95rem;
+                margin-top: 0.5rem;
+                width: 90%;
+                max-width: 280px;
+            }
+            
+            .logo-section {
+                padding: 2rem 1rem;
+            }
+            
+            .logo-section p {
+                font-size: 0.8rem;
+                margin-bottom: 1.5rem;
+            }
+        }
+        
+        .hero-section .subtitle {
+            font-size: 1.4rem;
+            margin: 0;
+            color: #666666;
+            font-weight: 400;
+            display: inline-block;
+            position: relative;
+            z-index: 2;
+            letter-spacing: 0.01em;
+            line-height: 1.5;
+        }
+        
+        .hero-image {
+            max-width: 600px;
+            width: 100%;
+            height: auto;
+            display: block;
+            margin: 1rem auto 0 auto;
+            object-fit: contain;
+            /* Remove white background from image */
+            mix-blend-mode: multiply;
+            /* Alternative: if mix-blend-mode doesn't work well, use filter */
+            /* filter: brightness(1.05) contrast(1.1); */
+        }
+        
+        /* Ensure image background is transparent */
+        .hero-image[src*="lucidpie"] {
+            background: transparent;
+        }
+        
+        .hero-button {
+            margin-top: 1rem;
+            padding: 1rem 2.5rem;
+            font-size: 1.1rem;
+            font-weight: 600;
+            font-family: 'Lato', sans-serif;
+            color: #ffffff;
+            background: #000000;
+            border: 2px solid #000000;
+            border-radius: 8px;
+            text-decoration: none;
+            display: inline-block;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        
+        .hero-button:hover {
+            background: #333333;
+            border-color: #333333;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.15);
+        }
+        
+        .hero-button:active {
+            transform: translateY(0);
+        }
+        
+        .logo-section {
+            background: #fbfbfa;
+            padding: 3rem 2rem;
+            text-align: center;
+            border-top: 1px solid #e0e0e0;
+        }
+        
+        .logo-section p {
+            font-size: 0.9rem;
+            color: #666666;
+            margin-bottom: 2rem;
+            font-weight: 400;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+        }
+        
+        .logo-grid {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 3rem;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .logo-item {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 1;
+            transition: opacity 0.3s ease;
+        }
+        
+        .logo-item:hover {
+            opacity: 0.8;
+        }
+        
+        .logo-item img {
+            max-height: 80px;
+            max-width: 200px;
+            width: auto;
+            height: auto;
+            object-fit: contain;
+        }
+        
+        .logo-item img[src="/static/1.png"],
+        .logo-item img[src="/static/4.png"] {
+            max-height: 120px;
+            max-width: 300px;
+        }
+        
+        .logo-item img[src="/static/3.png"] {
+            max-height: 100px;
+            max-width: 250px;
+        }
+        
+        .logo-item img[src="/static/5.png"],
+        .logo-item img[src="/static/11.png"] {
+            max-height: 60px;
+            max-width: 150px;
+        }
+        
+        .logo-item img[src="/static/12.png"] {
+            max-height: 70px;
+            max-width: 175px;
+        }
+        
+        @media (max-width: 768px) {
+            .logo-grid {
+                gap: 1.5rem;
+            }
+            .logo-item img {
+                max-height: 50px;
+                max-width: 120px;
+            }
+            .logo-item img[src="/static/1.png"],
+            .logo-item img[src="/static/4.png"] {
+                max-height: 70px;
+                max-width: 180px;
+            }
+            .logo-item img[src="/static/3.png"] {
+                max-height: 60px;
+                max-width: 150px;
+            }
+            .logo-item img[src="/static/5.png"],
+            .logo-item img[src="/static/11.png"] {
+                max-height: 40px;
+                max-width: 100px;
+            }
+            .logo-item img[src="/static/12.png"] {
+                max-height: 45px;
+                max-width: 110px;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            .logo-grid {
+                gap: 1rem;
+            }
+            .logo-item img {
+                max-height: 40px;
+                max-width: 100px;
+            }
+            .logo-item img[src="/static/1.png"],
+            .logo-item img[src="/static/4.png"] {
+                max-height: 55px;
+                max-width: 140px;
+            }
+            .logo-item img[src="/static/3.png"] {
+                max-height: 50px;
+                max-width: 120px;
+            }
+            .logo-item img[src="/static/5.png"],
+            .logo-item img[src="/static/11.png"] {
+                max-height: 35px;
+                max-width: 85px;
+            }
+            .logo-item img[src="/static/12.png"] {
+                max-height: 38px;
+                max-width: 95px;
+            }
+        }
+        
+        /* Hamburger Menu Styles */
+        .hamburger-menu {
+            display: none;
+            width: 24px;
+            height: 18px;
+            background: transparent !important;
+            border: none;
+            cursor: pointer;
+            padding: 0;
+            z-index: 1001;
+            position: relative;
+        }
+        
+        .hamburger-menu:hover,
+        .hamburger-menu:focus,
+        .hamburger-menu.active {
+            background: transparent !important;
+            outline: none;
+        }
+        
+        .hamburger-menu span {
+            position: absolute;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: #000000;
+            border-radius: 2px;
+            transition: all 0.3s ease;
+            transform-origin: center;
+        }
+        
+        .hamburger-menu span:nth-child(1) {
+            top: 0;
+        }
+        
+        .hamburger-menu span:nth-child(2) {
+            top: 50%;
+            transform: translateY(-50%);
+        }
+        
+        .hamburger-menu span:nth-child(3) {
+            bottom: 0;
+        }
+        
+        .hamburger-menu.active span:nth-child(1) {
+            top: 50%;
+            transform: translateY(-50%) rotate(45deg);
+        }
+        
+        .hamburger-menu.active span:nth-child(2) {
+            opacity: 0;
+            transform: translateY(-50%) scaleX(0);
+        }
+        
+        .hamburger-menu.active span:nth-child(3) {
+            bottom: auto;
+            top: 50%;
+            transform: translateY(-50%) rotate(-45deg);
+        }
+        
+        /* Mobile Navigation */
+        @media (max-width: 768px) {
+            .hamburger-menu {
+                display: flex;
+                order: 2;
+                margin-left: auto;
+            }
+            
+            .nav-container {
+                justify-content: space-between;
+            }
+            
+            .nav-links {
+                position: fixed;
+                top: 75px;
+                left: 0;
+                right: 0;
+                background: #ffffff;
+                flex-direction: column;
+                align-items: stretch;
+                padding: 1rem 0;
+                box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+                transform: translateX(-100%);
+                transition: transform 0.3s ease;
+                z-index: 1000;
+                gap: 0;
+                margin-left: 0;
+                justify-content: flex-start;
+            }
+            
+            .nav-links.active {
+                transform: translateX(0);
+            }
+            
+            .nav-links a {
+                display: block;
+                padding: 1rem 2rem;
+                border-bottom: 1px solid #e0e0e0;
+                text-align: left;
+                font-size: 1rem;
+            }
+            
+            .nav-links a:last-child {
+                border-bottom: none;
+            }
+            
+            .nav-links a#loginLink,
+            .nav-links a#signupLink {
+                margin: 0.5rem 2rem;
+                padding: 0.75rem 1.5rem;
+                border-radius: 8px;
+                text-align: center;
+                border: 2px solid #000000;
+            }
+            
+            .nav-links a#loginLink {
+                background: transparent;
+                color: #000000 !important;
+            }
+            
+            .nav-links a#signupLink {
+                background: #000000;
+                color: #ffffff !important;
+            }
+            
+            .nav-container {
+                padding: 0 1rem !important;
+            }
+            
+            .nav-logo {
+                margin: 0 !important;
+                padding: 0 !important;
+                order: 1;
+            }
+        }
+        
+        #creditBadge {
+            background: rgba(255, 255, 255, 0.7) !important;
+            backdrop-filter: blur(10px) !important;
+            -webkit-backdrop-filter: blur(10px) !important;
+            color: #1a1a1a !important;
+            text-shadow: 1px 1px 2px rgba(255, 255, 255, 0.9) !important;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1) !important;
+            border: 1px solid rgba(255, 255, 255, 0.8) !important;
+        }
+        
+        /* Dark mode hero background */
+        body.dark-mode .hero-section {
+            background: #fbfbfa;
+            color: #000000;
+        }
+        
+        /* Ensure main container also has background */
+        .main-container {
+            position: relative;
+            z-index: 2;
+        }
+        
+        body.dark-mode .hero-section::before {
+            background: transparent;
+        }
+        
+        body.dark-mode .hero-section h1 {
+            color: #000000;
+            font-weight: 900;
+            letter-spacing: -0.02em;
+        }
+        
+        body.dark-mode .hero-section .subtitle {
+            color: #666666;
+            font-weight: 400;
+            letter-spacing: 0.01em;
+        }
+        
+        body.dark-mode #creditBadge {
+            background: rgba(0, 0, 0, 0.7) !important;
+            color: #ffffff !important;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.9) !important;
+            border: 1px solid rgba(255, 255, 255, 0.2) !important;
+        }
+        
+        body.dark-mode .hero-section h2,
+        body.dark-mode .hero-section p {
+            color: #ffffff;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+        }
+        
+        .main-container {
+            max-width: 900px;
+            margin: 0 auto;
+            background: #ffffff;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+            margin-top: 0;
+            margin-bottom: 2rem;
+            position: relative;
+            z-index: 10;
+        }
+        
+        /* Bottom padding section with same background */
+        .page-bottom {
+            min-height: 2rem;
+            width: 100%;
+            background: #fbfbfa;
+            position: relative;
+        }
+        
+        body.dark-mode .page-bottom {
+            background: #fbfbfa;
+        }
+        
+        body.dark-mode .main-container {
+            background: #000000;
+            color: #ffffff;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 2.5em;
+        }
+
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 1.1em;
+        }
+
+        .form-group {
+            margin-bottom: 25px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 600;
+            font-size: 0.95em;
+        }
+
+        input[type="text"],
+        input[type="number"] {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 1em;
+            transition: border-color 0.3s;
+        }
+
+        input[type="text"]:focus,
+        input[type="number"]:focus {
+            outline: none;
+            border-color: #1a1a1a;
+        }
+
+        .file-upload-area {
+            border: 3px dashed #1a1a1a;
+            border-radius: 12px;
+            padding: 40px;
+            text-align: center;
+            background: #f5f5f5;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+
+        .file-upload-area:hover {
+            background: #e8e8e8;
+            border-color: #000000;
+        }
+
+        .file-upload-area.dragover {
+            background: #e0e0e0;
+            border-color: #000000;
+        }
+
+        .file-upload-icon {
+            font-size: 3em;
+            margin-bottom: 15px;
+        }
+
+        .file-upload-text {
+            color: #666;
+            margin-bottom: 10px;
+        }
+
+        .file-list {
+            margin-top: 20px;
+            text-align: left;
+        }
+
+        .file-item {
+            background: #f5f5f5;
+            padding: 10px 15px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .file-item .remove-btn {
+            background: #ff4444;
+            color: white;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.9em;
+        }
+
+        .file-item .remove-btn:hover {
+            background: #cc0000;
+        }
+
+        .two-columns {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        button {
+            background: #1a1a1a;
+            color: white;
+            border: 2px solid #1a1a1a;
+            padding: 15px 30px;
+            border-radius: 8px;
+            font-size: 1.1em;
+            font-weight: 600;
+            cursor: pointer;
+            width: 100%;
+            transition: transform 0.2s, box-shadow 0.2s, background 0.2s;
+        }
+
+        button:hover {
+            background: #000000;
+            border-color: #000000;
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(26, 26, 26, 0.4);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            margin-top: 20px;
+        }
+
+        .loading.active {
+            display: block;
+        }
+
+        .progress-container {
+            width: 100%;
+            background: #e0e0e0;
+            border-radius: 10px;
+            height: 30px;
+            margin: 20px 0;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: #1a1a1a;
+            border-radius: 10px;
+            width: 0%;
+            transition: width 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+            font-size: 0.9em;
+        }
+
+        .progress-text {
+            margin-top: 10px;
+            color: #666;
+            font-size: 0.95em;
+        }
+
+        .error {
+            background: #ffebee;
+            color: #c62828;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 20px;
+            display: none;
+            white-space: pre-wrap;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+            line-height: 1.5;
+        }
+
+        .error.active {
+            display: block;
+        }
+        
+        .error.warning {
+            background: #fff3e0;
+            color: #e65100;
+            border-left: 4px solid #ff9800;
+        }
+
+        .success {
+            background: #e8f5e9;
+            color: #2e7d32;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 20px;
+            display: none;
+        }
+
+        .success.active {
+            display: block;
+        }
+
+        .download-options {
+            display: none;
+            margin-top: 20px;
+            padding: 20px;
+            background: #f5f5f5;
+            border-radius: 8px;
+        }
+
+        .download-options.active {
+            display: block;
+        }
+
+        .download-options h3 {
+            margin-bottom: 15px;
+            color: #333;
+            font-size: 1.1em;
+        }
+
+        .download-buttons {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        .download-btn {
+            background: white;
+            border: 2px solid #667eea;
+            color: #667eea;
+            padding: 12px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+            text-align: center;
+        }
+
+        .download-btn:hover {
+            background: #667eea;
+            color: white;
+        }
+
+        .info-box {
+            background: #f5f5f5;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 25px;
+            border-left: 4px solid #1a1a1a;
+        }
+
+        .info-box h3 {
+            color: #1a1a1a;
+            margin-bottom: 8px;
+            font-size: 1em;
+            font-weight: 600;
+        }
+
+        .info-box p {
+            color: #666666;
+            font-size: 0.9em;
+            line-height: 1.5;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="/" class="nav-logo" style="display: flex; align-items: center;">
+                <span style="font-size: 2rem; font-weight: 700; color: #000000 !important; font-family: 'Lato', sans-serif; letter-spacing: -0.02em;">LucidPie</span>
+            </a>
+            <button class="hamburger-menu" id="hamburgerMenu" aria-label="Toggle menu" aria-expanded="false">
+                <span></span>
+                <span></span>
+                <span></span>
+            </button>
+            <div class="nav-links" id="navLinks">
+                <a href="/" class="active">Home</a>
+                <a href="/about">About</a>
+                <a href="/pricing">Pricing</a>
+                <a href="/generate">Generate</a>
+                <a href="/login" id="loginLink">Login</a>
+                <a href="/signup" id="signupLink">Sign Up</a>
+                <div class="profile-container" id="profileContainer" style="display: none;">
+                    <div class="profile-circle" id="profileCircle" onclick="toggleProfileDropdown(event)" tabindex="0" role="button" aria-label="User menu" aria-haspopup="true" aria-expanded="false">U</div>
+                    <div class="profile-dropdown" id="profileDropdown">
+                        <div class="profile-dropdown-header">Account</div>
+                        <a href="/dashboard" class="profile-dropdown-item">Dashboard</a>
+                        <a href="/generate" class="profile-dropdown-item">Generate Cheatsheet</a>
+                        <a href="#" class="profile-dropdown-item" id="generationHistoryLink">Generation History</a>
+                        <a href="/pricing" class="profile-dropdown-item">Billing & Subscription</a>
+                        <a href="/about" class="profile-dropdown-item">Help & Support</a>
+                        <a href="#" class="profile-dropdown-item logout" onclick="logout(); return false;">Logout</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+    
+    <div class="hero-section" style="position: relative; left: 0; right: 0;">
+        <img src="/static/lucidpie (3).png" alt="Lucid Pie" class="hero-image">
+        <h1>Understanding, Without the Struggle</h1>
+        <p class="subtitle">Upload your notes to get a clear, exam-ready summary</p>
+        <a href="/generate" class="hero-button">Get Started</a>
+    </div>
+    
+    <div class="logo-section">
+        <p>Trusted by students at</p>
+        <div class="logo-grid">
+            <div class="logo-item">
+                <img src="/static/1.png" alt="Partner Logo">
+            </div>
+            <div class="logo-item">
+                <img src="/static/2.png" alt="Partner Logo">
+            </div>
+            <div class="logo-item">
+                <img src="/static/3.png" alt="Partner Logo">
+            </div>
+            <div class="logo-item">
+                <img src="/static/4.png" alt="Partner Logo">
+            </div>
+            <div class="logo-item">
+                <img src="/static/5.png" alt="Partner Logo">
+            </div>
+            <div class="logo-item">
+                <img src="/static/6.png" alt="Partner Logo">
+            </div>
+            <div class="logo-item">
+                <img src="/static/7.png" alt="Partner Logo">
+            </div>
+            <div class="logo-item">
+                <img src="/static/8.png" alt="Partner Logo">
+            </div>
+            <div class="logo-item">
+                <img src="/static/9.png" alt="Partner Logo">
+            </div>
+            <div class="logo-item">
+                <img src="/static/10.png" alt="Partner Logo">
+            </div>
+            <div class="logo-item">
+                <img src="/static/11.png" alt="Partner Logo">
+            </div>
+            <div class="logo-item">
+                <img src="/static/12.png" alt="Partner Logo">
+            </div>
+            <div class="logo-item">
+                <img src="/static/13.png" alt="Partner Logo">
+            </div>
+            <div class="logo-item">
+                <img src="/static/14.png" alt="Partner Logo">
+            </div>
+        </div>
+    </div>
+    
+    <script src="/static/app.js"></script>
+    <script src="/static/auth.js"></script>
+    <script>
+        // Check authentication status
+        checkAuth();
+        
+        // Hamburger menu toggle
+        const hamburgerMenu = document.getElementById('hamburgerMenu');
+        const navLinks = document.getElementById('navLinks');
+        
+        if (hamburgerMenu && navLinks) {
+            hamburgerMenu.addEventListener('click', function() {
+                hamburgerMenu.classList.toggle('active');
+                navLinks.classList.toggle('active');
+                const isExpanded = hamburgerMenu.classList.contains('active');
+                hamburgerMenu.setAttribute('aria-expanded', isExpanded);
+            });
+            
+            // Close menu when clicking on a link
+            const navLinksItems = navLinks.querySelectorAll('a');
+            navLinksItems.forEach(link => {
+                link.addEventListener('click', function() {
+                    hamburgerMenu.classList.remove('active');
+                    navLinks.classList.remove('active');
+                    hamburgerMenu.setAttribute('aria-expanded', 'false');
+                });
+            });
+            
+            // Close menu when clicking outside
+            document.addEventListener('click', function(event) {
+                const isClickInsideNav = navLinks.contains(event.target) || hamburgerMenu.contains(event.target);
+                if (!isClickInsideNav && navLinks.classList.contains('active')) {
+                    hamburgerMenu.classList.remove('active');
+                    navLinks.classList.remove('active');
+                    hamburgerMenu.setAttribute('aria-expanded', 'false');
+                }
+            });
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="/static/navbar-logo.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <title>Sign Up - LucidPie</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script>
+        // Disable browser's automatic scroll restoration and scroll to top immediately
+        if ('scrollRestoration' in history) {
+            history.scrollRestoration = 'manual';
+        }
+        // Scroll to top immediately - run before page fully loads
+        window.scrollTo(0, 0);
+        document.addEventListener('DOMContentLoaded', function() {
+            window.scrollTo(0, 0);
+            document.documentElement.scrollTop = 0;
+            document.body.scrollTop = 0;
+        });
+    </script>
+    <style>
+        body {
+            background: #f5f2ef !important;
+            background-image: none !important;
+            color: #000000 !important;
+        }
+        body * {
+            color: #000000 !important;
+        }
+        .navbar, .navbar * {
+            background: #ffffff !important;
+        }
+        .navbar .nav-links a:not(#loginLink):not(#signupLink) {
+            color: #000000 !important;
+        }
+        .navbar .nav-links a:not(#loginLink):not(#signupLink).active {
+            color: #000000 !important;
+            font-weight: 600;
+        }
+        .navbar .nav-links a#loginLink {
+            padding: 0.5rem 1.25rem !important;
+            border: 2px solid #000000 !important;
+            border-radius: 6px !important;
+            background: transparent !important;
+            color: #000000 !important;
+            font-weight: 600 !important;
+            margin-left: 0.5rem !important;
+        }
+        .navbar .nav-links a#loginLink:hover {
+            background: #000000 !important;
+            color: #ffffff !important;
+            border-color: #000000 !important;
+        }
+        .navbar .nav-links a#signupLink {
+            color: #ffffff !important;
+        }
+        .auth-footer p, .auth-footer a {
+            color: #000000 !important;
+        }
+        .auth-container, .auth-card, .auth-header h1, .auth-header .subtitle, .form-group label, input[type="text"], input[type="email"], input[type="password"] {
+            color: #000000 !important;
+        }
+        input[type="text"], input[type="email"], input[type="password"] {
+            background: #ffffff !important;
+            border-color: #000000 !important;
+            color: #000000 !important;
+        }
+        input[type="text"]::placeholder, input[type="email"]::placeholder, input[type="password"]::placeholder {
+            color: #666666 !important;
+        }
+        .auth-card {
+            background: #ffffff !important;
+        }
+        .btn-primary {
+            background: #000000 !important;
+            color: #ffffff !important;
+            border: none !important;
+            padding: 14px 24px !important;
+            font-size: 1.1rem !important;
+            font-weight: 600 !important;
+            border-radius: 6px !important;
+            width: 100% !important;
+            display: block !important;
+            text-align: center !important;
+            cursor: pointer !important;
+            transition: all 0.2s ease !important;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1) !important;
+        }
+        .btn-primary:hover {
+            background: #333333 !important;
+            color: #ffffff !important;
+            transform: translateY(-1px) !important;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
+        }
+        .btn-primary:active {
+            transform: translateY(0) !important;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1) !important;
+        }
+        .auth-footer {
+            color: #000000 !important;
+        }
+        .auth-footer p {
+            color: #000000 !important;
+        }
+        .auth-footer a {
+            color: #000000 !important;
+        }
+        .auth-footer a:hover {
+            color: #333333 !important;
+        }
+        .error-message {
+            background: #ffebee !important;
+            color: #f44336 !important;
+            border-color: #f44336 !important;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="/" class="nav-logo" style="display: flex; align-items: center;">
+                <span style="font-size: 2rem; font-weight: 700; color: #000000 !important; font-family: 'Lato', sans-serif; letter-spacing: -0.02em;">LucidPie</span>
+            </a>
+            <button class="hamburger-menu" id="hamburgerMenu" aria-label="Toggle menu" aria-expanded="false">
+                <span></span>
+                <span></span>
+                <span></span>
+            </button>
+            <div class="nav-links" id="navLinks">
+                <a href="/">Home</a>
+                <a href="/about">About</a>
+                <a href="/pricing">Pricing</a>
+                <a href="/generate">Generate</a>
+                <a href="/login" id="loginLink">Login</a>
+                <a href="/signup" class="active" id="signupLink">Sign Up</a>
+                <div class="profile-container" id="profileContainer" style="display: none;">
+                    <div class="profile-circle" id="profileCircle" onclick="toggleProfileDropdown(event)" tabindex="0" role="button" aria-label="User menu" aria-haspopup="true" aria-expanded="false">U</div>
+                    <div class="profile-dropdown" id="profileDropdown">
+                        <div class="profile-dropdown-header">Account</div>
+                        <a href="/dashboard" class="profile-dropdown-item">Dashboard</a>
+                        <a href="/generate" class="profile-dropdown-item">Generate Cheatsheet</a>
+                        <a href="#" class="profile-dropdown-item" id="generationHistoryLink">Generation History</a>
+                        <a href="/pricing" class="profile-dropdown-item">Billing & Subscription</a>
+                        <a href="/about" class="profile-dropdown-item">Help & Support</a>
+                        <a href="#" class="profile-dropdown-item logout" onclick="logout(); return false;">Logout</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+    
+    <div class="auth-container">
+        <div class="auth-card">
+            <div class="auth-header">
+                <h1>LucidPie</h1>
+                <p class="subtitle">Create your account</p>
+            </div>
+            
+            <form id="signupForm" class="auth-form">
+                <!-- OAuth Buttons -->
+                <div class="oauth-buttons" style="margin-bottom: 1.5rem;">
+                    <a href="/auth/google" class="oauth-btn google-btn" style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.75rem; background: #ffffff; border: 2px solid #dadce0; border-radius: 8px; text-decoration: none; color: #000000 !important; font-weight: 600; margin-bottom: 0.75rem; transition: all 0.3s; box-shadow: 0 1px 3px rgba(0,0,0,0.1);" onmouseover="this.style.boxShadow='0 2px 8px rgba(0,0,0,0.15)'; this.style.borderColor='#c0c0c0';" onmouseout="this.style.boxShadow='0 1px 3px rgba(0,0,0,0.1)'; this.style.borderColor='#dadce0';">
+                        <svg width="18" height="18" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.8 2.717v2.258h2.908c1.702-1.567 2.684-3.874 2.684-6.615z"/><path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.96-2.184l-2.908-2.258c-.806.54-1.837.86-3.052.86-2.347 0-4.33-1.584-5.04-3.711H.957v2.332C2.438 15.983 5.482 18 9 18z"/><path fill="#FBBC05" d="M3.96 10.71c-.18-.54-.282-1.117-.282-1.71s.102-1.17.282-1.71V4.958H.957C.347 6.175 0 7.55 0 9s.348 2.825.957 4.042l3.003-2.332z"/><path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0 5.482 0 2.438 2.017.957 4.958L3.96 7.29C4.67 5.163 6.653 3.58 9 3.58z"/></svg>
+                        Continue with Google
+                    </a>
+                    <a href="/auth/facebook" class="oauth-btn facebook-btn" style="display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.75rem; background: #1877F2; border: 2px solid #1877F2; border-radius: 8px; text-decoration: none; color: #ffffff !important; font-weight: 500; transition: all 0.3s;" onmouseover="this.style.boxShadow='0 2px 8px rgba(24,119,242,0.3)'; this.style.background='#166fe5';" onmouseout="this.style.boxShadow='none'; this.style.background='#1877F2';">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="white"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+                        Continue with Facebook
+                    </a>
+                </div>
+                
+                <div style="display: flex; align-items: center; margin: 1.5rem 0;">
+                    <div style="flex: 1; height: 1px; background: #e0e0e0;"></div>
+                    <span style="padding: 0 1rem; color: #666; font-size: 0.9rem;">or</span>
+                    <div style="flex: 1; height: 1px; background: #e0e0e0;"></div>
+                </div>
+                
+                <div class="form-group">
+                    <label for="name">Full Name</label>
+                    <input type="text" id="name" name="name" required placeholder="John Doe">
+                </div>
+                
+                <div class="form-group">
+                    <label for="email">Email</label>
+                    <input type="email" id="email" name="email" required placeholder="your@email.com">
+                </div>
+                
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" name="password" required placeholder="••••••••" minlength="6">
+                </div>
+                
+                <div class="form-group">
+                    <label for="confirmPassword">Confirm Password</label>
+                    <input type="password" id="confirmPassword" name="confirmPassword" required placeholder="••••••••">
+                </div>
+                
+                <div class="form-group" style="margin-top: 1.5rem; margin-bottom: 0; text-align: center;">
+                    <button type="submit" class="btn btn-primary btn-block">Sign Up</button>
+                </div>
+                
+                <div class="auth-footer" style="margin-top: 1.5rem;">
+                    <p>Already have an account? <a href="/login">Login</a></p>
+                    <p><a href="/">← Back to home</a></p>
+                </div>
+            </form>
+            
+            <div id="error" class="error-message" style="display: none;"></div>
+        </div>
+    </div>
+    
+    <script src="/static/auth.js"></script>
+    <script>
+        // Hamburger menu toggle
+        const hamburgerMenu = document.getElementById('hamburgerMenu');
+        const navLinks = document.getElementById('navLinks');
+        
+        if (hamburgerMenu && navLinks) {
+            hamburgerMenu.addEventListener('click', function() {
+                hamburgerMenu.classList.toggle('active');
+                navLinks.classList.toggle('active');
+                const isExpanded = hamburgerMenu.classList.contains('active');
+                hamburgerMenu.setAttribute('aria-expanded', isExpanded);
+            });
+            
+            // Close menu when clicking on a link
+            const navLinksItems = navLinks.querySelectorAll('a');
+            navLinksItems.forEach(link => {
+                link.addEventListener('click', function() {
+                    hamburgerMenu.classList.remove('active');
+                    navLinks.classList.remove('active');
+                    hamburgerMenu.setAttribute('aria-expanded', 'false');
+                });
+            });
+            
+            // Close menu when clicking outside
+            document.addEventListener('click', function(event) {
+                const isClickInsideNav = navLinks.contains(event.target) || hamburgerMenu.contains(event.target);
+                if (!isClickInsideNav && navLinks.classList.contains('active')) {
+                    hamburgerMenu.classList.remove('active');
+                    navLinks.classList.remove('active');
+                    hamburgerMenu.setAttribute('aria-expanded', 'false');
+                }
+            });
+        }
+    </script>
+</body>
+</html>
+

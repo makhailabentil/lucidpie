@@ -1,0 +1,121 @@
+"""
+Database module for storing cheatsheet generations and user data.
+"""
+
+import json
+from pathlib import Path
+from datetime import datetime
+from typing import Dict, List, Optional
+from uuid import uuid4
+
+# Database directory (inside lucidpie folder)
+DB_DIR = Path(__file__).parent / "data"
+DB_DIR.mkdir(exist_ok=True)
+
+# Database files
+GENERATIONS_DB = DB_DIR / "generations.json"
+
+
+def load_generations() -> Dict:
+    """Load generations from database."""
+    if not GENERATIONS_DB.exists():
+        return {}
+    try:
+        with open(GENERATIONS_DB, 'r') as f:
+            return json.load(f)
+    except:
+        return {}
+
+
+def save_generations(generations: Dict):
+    """Save generations to database."""
+    with open(GENERATIONS_DB, 'w') as f:
+        json.dump(generations, f, indent=2)
+
+
+def create_generation(
+    user_id: str,
+    title: str,
+    files: List[str],
+    max_pages: int,
+    output_file: str,
+    session_id: str,
+    is_optimal: bool = False
+) -> Dict:
+    """Create a new generation record."""
+    generations = load_generations()
+    
+    generation_id = str(uuid4())
+    generation = {
+        "generation_id": generation_id,
+        "user_id": user_id,
+        "title": title,
+        "files": files,
+        "file_count": len(files),
+        "max_pages": max_pages,
+        "is_optimal": is_optimal,
+        "output_file": output_file,
+        "session_id": session_id,
+        "created_at": datetime.utcnow().isoformat(),
+        "status": "completed"
+    }
+    
+    # Store by user_id for easy lookup
+    if user_id not in generations:
+        generations[user_id] = []
+    
+    generations[user_id].append(generation)
+    save_generations(generations)
+    
+    return generation
+
+
+def get_user_generations(user_id: str, limit: Optional[int] = None) -> List[Dict]:
+    """Get all generations for a user, sorted by most recent first."""
+    generations = load_generations()
+    
+    if user_id not in generations:
+        return []
+    
+    user_generations = generations[user_id]
+    # Sort by created_at descending (most recent first)
+    user_generations.sort(key=lambda x: x.get("created_at", ""), reverse=True)
+    
+    if limit:
+        return user_generations[:limit]
+    
+    return user_generations
+
+
+def get_generation(user_id: str, generation_id: str) -> Optional[Dict]:
+    """Get a specific generation by ID."""
+    generations = load_generations()
+    
+    if user_id not in generations:
+        return None
+    
+    for gen in generations[user_id]:
+        if gen.get("generation_id") == generation_id:
+            return gen
+    
+    return None
+
+
+def delete_generation(user_id: str, generation_id: str) -> bool:
+    """Delete a generation."""
+    generations = load_generations()
+    
+    if user_id not in generations:
+        return False
+    
+    user_generations = generations[user_id]
+    original_count = len(user_generations)
+    generations[user_id] = [g for g in user_generations if g.get("generation_id") != generation_id]
+    
+    if len(generations[user_id]) < original_count:
+        save_generations(generations)
+        return True
+    
+    return False
+
+

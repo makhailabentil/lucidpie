@@ -1,0 +1,232 @@
+"""
+Authentication and user management for Cheatsheet Generator.
+"""
+
+import hashlib
+import secrets
+from datetime import datetime, timedelta
+from typing import Optional, Dict
+from pathlib import Path
+import json
+import os
+
+# Try to import JWT
+try:
+    import jwt
+    JWT_AVAILABLE = True
+except ImportError:
+    JWT_AVAILABLE = False
+    jwt = None
+
+# JWT secret key (in production, use environment variable)
+JWT_SECRET = os.getenv("JWT_SECRET", secrets.token_urlsafe(32))
+JWT_ALGORITHM = "HS256"
+JWT_EXPIRATION_HOURS = 24 * 7  # 7 days
+
+# User database file (inside lucidpie folder)
+DB_DIR = Path(__file__).parent / "data"
+DB_DIR.mkdir(exist_ok=True)
+USERS_DB = DB_DIR / "users.json"
+CREDITS_DB = DB_DIR / "credits.json"
+
+
+def hash_password(password: str) -> str:
+    """Hash a password using SHA-256."""
+    return hashlib.sha256(password.encode()).hexdigest()
+
+
+def verify_password(password: str, hashed: str) -> bool:
+    """Verify a password against a hash."""
+    return hash_password(password) == hashed
+
+
+def create_token(user_id: str, email: str) -> str:
+    """Create a JWT token for a user."""
+    if not JWT_AVAILABLE:
+        # Fallback: simple token (not secure, but works)
+        return f"{user_id}:{email}:{secrets.token_urlsafe(16)}"
+    
+    payload = {
+        "user_id": user_id,
+        "email": email,
+        "exp": datetime.utcnow() + timedelta(hours=JWT_EXPIRATION_HOURS),
+        "iat": datetime.utcnow()
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+def verify_token(token: str) -> Optional[Dict]:
+    """Verify and decode a JWT token."""
+    if not JWT_AVAILABLE:
+        # Fallback: simple token verification
+        try:
+            parts = token.split(":")
+            if len(parts) >= 2:
+                return {"user_id": parts[0], "email": parts[1]}
+        except:
+            pass
+        return None
+    
+    try:
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+        return payload
+    except jwt.ExpiredSignatureError:
+        return None
+    except jwt.InvalidTokenError:
+        return None
+
+
+def load_users() -> Dict:
+    """Load users from database."""
+    if not USERS_DB.exists():
+        return {}
+    try:
+        with open(USERS_DB, 'r') as f:
+            return json.load(f)
+    except:
+        return {}
+
+
+def save_users(users: Dict):
+    """Save users to database."""
+    with open(USERS_DB, 'w') as f:
+        json.dump(users, f, indent=2)
+
+
+def load_credits() -> Dict:
+    """Load credits from database."""
+    if not CREDITS_DB.exists():
+        return {}
+    try:
+        with open(CREDITS_DB, 'r') as f:
+            return json.load(f)
+    except:
+        return {}
+
+
+def save_credits(credits: Dict):
+    """Save credits to database."""
+    with open(CREDITS_DB, 'w') as f:
+        json.dump(credits, f, indent=2)
+
+
+def create_user(email: str, password: str = None, name: str = "", oauth_provider: str = None, oauth_id: str = None) -> Dict:
+    """Create a new user. Supports both regular and OAuth users."""
+    users = load_users()
+    
+    # Check if user exists by email
+    if email in users:
+        raise ValueError("User already exists")
+    
+    # Create user
+    user_id = secrets.token_urlsafe(16)
+    user_data = {
+        "user_id": user_id,
+        "email": email,
+        "name": name,
+        "created_at": datetime.utcnow().isoformat(),
+        "subscription": "free",
+        "credits": 3,  # Free tier: 3 free generations
+        "auth_method": "oauth" if oauth_provider else "password"
+    }
+    
+    # Add password hash if provided
+    if password:
+        user_data["password_hash"] = hash_password(password)
+    
+    # Add OAuth info if provided
+    if oauth_provider and oauth_id:
+        user_data["oauth_provider"] = oauth_provider
+        user_data["oauth_id"] = oauth_id
+    
+    users[email] = user_data
+    save_users(users)
+    
+    # Initialize credits
+    credits = load_credits()
+    credits[user_id] = {
+        "total_credits": 3,
+        "used_credits": 0,
+        "remaining_credits": 3,
+        "last_updated": datetime.utcnow().isoformat()
+    }
+    save_credits(credits)
+    
+    return users[email]
+
+
+def find_user_by_oauth(oauth_provider: str, oauth_id: str) -> Optional[Dict]:
+    """Find a user by OAuth provider and ID."""
+    users = load_users()
+    
+    for email, user in users.items():
+        if user.get("oauth_provider") == oauth_provider and user.get("oauth_id") == oauth_id:
+            return user
+    
+    return None
+
+
+def find_user_by_email(email: str) -> Optional[Dict]:
+    """Find a user by email."""
+    users = load_users()
+    return users.get(email)
+
+
+def authenticate_user(email: str, password: str) -> Optional[Dict]:
+    """Authenticate a user and return user data."""
+    users = load_users()
+    
+    if email not in users:
+        return None
+    
+    user = users[email]
+    if not verify_password(password, user["password_hash"]):
+        return None
+    
+    return user
+
+
+def get_user_credits(user_id: str) -> int:
+    """Get remaining credits for a user."""
+    credits = load_credits()
+    if user_id not in credits:
+        return 0
+    return credits[user_id].get("remaining_credits", 0)
+
+
+def use_credit(user_id: str) -> bool:
+    """Use one credit for a user. Returns True if successful."""
+    credits = load_credits()
+    
+    if user_id not in credits:
+        return False
+    
+    if credits[user_id]["remaining_credits"] <= 0:
+        return False
+    
+    credits[user_id]["remaining_credits"] -= 1
+    credits[user_id]["used_credits"] += 1
+    credits[user_id]["last_updated"] = datetime.utcnow().isoformat()
+    
+    save_credits(credits)
+    return True
+
+
+def add_credits(user_id: str, amount: int):
+    """Add credits to a user."""
+    credits = load_credits()
+    
+    if user_id not in credits:
+        credits[user_id] = {
+            "total_credits": amount,
+            "used_credits": 0,
+            "remaining_credits": amount,
+            "last_updated": datetime.utcnow().isoformat()
+        }
+    else:
+        credits[user_id]["total_credits"] += amount
+        credits[user_id]["remaining_credits"] += amount
+        credits[user_id]["last_updated"] = datetime.utcnow().isoformat()
+    
+    save_credits(credits)
+

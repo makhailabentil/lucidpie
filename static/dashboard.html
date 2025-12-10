@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="/static/navbar-logo.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <title>Dashboard - LucidPie</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script>
+        // Disable browser's automatic scroll restoration and scroll to top immediately
+        if ('scrollRestoration' in history) {
+            history.scrollRestoration = 'manual';
+        }
+        // Scroll to top immediately - run before page fully loads
+        window.scrollTo(0, 0);
+        document.addEventListener('DOMContentLoaded', function() {
+            window.scrollTo(0, 0);
+            document.documentElement.scrollTop = 0;
+            document.body.scrollTop = 0;
+        });
+    </script>
+    <style>
+        html {
+            scrollbar-gutter: stable;
+        }
+        body {
+            background: #f5f2ef !important;
+            background-image: none !important;
+            color: #000000 !important;
+        }
+        body * {
+            color: #000000 !important;
+        }
+        .navbar, .navbar * {
+            background: #ffffff !important;
+        }
+        .navbar .nav-links a:not(#loginLink):not(#signupLink) {
+            color: #000000 !important;
+        }
+        .navbar .nav-links a:not(#loginLink):not(#signupLink).active {
+            color: #000000 !important;
+            font-weight: 600;
+        }
+        .navbar .nav-links a#loginLink {
+            padding: 0.4rem 1rem !important;
+            border: 2px solid #000000 !important;
+            border-radius: 5px !important;
+            background: transparent !important;
+            color: #000000 !important;
+            font-weight: 600 !important;
+            font-size: 0.9rem !important;
+            margin-left: 0.5rem !important;
+        }
+        .navbar .nav-links a#loginLink:hover {
+            background: #000000 !important;
+            color: #ffffff !important;
+            border-color: #000000 !important;
+        }
+        .navbar .nav-links a#signupLink {
+            color: #ffffff !important;
+        }
+        .container, .dashboard-header h1, .dashboard-header .subtitle, .dashboard-card, .dashboard-card h3, .dashboard-card * {
+            color: #000000 !important;
+        }
+        .dashboard-card {
+            background: #ffffff !important;
+            border: 1px solid #e0e0e0 !important;
+        }
+        .dashboard-header h1 {
+            color: #000000 !important;
+        }
+        .dashboard-header .subtitle {
+            color: #666666 !important;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="/" class="nav-logo" style="display: flex; align-items: center;">
+                <span style="font-size: 2rem; font-weight: 700; color: #000000 !important; font-family: 'Lato', sans-serif; letter-spacing: -0.02em;">LucidPie</span>
+            </a>
+            <button class="hamburger-menu" id="hamburgerMenu" aria-label="Toggle menu" aria-expanded="false">
+                <span></span>
+                <span></span>
+                <span></span>
+            </button>
+            <div class="nav-links" id="navLinks">
+                <a href="/">Home</a>
+                <a href="/about">About</a>
+                <a href="/pricing">Pricing</a>
+                <a href="/generate">Generate</a>
+                <a href="/login" id="loginLink" style="display: none;">Login</a>
+                <a href="/signup" id="signupLink" style="display: none;">Sign Up</a>
+                <div class="profile-container" id="profileContainer" style="display: block;">
+                    <div class="profile-circle" id="profileCircle" onclick="toggleProfileDropdown(event)" tabindex="0" role="button" aria-label="User menu" aria-haspopup="true" aria-expanded="false">U</div>
+                    <div class="profile-dropdown" id="profileDropdown">
+                        <div class="profile-dropdown-header">Account</div>
+                        <a href="/dashboard" class="profile-dropdown-item">Dashboard</a>
+                        <a href="/generate" class="profile-dropdown-item">Generate Cheatsheet</a>
+                        <a href="#" class="profile-dropdown-item" id="generationHistoryLink">Generation History</a>
+                        <a href="/pricing" class="profile-dropdown-item">Billing & Subscription</a>
+                        <a href="/about" class="profile-dropdown-item">Help & Support</a>
+                        <a href="#" class="profile-dropdown-item logout" onclick="logout(); return false;">Logout</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+    
+    <div class="container">
+        <h2 style="font-size: 1.6rem; font-weight: 600; color: #000000 !important; text-align: center; margin: 0 0 1.5rem 0;">LucidPie</h2>
+        <div class="dashboard-header">
+            <h1>Welcome back, <span id="userName">User</span>!</h1>
+            <p class="subtitle">Manage your account and generate cheatsheets</p>
+        </div>
+        
+        <div class="dashboard-grid">
+            <div class="dashboard-card">
+                <h3>Credits</h3>
+                <div class="credit-display">
+                    <span class="credit-number" id="remainingCredits">0</span>
+                    <span class="credit-label">remaining</span>
+                </div>
+                <div style="display: flex; justify-content: center; margin-top: 1.5rem;">
+                    <a href="/pricing" class="btn btn-primary btn-small" style="color: #ffffff !important; text-align: center;">Buy More Credits</a>
+                </div>
+            </div>
+            
+            <div class="dashboard-card">
+                <h3>Quick Actions</h3>
+                <div class="action-buttons">
+                    <a href="/" class="btn btn-primary btn-block">Generate Cheatsheet</a>
+                    <a href="/pricing" class="btn btn-outline btn-block">View Pricing</a>
+                </div>
+            </div>
+            
+            <div class="dashboard-card">
+                <h3>Account Info</h3>
+                <div class="account-info">
+                    <p><strong>Email:</strong> <span id="userEmail">-</span></p>
+                    <p><strong>Plan:</strong> <span id="userPlan">Free</span></p>
+                    <p><strong>Total Generated:</strong> <span id="totalGenerated">0</span> cheatsheets</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="/static/app.js"></script>
+    <script>
+        async function loadDashboard() {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                window.location.href = '/login';
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/user/me', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                if (response.status === 401) {
+                    localStorage.removeItem('token');
+                    window.location.href = '/login';
+                    return;
+                }
+                
+                const data = await response.json();
+                document.getElementById('userName').textContent = data.name || data.email;
+                document.getElementById('userEmail').textContent = data.email;
+                document.getElementById('userPlan').textContent = data.subscription || 'Free';
+                document.getElementById('remainingCredits').textContent = data.credits || 0;
+                document.getElementById('totalGenerated').textContent = data.total_generated || 0;
+            } catch (error) {
+                console.error('Error loading dashboard:', error);
+            }
+        }
+        
+        loadDashboard();
+        
+        // Hamburger menu toggle
+        const hamburgerMenu = document.getElementById('hamburgerMenu');
+        const navLinks = document.getElementById('navLinks');
+        
+        if (hamburgerMenu && navLinks) {
+            hamburgerMenu.addEventListener('click', function() {
+                hamburgerMenu.classList.toggle('active');
+                navLinks.classList.toggle('active');
+                const isExpanded = hamburgerMenu.classList.contains('active');
+                hamburgerMenu.setAttribute('aria-expanded', isExpanded);
+            });
+            
+            // Close menu when clicking on a link
+            const navLinksItems = navLinks.querySelectorAll('a');
+            navLinksItems.forEach(link => {
+                link.addEventListener('click', function() {
+                    hamburgerMenu.classList.remove('active');
+                    navLinks.classList.remove('active');
+                    hamburgerMenu.setAttribute('aria-expanded', 'false');
+                });
+            });
+            
+            // Close menu when clicking outside
+            document.addEventListener('click', function(event) {
+                const isClickInsideNav = navLinks.contains(event.target) || hamburgerMenu.contains(event.target);
+                if (!isClickInsideNav && navLinks.classList.contains('active')) {
+                    hamburgerMenu.classList.remove('active');
+                    navLinks.classList.remove('active');
+                    hamburgerMenu.setAttribute('aria-expanded', 'false');
+                }
+            });
+        }
+    </script>
+</body>
+</html>
+

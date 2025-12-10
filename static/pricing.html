@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="/static/navbar-logo.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <title>Pricing - LucidPie</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script>
+        // Disable browser's automatic scroll restoration and scroll to top immediately
+        if ('scrollRestoration' in history) {
+            history.scrollRestoration = 'manual';
+        }
+        // Scroll to top immediately - run before page fully loads
+        window.scrollTo(0, 0);
+        document.addEventListener('DOMContentLoaded', function() {
+            window.scrollTo(0, 0);
+            document.documentElement.scrollTop = 0;
+            document.body.scrollTop = 0;
+        });
+    </script>
+    <style>
+        html {
+            scrollbar-gutter: stable;
+        }
+        body {
+            background: #f5f2ef !important;
+            background-image: none !important;
+            color: #000000 !important;
+            scrollbar-gutter: stable;
+        }
+        body * {
+            color: #000000 !important;
+        }
+        .navbar, .navbar * {
+            background: #ffffff !important;
+        }
+        .hamburger-menu {
+            display: none !important;
+        }
+        .hamburger-menu span {
+            background: #000000 !important;
+        }
+        @media (max-width: 768px) {
+            .hamburger-menu {
+                display: block !important;
+                width: 24px !important;
+                height: 18px !important;
+                position: relative !important;
+                z-index: 1001 !important;
+            }
+            .hamburger-menu span {
+                background: #000000 !important;
+            }
+        }
+        .navbar .nav-links a:not(#loginLink):not(#signupLink) {
+            color: #000000 !important;
+        }
+        .navbar .nav-links a:not(#loginLink):not(#signupLink).active {
+            color: #000000 !important;
+            font-weight: 600;
+        }
+        .navbar .nav-links a#loginLink {
+            padding: 0.5rem 1.25rem !important;
+            border: 2px solid #000000 !important;
+            border-radius: 6px !important;
+            background: transparent !important;
+            color: #000000 !important;
+            font-weight: 600 !important;
+            margin-left: 0.5rem !important;
+        }
+        .navbar .nav-links a#loginLink:hover {
+            background: #000000 !important;
+            color: #ffffff !important;
+            border-color: #000000 !important;
+        }
+        .navbar .nav-links a#signupLink {
+            color: #ffffff !important;
+        }
+        .container {
+            color: #000000 !important;
+        }
+        .pricing-card {
+            background: #ffffff !important;
+            color: #000000 !important;
+        }
+        .pricing-card *, .pricing-card h3, .pricing-card ul, .pricing-card li, .pricing-card .price, .pricing-card .period {
+            color: #000000 !important;
+        }
+        .pricing-header h1, .pricing-header .subtitle {
+            color: #000000 !important;
+        }
+        .pricing-footer {
+            color: #000000 !important;
+        }
+        .pricing-badge {
+            background: #000000 !important;
+            color: #ffffff !important;
+        }
+        .btn-primary {
+            background: #000000 !important;
+            color: #ffffff !important;
+            border-color: #000000 !important;
+        }
+        .btn-primary:hover {
+            background: #333333 !important;
+            border-color: #333333 !important;
+        }
+        .btn-outline {
+            border-color: #000000 !important;
+            color: #000000 !important;
+        }
+        .btn-outline:hover {
+            background: #000000 !important;
+            color: #ffffff !important;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="/" class="nav-logo" style="display: flex; align-items: center;">
+                <span style="font-size: 2rem; font-weight: 700; color: #000000 !important; font-family: 'Lato', sans-serif; letter-spacing: -0.02em;">LucidPie</span>
+            </a>
+            <button class="hamburger-menu" id="hamburgerMenu" aria-label="Toggle menu" aria-expanded="false">
+                <span></span>
+                <span></span>
+                <span></span>
+            </button>
+            <div class="nav-links" id="navLinks">
+                <a href="/">Home</a>
+                <a href="/about">About</a>
+                <a href="/pricing" class="active">Pricing</a>
+                <a href="/generate">Generate</a>
+                <a href="/login" id="loginLink">Login</a>
+                <a href="/signup" id="signupLink">Sign Up</a>
+                <div class="profile-container" id="profileContainer" style="display: none;">
+                    <div class="profile-circle" id="profileCircle" onclick="toggleProfileDropdown(event)" tabindex="0" role="button" aria-label="User menu" aria-haspopup="true" aria-expanded="false">U</div>
+                    <div class="profile-dropdown" id="profileDropdown">
+                        <div class="profile-dropdown-header">Account</div>
+                        <a href="/dashboard" class="profile-dropdown-item">Dashboard</a>
+                        <a href="/generate" class="profile-dropdown-item">Generate Cheatsheet</a>
+                        <a href="#" class="profile-dropdown-item" id="generationHistoryLink">Generation History</a>
+                        <a href="/pricing" class="profile-dropdown-item">Billing & Subscription</a>
+                        <a href="/about" class="profile-dropdown-item">Help & Support</a>
+                        <a href="#" class="profile-dropdown-item logout" onclick="logout(); return false;">Logout</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </nav>
+    
+    <div class="container">
+        <div class="pricing-header">
+            <h1>Choose Your Plan</h1>
+            <p class="subtitle" style="font-size: 1.4rem; color: #666666; font-weight: 400; letter-spacing: 0.01em; line-height: 1.5; margin: 0.5rem 0 1rem 0;">Understanding, Without the Struggle</p>
+            <p class="subtitle">Choose the plan that fits your study needs. All plans include AI-powered extraction, multiple export formats, and unlimited page customization.</p>
+        </div>
+        
+        <div class="pricing-grid">
+            <div class="pricing-card">
+                <div class="pricing-badge">Try It</div>
+                <h3>Single Use</h3>
+                <div class="pricing-price">
+                    <span class="price">$1.99</span>
+                    <span class="period">one-time</span>
+                </div>
+                <ul class="pricing-features">
+                    <li>1 cheatsheet generation</li>
+                    <li>AI-powered understanding & extraction</li>
+                    <li>LaTeX, PDF, and DOCX export</li>
+                    <li>Customizable page count</li>
+                    <li>Perfect for trying LucidPie</li>
+                </ul>
+                <button class="btn btn-primary" onclick="purchasePlan('single')">Get Started</button>
+            </div>
+            
+            <div class="pricing-card featured">
+                <div class="pricing-badge popular">Most Popular</div>
+                <h3>Starter</h3>
+                <div class="pricing-price">
+                    <span class="price">$4.99</span>
+                    <span class="period">one-time</span>
+                </div>
+                <ul class="pricing-features">
+                    <li>5 cheatsheet generations</li>
+                    <li>AI-powered understanding & extraction</li>
+                    <li>LaTeX, PDF, and DOCX export</li>
+                    <li>Customizable page count</li>
+                    <li>Save 50% vs single use</li>
+                    <li>Best for a semester</li>
+                </ul>
+                <button class="btn btn-primary" onclick="purchasePlan('starter')">Get Started</button>
+            </div>
+            
+            <div class="pricing-card">
+                <div class="pricing-badge">Best Value</div>
+                <h3>Pro</h3>
+                <div class="pricing-price">
+                    <span class="price">$9.99</span>
+                    <span class="period">/month</span>
+                </div>
+                <ul class="pricing-features">
+                    <li>20 generations per month</li>
+                    <li>AI-powered understanding & extraction</li>
+                    <li>LaTeX, PDF, and DOCX export</li>
+                    <li>Customizable page count</li>
+                    <li>Cancel anytime</li>
+                    <li>Perfect for active students</li>
+                </ul>
+                <button class="btn btn-primary" onclick="purchasePlan('pro')">Get Started</button>
+            </div>
+            
+            <div class="pricing-card">
+                <div class="pricing-badge">Unlimited</div>
+                <h3>Unlimited</h3>
+                <div class="pricing-price">
+                    <span class="price">$14.99</span>
+                    <span class="period">/month</span>
+                </div>
+                <ul class="pricing-features">
+                    <li>Unlimited generations</li>
+                    <li>AI-powered understanding & extraction</li>
+                    <li>LaTeX, PDF, and DOCX export</li>
+                    <li>Customizable page count</li>
+                    <li>Cancel anytime</li>
+                    <li>For serious students</li>
+                </ul>
+                <button class="btn btn-primary" onclick="purchasePlan('unlimited')">Get Started</button>
+            </div>
+        </div>
+        
+        <div class="pricing-footer">
+            <p>All plans include: AI-powered content understanding, LaTeX/PDF/DOCX export, and comprehensive cheatsheet generation. No hidden fees. Cancel anytime.</p>
+        </div>
+    </div>
+    
+    <script src="/static/app.js"></script>
+    <script>
+        async function purchasePlan(planId) {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                // Redirect to login with return URL to come back to pricing
+                const returnUrl = encodeURIComponent(`/pricing?plan=${planId}`);
+                window.location.href = `/login?return=${returnUrl}`;
+                return;
+            }
+            
+            // Disable button to prevent double-clicking
+            const button = event.target;
+            button.disabled = true;
+            button.textContent = 'Processing...';
+            
+            try {
+                // Create PayPal order
+                const response = await fetch('/api/payment/create-order', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/x-www-form-urlencoded'
+                    },
+                    body: `plan_id=${encodeURIComponent(planId)}`
+                });
+                
+                if (!response.ok) {
+                    const error = await response.json().catch(() => ({ detail: 'Failed to create order' }));
+                    alert('Error: ' + (error.detail || 'Failed to create payment order'));
+                    button.disabled = false;
+                    button.textContent = 'Buy Now';
+                    return;
+                }
+                
+                const data = await response.json();
+                
+                // Redirect to PayPal approval page
+                if (data.approval_url) {
+                    window.location.href = data.approval_url;
+                } else {
+                    throw new Error('No approval URL received');
+                }
+            } catch (error) {
+                console.error('Payment error:', error);
+                alert('An error occurred. Please try again.');
+                button.disabled = false;
+                button.textContent = 'Buy Now';
+            }
+        }
+        
+        // Check auth status
+        checkAuth();
+        
+        // Check if user just logged in and was trying to purchase a plan
+        const urlParams = new URLSearchParams(window.location.search);
+        const planParam = urlParams.get('plan');
+        if (planParam && localStorage.getItem('token')) {
+            // User is now logged in and has a plan parameter - they can proceed
+            // Optionally show a message or auto-trigger purchase
+            // For now, we'll just let them click the button again
+        }
+        
+        // Show payment status messages
+        if (urlParams.get('payment') === 'success') {
+            alert('Payment successful! Credits have been added to your account.');
+        } else if (urlParams.get('payment') === 'failed') {
+            alert('Payment failed. Please try again.');
+        } else if (urlParams.get('payment') === 'error') {
+            alert('An error occurred processing your payment. Please contact support.');
+        } else if (urlParams.get('cancelled') === 'true') {
+            // User cancelled payment - no message needed
+        }
+        
+        // Hamburger menu toggle
+        const hamburgerMenu = document.getElementById('hamburgerMenu');
+        const navLinks = document.getElementById('navLinks');
+        
+        if (hamburgerMenu && navLinks) {
+            hamburgerMenu.addEventListener('click', function() {
+                hamburgerMenu.classList.toggle('active');
+                navLinks.classList.toggle('active');
+                const isExpanded = hamburgerMenu.classList.contains('active');
+                hamburgerMenu.setAttribute('aria-expanded', isExpanded);
+            });
+            
+            // Close menu when clicking on a link
+            const navLinksItems = navLinks.querySelectorAll('a');
+            navLinksItems.forEach(link => {
+                link.addEventListener('click', function() {
+                    hamburgerMenu.classList.remove('active');
+                    navLinks.classList.remove('active');
+                    hamburgerMenu.setAttribute('aria-expanded', 'false');
+                });
+            });
+            
+            // Close menu when clicking outside
+            document.addEventListener('click', function(event) {
+                const isClickInsideNav = navLinks.contains(event.target) || hamburgerMenu.contains(event.target);
+                if (!isClickInsideNav && navLinks.classList.contains('active')) {
+                    hamburgerMenu.classList.remove('active');
+                    navLinks.classList.remove('active');
+                    hamburgerMenu.setAttribute('aria-expanded', 'false');
+                }
+            });
+        }
+    </script>
+</body>
+</html>
+
