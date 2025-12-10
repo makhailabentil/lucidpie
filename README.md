@@ -2,6 +2,10 @@
 
 **Understanding, Without the Struggle**
 
+<div align="center">
+  <img src="static/lucidpie (3).png" alt="LucidPie Character" width="300" />
+</div>
+
 AI-powered study cheatsheet generator that transforms your notes into exam-ready summaries. Upload PDFs, docs, images, or text files and get beautifully formatted study guides in minutes.
 
 ## Features
