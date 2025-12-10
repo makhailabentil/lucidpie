@@ -288,8 +288,20 @@
     </div>
     
     <footer style="text-align: center; padding: 2rem 1rem; margin-top: 3rem; color: #666; font-size: 0.9rem; border-top: 1px solid rgba(0,0,0,0.1);">
-        <p style="margin: 0;">© 2025 Bentil Intelligent Systems LLC. All rights reserved.</p>
+        <p style="margin: 0; white-space: nowrap;">© 2025 Bentil Intelligent Systems LLC. All rights reserved.</p>
     </footer>
+    <style>
+        @media (max-width: 768px) {
+            footer p {
+                font-size: 0.75rem !important;
+            }
+        }
+        @media (max-width: 480px) {
+            footer p {
+                font-size: 0.65rem !important;
+            }
+        }
+    </style>
     
     <script src="/static/app.js"></script>
     <script src="/static/auth.js"></script>
