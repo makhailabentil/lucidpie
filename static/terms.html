@@ -50,14 +50,24 @@
         }
         .content-container h2 {
             font-size: 1.5rem;
-            margin-top: 2rem;
+            margin-top: 2.5rem;
             margin-bottom: 1rem;
             color: #000;
+            border-bottom: 2px solid #e0e0e0;
+            padding-bottom: 0.5rem;
+            scroll-margin-top: 100px;
         }
         .content-container h3 {
             font-size: 1.2rem;
             margin-top: 1.5rem;
             margin-bottom: 0.75rem;
+            color: #000;
+            scroll-margin-top: 100px;
+        }
+        .content-container h4 {
+            font-size: 1.1rem;
+            margin-top: 1rem;
+            margin-bottom: 0.5rem;
             color: #000;
         }
         .content-container p {
@@ -65,7 +75,7 @@
             margin-bottom: 1rem;
             color: #333;
         }
-        .content-container ul {
+        .content-container ul, .content-container ol {
             margin-left: 2rem;
             margin-bottom: 1rem;
         }
@@ -77,12 +87,65 @@
         .content-container strong {
             color: #000;
         }
+        .content-container a {
+            color: #0066cc;
+            text-decoration: underline;
+        }
+        .content-container a:hover {
+            color: #004499;
+        }
+        .intro-box {
+            background: #f5f5f5;
+            border-left: 4px solid #0066cc;
+            padding: 1.5rem;
+            margin: 2rem 0;
+            border-radius: 4px;
+        }
+        .table-of-contents {
+            background: #f9f9f9;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 2rem;
+            margin: 2rem 0;
+        }
+        .table-of-contents h3 {
+            margin-top: 0;
+            margin-bottom: 1rem;
+            color: #000;
+            border-bottom: none;
+        }
+        .table-of-contents ul {
+            list-style: none;
+            margin-left: 0;
+        }
+        .table-of-contents li {
+            margin-bottom: 0.75rem;
+        }
+        .table-of-contents a {
+            color: #0066cc;
+            text-decoration: none;
+            font-weight: 500;
+        }
+        .table-of-contents a:hover {
+            color: #004499;
+            text-decoration: underline;
+        }
+        .table-of-contents .toc-level-2 {
+            margin-left: 1rem;
+        }
+        .table-of-contents .toc-level-3 {
+            margin-left: 2rem;
+            font-size: 0.95em;
+        }
         @media (max-width: 768px) {
             .content-container {
                 padding: 2rem 1.5rem;
             }
             .content-container h1 {
                 font-size: 2rem;
+            }
+            .table-of-contents {
+                padding: 1.5rem;
             }
         }
     </style>
@@ -115,122 +178,259 @@
         <p><strong>Last Updated: January 2025</strong></p>
         <p><strong>Effective Date: January 2025</strong></p>
         
-        <p>These Terms of Service ("Terms") constitute a legally binding agreement between you ("User," "you," or "your") and Bentil Intelligent Systems LLC ("Company," "we," "our," or "us") governing your access to and use of the LucidPie website, service, and related applications (collectively, the "Service").</p>
+        <div class="intro-box">
+            <p><strong>Introduction</strong></p>
+            <p>These Terms of Service ("Terms," "Agreement," or "Terms of Service") constitute a legally binding agreement between you ("User," "you," or "your") and Bentil Intelligent Systems LLC ("Company," "we," "our," or "us") governing your access to and use of the LucidPie website, mobile application, API, and related services (collectively, the "Service").</p>
+            <p><strong>PLEASE READ THESE TERMS CAREFULLY BEFORE USING THE SERVICE.</strong> By accessing, browsing, downloading, installing, or using the Service in any manner, you acknowledge that you have read, understood, and agree to be bound by these Terms and our Privacy Policy, which is incorporated herein by reference. If you do not agree to these Terms, you must not access or use the Service.</p>
+        </div>
+
+        <div class="table-of-contents">
+            <h3>Table of Contents</h3>
+            <ul>
+                <li><a href="#acceptance">1. Acceptance of Terms</a></li>
+                <li><a href="#description">2. Description of Service</a></li>
+                <li><a href="#account">3. Account Registration and Security</a>
+                    <ul class="toc-level-2">
+                        <li><a href="#account-creation">3.1 Account Creation</a></li>
+                        <li><a href="#account-termination">3.2 Account Termination</a></li>
+                        <li><a href="#account-responsibility">3.3 Account Responsibility</a></li>
+                    </ul>
+                </li>
+                <li><a href="#user-content">4. User Content and License</a>
+                    <ul class="toc-level-2">
+                        <li><a href="#your-content">4.1 Your Content</a></li>
+                        <li><a href="#license-to-us">4.2 License to Us</a></li>
+                        <li><a href="#generated-content">4.3 Generated Content</a></li>
+                        <li><a href="#content-removal">4.4 Content Removal</a></li>
+                    </ul>
+                </li>
+                <li><a href="#payment">5. Payment Terms and Credits</a>
+                    <ul class="toc-level-2">
+                        <li><a href="#credit-system">5.1 Credit System</a></li>
+                        <li><a href="#pricing-payment">5.2 Pricing and Payment</a></li>
+                        <li><a href="#refund-policy">5.3 Refund Policy</a></li>
+                        <li><a href="#credit-expiration">5.4 Credit Expiration</a></li>
+                    </ul>
+                </li>
+                <li><a href="#prohibited">6. Prohibited Uses</a></li>
+                <li><a href="#intellectual-property">7. Intellectual Property Rights</a>
+                    <ul class="toc-level-2">
+                        <li><a href="#our-ip">7.1 Our Intellectual Property</a></li>
+                        <li><a href="#trademarks">7.2 Trademarks</a></li>
+                        <li><a href="#user-ip">7.3 Your Intellectual Property</a></li>
+                    </ul>
+                </li>
+                <li><a href="#disclaimers">8. Disclaimers and Warranties</a></li>
+                <li><a href="#limitation-liability">9. Limitation of Liability</a></li>
+                <li><a href="#indemnification">10. Indemnification</a></li>
+                <li><a href="#dispute-resolution">11. Dispute Resolution and Governing Law</a>
+                    <ul class="toc-level-2">
+                        <li><a href="#governing-law">11.1 Governing Law</a></li>
+                        <li><a href="#arbitration">11.2 Dispute Resolution</a></li>
+                    </ul>
+                </li>
+                <li><a href="#service-availability">12. Service Availability and Modifications</a></li>
+                <li><a href="#force-majeure">13. Force Majeure</a></li>
+                <li><a href="#export">14. Export Restrictions</a></li>
+                <li><a href="#changes">15. Changes to Terms</a></li>
+                <li><a href="#severability">16. Severability</a></li>
+                <li><a href="#entire-agreement">17. Entire Agreement</a></li>
+                <li><a href="#waiver">18. Waiver</a></li>
+                <li><a href="#assignment">19. Assignment</a></li>
+                <li><a href="#contact">20. Contact Information</a></li>
+            </ul>
+        </div>
         
-        <p><strong>PLEASE READ THESE TERMS CAREFULLY BEFORE USING THE SERVICE.</strong> By accessing, browsing, or using the Service in any manner, you acknowledge that you have read, understood, and agree to be bound by these Terms and our Privacy Policy, which is incorporated herein by reference. If you do not agree to these Terms, you must not access or use the Service.</p>
-        
-        <h2>1. Acceptance of Terms</h2>
+        <h2 id="acceptance">1. Acceptance of Terms</h2>
         <p>By creating an account, accessing, downloading, installing, or using the Service, you represent and warrant that:</p>
         <ul>
             <li>You are at least 13 years of age (or the age of majority in your jurisdiction, whichever is higher)</li>
             <li>You have the legal capacity and authority to enter into these Terms</li>
             <li>You will comply with all applicable laws and regulations</li>
             <li>All information you provide is accurate, current, and complete</li>
+            <li>You are not located in a country that is subject to a U.S. Government embargo or that has been designated by the U.S. Government as a "terrorist supporting" country</li>
+            <li>You are not listed on any U.S. Government list of prohibited or restricted parties</li>
         </ul>
-        <p>If you are using the Service on behalf of an organization, you represent that you have authority to bind that organization to these Terms.</p>
+        <p>If you are using the Service on behalf of an organization, you represent and warrant that you have authority to bind that organization to these Terms, and the terms "you" and "your" will refer to both you and the organization.</p>
+        <p>If you do not meet these requirements, you must not access or use the Service.</p>
         
-        <h2>2. Description of Service</h2>
-        <p>LucidPie is an AI-powered educational technology platform that generates study cheatsheets, summaries, and study materials from user-uploaded documents. The Service uses artificial intelligence and machine learning technologies to process, analyze, and organize educational content. We provide tools to help students and educators create organized, exam-ready summaries of course materials.</p>
-        <p><strong>The Service is provided for educational and study purposes only.</strong> We do not guarantee the accuracy, completeness, or suitability of generated content for any specific purpose.</p>
+        <h2 id="description">2. Description of Service</h2>
+        <p>LucidPie is an AI-powered educational technology platform that generates study cheatsheets, summaries, and study materials from user-uploaded documents. The Service uses artificial intelligence and machine learning technologies, including but not limited to natural language processing, document analysis, and content generation, to process, analyze, and organize educational content.</p>
+        <p>We provide tools to help students and educators create organized, exam-ready summaries of course materials. The Service supports various file formats including PDF, DOCX, PPTX, images (PNG, JPG, JPEG), text files, and Markdown files.</p>
+        <p><strong>The Service is provided for educational and study purposes only.</strong> We do not guarantee the accuracy, completeness, or suitability of generated content for any specific purpose. Generated content is created using AI technology and may contain errors, inaccuracies, or omissions. You are solely responsible for reviewing, verifying, and using generated content at your own risk.</p>
+        <p>We reserve the right to modify, suspend, or discontinue any aspect of the Service at any time, with or without notice. We do not guarantee that the Service will be available at all times or that it will be free from errors, defects, or interruptions.</p>
         
-        <h2>3. Account Registration and Security</h2>
-        <h3>3.1 Account Creation</h3>
-        <p>To access certain features of the Service, you must create an account. You agree to:</p>
+        <h2 id="account">3. Account Registration and Security</h2>
+        
+        <h3 id="account-creation">3.1 Account Creation</h3>
+        <p>To access certain features of the Service, you must create an account. When creating an account, you agree to:</p>
         <ul>
             <li>Provide accurate, current, and complete information during registration</li>
-            <li>Maintain and promptly update your account information</li>
-            <li>Maintain the security and confidentiality of your account credentials</li>
-            <li>Accept responsibility for all activities that occur under your account</li>
-            <li>Notify us immediately of any unauthorized use of your account</li>
+            <li>Maintain and promptly update your account information to keep it accurate, current, and complete</li>
+            <li>Maintain the security and confidentiality of your account credentials, including your password</li>
+            <li>Accept responsibility for all activities that occur under your account, whether authorized or not</li>
+            <li>Notify us immediately of any unauthorized use of your account or any other breach of security</li>
             <li>Not share your account credentials with any third party</li>
+            <li>Not create multiple accounts to circumvent usage limits or restrictions</li>
+            <li>Not use another user's account without their express permission</li>
         </ul>
+        <p>You are solely responsible for maintaining the confidentiality of your account credentials and for all activities that occur under your account. We are not liable for any loss or damage arising from your failure to comply with this section.</p>
         
-        <h3>3.2 Account Termination</h3>
+        <h3 id="account-termination">3.2 Account Termination</h3>
         <p>We reserve the right, in our sole discretion, to suspend, terminate, or delete your account at any time, with or without notice, for any reason, including but not limited to:</p>
         <ul>
-            <li>Violation of these Terms</li>
+            <li>Violation of these Terms or our Privacy Policy</li>
             <li>Fraudulent, abusive, or illegal activity</li>
-            <li>Extended periods of inactivity</li>
-            <li>Non-payment of fees</li>
-            <li>Any other reason we deem necessary to protect the Service or other users</li>
+            <li>Extended periods of inactivity (typically 12 months or more)</li>
+            <li>Non-payment of fees or charges</li>
+            <li>Request by law enforcement or government agencies</li>
+            <li>Discontinuation or material modification of the Service</li>
+            <li>Any other reason we deem necessary to protect the Service, other users, or our rights</li>
         </ul>
-        <p>You may terminate your account at any time by contacting us. Upon termination, your right to use the Service will immediately cease, and we may delete your account and associated data in accordance with our Privacy Policy.</p>
+        <p>You may terminate your account at any time by contacting us at <a href="mailto:bentilintelligentsystems@gmail.com">bentilintelligentsystems@gmail.com</a>. Upon termination:</p>
+        <ul>
+            <li>Your right to use the Service will immediately cease</li>
+            <li>We may delete your account and associated data in accordance with our Privacy Policy</li>
+            <li>You will not be entitled to any refund of fees paid, except as required by law</li>
+            <li>Any credits or unused services associated with your account may be forfeited</li>
+        </ul>
+        <p>Provisions of these Terms that by their nature should survive termination shall survive termination, including but not limited to ownership provisions, warranty disclaimers, indemnity, and limitations of liability.</p>
         
-        <h2>4. User Content and License</h2>
-        <h3>4.1 Your Content</h3>
+        <h3 id="account-responsibility">3.3 Account Responsibility</h3>
+        <p>You are responsible for all activities that occur under your account, regardless of whether you authorized such activities. You must immediately notify us of any unauthorized use of your account or any other breach of security. We are not liable for any loss or damage arising from your failure to comply with this section.</p>
+        
+        <h2 id="user-content">4. User Content and License</h2>
+        
+        <h3 id="your-content">4.1 Your Content</h3>
         <p>You retain all ownership rights in the content you upload to the Service ("User Content"). By uploading User Content, you represent and warrant that:</p>
         <ul>
             <li>You own or have the necessary rights, licenses, and permissions to upload and process the content</li>
             <li>The content does not violate any third-party rights, including intellectual property, privacy, or publicity rights</li>
             <li>The content is not illegal, harmful, or violates any applicable laws or regulations</li>
-            <li>You are solely responsible for the content you upload</li>
+            <li>The content does not contain viruses, malware, or other harmful code</li>
+            <li>The content does not violate any academic integrity policies or constitute academic dishonesty</li>
+            <li>You are solely responsible for the content you upload and any consequences of uploading it</li>
         </ul>
+        <p>You acknowledge that we do not pre-screen User Content and are not responsible for the content, accuracy, or opinions expressed in User Content. We reserve the right, but are not obligated, to monitor, review, edit, or remove User Content at any time for any reason, including if we believe it violates these Terms or is otherwise objectionable.</p>
         
-        <h3>4.2 License to Us</h3>
-        <p>By uploading User Content, you grant us a worldwide, non-exclusive, royalty-free, perpetual, irrevocable, sublicensable license to:</p>
+        <h3 id="license-to-us">4.2 License to Us</h3>
+        <p>By uploading User Content, you grant us a worldwide, non-exclusive, royalty-free, perpetual, irrevocable, sublicensable, and transferable license to:</p>
         <ul>
-            <li>Use, reproduce, modify, adapt, and process your User Content solely to provide and improve the Service</li>
+            <li>Use, reproduce, modify, adapt, translate, and process your User Content solely to provide and improve the Service</li>
             <li>Store, transmit, and display your User Content as necessary to operate the Service</li>
             <li>Create derivative works (such as generated cheatsheets) from your User Content</li>
+            <li>Use your User Content for analytics, research, and service improvement purposes (in anonymized or aggregated form where possible)</li>
         </ul>
-        <p>This license terminates when you delete your User Content from the Service, except that we may retain copies as necessary to comply with legal obligations or for backup purposes.</p>
+        <p>This license terminates when you delete your User Content from the Service, except that we may retain copies as necessary to:</p>
+        <ul>
+            <li>Comply with legal obligations</li>
+            <li>Resolve disputes</li>
+            <li>Enforce our agreements</li>
+            <li>Maintain backup copies for disaster recovery purposes</li>
+        </ul>
+        <p>You acknowledge that we may use third-party AI services to process your User Content, and such services may have access to your content solely for processing purposes.</p>
         
-        <h3>4.3 Generated Content</h3>
-        <p>Content generated by the Service ("Generated Content") is created using AI technology and may contain errors, inaccuracies, or omissions. <strong>You acknowledge that Generated Content is provided "as is" and may not be accurate, complete, or suitable for your intended use.</strong> You are solely responsible for reviewing, verifying, and using Generated Content at your own risk.</p>
+        <h3 id="generated-content">4.3 Generated Content</h3>
+        <p>Content generated by the Service ("Generated Content") is created using AI technology and may contain errors, inaccuracies, or omissions. <strong>You acknowledge that Generated Content is provided "as is" and may not be accurate, complete, or suitable for your intended use.</strong></p>
+        <p>You are solely responsible for:</p>
+        <ul>
+            <li>Reviewing and verifying the accuracy of Generated Content</li>
+            <li>Using Generated Content in compliance with applicable laws and regulations</li>
+            <li>Ensuring Generated Content does not violate any third-party rights</li>
+            <li>Using Generated Content in compliance with academic integrity policies</li>
+        </ul>
+        <p>We do not guarantee that Generated Content will be accurate, complete, or suitable for any specific purpose. We are not liable for any loss or damage arising from your use of or reliance on Generated Content.</p>
+        <p>You may use Generated Content for your personal, non-commercial educational purposes. You may not use Generated Content for any commercial purpose without our express written permission.</p>
         
-        <h2>5. Payment Terms and Credits</h2>
-        <h3>5.1 Credit System</h3>
-        <p>Our Service operates on a credit-based system. Credits are purchased through our pricing plans and are required to generate cheatsheets. Credits are non-refundable except as required by law or as expressly stated in these Terms.</p>
+        <h3 id="content-removal">4.4 Content Removal</h3>
+        <p>We reserve the right to remove or disable access to any User Content or Generated Content at any time for any reason, including if we believe it violates these Terms or is otherwise objectionable. We are not obligated to provide notice before removing content.</p>
         
-        <h3>5.2 Pricing and Payment</h3>
-        <p>All prices are displayed in the currency specified and are subject to change without notice. You agree to pay all fees associated with your use of the Service. Payment must be made through our designated payment processors. By providing payment information, you represent that you are authorized to use the payment method.</p>
+        <h2 id="payment">5. Payment Terms and Credits</h2>
         
-        <h3>5.3 Refund Policy</h3>
-        <p>All sales of credits are final unless otherwise required by applicable law. Refunds may be considered on a case-by-case basis at our sole discretion. If you believe you are entitled to a refund, please contact us within 30 days of purchase.</p>
+        <h3 id="credit-system">5.1 Credit System</h3>
+        <p>Our Service operates on a credit-based system. Credits are purchased through our pricing plans and are required to generate cheatsheets. Each cheatsheet generation consumes a certain number of credits based on factors such as document size, complexity, and number of pages requested.</p>
+        <p>Credits are:</p>
+        <ul>
+            <li>Non-transferable between accounts</li>
+            <li>Non-refundable except as required by law or as expressly stated in these Terms</li>
+            <li>Subject to our pricing and credit consumption policies, which may change from time to time</li>
+        </ul>
         
-        <h3>5.4 Credit Expiration</h3>
-        <p>Credits do not expire unless otherwise stated at the time of purchase. We reserve the right to modify credit expiration policies with reasonable notice.</p>
+        <h3 id="pricing-payment">5.2 Pricing and Payment</h3>
+        <p>All prices are displayed in the currency specified and are subject to change without notice. We reserve the right to modify our pricing at any time. Price changes will not affect credits already purchased, but will apply to future purchases.</p>
+        <p>You agree to pay all fees associated with your use of the Service. Payment must be made through our designated payment processors (such as PayPal). By providing payment information, you represent that:</p>
+        <ul>
+            <li>You are authorized to use the payment method</li>
+            <li>The payment information you provide is accurate and complete</li>
+            <li>You will notify us of any changes to your payment information</li>
+        </ul>
+        <p>All fees are exclusive of applicable taxes, which you are responsible for paying. We may collect taxes as required by law.</p>
+        <p>If payment is not received or is declined, we may suspend or terminate your account and access to the Service.</p>
         
-        <h2>6. Prohibited Uses</h2>
+        <h3 id="refund-policy">5.3 Refund Policy</h3>
+        <p>All sales of credits are final unless otherwise required by applicable law. Refunds may be considered on a case-by-case basis at our sole discretion in the following circumstances:</p>
+        <ul>
+            <li>Technical errors or service failures that prevent you from using purchased credits</li>
+            <li>Duplicate charges or billing errors</li>
+            <li>Other circumstances as required by applicable consumer protection laws</li>
+        </ul>
+        <p>If you believe you are entitled to a refund, please contact us at <a href="mailto:bentilintelligentsystems@gmail.com">bentilintelligentsystems@gmail.com</a> within 30 days of purchase. We will review your request and respond within a reasonable timeframe.</p>
+        <p>Refunds, if approved, will be processed to the original payment method within 5-10 business days.</p>
+        
+        <h3 id="credit-expiration">5.4 Credit Expiration</h3>
+        <p>Credits do not expire unless otherwise stated at the time of purchase. We reserve the right to modify credit expiration policies with reasonable notice. If we implement an expiration policy, we will provide at least 90 days' notice before credits expire.</p>
+        
+        <h2 id="prohibited">6. Prohibited Uses</h2>
         <p>You agree NOT to use the Service to:</p>
         <ul>
             <li>Violate any applicable local, state, national, or international law or regulation</li>
             <li>Infringe upon or violate any intellectual property rights, privacy rights, or other rights of any third party</li>
             <li>Upload content that is illegal, harmful, threatening, abusive, harassing, defamatory, libelous, invasive of privacy, or otherwise objectionable</li>
-            <li>Upload content containing viruses, malware, or other harmful code</li>
+            <li>Upload content that contains viruses, malware, trojan horses, worms, or other harmful code</li>
             <li>Attempt to reverse engineer, decompile, disassemble, or otherwise derive the source code of the Service</li>
             <li>Interfere with or disrupt the Service, servers, or networks connected to the Service</li>
-            <li>Use automated systems (bots, scrapers, etc.) to access the Service without our express written permission</li>
+            <li>Use automated systems (bots, scrapers, crawlers, etc.) to access the Service without our express written permission</li>
             <li>Impersonate any person or entity or falsely state or misrepresent your affiliation with any person or entity</li>
             <li>Collect or harvest information about other users without their consent</li>
             <li>Use the Service for any commercial purpose not expressly permitted by these Terms</li>
             <li>Circumvent or attempt to circumvent any security measures or access controls</li>
             <li>Share your account credentials or allow others to use your account</li>
             <li>Use the Service to create content that violates academic integrity policies or constitutes academic dishonesty</li>
+            <li>Use the Service to generate content for use in cheating on exams or assignments</li>
+            <li>Resell, redistribute, or sublicense access to the Service without our express written permission</li>
+            <li>Use the Service in any manner that could damage, disable, overburden, or impair our servers or networks</li>
+            <li>Use the Service to transmit spam, chain letters, or other unsolicited communications</li>
         </ul>
-        <p>Violation of this section may result in immediate termination of your account and may subject you to civil and criminal liability.</p>
+        <p>Violation of this section may result in immediate termination of your account and may subject you to civil and criminal liability. We reserve the right to investigate violations and cooperate with law enforcement authorities in prosecuting users who violate these Terms.</p>
         
-        <h2>7. Intellectual Property Rights</h2>
-        <h3>7.1 Our Intellectual Property</h3>
-        <p>The Service, including its original content, features, functionality, design, logos, trademarks, and software, is owned by Bentil Intelligent Systems LLC and is protected by United States and international copyright, trademark, patent, trade secret, and other intellectual property laws.</p>
-        <p>You may not copy, modify, distribute, sell, lease, or create derivative works based on the Service or any portion thereof without our express written permission.</p>
+        <h2 id="intellectual-property">7. Intellectual Property Rights</h2>
         
-        <h3>7.2 Trademarks</h3>
-        <p>"LucidPie" and related marks are trademarks of Bentil Intelligent Systems LLC. You may not use our trademarks without our prior written consent.</p>
+        <h3 id="our-ip">7.1 Our Intellectual Property</h3>
+        <p>The Service, including its original content, features, functionality, design, logos, trademarks, service marks, trade names, and software, is owned by Bentil Intelligent Systems LLC and is protected by United States and international copyright, trademark, patent, trade secret, and other intellectual property laws.</p>
+        <p>You may not copy, modify, distribute, sell, lease, sublicense, or create derivative works based on the Service or any portion thereof without our express written permission. You may not remove, alter, or obscure any copyright, trademark, or other proprietary notices from the Service.</p>
+        <p>All rights not expressly granted to you in these Terms are reserved by us and our licensors.</p>
         
-        <h2>8. Disclaimers and Warranties</h2>
+        <h3 id="trademarks">7.2 Trademarks</h3>
+        <p>"LucidPie," the LucidPie logo, and related marks are trademarks of Bentil Intelligent Systems LLC. You may not use our trademarks without our prior written consent. All other trademarks, service marks, and trade names are the property of their respective owners.</p>
+        
+        <h3 id="user-ip">7.3 Your Intellectual Property</h3>
+        <p>As stated in Section 4, you retain ownership of your User Content. We do not claim ownership of your User Content. However, by uploading User Content, you grant us the license described in Section 4.2.</p>
+        
+        <h2 id="disclaimers">8. Disclaimers and Warranties</h2>
         <p><strong>THE SERVICE IS PROVIDED "AS IS" AND "AS AVAILABLE" WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO:</strong></p>
         <ul>
             <li><strong>IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT</strong></li>
             <li><strong>WARRANTIES THAT THE SERVICE WILL BE UNINTERRUPTED, ERROR-FREE, SECURE, OR FREE FROM VIRUSES OR OTHER HARMFUL COMPONENTS</strong></li>
             <li><strong>WARRANTIES REGARDING THE ACCURACY, RELIABILITY, OR QUALITY OF ANY INFORMATION, CONTENT, OR MATERIALS OBTAINED THROUGH THE SERVICE</strong></li>
             <li><strong>WARRANTIES THAT GENERATED CONTENT WILL MEET YOUR REQUIREMENTS OR EXPECTATIONS</strong></li>
+            <li><strong>WARRANTIES THAT THE SERVICE WILL BE AVAILABLE AT ALL TIMES OR THAT IT WILL BE FREE FROM ERRORS, DEFECTS, OR INTERRUPTIONS</strong></li>
         </ul>
         <p>We do not warrant that the Service will be available at all times or that it will be free from errors, defects, or interruptions. We reserve the right to modify, suspend, or discontinue the Service (or any part thereof) at any time with or without notice.</p>
-        <p><strong>YOU ACKNOWLEDGE THAT AI-GENERATED CONTENT MAY CONTAIN ERRORS, INACCURACIES, OR OMISSIONS AND SHOULD NOT BE RELIED UPON AS THE SOLE SOURCE OF INFORMATION FOR ACADEMIC OR PROFESSIONAL PURPOSES.</strong></p>
+        <p><strong>YOU ACKNOWLEDGE THAT AI-GENERATED CONTENT MAY CONTAIN ERRORS, INACCURACIES, OR OMISSIONS AND SHOULD NOT BE RELIED UPON AS THE SOLE SOURCE OF INFORMATION FOR ACADEMIC OR PROFESSIONAL PURPOSES.</strong> You are solely responsible for verifying the accuracy of any Generated Content before using it.</p>
+        <p>Some jurisdictions do not allow the exclusion of implied warranties, so the above exclusions may not apply to you. In such jurisdictions, our liability is limited to the maximum extent permitted by law.</p>
         
-        <h2>9. Limitation of Liability</h2>
-        <p><strong>TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL BENTIL INTELLIGENT SYSTEMS LLC, ITS AFFILIATES, OFFICERS, DIRECTORS, EMPLOYEES, AGENTS, OR LICENSORS BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, INCLUDING BUT NOT LIMITED TO:</strong></p>
+        <h2 id="limitation-liability">9. Limitation of Liability</h2>
+        <p><strong>TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL BENTIL INTELLIGENT SYSTEMS LLC, ITS AFFILIATES, OFFICERS, DIRECTORS, EMPLOYEES, AGENTS, LICENSORS, OR SUPPLIERS BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, INCLUDING BUT NOT LIMITED TO:</strong></p>
         <ul>
             <li>Loss of profits, revenue, data, or use</li>
             <li>Business interruption</li>
@@ -239,72 +439,100 @@
             <li>Damages resulting from use or inability to use the Service</li>
             <li>Damages resulting from errors, mistakes, or inaccuracies in Generated Content</li>
             <li>Damages resulting from unauthorized access to or alteration of your data</li>
+            <li>Damages resulting from loss or corruption of data</li>
+            <li>Damages resulting from third-party conduct or content</li>
         </ul>
         <p><strong>OUR TOTAL LIABILITY TO YOU FOR ALL CLAIMS ARISING OUT OF OR RELATING TO THE USE OF OR INABILITY TO USE THE SERVICE SHALL NOT EXCEED THE AMOUNT YOU PAID TO US IN THE TWELVE (12) MONTHS PRIOR TO THE EVENT GIVING RISE TO THE LIABILITY, OR ONE HUNDRED DOLLARS ($100), WHICHEVER IS GREATER.</strong></p>
         <p>Some jurisdictions do not allow the exclusion or limitation of certain damages, so the above limitations may not apply to you. In such jurisdictions, our liability is limited to the maximum extent permitted by law.</p>
+        <p>The limitations and exclusions in this section apply regardless of the theory of liability, whether based on contract, tort, negligence, strict liability, or otherwise, even if we have been advised of the possibility of such damages.</p>
         
-        <h2>10. Indemnification</h2>
-        <p>You agree to defend, indemnify, and hold harmless Bentil Intelligent Systems LLC, its affiliates, officers, directors, employees, agents, and licensors from and against any and all claims, damages, obligations, losses, liabilities, costs, debts, and expenses (including but not limited to attorney's fees) arising from:</p>
+        <h2 id="indemnification">10. Indemnification</h2>
+        <p>You agree to defend, indemnify, and hold harmless Bentil Intelligent Systems LLC, its affiliates, officers, directors, employees, agents, licensors, and suppliers from and against any and all claims, damages, obligations, losses, liabilities, costs, debts, and expenses (including but not limited to attorney's fees and court costs) arising from:</p>
         <ul>
             <li>Your use of or access to the Service</li>
-            <li>Your violation of these Terms</li>
+            <li>Your violation of these Terms or our Privacy Policy</li>
             <li>Your violation of any third-party right, including intellectual property, privacy, or publicity rights</li>
             <li>Your User Content or any content you submit through the Service</li>
             <li>Your use of Generated Content</li>
             <li>Any other activity related to your account</li>
+            <li>Your violation of any applicable law or regulation</li>
         </ul>
-        <p>This indemnification obligation will survive termination of these Terms and your use of the Service.</p>
+        <p>We reserve the right, at our own expense, to assume the exclusive defense and control of any matter subject to indemnification by you, in which event you will cooperate with us in asserting any available defenses. This indemnification obligation will survive termination of these Terms and your use of the Service.</p>
         
-        <h2>11. Dispute Resolution and Governing Law</h2>
-        <h3>11.1 Governing Law</h3>
+        <h2 id="dispute-resolution">11. Dispute Resolution and Governing Law</h2>
+        
+        <h3 id="governing-law">11.1 Governing Law</h3>
         <p>These Terms shall be governed by and construed in accordance with the laws of the United States, without regard to its conflict of law provisions. For users outside the United States, these Terms shall be governed by the laws of your jurisdiction to the extent required by applicable law.</p>
         
-        <h3>11.2 Dispute Resolution</h3>
-        <p>Any dispute, controversy, or claim arising out of or relating to these Terms or the Service shall be resolved through binding arbitration in accordance with the rules of the American Arbitration Association, except where prohibited by law. The arbitration shall take place in a location mutually agreed upon by the parties, or if no agreement is reached, in a location determined by the arbitrator.</p>
-        <p>You waive any right to participate in a class-action lawsuit or class-wide arbitration against us.</p>
-        <p>Notwithstanding the foregoing, we may seek injunctive or other equitable relief in any court of competent jurisdiction to protect our intellectual property or confidential information.</p>
+        <h3 id="arbitration">11.2 Dispute Resolution</h3>
+        <p>Any dispute, controversy, or claim arising out of or relating to these Terms or the Service shall be resolved through binding arbitration in accordance with the rules of the American Arbitration Association (AAA), except where prohibited by law. The arbitration shall be conducted by a single arbitrator and shall take place in a location mutually agreed upon by the parties, or if no agreement is reached, in a location determined by the arbitrator.</p>
+        <p>You waive any right to participate in a class-action lawsuit or class-wide arbitration against us. You agree that disputes will be resolved on an individual basis and that you will not bring or participate in any class, collective, or representative action or proceeding.</p>
+        <p>Notwithstanding the foregoing, we may seek injunctive or other equitable relief in any court of competent jurisdiction to protect our intellectual property or confidential information, or to prevent irreparable harm.</p>
+        <p>If any part of this arbitration provision is found to be unenforceable, the remainder shall remain in full force and effect.</p>
         
-        <h2>12. Service Availability and Modifications</h2>
+        <h2 id="service-availability">12. Service Availability and Modifications</h2>
         <p>We reserve the right to:</p>
         <ul>
             <li>Modify, suspend, or discontinue the Service (or any part thereof) at any time with or without notice</li>
             <li>Change, update, or remove features, functionality, or content at any time</li>
             <li>Impose limits on certain features or restrict access to parts or all of the Service</li>
             <li>Perform maintenance that may result in interruptions, delays, or errors</li>
+            <li>Modify our pricing, credit system, or payment terms at any time</li>
         </ul>
-        <p>We shall not be liable to you or any third party for any modification, suspension, or discontinuance of the Service.</p>
+        <p>We shall not be liable to you or any third party for any modification, suspension, or discontinuance of the Service. We do not guarantee that the Service will be available at all times or that it will be free from errors, defects, or interruptions.</p>
+        <p>We may provide notice of material changes to the Service, but we are not obligated to do so. Your continued use of the Service after such changes constitutes acceptance of the modified Service.</p>
         
-        <h2>13. Force Majeure</h2>
-        <p>We shall not be liable for any failure or delay in performance under these Terms due to circumstances beyond our reasonable control, including but not limited to acts of God, natural disasters, war, terrorism, labor disputes, internet or telecommunications failures, or government actions.</p>
+        <h2 id="force-majeure">13. Force Majeure</h2>
+        <p>We shall not be liable for any failure or delay in performance under these Terms due to circumstances beyond our reasonable control, including but not limited to:</p>
+        <ul>
+            <li>Acts of God, natural disasters, or severe weather</li>
+            <li>War, terrorism, civil unrest, or acts of government</li>
+            <li>Labor disputes, strikes, or work stoppages</li>
+            <li>Internet or telecommunications failures or disruptions</li>
+            <li>Power outages or equipment failures</li>
+            <li>Pandemics, epidemics, or public health emergencies</li>
+            <li>Other events beyond our reasonable control</li>
+        </ul>
+        <p>If a force majeure event continues for more than 30 days, either party may terminate these Terms upon written notice to the other party.</p>
         
-        <h2>14. Export Restrictions</h2>
-        <p>You may not use, export, re-export, or transfer the Service in violation of any applicable laws or regulations, including United States export control laws and regulations.</p>
+        <h2 id="export">14. Export Restrictions</h2>
+        <p>You may not use, export, re-export, or transfer the Service in violation of any applicable laws or regulations, including United States export control laws and regulations. You represent and warrant that:</p>
+        <ul>
+            <li>You are not located in a country that is subject to a U.S. Government embargo</li>
+            <li>You are not listed on any U.S. Government list of prohibited or restricted parties</li>
+            <li>You will not use the Service for any purpose prohibited by U.S. export control laws</li>
+        </ul>
         
-        <h2>15. Changes to Terms</h2>
+        <h2 id="changes">15. Changes to Terms</h2>
         <p>We reserve the right to modify these Terms at any time. We will notify you of material changes by:</p>
         <ul>
             <li>Posting the updated Terms on this page</li>
-            <li>Updating the "Last Updated" date</li>
+            <li>Updating the "Last Updated" date at the top of these Terms</li>
             <li>Sending an email notification to the address associated with your account (if applicable)</li>
+            <li>Displaying a prominent notice on our Service</li>
         </ul>
         <p>Your continued use of the Service after such changes constitutes acceptance of the modified Terms. If you do not agree to the modified Terms, you must stop using the Service and may terminate your account.</p>
+        <p>We encourage you to review these Terms periodically to stay informed about any changes.</p>
         
-        <h2>16. Severability</h2>
-        <p>If any provision of these Terms is found to be invalid, illegal, or unenforceable, the remaining provisions shall remain in full force and effect, and the invalid provision shall be modified to the minimum extent necessary to make it valid and enforceable.</p>
+        <h2 id="severability">16. Severability</h2>
+        <p>If any provision of these Terms is found to be invalid, illegal, or unenforceable, the remaining provisions shall remain in full force and effect, and the invalid provision shall be modified to the minimum extent necessary to make it valid and enforceable. If such modification is not possible, the invalid provision shall be severed from these Terms.</p>
         
-        <h2>17. Entire Agreement</h2>
-        <p>These Terms, together with our Privacy Policy, constitute the entire agreement between you and Bentil Intelligent Systems LLC regarding the Service and supersede all prior or contemporaneous communications, proposals, and agreements, whether oral or written.</p>
+        <h2 id="entire-agreement">17. Entire Agreement</h2>
+        <p>These Terms, together with our Privacy Policy, constitute the entire agreement between you and Bentil Intelligent Systems LLC regarding the Service and supersede all prior or contemporaneous communications, proposals, and agreements, whether oral or written, relating to the subject matter of these Terms.</p>
+        <p>No waiver, modification, or amendment of these Terms shall be valid unless in writing and signed by both parties.</p>
         
-        <h2>18. Waiver</h2>
-        <p>Our failure to enforce any right or provision of these Terms shall not constitute a waiver of such right or provision. Any waiver must be in writing and signed by an authorized representative of Bentil Intelligent Systems LLC.</p>
+        <h2 id="waiver">18. Waiver</h2>
+        <p>Our failure to enforce any right or provision of these Terms shall not constitute a waiver of such right or provision. Any waiver must be in writing and signed by an authorized representative of Bentil Intelligent Systems LLC. A waiver of any breach of these Terms shall not constitute a waiver of any subsequent breach.</p>
         
-        <h2>19. Assignment</h2>
-        <p>You may not assign or transfer these Terms or your rights hereunder without our prior written consent. We may assign or transfer these Terms or our rights and obligations hereunder without restriction.</p>
+        <h2 id="assignment">19. Assignment</h2>
+        <p>You may not assign or transfer these Terms or your rights hereunder without our prior written consent. Any attempted assignment or transfer in violation of this section shall be null and void.</p>
+        <p>We may assign or transfer these Terms or our rights and obligations hereunder without restriction, including in connection with a merger, acquisition, reorganization, or sale of assets. In such event, we will notify you of any such change.</p>
         
-        <h2>20. Contact Information</h2>
+        <h2 id="contact">20. Contact Information</h2>
         <p>If you have questions about these Terms, please contact us at:</p>
         <p><strong>Bentil Intelligent Systems LLC</strong><br>
         Email: <a href="mailto:bentilintelligentsystems@gmail.com">bentilintelligentsystems@gmail.com</a></p>
+        <p>We will respond to your inquiry within a reasonable timeframe.</p>
         
         <p><strong>BY USING THE SERVICE, YOU ACKNOWLEDGE THAT YOU HAVE READ, UNDERSTOOD, AND AGREE TO BE BOUND BY THESE TERMS OF SERVICE.</strong></p>
     </div>
