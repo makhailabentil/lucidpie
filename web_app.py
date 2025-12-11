@@ -25,7 +25,8 @@ from .api import CheatsheetGenerator
 from .config import GeneratorConfig
 from .auth import (
     create_user, authenticate_user, verify_token, get_user_credits, use_credit, add_credits,
-    create_token, find_user_by_oauth, find_user_by_email
+    create_token, find_user_by_oauth, find_user_by_email,
+    generate_reset_token, validate_reset_token, mark_reset_token_used, update_user_password
 )
 from .database import create_generation, get_user_generations
 from .payments import get_pricing_plans, create_paypal_order, process_payment
@@ -45,6 +46,15 @@ class SignupRequest(BaseModel):
     name: str
     email: str
     password: str
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str
 
 # Set Tesseract path if provided (for Docker/containerized deployments)
 if TESSERACT_CMD:
@@ -268,6 +278,40 @@ async def dashboard_page():
     return HTMLResponse(
         content=_html_cache.get("dashboard", "<html><body><h1>Error</h1></body></html>"),
         headers={"Cache-Control": "no-cache, no-store, must-revalidate"}
+    )
+
+@app.get("/forgot-password")
+async def forgot_password_page():
+    """Serve the forgot password page."""
+    html_path = _static_dir / "forgot-password.html"
+    if html_path.exists():
+        html_content = html_path.read_text(encoding="utf-8")
+    else:
+        html_content = "<html><body><h1>Error: forgot-password.html not found</h1></body></html>"
+    return HTMLResponse(
+        content=html_content,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0"
+        }
+    )
+
+@app.get("/reset-password")
+async def reset_password_page():
+    """Serve the reset password page."""
+    html_path = _static_dir / "reset-password.html"
+    if html_path.exists():
+        html_content = html_path.read_text(encoding="utf-8")
+    else:
+        html_content = "<html><body><h1>Error: reset-password.html not found</h1></body></html>"
+    return HTMLResponse(
+        content=html_content,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0"
+        }
     )
 
 
@@ -799,6 +843,63 @@ async def api_signup(request: SignupRequest):
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Signup error: {str(e)}")
+
+
+@app.post("/api/auth/forgot-password")
+async def api_forgot_password(request: ForgotPasswordRequest):
+    """Request password reset token."""
+    try:
+        token = generate_reset_token(request.email)
+        if not token:
+            # Don't reveal if user exists - always return success
+            return JSONResponse({
+                "message": "If an account with that email exists, a password reset link has been sent."
+            })
+        
+        # In production, send email here with reset link
+        # For now, return the token (in production, this should be sent via email)
+        reset_url = f"{os.getenv('BASE_URL', 'http://localhost:8000')}/reset-password?token={token}"
+        
+        # TODO: Send email with reset_url
+        # For development, we'll log it (remove in production)
+        print(f"[DEV] Password reset link for {request.email}: {reset_url}")
+        
+        return JSONResponse({
+            "message": "If an account with that email exists, a password reset link has been sent.",
+            "reset_url": reset_url  # Remove this in production - only for development
+        })
+    except Exception as e:
+        # Always return success to prevent email enumeration
+        return JSONResponse({
+            "message": "If an account with that email exists, a password reset link has been sent."
+        })
+
+
+@app.post("/api/auth/reset-password")
+async def api_reset_password(request: ResetPasswordRequest):
+    """Reset password using token."""
+    try:
+        email = validate_reset_token(request.token)
+        if not email:
+            raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+        
+        if len(request.new_password) < 8:
+            raise HTTPException(status_code=400, detail="Password must be at least 8 characters long")
+        
+        success = update_user_password(email, request.new_password)
+        if not success:
+            raise HTTPException(status_code=400, detail="Failed to update password")
+        
+        # Mark token as used
+        mark_reset_token_used(request.token)
+        
+        return JSONResponse({
+            "message": "Password has been reset successfully. You can now login with your new password."
+        })
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error resetting password: {str(e)}")
 
 
 # OAuth endpoints

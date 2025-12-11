@@ -28,6 +28,7 @@ DB_DIR = Path(__file__).parent / "data"
 DB_DIR.mkdir(exist_ok=True)
 USERS_DB = DB_DIR / "users.json"
 CREDITS_DB = DB_DIR / "credits.json"
+RESET_TOKENS_DB = DB_DIR / "reset_tokens.json"
 
 
 def hash_password(password: str) -> str:
@@ -229,4 +230,98 @@ def add_credits(user_id: str, amount: int):
         credits[user_id]["last_updated"] = datetime.utcnow().isoformat()
     
     save_credits(credits)
+
+
+def load_reset_tokens() -> Dict:
+    """Load password reset tokens from database."""
+    if not RESET_TOKENS_DB.exists():
+        return {}
+    try:
+        with open(RESET_TOKENS_DB, 'r') as f:
+            return json.load(f)
+    except:
+        return {}
+
+
+def save_reset_tokens(tokens: Dict):
+    """Save password reset tokens to database."""
+    with open(RESET_TOKENS_DB, 'w') as f:
+        json.dump(tokens, f, indent=2)
+
+
+def generate_reset_token(email: str) -> Optional[str]:
+    """Generate a password reset token for a user."""
+    users = load_users()
+    
+    if email not in users:
+        return None  # Don't reveal if user exists for security
+    
+    user = users[email]
+    if user.get("auth_method") == "oauth":
+        return None  # OAuth users don't have passwords
+    
+    # Generate secure token
+    token = secrets.token_urlsafe(32)
+    expires_at = datetime.utcnow() + timedelta(hours=1)  # Token expires in 1 hour
+    
+    tokens = load_reset_tokens()
+    tokens[token] = {
+        "email": email,
+        "created_at": datetime.utcnow().isoformat(),
+        "expires_at": expires_at.isoformat(),
+        "used": False
+    }
+    save_reset_tokens(tokens)
+    
+    return token
+
+
+def validate_reset_token(token: str) -> Optional[str]:
+    """Validate a password reset token and return the email if valid."""
+    tokens = load_reset_tokens()
+    
+    if token not in tokens:
+        return None
+    
+    token_data = tokens[token]
+    
+    # Check if token is expired
+    expires_at = datetime.fromisoformat(token_data["expires_at"])
+    if datetime.utcnow() > expires_at:
+        # Remove expired token
+        del tokens[token]
+        save_reset_tokens(tokens)
+        return None
+    
+    # Check if token has been used
+    if token_data.get("used", False):
+        return None
+    
+    return token_data["email"]
+
+
+def mark_reset_token_used(token: str):
+    """Mark a reset token as used."""
+    tokens = load_reset_tokens()
+    if token in tokens:
+        tokens[token]["used"] = True
+        save_reset_tokens(tokens)
+
+
+def update_user_password(email: str, new_password: str) -> bool:
+    """Update a user's password."""
+    users = load_users()
+    
+    if email not in users:
+        return False
+    
+    user = users[email]
+    if user.get("auth_method") == "oauth":
+        return False  # OAuth users don't have passwords
+    
+    user["password_hash"] = hash_password(new_password)
+    users[email] = user
+    save_users(users)
+    
+    return True
 
