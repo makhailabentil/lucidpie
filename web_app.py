@@ -109,31 +109,6 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# Redirect non-www to www
-@app.middleware("http")
-async def redirect_www_middleware(request: Request, call_next):
-    """Redirect lucidpie.com to www.lucidpie.com"""
-    host = request.headers.get("host", "").lower().strip()
-    
-    # Only redirect in production and if host is exactly lucidpie.com (no www, no port)
-    # Make sure we don't redirect www.lucidpie.com or localhost
-    if PRODUCTION and host == "lucidpie.com" and "www" not in host:
-        url = request.url
-        # Replace lucidpie.com with www.lucidpie.com, preserving path and query
-        scheme = url.scheme
-        path = url.path
-        query = url.query
-        fragment = url.fragment
-        new_url = f"{scheme}://www.lucidpie.com{path}"
-        if query:
-            new_url += f"?{query}"
-        if fragment:
-            new_url += f"#{fragment}"
-        return RedirectResponse(url=new_url, status_code=301)
-    
-    response = await call_next(request)
-    return response
-
 # CORS middleware for frontend
 app.add_middleware(
     CORSMiddleware,
