@@ -48,84 +48,40 @@
             gap: 1rem;
         }
         
-        /* Desktop: Center content better and spread navbar - responsive for different screen sizes */
+        /* Desktop: Center content better and spread navbar */
         @media (min-width: 769px) {
             .hero-section {
-                padding-top: 2.5rem;
+                padding-top: 3.5rem;
                 justify-content: center;
             }
             
             .navbar .nav-container {
-                max-width: 1500px;
-                padding: 0 4rem !important;
-            }
-            
-            .navbar .nav-links {
-                gap: 3rem;
-            }
-        }
-        
-        /* Larger tablets and small laptops */
-        @media (min-width: 1024px) {
-            .hero-section {
-                padding-top: 3rem;
-            }
-            
-            .navbar .nav-container {
                 max-width: 1600px;
-                padding: 0 5rem !important;
-            }
-            
-            .navbar .nav-links {
-                gap: 3.5rem;
-            }
-        }
-        
-        /* Standard desktop screens */
-        @media (min-width: 1280px) {
-            .hero-section {
-                padding-top: 3.5rem;
-            }
-            
-            .navbar .nav-container {
-                max-width: 1700px;
-                padding: 0 6rem !important;
-            }
-            
-            .navbar .nav-links {
-                gap: 4rem;
+                padding: 0 4rem !important;
             }
         }
         
         /* Large desktop screens */
-        @media (min-width: 1600px) {
+        @media (min-width: 1200px) {
+            .navbar .nav-container {
+                max-width: 1800px;
+                padding: 0 5rem !important;
+            }
+            
             .hero-section {
                 padding-top: 4rem;
             }
-            
-            .navbar .nav-container {
-                max-width: 1900px;
-                padding: 0 7rem !important;
-            }
-            
-            .navbar .nav-links {
-                gap: 4.5rem;
-            }
         }
         
-        /* Extra large desktop screens */
-        @media (min-width: 1920px) {
-            .hero-section {
-                padding-top: 4.5rem;
-            }
-            
+        /* Extra large screens */
+        @media (min-width: 1600px) {
             .navbar .nav-container {
                 max-width: 2000px;
-                padding: 0 8rem !important;
+                padding: 0 6rem !important;
             }
             
-            .navbar .nav-links {
-                gap: 5rem;
+            .hero-section {
+                padding-top: 4.5rem;
             }
         }
         
