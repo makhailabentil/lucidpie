@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/png" href="/static/favicon2.png">
+    <link rel="apple-touch-icon" href="/static/favicon2.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
@@ -14,53 +15,49 @@
         if ('scrollRestoration' in history) {
             history.scrollRestoration = 'manual';
         }
-        // Scroll to top immediately - run before page fully loads
         window.scrollTo(0, 0);
         document.addEventListener('DOMContentLoaded', function() {
             window.scrollTo(0, 0);
             document.documentElement.scrollTop = 0;
             document.body.scrollTop = 0;
         });
+        
     </script>
     <style>
         html {
             scrollbar-gutter: stable;
         }
         body {
-            background: #f5f2ef !important;
+            background: #fbfbfa !important;
             background-image: none !important;
             color: #000000 !important;
         }
-        body * {
+        body *:not(.profile-circle):not(#profileCircle):not(#profileCircleMobile):not(.help-link:hover):not(.btn-outline:hover):not(.btn-outline:hover *) {
             color: #000000 !important;
+        }
+        .help-link:hover {
+            color: #ffffff !important;
+        }
+        .btn-outline:hover,
+        .btn-outline:hover * {
+            color: #ffffff !important;
+        }
+        .profile-circle, #profileCircle, #profileCircleMobile {
+            color: #ffffff !important;
         }
         .navbar, .navbar * {
             background: #ffffff !important;
         }
-        .navbar .nav-links a:not(#loginLink):not(#signupLink) {
+        .navbar .nav-links a:not(#loginLink):not(#signupLink):not(.profile-circle) {
             color: #000000 !important;
+        }
+        .navbar .nav-links a.profile-circle,
+        .navbar .nav-links .profile-container a.profile-circle {
+            color: #ffffff !important;
         }
         .navbar .nav-links a:not(#loginLink):not(#signupLink).active {
             color: #000000 !important;
             font-weight: 600;
-        }
-        .navbar .nav-links a#loginLink {
-            padding: 0.4rem 1rem !important;
-            border: 2px solid #000000 !important;
-            border-radius: 5px !important;
-            background: transparent !important;
-            color: #000000 !important;
-            font-weight: 600 !important;
-            font-size: 0.9rem !important;
-            margin-left: 0.5rem !important;
-        }
-        .navbar .nav-links a#loginLink:hover {
-            background: #000000 !important;
-            color: #ffffff !important;
-            border-color: #000000 !important;
-        }
-        .navbar .nav-links a#signupLink {
-            color: #ffffff !important;
         }
         .container, .dashboard-header h1, .dashboard-header .subtitle, .dashboard-card, .dashboard-card h3, .dashboard-card * {
             color: #000000 !important;
@@ -68,12 +65,105 @@
         .dashboard-card {
             background: #ffffff !important;
             border: 1px solid #e0e0e0 !important;
+            border-radius: 8px;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
         }
         .dashboard-header h1 {
             color: #000000 !important;
+            margin-bottom: 0.5rem;
         }
         .dashboard-header .subtitle {
             color: #666666 !important;
+        }
+        .section-title {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-bottom: 1rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 2px solid #000000;
+        }
+        .history-item {
+            padding: 1rem;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            margin-bottom: 0.75rem;
+            background: #ffffff;
+        }
+        .history-item:hover {
+            border-color: #000000;
+        }
+        .history-item-title {
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+        }
+        .history-item-meta {
+            font-size: 0.85em;
+            color: #666;
+        }
+        .billing-info {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        .billing-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.75rem 0;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        .billing-row:last-child {
+            border-bottom: none;
+        }
+        .billing-label {
+            font-weight: 500;
+        }
+        .billing-value {
+            color: #000000;
+        }
+        .help-section {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        .help-link {
+            display: block;
+            padding: 1rem;
+            border: 2px solid #000000;
+            border-radius: 6px;
+            text-decoration: none;
+            color: #000000;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+        .help-link:hover {
+            background: #000000 !important;
+            color: #ffffff !important;
+        }
+        .help-link:hover * {
+            color: #ffffff !important;
+        }
+        .logout-section {
+            margin-top: 2rem;
+            padding-top: 2rem;
+            border-top: 2px solid #e0e0e0;
+        }
+        .logout-btn {
+            width: 100%;
+            padding: 1rem;
+            background: transparent;
+            border: 2px solid #dc2626;
+            border-radius: 6px;
+            color: #dc2626;
+            font-weight: 600;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .logout-btn:hover {
+            background: #dc2626;
+            color: #ffffff;
         }
     </style>
 </head>
@@ -96,25 +186,48 @@
                 <a href="/login" id="loginLink" style="display: none;">Login</a>
                 <a href="/signup" id="signupLink" style="display: none;">Sign Up</a>
                 <div class="profile-container" id="profileContainer" style="display: block;">
-                    <div class="profile-circle" id="profileCircle" onclick="toggleProfileDropdown(event)" tabindex="0" role="button" aria-label="User menu" aria-haspopup="true" aria-expanded="false">U</div>
-                    <div class="profile-dropdown" id="profileDropdown">
-                        <div class="profile-dropdown-header">Account</div>
-                        <a href="/dashboard" class="profile-dropdown-item">Dashboard</a>
-                        <a href="/generate" class="profile-dropdown-item">Generate Cheatsheet</a>
-                        <a href="#" class="profile-dropdown-item" id="generationHistoryLink">Generation History</a>
-                        <a href="/pricing" class="profile-dropdown-item">Billing & Subscription</a>
-                        <a href="/about" class="profile-dropdown-item">Help & Support</a>
-                        <a href="#" class="profile-dropdown-item logout" onclick="logout(); return false;">Logout</a>
-                    </div>
+                    <a href="/dashboard" class="profile-circle" id="profileCircle" tabindex="0" role="link" aria-label="Dashboard" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">U</a>
                 </div>
+            </div>
+            <div class="profile-container-mobile" id="profileContainerMobile" style="display: none;">
+                <a href="/dashboard" class="profile-circle" id="profileCircleMobile" tabindex="0" role="link" aria-label="Dashboard" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">U</a>
             </div>
         </div>
     </nav>
     
     <div class="container">
-        <h2 style="font-size: 1.6rem; font-weight: 600; color: #000000 !important; text-align: center; margin: 0 0 1.5rem 0;">LucidPie</h2>
         <div class="dashboard-header">
-            <h1>Welcome back, <span id="userName">User</span>!</h1>
+            <h1><span id="welcomeText"></span><span id="userName">User</span><span id="exclamationMark"></span></h1>
+            <script>
+                // Set greeting immediately to prevent flash - works on both mobile and desktop
+                // Runs right after element is created, before page continues rendering
+                (function() {
+                    try {
+                        const hasVisitedDashboard = sessionStorage.getItem('hasVisitedDashboard');
+                        const welcomeText = document.getElementById('welcomeText');
+                        const exclamationMark = document.getElementById('exclamationMark');
+                        
+                        if (welcomeText && exclamationMark) {
+                            if (!hasVisitedDashboard) {
+                                // First visit - show "Welcome back, [user]!"
+                                welcomeText.textContent = 'Welcome back, ';
+                                exclamationMark.textContent = '!';
+                            } else {
+                                // Returning visit - show just the user's name
+                                welcomeText.textContent = '';
+                                exclamationMark.textContent = '';
+                            }
+                        }
+                    } catch (e) {
+                        // Fallback: if sessionStorage fails, default to empty (returning visit behavior)
+                        console.warn('Could not access sessionStorage:', e);
+                        const welcomeText = document.getElementById('welcomeText');
+                        const exclamationMark = document.getElementById('exclamationMark');
+                        if (welcomeText) welcomeText.textContent = '';
+                        if (exclamationMark) exclamationMark.textContent = '';
+                    }
+                })();
+            </script>
             <p class="subtitle">Manage your account and generate cheatsheets</p>
         </div>
         
@@ -125,16 +238,8 @@
                     <span class="credit-number" id="remainingCredits">0</span>
                     <span class="credit-label">remaining</span>
                 </div>
-                <div style="display: flex; justify-content: center; margin-top: 1.5rem;">
+                <div id="buyCreditsButton" style="display: flex; justify-content: center; margin-top: 1.5rem;">
                     <a href="/pricing" class="btn btn-primary btn-small" style="color: #ffffff !important; text-align: center;">Buy More Credits</a>
-                </div>
-            </div>
-            
-            <div class="dashboard-card">
-                <h3>Quick Actions</h3>
-                <div class="action-buttons">
-                    <a href="/" class="btn btn-primary btn-block">Generate Cheatsheet</a>
-                    <a href="/pricing" class="btn btn-outline btn-block">View Pricing</a>
                 </div>
             </div>
             
@@ -146,6 +251,57 @@
                     <p><strong>Total Generated:</strong> <span id="totalGenerated">0</span> cheatsheets</p>
                 </div>
             </div>
+        </div>
+
+        <!-- Generation History Section -->
+        <div class="dashboard-card" id="generationHistoryCard">
+            <h3 class="section-title">Generation History</h3>
+            <div id="generationHistory">
+                <p style="color: #666; text-align: center; padding: 2rem 0;">No generation history yet. <a href="/generate" style="color: #000000; text-decoration: underline;">Generate your first cheatsheet</a> to get started!</p>
+            </div>
+            <div id="generationHistoryPagination" style="display: none; margin-top: 1.5rem; display: flex; justify-content: center; align-items: center; gap: 1rem; flex-wrap: wrap;">
+                <button id="prevPageBtn" class="pagination-btn" onclick="changePage(-1)" disabled style="padding: 0.5rem 1rem; background: transparent; border: 2px solid #000000; border-radius: 6px; color: #000000; font-weight: 500; cursor: pointer; transition: all 0.2s;">Previous</button>
+                <span id="pageInfo" style="color: #000000; font-weight: 500;"></span>
+                <button id="nextPageBtn" class="pagination-btn" onclick="changePage(1)" style="padding: 0.5rem 1rem; background: transparent; border: 2px solid #000000; border-radius: 6px; color: #000000; font-weight: 500; cursor: pointer; transition: all 0.2s;">Next</button>
+            </div>
+        </div>
+
+        <!-- Billing & Subscription Section -->
+        <div class="dashboard-card">
+            <h3 class="section-title">Billing & Subscription</h3>
+            <div class="billing-info">
+                <div class="billing-row">
+                    <span class="billing-label">Current Plan</span>
+                    <span class="billing-value" id="currentPlan">Free</span>
+                </div>
+                <div class="billing-row">
+                    <span class="billing-label">Credits Remaining</span>
+                    <span class="billing-value" id="billingCredits">0</span>
+                </div>
+                <div class="billing-row">
+                    <span class="billing-label">Total Generated</span>
+                    <span class="billing-value" id="billingTotalGenerated">0</span>
+                </div>
+                <div style="margin-top: 1.5rem;">
+                    <a href="/pricing" class="btn btn-primary btn-block" style="color: #ffffff !important;">Upgrade Plan</a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Help & Support Section -->
+        <div class="dashboard-card">
+            <h3 class="section-title">Help & Support</h3>
+            <div class="help-section">
+                <a href="/about" class="help-link">About LucidPie</a>
+                <a href="mailto:bentilintelligentsystems@gmail.com" class="help-link">Contact Support</a>
+                <a href="/privacy" class="help-link">Privacy Policy</a>
+                <a href="/terms" class="help-link">Terms of Service</a>
+            </div>
+        </div>
+
+        <!-- Logout Section -->
+        <div class="dashboard-card logout-section">
+            <button class="logout-btn" onclick="logout(); return false;">Logout</button>
         </div>
     </div>
     
@@ -167,16 +323,123 @@
                 font-size: 0.85rem !important;
             }
         }
-    </style>
-    <style>
         @media (max-width: 768px) {
+            .profile-container {
+                display: none !important;
+            }
+            .profile-container-mobile {
+                display: none !important;
+            }
+            /* Default: hamburger on right when logged out */
+            .hamburger-menu {
+                display: flex !important;
+                order: 999 !important;
+                margin-left: auto !important;
+                margin-right: 0 !important;
+            }
+            /* When logged in: hamburger on left, profile on right */
+            .nav-container.logged-in .hamburger-menu {
+                order: 2 !important;
+                margin-right: 0.1rem !important;
+                margin-left: auto !important;
+            }
+            .nav-container.logged-in .profile-container-mobile {
+                display: flex !important;
+                order: 3 !important;
+                margin-left: 0.5rem !important;
+                margin-right: 0 !important;
+            }
             footer p {
                 font-size: 0.75rem !important;
+            }
+        }
+        @media (min-width: 769px) {
+            .profile-container-mobile {
+                display: none !important;
             }
         }
         @media (max-width: 480px) {
             footer p {
                 font-size: 0.65rem !important;
+            }
+            /* Hide "Download" text on mobile, show only icon + format */
+            .download-btn-mobile .download-text {
+                display: none !important;
+            }
+            .download-btn-mobile {
+                padding: 0.4rem 0.75rem !important;
+                font-size: 0.8em !important;
+                white-space: nowrap !important;
+            }
+            .download-btn-mobile .download-icon {
+                margin-right: 0.25rem;
+                display: inline-flex;
+                align-items: center;
+                vertical-align: middle;
+            }
+            .download-btn-mobile .download-icon svg {
+                width: 14px;
+                height: 14px;
+            }
+        }
+        /* Desktop styling for download buttons */
+        .download-btn-mobile {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 0.5rem !important;
+            padding: 0.5rem 1rem !important;
+            font-size: 0.85em !important;
+            text-decoration: none !important;
+            transition: all 0.2s ease !important;
+        }
+        
+        .download-btn-mobile .download-icon {
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            flex-shrink: 0 !important;
+            line-height: 1 !important;
+        }
+        
+        .download-btn-mobile .download-icon svg {
+            width: 16px !important;
+            height: 16px !important;
+            stroke-width: 2.5 !important;
+            vertical-align: middle !important;
+        }
+        
+        .download-btn-mobile .download-text {
+            display: inline !important;
+        }
+        
+        @media (max-width: 768px) {
+            /* On mobile, make download buttons more compact */
+            .download-buttons-container {
+                flex-wrap: nowrap !important;
+                gap: 0.3rem !important;
+            }
+            .download-btn-mobile {
+                padding: 0.35rem 0.4rem !important;
+                font-size: 0.7em !important;
+                flex: 1 1 0 !important;
+                min-width: 0 !important;
+                text-align: center !important;
+                white-space: nowrap !important;
+                gap: 0.15rem !important;
+            }
+            .download-btn-mobile .download-text {
+                display: none !important;
+            }
+            .download-btn-mobile .download-icon {
+                margin-right: 0.15rem;
+                display: inline-flex;
+                align-items: center;
+                vertical-align: middle;
+            }
+            .download-btn-mobile .download-icon svg {
+                width: 11px;
+                height: 11px;
             }
         }
     </style>
@@ -204,13 +467,191 @@
                 }
                 
                 const data = await response.json();
-                document.getElementById('userName').textContent = data.name || data.email;
+                const userName = data.name || data.email;
+                document.getElementById('userName').textContent = userName;
                 document.getElementById('userEmail').textContent = data.email;
+                
+                // Check if this is the first visit to dashboard after login
+                // Note: Initial state is already set by inline script right after the h1 element
+                // This ensures consistency on both mobile and desktop
+                try {
+                    const hasVisitedDashboard = sessionStorage.getItem('hasVisitedDashboard');
+                    const welcomeTextEl = document.getElementById('welcomeText');
+                    const exclamationMarkEl = document.getElementById('exclamationMark');
+                    
+                    if (!hasVisitedDashboard) {
+                        // First visit - show "Welcome back, [user]!"
+                        // (Should already be set by inline script, but ensure it's correct)
+                        if (welcomeTextEl) welcomeTextEl.textContent = 'Welcome back, ';
+                        if (exclamationMarkEl) exclamationMarkEl.textContent = '!';
+                        sessionStorage.setItem('hasVisitedDashboard', 'true');
+                    } else {
+                        // Returning visit - show just the user's name
+                        // (Should already be set by inline script, but ensure it's correct)
+                        if (welcomeTextEl) welcomeTextEl.textContent = '';
+                        if (exclamationMarkEl) exclamationMarkEl.textContent = '';
+                    }
+                } catch (e) {
+                    // Fallback if sessionStorage is unavailable
+                    console.warn('Could not access sessionStorage in loadDashboard:', e);
+                    const welcomeTextEl = document.getElementById('welcomeText');
+                    const exclamationMarkEl = document.getElementById('exclamationMark');
+                    if (welcomeTextEl) welcomeTextEl.textContent = '';
+                    if (exclamationMarkEl) exclamationMarkEl.textContent = '';
+                }
                 document.getElementById('userPlan').textContent = data.subscription || 'Free';
-                document.getElementById('remainingCredits').textContent = data.credits || 0;
+                
+                // Display credits - show "Unlimited" for unlimited accounts
+                const subscription = (data.subscription || 'Free').toLowerCase();
+                const isUnlimited = subscription === 'unlimited';
+                const creditsDisplay = isUnlimited ? 'unlimited' : (data.credits || 0);
+                document.getElementById('remainingCredits').textContent = creditsDisplay;
                 document.getElementById('totalGenerated').textContent = data.total_generated || 0;
+                
+                // Hide "Buy More Credits" button for unlimited accounts
+                const buyCreditsButton = document.getElementById('buyCreditsButton');
+                if (buyCreditsButton) {
+                    buyCreditsButton.style.display = isUnlimited ? 'none' : 'flex';
+                }
+                
+                // Update billing section
+                document.getElementById('currentPlan').textContent = data.subscription || 'Free';
+                document.getElementById('billingCredits').textContent = creditsDisplay;
+                document.getElementById('billingTotalGenerated').textContent = data.total_generated || 0;
+                
+                // Load generation history
+                await loadGenerationHistory();
             } catch (error) {
                 console.error('Error loading dashboard:', error);
+            }
+        }
+        
+        // Pagination state
+        let currentPage = 1;
+        const itemsPerPage = 5;
+        let allGenerations = [];
+        
+        async function loadGenerationHistory() {
+            const token = localStorage.getItem('token');
+            if (!token) return;
+            
+            try {
+                const historyDiv = document.getElementById('generationHistory');
+                const paginationDiv = document.getElementById('generationHistoryPagination');
+                const response = await fetch('/api/user/generations', {
+                    headers: { 
+                        'Authorization': `Bearer ${token}` 
+                    }
+                });
+                
+                if (response.status === 401) {
+                    localStorage.removeItem('token');
+                    window.location.href = '/login';
+                    return;
+                }
+                
+                if (!response.ok) {
+                    throw new Error('Failed to load generation history');
+                }
+                
+                const data = await response.json();
+                allGenerations = data.generations || [];
+                
+                if (allGenerations.length > 0) {
+                    currentPage = 1; // Reset to first page
+                    displayGenerationHistoryPage();
+                } else {
+                    historyDiv.innerHTML = '<p style="color: #666; text-align: center; padding: 2rem 0;">No generation history yet. <a href="/generate" style="color: #000000; text-decoration: underline;">Generate your first cheatsheet</a> to get started!</p>';
+                    paginationDiv.style.display = 'none';
+                }
+            } catch (error) {
+                console.error('Error loading generation history:', error);
+                const historyDiv = document.getElementById('generationHistory');
+                historyDiv.innerHTML = '<p style="color: #dc2626; text-align: center; padding: 2rem 0;">Error loading generation history. Please try again later.</p>';
+                document.getElementById('generationHistoryPagination').style.display = 'none';
+            }
+        }
+        
+        function displayGenerationHistoryPage() {
+            const historyDiv = document.getElementById('generationHistory');
+            const paginationDiv = document.getElementById('generationHistoryPagination');
+            const prevBtn = document.getElementById('prevPageBtn');
+            const nextBtn = document.getElementById('nextPageBtn');
+            const pageInfo = document.getElementById('pageInfo');
+            
+            const totalPages = Math.ceil(allGenerations.length / itemsPerPage);
+            const startIndex = (currentPage - 1) * itemsPerPage;
+            const endIndex = startIndex + itemsPerPage;
+            const pageGenerations = allGenerations.slice(startIndex, endIndex);
+            
+            let html = '';
+            pageGenerations.forEach(gen => {
+                const date = new Date(gen.created_at);
+                const formattedDate = date.toLocaleDateString('en-US', { 
+                    year: 'numeric', 
+                    month: 'short', 
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+                
+                const fileCount = gen.file_count || gen.files?.length || 0;
+                const bookCount = gen.book_count || gen.selected_books?.length || 0;
+                const fileText = fileCount === 1 ? 'file' : 'files';
+                const pagesText = gen.max_pages === 1 ? 'page' : 'pages';
+                
+                let sourceInfo = '';
+                if (fileCount > 0 && bookCount > 0) {
+                    sourceInfo = `${fileCount} ${fileText} + ${bookCount} book${bookCount === 1 ? '' : 's'}`;
+                } else if (fileCount > 0) {
+                    sourceInfo = `${fileCount} ${fileText}`;
+                } else if (bookCount > 0) {
+                    sourceInfo = `${bookCount} book${bookCount === 1 ? '' : 's'}`;
+                } else {
+                    sourceInfo = 'No sources';
+                }
+                
+                html += `
+                    <div class="history-item">
+                        <div class="history-item-title">${gen.title || 'Untitled Cheatsheet'}</div>
+                        <div class="history-item-meta">
+                            ${sourceInfo} • ${gen.max_pages} ${pagesText}${gen.is_optimal ? ' • Optimal' : ''}
+                            <br>
+                            Generated on ${formattedDate}
+                        </div>
+                        <div class="download-buttons-container" style="margin-top: 0.75rem; display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                            <a href="/api/download/${gen.session_id}?format=tex" class="btn btn-outline btn-small download-btn-mobile" style="font-size: 0.85em; padding: 0.5rem 1rem; text-decoration: none;"><span class="download-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></span><span class="download-text">Download </span>LaTeX</a>
+                            <a href="/api/download/${gen.session_id}?format=pdf" class="btn btn-outline btn-small download-btn-mobile" style="font-size: 0.85em; padding: 0.5rem 1rem; text-decoration: none;"><span class="download-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></span><span class="download-text">Download </span>PDF</a>
+                            <a href="/api/download/${gen.session_id}?format=docx" class="btn btn-outline btn-small download-btn-mobile" style="font-size: 0.85em; padding: 0.5rem 1rem; text-decoration: none;"><span class="download-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></span><span class="download-text">Download </span>DOCX</a>
+                        </div>
+                    </div>
+                `;
+            });
+            historyDiv.innerHTML = html;
+            
+            // Update pagination controls
+            if (totalPages > 1) {
+                paginationDiv.style.display = 'flex';
+                prevBtn.disabled = currentPage === 1;
+                nextBtn.disabled = currentPage === totalPages;
+                pageInfo.textContent = `Page ${currentPage} of ${totalPages}`;
+            } else {
+                paginationDiv.style.display = 'none';
+            }
+        }
+        
+        function changePage(direction) {
+            const totalPages = Math.ceil(allGenerations.length / itemsPerPage);
+            const newPage = currentPage + direction;
+            
+            if (newPage >= 1 && newPage <= totalPages) {
+                currentPage = newPage;
+                displayGenerationHistoryPage();
+                // Scroll to top of generation history section
+                const historyCard = document.getElementById('generationHistoryCard');
+                if (historyCard) {
+                    historyCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
             }
         }
         
@@ -251,4 +692,3 @@
     </script>
 </body>
 </html>
-

@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/png" href="/static/favicon2.png">
+    <link rel="apple-touch-icon" href="/static/favicon2.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
@@ -125,10 +126,41 @@
             display: block;
             mix-blend-mode: multiply;
         }
+        .password-toggle {
+            transition: color 0.2s ease;
+        }
+        .password-toggle:hover {
+            color: #000000 !important;
+        }
+        .password-toggle:focus {
+            outline: 2px solid #000000;
+            outline-offset: 2px;
+            border-radius: 4px;
+        }
         @media (max-width: 768px) {
+            .profile-container {
+                display: none !important;
+            }
+            .profile-container-mobile {
+                display: none !important;
+            }
+            .hamburger-menu {
+                display: flex !important;
+                order: 999 !important;
+                margin-left: auto !important;
+                margin-right: 0 !important;
+            }
             .auth-header img {
                 max-width: 100px;
                 margin-bottom: 0.75rem;
+            }
+        }
+        @media (min-width: 769px) {
+            .profile-container-mobile {
+                display: none !important;
+            }
+            .profile-container {
+                display: none !important;
             }
         }
     </style>
@@ -152,17 +184,11 @@
                 <a href="/login" class="active" id="loginLink">Login</a>
                 <a href="/signup" id="signupLink">Sign Up</a>
                 <div class="profile-container" id="profileContainer" style="display: none;">
-                    <div class="profile-circle" id="profileCircle" onclick="toggleProfileDropdown(event)" tabindex="0" role="button" aria-label="User menu" aria-haspopup="true" aria-expanded="false">U</div>
-                    <div class="profile-dropdown" id="profileDropdown">
-                        <div class="profile-dropdown-header">Account</div>
-                        <a href="/dashboard" class="profile-dropdown-item">Dashboard</a>
-                        <a href="/generate" class="profile-dropdown-item">Generate Cheatsheet</a>
-                        <a href="#" class="profile-dropdown-item" id="generationHistoryLink">Generation History</a>
-                        <a href="/pricing" class="profile-dropdown-item">Billing & Subscription</a>
-                        <a href="/about" class="profile-dropdown-item">Help & Support</a>
-                        <a href="#" class="profile-dropdown-item logout" onclick="logout(); return false;">Logout</a>
-                    </div>
+                    <a href="/dashboard" class="profile-circle" id="profileCircle" tabindex="0" role="link" aria-label="Dashboard" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">U</a>
                 </div>
+            </div>
+            <div class="profile-container-mobile" id="profileContainerMobile" style="display: none;">
+                <a href="/dashboard" class="profile-circle" id="profileCircleMobile" tabindex="0" role="link" aria-label="Dashboard" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">U</a>
             </div>
         </div>
     </nav>
@@ -200,7 +226,19 @@
                 
                 <div class="form-group">
                     <label for="password">Password</label>
-                    <input type="password" id="password" name="password" required placeholder="••••••••">
+                    <div style="position: relative;">
+                        <input type="password" id="password" name="password" required placeholder="••••••••" style="padding-right: 45px;">
+                        <button type="button" class="password-toggle" onclick="togglePassword('password')" aria-label="Show password" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; padding: 5px; color: #666; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px;">
+                            <svg class="eye-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: block;">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                <circle cx="12" cy="12" r="3"></circle>
+                            </svg>
+                            <svg class="eye-off-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: none;">
+                                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                                <line x1="1" y1="1" x2="23" y2="23"></line>
+                            </svg>
+                        </button>
+                    </div>
                     <div style="text-align: right; margin-top: 0.5rem;">
                         <a href="/forgot-password" style="color: #0066cc; text-decoration: none; font-size: 0.9rem;">Forgot Password?</a>
                     </div>
@@ -296,6 +334,25 @@
                     hamburgerMenu.setAttribute('aria-expanded', 'false');
                 }
             });
+        }
+        
+        function togglePassword(inputId) {
+            const input = document.getElementById(inputId);
+            const button = input.nextElementSibling;
+            const eyeIcon = button.querySelector('.eye-icon');
+            const eyeOffIcon = button.querySelector('.eye-off-icon');
+            
+            if (input.type === 'password') {
+                input.type = 'text';
+                eyeIcon.style.display = 'none';
+                eyeOffIcon.style.display = 'block';
+                button.setAttribute('aria-label', 'Hide password');
+            } else {
+                input.type = 'password';
+                eyeIcon.style.display = 'block';
+                eyeOffIcon.style.display = 'none';
+                button.setAttribute('aria-label', 'Show password');
+            }
         }
     </script>
 </body>

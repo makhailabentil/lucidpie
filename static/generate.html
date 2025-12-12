@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/png" href="/static/favicon2.png">
+    <link rel="apple-touch-icon" href="/static/favicon2.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
@@ -40,7 +41,7 @@
             color: #000000 !important;
         }
         
-        body *:not(.download-btn):not(.download-btn *):not(.progress-bar):not(#progressBar):not(#generateBtn):not(button[type="submit"]):not(.profile-circle):not(#profileCircle):not(#signupLink) {
+        body *:not(.download-btn):not(.download-btn *):not(.progress-bar):not(#progressBar):not(#generateBtn):not(button[type="submit"]):not(.profile-circle):not(#profileCircle):not(#signupLink):not(#loginLink):not(a#loginLink:hover) {
             color: #000000 !important;
         }
         
@@ -64,19 +65,46 @@
             background: #000000 !important;
         }
         @media (max-width: 768px) {
+            .profile-container {
+                display: none !important;
+            }
+            .profile-container-mobile {
+                display: none !important;
+            }
+            /* Default: hamburger on right when logged out */
             .hamburger-menu {
-                display: block !important;
-                width: 24px !important;
-                height: 18px !important;
-                position: relative !important;
-                z-index: 1001 !important;
+                display: flex !important;
+                order: 999 !important;
+                margin-left: auto !important;
+                margin-right: 0 !important;
+            }
+            /* When logged in: hamburger on left, profile on right */
+            .nav-container.logged-in .hamburger-menu {
+                order: 2 !important;
+                margin-right: 0.1rem !important;
+                margin-left: auto !important;
+            }
+            .nav-container.logged-in .profile-container-mobile {
+                display: flex !important;
+                order: 3 !important;
+                margin-left: 0.5rem !important;
+                margin-right: 0 !important;
             }
             .hamburger-menu span {
                 background: #000000 !important;
             }
         }
-        .navbar .nav-links a:not(#loginLink):not(#signupLink) {
+        @media (min-width: 769px) {
+            .profile-container-mobile {
+                display: none !important;
+            }
+        }
+        .navbar .nav-links a:not(#loginLink):not(#signupLink):not(.profile-circle) {
             color: #000000 !important;
+        }
+        .navbar .nav-links a.profile-circle,
+        .navbar .nav-links .profile-container a.profile-circle {
+            color: #ffffff !important;
         }
         .navbar .nav-links a:not(#loginLink):not(#signupLink).active {
             color: #000000 !important;
@@ -95,6 +123,9 @@
             background: #000000 !important;
             color: #ffffff !important;
             border-color: #000000 !important;
+        }
+        .navbar .nav-links a#loginLink:hover * {
+            color: #ffffff !important;
         }
         .navbar .nav-links a#signupLink {
             background: #000000 !important;
@@ -445,17 +476,11 @@
                 <a href="/login" id="loginLink">Login</a>
                 <a href="/signup" id="signupLink">Sign Up</a>
                 <div class="profile-container" id="profileContainer" style="display: none;">
-                    <div class="profile-circle" id="profileCircle" onclick="toggleProfileDropdown(event)" tabindex="0" role="button" aria-label="User menu" aria-haspopup="true" aria-expanded="false">U</div>
-                    <div class="profile-dropdown" id="profileDropdown">
-                        <div class="profile-dropdown-header">Account</div>
-                        <a href="/dashboard" class="profile-dropdown-item">Dashboard</a>
-                        <a href="/generate" class="profile-dropdown-item">Generate Cheatsheet</a>
-                        <a href="#" class="profile-dropdown-item" id="generationHistoryLink">Generation History</a>
-                        <a href="/pricing" class="profile-dropdown-item">Billing & Subscription</a>
-                        <a href="/about" class="profile-dropdown-item">Help & Support</a>
-                        <a href="#" class="profile-dropdown-item logout" onclick="logout(); return false;">Logout</a>
-                    </div>
+                    <a href="/dashboard" class="profile-circle" id="profileCircle" tabindex="0" role="link" aria-label="Dashboard" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">U</a>
                 </div>
+            </div>
+            <div class="profile-container-mobile" id="profileContainerMobile" style="display: none;">
+                <a href="/dashboard" class="profile-circle" id="profileCircleMobile" tabindex="0" role="link" aria-label="Dashboard" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">U</a>
             </div>
         </div>
     </nav>
@@ -619,6 +644,7 @@
         
         // Check authentication status (with token validation)
         validateTokenOnLoad();
+        
         
         // Restore files if user just logged in
         // Check both sessionStorage flag and URL parameter
@@ -1155,8 +1181,11 @@
             
             // User is logged in - proceed with generation without prompting for login
             
-            if (selectedFiles.length === 0) {
-                showError('Please upload at least one file');
+            // Validate that user has files
+            const hasFiles = selectedFiles && selectedFiles.length > 0;
+            
+            if (!hasFiles) {
+                showError('Please upload files to generate a cheatsheet.');
                 return;
             }
 
@@ -1172,10 +1201,12 @@
 
                 const formData = new FormData();
                 
-                // Add files
-                selectedFiles.forEach(file => {
-                    formData.append('files', file);
-                });
+                // Add files (if any)
+                if (hasFiles) {
+                    selectedFiles.forEach(file => {
+                        formData.append('files', file);
+                    });
+                }
 
                 // Add form fields (title, max_pages, and optimal_pages)
                 formData.append('title', document.getElementById('title').value);

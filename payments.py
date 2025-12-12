@@ -8,6 +8,7 @@ import json
 import base64
 from typing import Optional, Dict
 from datetime import datetime
+from urllib.parse import quote
 import httpx
 
 # PayPal configuration
@@ -25,39 +26,42 @@ PAYPAL_ACCESS_TOKEN_URL = f"{PAYPAL_BASE_URL}/v1/oauth2/token"
 PAYPAL_ORDERS_URL = f"{PAYPAL_BASE_URL}/v2/checkout/orders"
 
 # Pricing plans
-# Cost calculation:
-# - OpenAI GPT-4o-mini: ~$0.15/1M input, $0.60/1M output (parsing: ~3K tokens = $0.002)
-# - Anthropic Claude Sonnet 4: ~$3/1M input, $15/1M output (generation: ~20K-70K tokens)
-# - Average generation (5 pages): ~20K tokens = $0.06 input + $0.30 output = $0.36
-# - Worst case (10 pages, large files): ~70K tokens = $0.21 input + $1.05 output = $1.26
-# - Total per generation: $0.36 average, $1.26 worst case
-# - With 50% profit margin + 10% overhead: ~$2.00 per generation minimum
-# - Monthly subscriptions need to cover max usage + profit
-
 PRICING_PLANS = {
     "single": {
         "name": "Single Use",
         "credits": 1,
         "price": 1.99,
-        "description": "1 cheatsheet generation"
+        "description": "1 cheatsheet generation",
+        "features": ["basic_generation"],
+        "academic_resources_access": False,
+        "discussion_access": False
     },
     "starter": {
         "name": "Starter",
         "credits": 5,
-        "price": 7.99,  # 5 × $1.60 = $8.00 (covers costs + profit)
-        "description": "5 cheatsheet generations"
+        "price": 4.99,
+        "description": "5 cheatsheet generations",
+        "features": ["basic_generation"],
+        "academic_resources_access": False,
+        "discussion_access": False
     },
     "pro": {
         "name": "Pro",
         "credits": 20,
-        "price": 39.99,  # 20 × $2.00 = $40.00 (covers max usage + 50% profit)
-        "description": "20 cheatsheet generations per month"
+        "price": 9.99,
+        "description": "20 cheatsheet generations + Enhanced with textbooks",
+        "features": ["basic_generation", "academic_resources_access", "enhanced_generation"],
+        "academic_resources_access": True,  # Can search and use legal academic resources (OER)
+        "discussion_access": False
     },
     "unlimited": {
         "name": "Unlimited",
         "credits": -1,  # -1 means unlimited (treated as 1000 credits)
-        "price": 79.99,  # Covers ~50 generations/month at max usage ($1.26 × 50 = $63) + profit
-        "description": "Unlimited generations per month (fair use: ~50/month)"
+        "price": 14.99,
+        "description": "Unlimited generations + Textbooks + AI Discussion",
+        "features": ["basic_generation", "academic_resources_access", "enhanced_generation", "discussion_access"],
+        "academic_resources_access": True,  # Can search and use legal academic resources (OER)
+        "discussion_access": True  # ChatGPT-style discussion with books
     }
 }
 
@@ -120,7 +124,16 @@ def create_paypal_order(plan_id: str, user_id: str, return_url: str, cancel_url:
     if not access_token:
         return None
     
-    # Create order payload
+    # Build application context
+    application_context = {
+        "brand_name": "LucidPie",
+        "landing_page": "BILLING",
+        "user_action": "PAY_NOW",
+        "return_url": return_url,
+        "cancel_url": cancel_url
+    }
+    
+    # Create order payload with enhanced description
     order_data = {
         "intent": "CAPTURE",
         "purchase_units": [{
@@ -131,13 +144,7 @@ def create_paypal_order(plan_id: str, user_id: str, return_url: str, cancel_url:
                 "value": f"{plan['price']:.2f}"
             }
         }],
-        "application_context": {
-            "brand_name": "LucidPie",
-            "landing_page": "BILLING",
-            "user_action": "PAY_NOW",
-            "return_url": return_url,
-            "cancel_url": cancel_url
-        }
+        "application_context": application_context
     }
     
     try:
@@ -313,6 +320,16 @@ def process_payment(user_id: str, plan_id: str, order_id: str) -> bool:
     else:
         add_credits(user_id, plan["credits"])
         print(f"✓ Added {plan['credits']} credits to user {user_id}")
+    
+    # Update user's subscription tier
+    from .auth import load_users, save_users
+    users = load_users()
+    for email, user in users.items():
+        if user.get("user_id") == user_id:
+            user["subscription"] = plan_id  # Set subscription to plan_id (e.g., "pro", "unlimited")
+            save_users(users)
+            print(f"✓ Updated user {user_id} subscription to {plan_id}")
+            break
     
     return True
 

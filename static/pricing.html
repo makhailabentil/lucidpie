@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/png" href="/static/favicon2.png">
+    <link rel="apple-touch-icon" href="/static/favicon2.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
@@ -45,19 +46,47 @@
             background: #000000 !important;
         }
         @media (max-width: 768px) {
+            .profile-container {
+                display: none !important;
+            }
+            .profile-container-mobile {
+                display: none !important;
+            }
+            /* Default: hamburger on right when logged out - force it all the way right */
             .hamburger-menu {
-                display: block !important;
-                width: 24px !important;
-                height: 18px !important;
-                position: relative !important;
-                z-index: 1001 !important;
+                display: flex !important;
+                order: 999 !important;
+                margin-left: auto !important;
+                margin-right: 0 !important;
+                flex-shrink: 0 !important;
+            }
+            /* When logged in: hamburger on left, profile on right */
+            .nav-container.logged-in .hamburger-menu {
+                order: 2 !important;
+                margin-right: 0.1rem !important;
+                margin-left: auto !important;
+            }
+            .nav-container.logged-in .profile-container-mobile {
+                display: flex !important;
+                order: 3 !important;
+                margin-left: 0.5rem !important;
+                margin-right: 0 !important;
             }
             .hamburger-menu span {
                 background: #000000 !important;
             }
         }
-        .navbar .nav-links a:not(#loginLink):not(#signupLink) {
+        @media (min-width: 769px) {
+            .profile-container-mobile {
+                display: none !important;
+            }
+        }
+        .navbar .nav-links a:not(#loginLink):not(#signupLink):not(.profile-circle) {
             color: #000000 !important;
+        }
+        .navbar .nav-links a.profile-circle,
+        .navbar .nav-links .profile-container a.profile-circle {
+            color: #ffffff !important;
         }
         .navbar .nav-links a:not(#loginLink):not(#signupLink).active {
             color: #000000 !important;
@@ -92,6 +121,30 @@
         }
         .pricing-header h1, .pricing-header .subtitle {
             color: #000000 !important;
+        }
+        /* Loading spinner for buttons */
+        .btn-loading {
+            position: relative;
+        }
+        .btn-loading > * {
+            opacity: 0;
+        }
+        .btn-loading::after {
+            content: "";
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            top: 50%;
+            left: 50%;
+            margin-left: -8px;
+            margin-top: -8px;
+            border: 2px solid #ffffff;
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spin 0.6s linear infinite;
+        }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
         }
         .pricing-footer {
             color: #000000 !important;
@@ -138,17 +191,11 @@
                 <a href="/login" id="loginLink">Login</a>
                 <a href="/signup" id="signupLink">Sign Up</a>
                 <div class="profile-container" id="profileContainer" style="display: none;">
-                    <div class="profile-circle" id="profileCircle" onclick="toggleProfileDropdown(event)" tabindex="0" role="button" aria-label="User menu" aria-haspopup="true" aria-expanded="false">U</div>
-                    <div class="profile-dropdown" id="profileDropdown">
-                        <div class="profile-dropdown-header">Account</div>
-                        <a href="/dashboard" class="profile-dropdown-item">Dashboard</a>
-                        <a href="/generate" class="profile-dropdown-item">Generate Cheatsheet</a>
-                        <a href="#" class="profile-dropdown-item" id="generationHistoryLink">Generation History</a>
-                        <a href="/pricing" class="profile-dropdown-item">Billing & Subscription</a>
-                        <a href="/about" class="profile-dropdown-item">Help & Support</a>
-                        <a href="#" class="profile-dropdown-item logout" onclick="logout(); return false;">Logout</a>
-                    </div>
+                    <a href="/dashboard" class="profile-circle" id="profileCircle" tabindex="0" role="link" aria-label="Dashboard" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">U</a>
                 </div>
+            </div>
+            <div class="profile-container-mobile" id="profileContainerMobile" style="display: none;">
+                <a href="/dashboard" class="profile-circle" id="profileCircleMobile" tabindex="0" role="link" aria-label="Dashboard" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">U</a>
             </div>
         </div>
     </nav>
@@ -169,7 +216,7 @@
                     <span class="period">one-time</span>
                 </div>
                 <ul class="pricing-features">
-                    <li>1 cheatsheet generation</li>
+                    <li>1 credit (1 cheatsheet generation)</li>
                     <li>AI-powered understanding & extraction</li>
                     <li>LaTeX, PDF, and DOCX export</li>
                     <li>Customizable page count</li>
@@ -186,7 +233,7 @@
                     <span class="period">one-time</span>
                 </div>
                 <ul class="pricing-features">
-                    <li>5 cheatsheet generations</li>
+                    <li>5 credits (5 cheatsheet generations)</li>
                     <li>AI-powered understanding & extraction</li>
                     <li>LaTeX, PDF, and DOCX export</li>
                     <li>Customizable page count</li>
@@ -204,7 +251,7 @@
                     <span class="period">/month</span>
                 </div>
                 <ul class="pricing-features">
-                    <li>20 generations per month</li>
+                    <li>20 credits per month (20 generations)</li>
                     <li>AI-powered understanding & extraction</li>
                     <li>LaTeX, PDF, and DOCX export</li>
                     <li>Customizable page count</li>
@@ -222,7 +269,7 @@
                     <span class="period">/month</span>
                 </div>
                 <ul class="pricing-features">
-                    <li>Unlimited generations</li>
+                    <li>Unlimited credits (unlimited generations)</li>
                     <li>AI-powered understanding & extraction</li>
                     <li>LaTeX, PDF, and DOCX export</li>
                     <li>Customizable page count</li>
@@ -251,8 +298,10 @@
             
             // Disable button to prevent double-clicking
             const button = event.target;
+            const originalText = button.textContent;
             button.disabled = true;
-            button.textContent = 'Processing...';
+            button.classList.add('btn-loading');
+            // Keep text but make it invisible - this maintains button size
             
             try {
                 // Create PayPal order
@@ -269,7 +318,8 @@
                     const error = await response.json().catch(() => ({ detail: 'Failed to create order' }));
                     alert('Error: ' + (error.detail || 'Failed to create payment order'));
                     button.disabled = false;
-                    button.textContent = 'Buy Now';
+                    button.classList.remove('btn-loading');
+                    button.textContent = originalText;
                     return;
                 }
                 
@@ -285,7 +335,8 @@
                 console.error('Payment error:', error);
                 alert('An error occurred. Please try again.');
                 button.disabled = false;
-                button.textContent = 'Buy Now';
+                button.classList.remove('btn-loading');
+                button.textContent = originalText;
             }
         }
         
@@ -303,7 +354,28 @@
         
         // Show payment status messages
         if (urlParams.get('payment') === 'success') {
-            alert('Payment successful! Credits have been added to your account.');
+            // Check if user has unlimited plan
+            const token = localStorage.getItem('token');
+            if (token) {
+                fetch('/api/user/me', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                })
+                .then(response => response.json())
+                .then(data => {
+                    const subscription = (data.subscription || 'Free').toLowerCase();
+                    const isUnlimited = subscription === 'unlimited';
+                    if (isUnlimited) {
+                        alert('Payment successful! Your unlimited plan is now active.');
+                    } else {
+                        alert('Payment successful! Credits have been added to your account.');
+                    }
+                })
+                .catch(() => {
+                    alert('Payment successful! Credits have been added to your account.');
+                });
+            } else {
+                alert('Payment successful! Credits have been added to your account.');
+            }
         } else if (urlParams.get('payment') === 'failed') {
             alert('Payment failed. Please try again.');
         } else if (urlParams.get('payment') === 'error') {
@@ -364,8 +436,6 @@
                 font-size: 0.85rem !important;
             }
         }
-    </style>
-    <style>
         @media (max-width: 768px) {
             footer p {
                 font-size: 0.75rem !important;

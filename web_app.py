@@ -26,10 +26,12 @@ from .config import GeneratorConfig
 from .auth import (
     create_user, authenticate_user, verify_token, get_user_credits, use_credit, add_credits,
     create_token, find_user_by_oauth, find_user_by_email,
-    generate_reset_token, validate_reset_token, mark_reset_token_used, update_user_password
+    generate_reset_token, validate_reset_token, mark_reset_token_used, update_user_password,
+    get_user_subscription_tier, has_feature_access
 )
 from .database import create_generation, get_user_generations
 from .payments import get_pricing_plans, create_paypal_order, process_payment
+from .academic_resources_service import AcademicResourcesService
 from .production_config import (
     PRODUCTION, HOST, PORT, MAX_UPLOAD_SIZE,
     UPLOAD_DIR, OUTPUT_DIR, ALLOWED_ORIGINS,
@@ -317,10 +319,11 @@ async def reset_password_page():
 
 @app.post("/api/generate")
 async def generate_cheatsheet(
-    files: List[UploadFile] = File(...),
+    files: List[UploadFile] = File(None),  # Optional - can be empty for books-only
     title: str = Form("Cheatsheet"),
     max_pages: int = Form(1),
     optimal_pages: str = Form("false"),
+    selected_books: Optional[str] = Form(None),  # JSON string of selected book IDs
     authorization: Optional[str] = Header(None)
 ):
     """
@@ -348,6 +351,17 @@ async def generate_cheatsheet(
     
     user_id = payload["user_id"]
     
+    # Check if user has access to academic resources feature (legal OER sources)
+    has_academic_resources = has_feature_access(user_id, "academic_resources_access")
+    
+    # Parse selected books if provided (only for users with academic resources access)
+    selected_book_ids = []
+    if selected_books and has_academic_resources:
+        try:
+            selected_book_ids = json.loads(selected_books)
+        except:
+            selected_book_ids = []
+    
     # Check and use credit
     if not use_credit(user_id):
         raise HTTPException(
@@ -364,9 +378,15 @@ async def generate_cheatsheet(
     print(f"  - optimal_pages: {optimal_pages}")
     print(f"  - is_optimal: {is_optimal}")
     
-    # Don't set max_pages here for optimal - we'll calculate it after parsing content
-    if not files:
-        raise HTTPException(status_code=400, detail="No files uploaded")
+    # Validate that user has either files or books (or both)
+    has_files = files and len(files) > 0
+    has_books = selected_book_ids and len(selected_book_ids) > 0
+    
+    if not has_files and not has_books:
+        raise HTTPException(
+            status_code=400, 
+            detail="Please upload files OR select books (or both) to generate a cheatsheet."
+        )
     
     # Supported file extensions
     SUPPORTED_EXTENSIONS = {
@@ -374,10 +394,10 @@ async def generate_cheatsheet(
         '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tiff', '.tif'
     }
     
-    # Validate file types and sizes
+    # Validate file types and sizes (only if files are provided)
     total_size = 0
     invalid_files = []
-    for file in files:
+    for file in (files or []):
         # Check file extension
         file_ext = Path(file.filename).suffix.lower()
         if file_ext not in SUPPORTED_EXTENSIONS:
@@ -462,12 +482,14 @@ async def generate_cheatsheet(
             print(f"[DEBUG] FINAL actual_max_pages being sent to generator: {actual_max_pages}")
             
             # Pass pre-parsed content to avoid double parsing
+            # If books-only mode, saved_files will be empty - generator will handle this
             generator.generate_from_files(
-                saved_files,
+                saved_files,  # Empty list if books-only mode
                 str(output_file),
                 title=title,
                 max_pages=actual_max_pages,
-                parsed_contents=parsed_content  # None if not optimal, pre-parsed if optimal
+                parsed_contents=parsed_content,  # None if not optimal, pre-parsed if optimal
+                selected_books=selected_book_ids if has_books else None  # Pass selected books if any
             )
             print(f"Generation complete: {output_file}")
             
@@ -497,14 +519,18 @@ async def generate_cheatsheet(
             create_generation(
                 user_id=user_id,
                 title=title,
-                files=[Path(f).name for f in saved_files],
+                files=[Path(f).name for f in saved_files] if saved_files else [],
                 max_pages=actual_max_pages,
                 output_file=str(output_file),
                 session_id=session_id,
-                is_optimal=is_optimal
+                is_optimal=is_optimal,
+                selected_books=selected_book_ids if selected_book_ids else None
             )
+            print(f"Generation history saved for user {user_id}")
         except Exception as e:
             print(f"Warning: Could not save generation history: {str(e)}")
+            import traceback
+            traceback.print_exc()
         
         # Return session ID for downloading
         return JSONResponse({
@@ -1116,6 +1142,80 @@ async def get_generations(authorization: Optional[str] = Header(None)):
     return JSONResponse({"generations": generations})
 
 
+@app.get("/api/books/search")
+async def search_books(
+    q: str,
+    subject: Optional[str] = None,
+    authorization: Optional[str] = Header(None)
+):
+    """
+    Search for academic books and textbooks.
+    Requires Pro or Unlimited subscription.
+    """
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    # Check if user has access to academic resources (legal OER sources)
+    if not has_feature_access(user_id, "academic_resources_access"):
+        raise HTTPException(
+            status_code=403,
+            detail="Academic resources access requires Pro or Unlimited plan. Upgrade to access legal textbooks and academic publications from Internet Archive, Google Books, and OpenStax."
+        )
+    
+    # Search all sources
+    service = AcademicResourcesService()
+    results = service.get_best_matches(q, subject=subject, max_results=20)
+    
+    return JSONResponse({
+        "books": results,
+        "count": len(results)
+    })
+
+
+@app.get("/api/books/find-relevant")
+async def find_relevant_books(
+    topic: str,
+    course_code: Optional[str] = None,
+    authorization: Optional[str] = Header(None)
+):
+    """
+    Find relevant textbooks for a topic/course.
+    Requires Pro or Unlimited subscription.
+    """
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    # Check if user has access to academic resources (legal OER sources)
+    if not has_feature_access(user_id, "academic_resources_access"):
+        raise HTTPException(
+            status_code=403,
+            detail="Academic resources access requires Pro or Unlimited plan. Upgrade to access legal textbooks and academic publications from Internet Archive, Google Books, and OpenStax."
+        )
+    
+    # Find relevant books
+    service = AcademicResourcesService()
+    results = service.find_relevant_books(topic, course_code)
+    
+    return JSONResponse({
+        "books": results,
+        "count": len(results)
+    })
+
+
 @app.post("/api/payment/create-order")
 async def create_payment_order(
     request: Request,
@@ -1135,7 +1235,8 @@ async def create_payment_order(
     
     # Build return URLs
     base_url = str(request.base_url).rstrip('/')
-    return_url = f"{base_url}/payment/success?order_id={{order_id}}"
+    # PayPal will automatically append 'token' parameter to return_url
+    return_url = f"{base_url}/payment/success"
     cancel_url = f"{base_url}/pricing?cancelled=true"
     
     # Create PayPal order
