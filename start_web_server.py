@@ -21,7 +21,23 @@ if str(parent_dir) not in sys.path:
 # The relative imports in web_app.py will work because Python knows lucidpie is a package
 from lucidpie.web_app import app
 from lucidpie.production_config import HOST, PORT, PRODUCTION
+from lucidpie.auth import find_user_by_email, create_user
 import uvicorn
+
+# Initialize test user if it doesn't exist (only in production)
+if PRODUCTION:
+    try:
+        test_email = "developer@test.com"
+        if not find_user_by_email(test_email):
+            print("Creating test user: developer@test.com")
+            create_user(
+                email=test_email,
+                password="dev123456",
+                name="Developer"
+            )
+            print("✓ Test user created successfully")
+    except Exception as e:
+        print(f"Note: Could not create test user: {e}")
 
 if __name__ == "__main__":
     # Get port from environment or use default
