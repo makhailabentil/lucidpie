@@ -42,10 +42,22 @@ get_user_subscription_tier = auth.get_user_subscription_tier
 has_feature_access = auth.has_feature_access
 from lucidpie.database import create_generation, get_user_generations
 from lucidpie.payments import get_pricing_plans, create_paypal_order, process_payment
-# Import academic_resources_service using importlib to handle module loading
-import importlib
-academic_resources_service = importlib.import_module('lucidpie.academic_resources_service')
-AcademicResourcesService = academic_resources_service.AcademicResourcesService
+# Import academic_resources_service - try multiple methods for compatibility
+try:
+    from lucidpie.academic_resources_service import AcademicResourcesService
+except ImportError:
+    try:
+        import importlib
+        import sys
+        from pathlib import Path
+        # Try importing directly from the file
+        current_dir = Path(__file__).parent
+        sys.path.insert(0, str(current_dir))
+        academic_resources_service = importlib.import_module('academic_resources_service')
+        AcademicResourcesService = academic_resources_service.AcademicResourcesService
+    except ImportError:
+        # Last resort: import using relative import
+        from .academic_resources_service import AcademicResourcesService
 from lucidpie.production_config import (
     PRODUCTION, HOST, PORT, MAX_UPLOAD_SIZE,
     UPLOAD_DIR, OUTPUT_DIR, ALLOWED_ORIGINS,
