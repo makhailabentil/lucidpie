@@ -28,16 +28,32 @@ import uvicorn
 if PRODUCTION:
     try:
         test_email = "developer@test.com"
-        if not find_user_by_email(test_email):
+        user = find_user_by_email(test_email)
+        if not user:
             print("Creating test user: developer@test.com")
-            create_user(
+            user = create_user(
                 email=test_email,
                 password="dev123456",
                 name="Developer"
             )
-            print("✓ Test user created successfully")
+            # Set test user as unlimited account
+            from lucidpie.auth import load_users, save_users, add_credits
+            users = load_users()
+            users[test_email]["subscription"] = "unlimited"
+            save_users(users)
+            # Add unlimited credits (1000 credits for unlimited accounts)
+            add_credits(user["user_id"], 1000)
+            print("✓ Test user created successfully with unlimited account")
+        elif user.get("subscription") != "unlimited":
+            # Update existing test user to unlimited if not already
+            from lucidpie.auth import load_users, save_users, add_credits
+            users = load_users()
+            users[test_email]["subscription"] = "unlimited"
+            save_users(users)
+            add_credits(user["user_id"], 1000)
+            print("✓ Test user updated to unlimited account")
     except Exception as e:
-        print(f"Note: Could not create test user: {e}")
+        print(f"Note: Could not create/update test user: {e}")
 
 if __name__ == "__main__":
     # Get port from environment or use default
