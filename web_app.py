@@ -42,7 +42,8 @@ get_user_subscription_tier = auth.get_user_subscription_tier
 has_feature_access = auth.has_feature_access
 from lucidpie.database import create_generation, get_user_generations
 from lucidpie.payments import get_pricing_plans, create_paypal_order, process_payment
-from lucidpie.academic_resources_service import AcademicResourcesService
+from lucidpie import academic_resources_service
+AcademicResourcesService = academic_resources_service.AcademicResourcesService
 from lucidpie.production_config import (
     PRODUCTION, HOST, PORT, MAX_UPLOAD_SIZE,
     UPLOAD_DIR, OUTPUT_DIR, ALLOWED_ORIGINS,
