@@ -866,19 +866,21 @@ async def get_supported_formats():
 async def api_login(request: LoginRequest):
     """Login endpoint."""
     try:
-        # Check if user exists first
-        user_data = find_user_by_email(request.email)
-        if not user_data:
-            raise HTTPException(status_code=401, detail="Invalid email or password")
+        # Normalize email (lowercase)
+        email = request.email.lower().strip()
         
-        # Check if user is OAuth-only
-        if user_data.get("auth_method") == "oauth":
-            raise HTTPException(status_code=401, detail="This account was created with Google/Facebook. Please use the OAuth login button.")
-        
-        # Authenticate user
-        user = authenticate_user(request.email, request.password)
+        user = authenticate_user(email, request.password)
         if not user:
-            raise HTTPException(status_code=401, detail="Invalid email or password")
+            # Check if user exists to provide better error message
+            from lucidpie.auth import find_user_by_email
+            existing_user = find_user_by_email(email)
+            if existing_user:
+                if existing_user.get("auth_method") == "oauth":
+                    raise HTTPException(status_code=401, detail="This account uses OAuth login. Please use Google or Facebook to sign in.")
+                else:
+                    raise HTTPException(status_code=401, detail="Invalid email or password")
+            else:
+                raise HTTPException(status_code=401, detail="Invalid email or password")
         
         token = create_token(user["user_id"], user["email"])
         return JSONResponse({

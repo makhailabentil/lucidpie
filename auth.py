@@ -196,16 +196,19 @@ def authenticate_user(email: str, password: str) -> Optional[Dict]:
     """Authenticate a user and return user data."""
     users = load_users()
     
+    # Normalize email for lookup
+    email = email.lower().strip()
+    
     if email not in users:
         return None
     
     user = users[email]
     
-    # Check if user is an OAuth user (they don't have passwords)
+    # Check if user is an OAuth-only user (no password)
     if user.get("auth_method") == "oauth":
-        return None  # OAuth users must use OAuth login
+        return None  # OAuth users can't login with password
     
-    # Check if password_hash exists (for legacy users or edge cases)
+    # Check if password_hash exists
     if "password_hash" not in user:
         return None
     
