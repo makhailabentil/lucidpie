@@ -203,15 +203,20 @@
                 // Runs right after element is created, before page continues rendering
                 (function() {
                     try {
+                        // Check if user just logged in (flag set on login)
+                        const justLoggedIn = sessionStorage.getItem('justLoggedIn');
                         const hasVisitedDashboard = sessionStorage.getItem('hasVisitedDashboard');
                         const welcomeText = document.getElementById('welcomeText');
                         const exclamationMark = document.getElementById('exclamationMark');
                         
                         if (welcomeText && exclamationMark) {
-                            if (!hasVisitedDashboard) {
-                                // First visit - show "Welcome back, [user]!"
+                            // Show welcome message if just logged in OR if never visited dashboard
+                            if (justLoggedIn === 'true' || !hasVisitedDashboard) {
+                                // First visit after login - show "Welcome back, [user]!"
                                 welcomeText.textContent = 'Welcome back, ';
                                 exclamationMark.textContent = '!';
+                                // Clear the justLoggedIn flag
+                                sessionStorage.removeItem('justLoggedIn');
                             } else {
                                 // Returning visit - show just the user's name
                                 welcomeText.textContent = '';
@@ -366,6 +371,16 @@
         @media (min-width: 769px) {
             .profile-container-mobile {
                 display: none !important;
+                visibility: hidden !important;
+            }
+            /* Ensure mobile profile circle is hidden on desktop */
+            #profileContainerMobile {
+                display: none !important;
+                visibility: hidden !important;
+            }
+            #profileCircleMobile {
+                display: none !important;
+                visibility: hidden !important;
             }
         }
         @media (max-width: 480px) {
@@ -481,22 +496,22 @@
                 document.getElementById('userName').textContent = userName;
                 document.getElementById('userEmail').textContent = data.email;
                 
-                // Check if this is the first visit to dashboard after login
+                // Set the hasVisitedDashboard flag after displaying welcome message
                 // Note: Initial state is already set by inline script right after the h1 element
                 // This ensures consistency on both mobile and desktop
                 try {
+                    const justLoggedIn = sessionStorage.getItem('justLoggedIn');
                     const hasVisitedDashboard = sessionStorage.getItem('hasVisitedDashboard');
                     const welcomeTextEl = document.getElementById('welcomeText');
                     const exclamationMarkEl = document.getElementById('exclamationMark');
                     
-                    // Only set the flag AFTER we've displayed the welcome message
-                    // This ensures the welcome message shows on first visit
-                    if (!hasVisitedDashboard) {
-                        // First visit - show "Welcome back, [user]!"
+                    // If just logged in or first visit, ensure welcome message is shown
+                    if (justLoggedIn === 'true' || !hasVisitedDashboard) {
                         // (Should already be set by inline script, but ensure it's correct)
                         if (welcomeTextEl) welcomeTextEl.textContent = 'Welcome back, ';
                         if (exclamationMarkEl) exclamationMarkEl.textContent = '!';
-                        // Set flag AFTER displaying the message to ensure it shows
+                        // Clear justLoggedIn flag and set hasVisitedDashboard
+                        sessionStorage.removeItem('justLoggedIn');
                         sessionStorage.setItem('hasVisitedDashboard', 'true');
                     } else {
                         // Returning visit - show just the user's name

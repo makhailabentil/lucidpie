@@ -18,6 +18,9 @@ async function login(email, password) {
             localStorage.setItem('token', data.token);
             localStorage.setItem('user', JSON.stringify(data.user));
             
+            // Set flag to show welcome message on dashboard
+            sessionStorage.setItem('justLoggedIn', 'true');
+            
             // Check for return URL
             const urlParams = new URLSearchParams(window.location.search);
             const returnUrl = urlParams.get('return');
@@ -51,6 +54,9 @@ async function signup(name, email, password) {
             localStorage.setItem('token', data.token);
             localStorage.setItem('user', JSON.stringify(data.user));
             
+            // Set flag to show welcome message on dashboard
+            sessionStorage.setItem('justLoggedIn', 'true');
+            
             // Check for return URL
             const urlParams = new URLSearchParams(window.location.search);
             const returnUrl = urlParams.get('return');
@@ -71,6 +77,7 @@ async function signup(name, email, password) {
 function logout() {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    sessionStorage.removeItem('hasVisitedDashboard');
     window.location.href = '/';
 }
 

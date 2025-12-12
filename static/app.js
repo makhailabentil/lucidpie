@@ -100,6 +100,9 @@ async function handleOAuthCallback() {
         // Save token to localStorage
         localStorage.setItem('token', token);
         
+        // Set flag to show welcome message on dashboard
+        sessionStorage.setItem('justLoggedIn', 'true');
+        
         // If user info is in URL, save it
         if (userParam) {
             try {
