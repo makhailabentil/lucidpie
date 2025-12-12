@@ -21,18 +21,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel
 
-from .api import CheatsheetGenerator
-from .config import GeneratorConfig
-from .auth import (
+from lucidpie.api import CheatsheetGenerator
+from lucidpie.config import GeneratorConfig
+from lucidpie.auth import (
     create_user, authenticate_user, verify_token, get_user_credits, use_credit, add_credits,
     create_token, find_user_by_oauth, find_user_by_email,
     generate_reset_token, validate_reset_token, mark_reset_token_used, update_user_password,
     get_user_subscription_tier, has_feature_access
 )
-from .database import create_generation, get_user_generations
-from .payments import get_pricing_plans, create_paypal_order, process_payment
-from .academic_resources_service import AcademicResourcesService
-from .production_config import (
+from lucidpie.database import create_generation, get_user_generations
+from lucidpie.payments import get_pricing_plans, create_paypal_order, process_payment
+from lucidpie.academic_resources_service import AcademicResourcesService
+from lucidpie.production_config import (
     PRODUCTION, HOST, PORT, MAX_UPLOAD_SIZE,
     UPLOAD_DIR, OUTPUT_DIR, ALLOWED_ORIGINS,
     CLEANUP_INTERVAL, FILE_RETENTION, TESSERACT_CMD
@@ -1063,7 +1063,7 @@ async def oauth_callback(provider: str, code: str = Query(...), state: str = Que
             user = find_user_by_email(email)
             if user:
                 # Link OAuth to existing account
-                from .auth import load_users, save_users
+                from lucidpie.auth import load_users, save_users
                 users = load_users()
                 users[email]["oauth_provider"] = provider
                 users[email]["oauth_id"] = oauth_id
@@ -1111,7 +1111,7 @@ async def get_current_user_info(authorization: Optional[str] = Header(None)):
     credits = get_user_credits(user_id)
     
     # Get generation count
-    from .database import get_user_generations
+    from lucidpie.database import get_user_generations
     generations = get_user_generations(user_id)
     total_generated = len(generations)
     
@@ -1268,7 +1268,7 @@ async def capture_payment(
     user_id = payload["user_id"]
     
     # Get order details to find plan_id
-    from .payments import capture_paypal_order, PAYPAL_ORDERS_URL, get_paypal_access_token
+    from lucidpie.payments import capture_paypal_order, PAYPAL_ORDERS_URL, get_paypal_access_token
     import httpx
     
     capture_result = capture_paypal_order(order_id)
