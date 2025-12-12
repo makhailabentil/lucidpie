@@ -15,7 +15,7 @@ import uvicorn
 
 from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Query, Depends, Header, Request
 from fastapi.requests import Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -108,6 +108,22 @@ app = FastAPI(
     description="Generate LaTeX cheatsheets from various file formats",
     version="1.0.0"
 )
+
+# Redirect non-www to www
+@app.middleware("http")
+async def redirect_www_middleware(request: Request, call_next):
+    """Redirect lucidpie.com to www.lucidpie.com"""
+    host = request.headers.get("host", "").lower()
+    
+    # Only redirect in production and if host is exactly lucidpie.com (no www)
+    if PRODUCTION and host == "lucidpie.com":
+        url = request.url
+        # Replace lucidpie.com with www.lucidpie.com, preserving path and query
+        new_url = str(url).replace("lucidpie.com", "www.lucidpie.com")
+        return RedirectResponse(url=new_url, status_code=301)
+    
+    response = await call_next(request)
+    return response
 
 # CORS middleware for frontend
 app.add_middleware(
