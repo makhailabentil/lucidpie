@@ -48,6 +48,23 @@
             gap: 1rem;
         }
         
+        /* Desktop: Center content better and spread navbar */
+        @media (min-width: 769px) {
+            .hero-section {
+                padding-top: 6rem;
+                justify-content: center;
+            }
+            
+            .navbar .nav-container {
+                max-width: 1400px;
+                padding: 0 3rem !important;
+            }
+            
+            .navbar .nav-links {
+                gap: 2.5rem;
+            }
+        }
+        
         .hero-section::before {
             display: none;
         }
