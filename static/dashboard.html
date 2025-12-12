@@ -210,13 +210,17 @@
                         const exclamationMark = document.getElementById('exclamationMark');
                         
                         if (welcomeText && exclamationMark) {
-                            // Show welcome message if just logged in OR if never visited dashboard
-                            if (justLoggedIn === 'true' || !hasVisitedDashboard) {
-                                // First visit after login - show "Welcome back, [user]!"
+                            // Show welcome message if just logged in (don't clear flag yet - let loadDashboard do it)
+                            // OR if never visited dashboard
+                            if (justLoggedIn === 'true') {
+                                // Just logged in - show "Welcome back, [user]!"
                                 welcomeText.textContent = 'Welcome back, ';
                                 exclamationMark.textContent = '!';
-                                // Clear the justLoggedIn flag
-                                sessionStorage.removeItem('justLoggedIn');
+                                // Don't clear justLoggedIn here - let loadDashboard handle it
+                            } else if (!hasVisitedDashboard) {
+                                // First visit (but not from login) - show "Welcome back, [user]!"
+                                welcomeText.textContent = 'Welcome back, ';
+                                exclamationMark.textContent = '!';
                             } else {
                                 // Returning visit - show just the user's name
                                 welcomeText.textContent = '';
@@ -505,13 +509,18 @@
                     const welcomeTextEl = document.getElementById('welcomeText');
                     const exclamationMarkEl = document.getElementById('exclamationMark');
                     
-                    // If just logged in or first visit, ensure welcome message is shown
-                    if (justLoggedIn === 'true' || !hasVisitedDashboard) {
+                    // If just logged in, ensure welcome message is shown and set flags
+                    if (justLoggedIn === 'true') {
                         // (Should already be set by inline script, but ensure it's correct)
                         if (welcomeTextEl) welcomeTextEl.textContent = 'Welcome back, ';
                         if (exclamationMarkEl) exclamationMarkEl.textContent = '!';
                         // Clear justLoggedIn flag and set hasVisitedDashboard
                         sessionStorage.removeItem('justLoggedIn');
+                        sessionStorage.setItem('hasVisitedDashboard', 'true');
+                    } else if (!hasVisitedDashboard) {
+                        // First visit (but not from login) - show welcome message
+                        if (welcomeTextEl) welcomeTextEl.textContent = 'Welcome back, ';
+                        if (exclamationMarkEl) exclamationMarkEl.textContent = '!';
                         sessionStorage.setItem('hasVisitedDashboard', 'true');
                     } else {
                         // Returning visit - show just the user's name
