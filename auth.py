@@ -30,6 +30,25 @@ USERS_DB = DB_DIR / "users.json"
 CREDITS_DB = DB_DIR / "credits.json"
 RESET_TOKENS_DB = DB_DIR / "reset_tokens.json"
 
+# Explicitly export all public functions
+__all__ = [
+    "create_user",
+    "authenticate_user",
+    "verify_token",
+    "get_user_credits",
+    "use_credit",
+    "add_credits",
+    "create_token",
+    "find_user_by_oauth",
+    "find_user_by_email",
+    "generate_reset_token",
+    "validate_reset_token",
+    "mark_reset_token_used",
+    "update_user_password",
+    "get_user_subscription_tier",
+    "has_feature_access",
+]
+
 
 def hash_password(password: str) -> str:
     """Hash a password using SHA-256."""
