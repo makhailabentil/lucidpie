@@ -345,9 +345,19 @@
             }
             .nav-container.logged-in .profile-container-mobile {
                 display: flex !important;
+                visibility: visible !important;
                 order: 3 !important;
                 margin-left: 0.5rem !important;
                 margin-right: 0 !important;
+            }
+            /* Override inline styles when logged in */
+            .nav-container.logged-in #profileContainerMobile {
+                display: flex !important;
+                visibility: visible !important;
+            }
+            .nav-container.logged-in #profileCircleMobile {
+                display: flex !important;
+                visibility: visible !important;
             }
             footer p {
                 font-size: 0.75rem !important;
@@ -479,11 +489,14 @@
                     const welcomeTextEl = document.getElementById('welcomeText');
                     const exclamationMarkEl = document.getElementById('exclamationMark');
                     
+                    // Only set the flag AFTER we've displayed the welcome message
+                    // This ensures the welcome message shows on first visit
                     if (!hasVisitedDashboard) {
                         // First visit - show "Welcome back, [user]!"
                         // (Should already be set by inline script, but ensure it's correct)
                         if (welcomeTextEl) welcomeTextEl.textContent = 'Welcome back, ';
                         if (exclamationMarkEl) exclamationMarkEl.textContent = '!';
+                        // Set flag AFTER displaying the message to ensure it shows
                         sessionStorage.setItem('hasVisitedDashboard', 'true');
                     } else {
                         // Returning visit - show just the user's name

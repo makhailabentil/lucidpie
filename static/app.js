@@ -5,6 +5,18 @@ function checkAuth() {
     const loginLink = document.getElementById('loginLink');
     const signupLink = document.getElementById('signupLink');
     const profileContainer = document.getElementById('profileContainer');
+    const navContainer = document.querySelector('.nav-container');
+    
+    // Initialize nav container class based on token presence
+    if (navContainer) {
+        if (!token) {
+            navContainer.classList.add('logged-out');
+            navContainer.classList.remove('logged-in');
+        } else {
+            navContainer.classList.add('logged-in');
+            navContainer.classList.remove('logged-out');
+        }
+    }
     
     console.log('[Auth] Checking auth state, token exists:', !!token);
     
@@ -23,16 +35,26 @@ function checkAuth() {
             profileContainer.style.visibility = 'visible';
             profileContainer.removeAttribute('hidden');
         }
+        // Also show mobile profile container
+        const profileContainerMobile = document.getElementById('profileContainerMobile');
+        if (profileContainerMobile) {
+            profileContainerMobile.style.display = 'flex';
+            profileContainerMobile.style.visibility = 'visible';
+            profileContainerMobile.removeAttribute('hidden');
+            // Force override any inline styles
+            profileContainerMobile.setAttribute('style', 'display: flex !important; visibility: visible !important;');
+        }
         
         // Update profile circle with user initial
         const user = JSON.parse(localStorage.getItem('user') || '{}');
         const profileCircle = document.getElementById('profileCircle');
-        if (profileCircle && user.name) {
-            const initial = user.name.charAt(0).toUpperCase();
+        const profileCircleMobile = document.getElementById('profileCircleMobile');
+        const initial = user.name ? user.name.charAt(0).toUpperCase() : (user.email ? user.email.charAt(0).toUpperCase() : 'U');
+        if (profileCircle) {
             profileCircle.textContent = initial;
-        } else if (profileCircle && user.email) {
-            const initial = user.email.charAt(0).toUpperCase();
-            profileCircle.textContent = initial;
+        }
+        if (profileCircleMobile) {
+            profileCircleMobile.textContent = initial;
         }
         console.log('[Auth] User logged in:', user.email || user.name || 'unknown');
     } else {
@@ -49,68 +71,22 @@ function checkAuth() {
             profileContainer.style.display = 'none';
             profileContainer.style.visibility = 'hidden';
         }
+        // Also hide mobile profile container
+        const profileContainerMobile = document.getElementById('profileContainerMobile');
+        if (profileContainerMobile) {
+            profileContainerMobile.style.display = 'none';
+            profileContainerMobile.style.visibility = 'hidden';
+        }
         console.log('[Auth] User not logged in');
     }
 }
 
-// Profile dropdown toggle
-function toggleProfileDropdown(event) {
-    if (event) {
-        event.stopPropagation();
-        event.preventDefault();
-    }
-    const dropdown = document.getElementById('profileDropdown');
-    const profileCircle = document.getElementById('profileCircle');
-    
-    if (dropdown && profileCircle) {
-        const isOpen = dropdown.classList.contains('show');
-        dropdown.classList.toggle('show');
-        
-        // Update aria-expanded for accessibility
-        profileCircle.setAttribute('aria-expanded', !isOpen ? 'true' : 'false');
-    }
-}
-
-// Keyboard navigation for profile dropdown
-document.addEventListener('keydown', function(event) {
-    const profileContainer = document.getElementById('profileContainer');
-    const profileCircle = document.getElementById('profileCircle');
-    const profileDropdown = document.getElementById('profileDropdown');
-    
-    if (!profileContainer || !profileCircle || !profileDropdown) return;
-    
-    // Close dropdown on Escape key
-    if (event.key === 'Escape' && profileDropdown.classList.contains('show')) {
-        profileDropdown.classList.remove('show');
-        profileCircle.focus();
-    }
-    
-    // Open dropdown on Enter/Space when profile circle is focused
-    if ((event.key === 'Enter' || event.key === ' ') && 
-        document.activeElement === profileCircle && 
-        !profileDropdown.classList.contains('show')) {
-        event.preventDefault();
-        profileDropdown.classList.add('show');
-    }
-});
-
-// Close dropdown when clicking outside
-document.addEventListener('click', function(event) {
-    const profileContainer = document.getElementById('profileContainer');
-    const profileCircle = document.getElementById('profileCircle');
-    const profileDropdown = document.getElementById('profileDropdown');
-    
-    if (profileContainer && profileDropdown && !profileContainer.contains(event.target)) {
-        profileDropdown.classList.remove('show');
-        if (profileCircle) {
-            profileCircle.setAttribute('aria-expanded', 'false');
-        }
-    }
-});
+// Profile dropdown removed - profile circle now links directly to dashboard
 
 function logout() {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    sessionStorage.removeItem('hasVisitedDashboard');
     window.location.href = '/';
 }
 
