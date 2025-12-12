@@ -44,26 +44,30 @@ from lucidpie.database import create_generation, get_user_generations
 from lucidpie.payments import get_pricing_plans, create_paypal_order, process_payment
 # Import academic_resources_service - try multiple methods for compatibility
 try:
-    # First try: direct import
-    from lucidpie.academic_resources_service import AcademicResourcesService
+    # First try: relative import (should work when inside package)
+    from .academic_resources_service import AcademicResourcesService
 except ImportError:
     try:
-        # Second try: relative import (works when inside package)
-        from .academic_resources_service import AcademicResourcesService
+        # Second try: direct import from package
+        from lucidpie.academic_resources_service import AcademicResourcesService
     except ImportError:
         try:
-            # Third try: importlib with current directory
-            import importlib
+            # Third try: import directly from file path
+            import importlib.util
             import sys
             from pathlib import Path
             current_dir = Path(__file__).parent
-            if str(current_dir) not in sys.path:
-                sys.path.insert(0, str(current_dir))
-            academic_resources_service = importlib.import_module('academic_resources_service')
-            AcademicResourcesService = academic_resources_service.AcademicResourcesService
-        except ImportError as e:
+            file_path = current_dir / 'academic_resources_service.py'
+            if file_path.exists():
+                spec = importlib.util.spec_from_file_location("academic_resources_service", file_path)
+                academic_resources_service = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(academic_resources_service)
+                AcademicResourcesService = academic_resources_service.AcademicResourcesService
+            else:
+                raise ImportError(f"File not found: {file_path}")
+        except Exception as e:
             # If all else fails, raise a clear error
-            raise ImportError(f"Could not import AcademicResourcesService. Error: {e}. Current dir: {Path(__file__).parent}, sys.path: {sys.path}")
+            raise ImportError(f"Could not import AcademicResourcesService. Error: {e}. Current dir: {Path(__file__).parent}, File exists: {(Path(__file__).parent / 'academic_resources_service.py').exists()}")
 from lucidpie.production_config import (
     PRODUCTION, HOST, PORT, MAX_UPLOAD_SIZE,
     UPLOAD_DIR, OUTPUT_DIR, ALLOWED_ORIGINS,
