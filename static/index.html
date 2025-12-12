@@ -51,21 +51,33 @@
         /* Desktop: Center content better and spread navbar */
         @media (min-width: 769px) {
             .hero-section {
-                padding-top: 2.5rem;
+                padding-top: 2rem;
                 justify-content: center;
             }
             
             .navbar .nav-container {
-                max-width: 1800px;
-                padding: 0 5rem !important;
+                max-width: 1900px;
+                padding: 0 5.5rem !important;
             }
         }
         
         /* Large desktop screens */
         @media (min-width: 1200px) {
             .navbar .nav-container {
-                max-width: 2000px;
-                padding: 0 6rem !important;
+                max-width: 2100px;
+                padding: 0 6.5rem !important;
+            }
+            
+            .hero-section {
+                padding-top: 2.5rem;
+            }
+        }
+        
+        /* Extra large screens */
+        @media (min-width: 1600px) {
+            .navbar .nav-container {
+                max-width: 2400px;
+                padding: 0 8rem !important;
             }
             
             .hero-section {
@@ -73,11 +85,11 @@
             }
         }
         
-        /* Extra large screens */
-        @media (min-width: 1600px) {
+        /* Ultra wide screens */
+        @media (min-width: 1920px) {
             .navbar .nav-container {
-                max-width: 2200px;
-                padding: 0 7rem !important;
+                max-width: 2600px;
+                padding: 0 9rem !important;
             }
             
             .hero-section {
