@@ -866,6 +866,16 @@ async def get_supported_formats():
 async def api_login(request: LoginRequest):
     """Login endpoint."""
     try:
+        # Check if user exists first
+        user_data = find_user_by_email(request.email)
+        if not user_data:
+            raise HTTPException(status_code=401, detail="Invalid email or password")
+        
+        # Check if user is OAuth-only
+        if user_data.get("auth_method") == "oauth":
+            raise HTTPException(status_code=401, detail="This account was created with Google/Facebook. Please use the OAuth login button.")
+        
+        # Authenticate user
         user = authenticate_user(request.email, request.password)
         if not user:
             raise HTTPException(status_code=401, detail="Invalid email or password")
@@ -883,6 +893,9 @@ async def api_login(request: LoginRequest):
     except HTTPException:
         raise
     except Exception as e:
+        import traceback
+        print(f"Login error: {str(e)}")
+        print(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"Login error: {str(e)}")
 
 

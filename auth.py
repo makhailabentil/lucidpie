@@ -200,6 +200,15 @@ def authenticate_user(email: str, password: str) -> Optional[Dict]:
         return None
     
     user = users[email]
+    
+    # Check if user is an OAuth user (they don't have passwords)
+    if user.get("auth_method") == "oauth":
+        return None  # OAuth users must use OAuth login
+    
+    # Check if password_hash exists (for legacy users or edge cases)
+    if "password_hash" not in user:
+        return None
+    
     if not verify_password(password, user["password_hash"]):
         return None
     
