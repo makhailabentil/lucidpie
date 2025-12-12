@@ -42,7 +42,9 @@ get_user_subscription_tier = auth.get_user_subscription_tier
 has_feature_access = auth.has_feature_access
 from lucidpie.database import create_generation, get_user_generations
 from lucidpie.payments import get_pricing_plans, create_paypal_order, process_payment
-from lucidpie import academic_resources_service
+# Import academic_resources_service using importlib to handle module loading
+import importlib
+academic_resources_service = importlib.import_module('lucidpie.academic_resources_service')
 AcademicResourcesService = academic_resources_service.AcademicResourcesService
 from lucidpie.production_config import (
     PRODUCTION, HOST, PORT, MAX_UPLOAD_SIZE,
