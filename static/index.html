@@ -56,16 +56,33 @@
             }
             
             .navbar .nav-container {
-                max-width: 1900px;
-                padding: 0 5.5rem !important;
+                max-width: 2000px;
+                padding: 0 6rem !important;
+            }
+            
+            /* Ensure profile circle text is white on desktop */
+            .navbar .profile-circle,
+            .navbar .profile-container .profile-circle,
+            .navbar .profile-container-mobile .profile-circle,
+            .navbar #profileCircle,
+            .navbar #profileCircleMobile {
+                color: #ffffff !important;
+            }
+            
+            .navbar .profile-circle *,
+            .navbar .profile-container .profile-circle *,
+            .navbar .profile-container-mobile .profile-circle *,
+            .navbar #profileCircle *,
+            .navbar #profileCircleMobile * {
+                color: #ffffff !important;
             }
         }
         
         /* Large desktop screens */
         @media (min-width: 1200px) {
             .navbar .nav-container {
-                max-width: 2100px;
-                padding: 0 6.5rem !important;
+                max-width: 2200px;
+                padding: 0 7rem !important;
             }
             
             .hero-section {
@@ -76,8 +93,8 @@
         /* Extra large screens */
         @media (min-width: 1600px) {
             .navbar .nav-container {
-                max-width: 2400px;
-                padding: 0 8rem !important;
+                max-width: 2600px;
+                padding: 0 9rem !important;
             }
             
             .hero-section {
@@ -88,8 +105,8 @@
         /* Ultra wide screens */
         @media (min-width: 1920px) {
             .navbar .nav-container {
-                max-width: 2600px;
-                padding: 0 9rem !important;
+                max-width: 2800px;
+                padding: 0 10rem !important;
             }
             
             .hero-section {
@@ -513,9 +530,19 @@
             }
             .nav-container.logged-in .profile-container-mobile {
                 display: flex !important;
+                visibility: visible !important;
                 order: 3 !important;
                 margin-left: 0.5rem !important;
                 margin-right: 0 !important;
+            }
+            /* Ensure profile circle is visible when logged in */
+            .nav-container.logged-in #profileContainerMobile {
+                display: flex !important;
+                visibility: visible !important;
+            }
+            .nav-container.logged-in #profileCircleMobile {
+                display: flex !important;
+                visibility: visible !important;
             }
             
             .nav-container {
