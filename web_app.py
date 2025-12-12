@@ -27,8 +27,10 @@ from lucidpie.auth import (
     create_user, authenticate_user, verify_token, get_user_credits, use_credit, add_credits,
     create_token, find_user_by_oauth, find_user_by_email,
     generate_reset_token, validate_reset_token, mark_reset_token_used, update_user_password,
-    get_user_subscription_tier, has_feature_access
+    get_user_subscription_tier
 )
+# Import has_feature_access separately to avoid potential circular import issues
+from lucidpie.auth import has_feature_access
 from lucidpie.database import create_generation, get_user_generations
 from lucidpie.payments import get_pricing_plans, create_paypal_order, process_payment
 from lucidpie.academic_resources_service import AcademicResourcesService

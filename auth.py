@@ -232,6 +232,56 @@ def add_credits(user_id: str, amount: int):
     save_credits(credits)
 
 
+def get_user_subscription_tier(user_id: str) -> str:
+    """Get user's subscription tier based on their plan purchase."""
+    users = load_users()
+    for email, user in users.items():
+        if user.get("user_id") == user_id:
+            # Check if user has purchased a plan
+            # For now, check subscription field, can be enhanced to check payment history
+            subscription = user.get("subscription", "free")
+            if subscription != "free":
+                return subscription
+            # Default to free if no subscription set
+            return "free"
+    return "free"
+
+
+def has_feature_access(user_id: str, feature: str) -> bool:
+    """
+    Check if user has access to a specific feature based on their subscription tier.
+    
+    Args:
+        user_id: User ID
+        feature: Feature name ("libgen_access", "discussion_access", etc.)
+        
+    Returns:
+        True if user has access, False otherwise
+    """
+    from lucidpie.payments import PRICING_PLANS
+    
+    tier = get_user_subscription_tier(user_id)
+    
+    # Free tier has no premium features
+    if tier == "free":
+        return False
+    
+    # Check if tier exists in pricing plans
+    plan = PRICING_PLANS.get(tier, {})
+    if not plan:
+        return False
+    
+    # Check feature access
+    if feature == "academic_resources_access" or feature == "libgen_access":  # Support both for backward compatibility
+        return plan.get("academic_resources_access", False) or plan.get("libgen_access", False)
+    elif feature == "discussion_access":
+        return plan.get("discussion_access", False)
+    elif feature in plan.get("features", []):
+        return True
+    
+    return False
+
+
 def load_reset_tokens() -> Dict:
     """Load password reset tokens from database."""
     if not RESET_TOKENS_DB.exists():
