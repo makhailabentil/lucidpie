@@ -386,6 +386,35 @@
                 display: none !important;
                 visibility: hidden !important;
             }
+            /* Consistent navbar positioning across all pages */
+            .navbar .nav-container {
+                max-width: 2000px;
+                padding: 0 6rem !important;
+            }
+        }
+        
+        /* Large desktop screens */
+        @media (min-width: 1200px) {
+            .navbar .nav-container {
+                max-width: 2200px;
+                padding: 0 7rem !important;
+            }
+        }
+        
+        /* Extra large screens */
+        @media (min-width: 1600px) {
+            .navbar .nav-container {
+                max-width: 2600px;
+                padding: 0 9rem !important;
+            }
+        }
+        
+        /* Ultra wide screens */
+        @media (min-width: 1920px) {
+            .navbar .nav-container {
+                max-width: 2800px;
+                padding: 0 10rem !important;
+            }
         }
         @media (max-width: 480px) {
             footer p {
