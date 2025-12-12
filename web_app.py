@@ -44,20 +44,26 @@ from lucidpie.database import create_generation, get_user_generations
 from lucidpie.payments import get_pricing_plans, create_paypal_order, process_payment
 # Import academic_resources_service - try multiple methods for compatibility
 try:
+    # First try: direct import
     from lucidpie.academic_resources_service import AcademicResourcesService
 except ImportError:
     try:
-        import importlib
-        import sys
-        from pathlib import Path
-        # Try importing directly from the file
-        current_dir = Path(__file__).parent
-        sys.path.insert(0, str(current_dir))
-        academic_resources_service = importlib.import_module('academic_resources_service')
-        AcademicResourcesService = academic_resources_service.AcademicResourcesService
-    except ImportError:
-        # Last resort: import using relative import
+        # Second try: relative import (works when inside package)
         from .academic_resources_service import AcademicResourcesService
+    except ImportError:
+        try:
+            # Third try: importlib with current directory
+            import importlib
+            import sys
+            from pathlib import Path
+            current_dir = Path(__file__).parent
+            if str(current_dir) not in sys.path:
+                sys.path.insert(0, str(current_dir))
+            academic_resources_service = importlib.import_module('academic_resources_service')
+            AcademicResourcesService = academic_resources_service.AcademicResourcesService
+        except ImportError as e:
+            # If all else fails, raise a clear error
+            raise ImportError(f"Could not import AcademicResourcesService. Error: {e}. Current dir: {Path(__file__).parent}, sys.path: {sys.path}")
 from lucidpie.production_config import (
     PRODUCTION, HOST, PORT, MAX_UPLOAD_SIZE,
     UPLOAD_DIR, OUTPUT_DIR, ALLOWED_ORIGINS,
