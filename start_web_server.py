@@ -8,14 +8,17 @@ import sys
 import os
 from pathlib import Path
 
-# Add parent directory to path so lucidpie can be imported as a package
-# This allows web_app.py's relative imports (from .api import) to work
+# Get the current directory (lucidpie/) and parent directory (app/)
 current_dir = Path(__file__).parent.absolute()
 parent_dir = current_dir.parent
+
+# Add parent directory to sys.path so we can import lucidpie as a package
+# This is critical for relative imports in web_app.py (from .auth import) to work
 if str(parent_dir) not in sys.path:
     sys.path.insert(0, str(parent_dir))
 
 # Now we can import lucidpie as a package
+# The relative imports in web_app.py will work because Python knows lucidpie is a package
 from lucidpie.web_app import app
 from lucidpie.production_config import HOST, PORT, PRODUCTION
 import uvicorn
