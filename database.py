@@ -29,8 +29,19 @@ def load_generations() -> Dict:
 
 def save_generations(generations: Dict):
     """Save generations to database."""
-    with open(GENERATIONS_DB, 'w') as f:
-        json.dump(generations, f, indent=2)
+    print(f"[DB] save_generations: Saving to {GENERATIONS_DB}")
+    print(f"[DB] save_generations: Total user entries: {len(generations)}")
+    try:
+        # Ensure directory exists
+        GENERATIONS_DB.parent.mkdir(parents=True, exist_ok=True)
+        with open(GENERATIONS_DB, 'w') as f:
+            json.dump(generations, f, indent=2)
+        print(f"[DB] save_generations: ✓ File written successfully")
+    except Exception as e:
+        print(f"[DB] save_generations: ✗ ERROR writing file: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        raise
 
 
 def create_generation(
@@ -44,7 +55,12 @@ def create_generation(
     selected_books: Optional[List[str]] = None
 ) -> Dict:
     """Create a new generation record."""
+    print(f"[DB] create_generation called for user_id: {user_id}")
+    print(f"[DB] GENERATIONS_DB path: {GENERATIONS_DB}")
+    print(f"[DB] GENERATIONS_DB exists: {GENERATIONS_DB.exists()}")
+    
     generations = load_generations()
+    print(f"[DB] Loaded generations, current keys: {list(generations.keys())}")
     
     generation_id = str(uuid4())
     generation = {
@@ -66,9 +82,22 @@ def create_generation(
     # Store by user_id for easy lookup
     if user_id not in generations:
         generations[user_id] = []
+        print(f"[DB] Created new entry for user_id: {user_id}")
     
     generations[user_id].append(generation)
-    save_generations(generations)
+    print(f"[DB] Added generation to list. Total for user {user_id}: {len(generations[user_id])}")
+    
+    try:
+        save_generations(generations)
+        print(f"[DB] ✓ Successfully saved generations to {GENERATIONS_DB}")
+        # Verify it was saved
+        verify_generations = load_generations()
+        print(f"[DB] Verification: {len(verify_generations.get(user_id, []))} generations for user {user_id}")
+    except Exception as e:
+        print(f"[DB] ✗ ERROR saving generations: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        raise
     
     return generation
 

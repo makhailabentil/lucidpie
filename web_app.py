@@ -552,7 +552,9 @@ async def generate_cheatsheet(
         
         # Save generation history
         try:
-            create_generation(
+            print(f"[SAVE] Attempting to save generation history for user {user_id}")
+            print(f"[SAVE] Title: {title}, Files: {saved_files}, Pages: {actual_max_pages}, Session: {session_id}")
+            generation_record = create_generation(
                 user_id=user_id,
                 title=title,
                 files=[Path(f).name for f in saved_files] if saved_files else [],
@@ -562,9 +564,10 @@ async def generate_cheatsheet(
                 is_optimal=is_optimal,
                 selected_books=selected_book_ids if selected_book_ids else None
             )
-            print(f"Generation history saved for user {user_id}")
+            print(f"[SAVE] ✓ Generation history saved successfully for user {user_id}")
+            print(f"[SAVE] Generation ID: {generation_record.get('generation_id', 'N/A')}")
         except Exception as e:
-            print(f"Warning: Could not save generation history: {str(e)}")
+            print(f"[SAVE] ✗ ERROR: Could not save generation history: {str(e)}")
             import traceback
             traceback.print_exc()
         
