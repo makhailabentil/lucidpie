@@ -19,11 +19,15 @@ GENERATIONS_DB = DB_DIR / "generations.json"
 def load_generations() -> Dict:
     """Load generations from database."""
     if not GENERATIONS_DB.exists():
+        print(f"[DB] load_generations: File {GENERATIONS_DB} does not exist, returning empty dict")
         return {}
     try:
         with open(GENERATIONS_DB, 'r') as f:
-            return json.load(f)
-    except:
+            data = json.load(f)
+            print(f"[DB] load_generations: Loaded {len(data)} user entries from {GENERATIONS_DB}")
+            return data
+    except Exception as e:
+        print(f"[DB] load_generations: Error loading {GENERATIONS_DB}: {str(e)}")
         return {}
 
 
