@@ -43,7 +43,7 @@ if PRODUCTION:
             save_users(users)
             # Add unlimited credits (1000 credits for unlimited accounts)
             add_credits(user["user_id"], 1000)
-            print("✓ Test user created successfully with unlimited account")
+            print(f"✓ Test user created successfully with unlimited account (user_id: {user['user_id']})")
         elif user.get("subscription") != "unlimited":
             # Update existing test user to unlimited if not already
             from lucidpie.auth import load_users, save_users, add_credits
@@ -51,9 +51,17 @@ if PRODUCTION:
             users[test_email]["subscription"] = "unlimited"
             save_users(users)
             add_credits(user["user_id"], 1000)
-            print("✓ Test user updated to unlimited account")
+            print(f"✓ Test user updated to unlimited account (user_id: {user['user_id']})")
+        else:
+            print(f"✓ Test user already exists and is unlimited (user_id: {user['user_id']})")
+            # Check if user has any generations
+            from lucidpie.database import get_user_generations
+            generations = get_user_generations(user["user_id"])
+            print(f"  - Found {len(generations)} generations for test user")
     except Exception as e:
+        import traceback
         print(f"Note: Could not create/update test user: {e}")
+        print(traceback.format_exc())
 
 if __name__ == "__main__":
     # Get port from environment or use default
