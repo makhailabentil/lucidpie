@@ -52,7 +52,8 @@ class CheatsheetGenerator:
             print(f"Using OpenAI to parse {len(input_files)} files...")
             
             # Process files in parallel (OpenAI API calls are I/O bound)
-            max_workers = min(len(input_files), 16)  # Up to 16 parallel workers
+            # Increased workers for better performance on Render
+            max_workers = min(len(input_files), 32)  # Up to 32 parallel workers for faster processing
             
             with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
                 future_to_file = {executor.submit(self.openai_processor.parse_file, file_path): file_path 
@@ -100,7 +101,7 @@ class CheatsheetGenerator:
             
             # Process images in parallel
             if image_files:
-                max_workers = min(len(image_files), 16)
+                max_workers = min(len(image_files), 32)  # Increased for faster processing
                 with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
                     future_to_file = {executor.submit(parse_file, file_path): file_path 
                                      for file_path in image_files}
@@ -150,29 +151,48 @@ class CheatsheetGenerator:
         output_file: str,
         title: Optional[str] = None,
         max_pages: Optional[int] = None,
-        parsed_contents: Optional[List[Dict]] = None
+        parsed_contents: Optional[List[Dict]] = None,
+        selected_books: Optional[List[str]] = None
     ) -> str:
         """
-        Generate cheatsheet from multiple input files.
+        Generate cheatsheet from multiple input files and/or selected books.
         
         Args:
-            input_files: List of input file paths
+            input_files: List of input file paths (can be empty for books-only mode)
             output_file: Output LaTeX file path
             title: Document title (overrides config)
             max_pages: Maximum pages (overrides config)
             parsed_contents: Pre-parsed content (skips parsing if provided)
+            selected_books: List of selected book IDs (optional, for future integration)
         
         Returns:
             Path to generated LaTeX file
         """
-        # Use pre-parsed content if provided, otherwise parse files
-        if parsed_contents is None:
-            print(f"Parsing {len(input_files)} files...")
-            parsed_contents = self._parse_files_parallel(input_files)
+        # Handle books-only mode
+        if not input_files and selected_books:
+            print(f"Books-only mode: Generating from {len(selected_books)} selected books")
+            # TODO: Fetch book content and integrate into generation
+            # For now, create a placeholder cheatsheet
+            parsed_contents = [{
+                'text': f'Cheatsheet generated from {len(selected_books)} selected books.\n\nBook integration coming soon!',
+                'sections': [],
+                'source': 'books'
+            }]
+        elif input_files:
+            # Use pre-parsed content if provided, otherwise parse files
+            if parsed_contents is None:
+                print(f"Parsing {len(input_files)} files...")
+                parsed_contents = self._parse_files_parallel(input_files)
+            else:
+                print(f"Using pre-parsed content ({len(parsed_contents)} items)...")
+            
+            print(f"Successfully parsed {len(parsed_contents)} out of {len(input_files)} files")
+            
+            # If books are also selected, note that for future integration
+            if selected_books:
+                print(f"Note: {len(selected_books)} books selected - will be integrated in future update")
         else:
-            print(f"Using pre-parsed content ({len(parsed_contents)} items)...")
-        
-        print(f"Successfully parsed {len(parsed_contents)} out of {len(input_files)} files")
+            raise ValueError("No input files or books provided")
         
         if not parsed_contents:
             raise ValueError(

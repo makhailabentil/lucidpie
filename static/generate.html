@@ -1270,28 +1270,47 @@
                 let currentProgress = 30;
                 const numFiles = selectedFiles.length;
                 const isLargeBatch = numFiles > 20;
+                let responseReceived = false;
                 
-                // Show incremental progress for all batches
+                // Show incremental progress for all batches - extended messages
                 const progressMessages = [
                     'Extracting text from files...',
                     'Analyzing content structure...',
                     'Processing with AI...',
                     'Generating cheatsheet content...',
                     'Formatting LaTeX document...',
+                    'Optimizing layout...',
+                    'Finalizing document...',
                     'Almost there...'
                 ];
                 let messageIndex = 0;
+                const startTime = Date.now();
                 
                 progressInterval = setInterval(() => {
-                    if (currentProgress < 65) {
-                        currentProgress += isLargeBatch ? 0.5 : 1;
-                        const message = progressMessages[Math.min(messageIndex, progressMessages.length - 1)];
-                        updateProgress(Math.round(currentProgress), message);
-                        if (currentProgress % 10 === 0 && messageIndex < progressMessages.length - 1) {
-                            messageIndex++;
+                    if (!responseReceived) {
+                        // Continue updating progress until response is received
+                        if (currentProgress < 90) {
+                            // Slower increment after 65% to avoid hitting 100% before completion
+                            const increment = currentProgress < 65 ? (isLargeBatch ? 0.5 : 1) : (isLargeBatch ? 0.3 : 0.5);
+                            currentProgress += increment;
+                            
+                            // Rotate messages every 8-10 seconds
+                            const elapsed = (Date.now() - startTime) / 1000;
+                            if (elapsed > 8 && messageIndex < progressMessages.length - 1) {
+                                messageIndex = Math.min(Math.floor(elapsed / 8), progressMessages.length - 1);
+                            }
+                            
+                            const message = progressMessages[messageIndex];
+                            updateProgress(Math.round(currentProgress), message);
+                        } else {
+                            // Slow down near 90% to avoid hitting 100% too early
+                            if (currentProgress < 92) {
+                                currentProgress += 0.2;
+                                updateProgress(Math.round(currentProgress), progressMessages[progressMessages.length - 1]);
+                            }
                         }
                     }
-                }, isLargeBatch ? 3000 : 1500);
+                }, isLargeBatch ? 2000 : 1000);
 
                 // Get token for authorization
                 const authToken = localStorage.getItem('token');
@@ -1309,7 +1328,9 @@
                         body: formData,
                         signal: controller.signal
                     });
+                    responseReceived = true; // Mark that response is received
                 } catch (err) {
+                    responseReceived = true;
                     if (progressInterval) clearInterval(progressInterval);
                     clearTimeout(timeoutId);
                     if (err.name === 'AbortError') {
@@ -1320,7 +1341,7 @@
                 if (progressInterval) clearInterval(progressInterval);
                 clearTimeout(timeoutId);
 
-                updateProgress(75, 'Compiling document...');
+                updateProgress(85, 'Compiling document...');
 
                 // Check for authentication errors
                 if (response.status === 401) {

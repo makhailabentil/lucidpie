@@ -128,7 +128,7 @@ Return the content in a comprehensive, well-structured format that captures EVER
                         ]
                     }
                 ],
-                max_tokens=4096,
+                max_tokens=8192,  # Increased for more comprehensive extraction
                 temperature=0.1  # Lower temperature for more accurate extraction
             )
             
