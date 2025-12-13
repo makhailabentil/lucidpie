@@ -35,12 +35,28 @@ def save_generations(generations: Dict):
     """Save generations to database."""
     print(f"[DB] save_generations: Saving to {GENERATIONS_DB}")
     print(f"[DB] save_generations: Total user entries: {len(generations)}")
+    print(f"[DB] save_generations: Directory exists: {GENERATIONS_DB.parent.exists()}")
+    print(f"[DB] save_generations: Directory path: {GENERATIONS_DB.parent}")
     try:
         # Ensure directory exists
         GENERATIONS_DB.parent.mkdir(parents=True, exist_ok=True)
+        print(f"[DB] save_generations: Directory created/verified: {GENERATIONS_DB.parent.exists()}")
+        
+        # Write file
         with open(GENERATIONS_DB, 'w') as f:
             json.dump(generations, f, indent=2)
-        print(f"[DB] save_generations: ✓ File written successfully")
+        
+        # Verify file was created
+        if GENERATIONS_DB.exists():
+            file_size = GENERATIONS_DB.stat().st_size
+            print(f"[DB] save_generations: ✓ File written successfully ({file_size} bytes)")
+        else:
+            print(f"[DB] save_generations: ✗ WARNING: File does not exist after write!")
+    except PermissionError as e:
+        print(f"[DB] save_generations: ✗ PERMISSION ERROR: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        raise
     except Exception as e:
         print(f"[DB] save_generations: ✗ ERROR writing file: {str(e)}")
         import traceback
