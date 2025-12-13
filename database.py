@@ -40,7 +40,8 @@ def create_generation(
     max_pages: int,
     output_file: str,
     session_id: str,
-    is_optimal: bool = False
+    is_optimal: bool = False,
+    selected_books: Optional[List[str]] = None
 ) -> Dict:
     """Create a new generation record."""
     generations = load_generations()
@@ -50,8 +51,10 @@ def create_generation(
         "generation_id": generation_id,
         "user_id": user_id,
         "title": title,
-        "files": files,
-        "file_count": len(files),
+        "files": files or [],
+        "file_count": len(files) if files else 0,
+        "selected_books": selected_books or [],
+        "book_count": len(selected_books) if selected_books else 0,
         "max_pages": max_pages,
         "is_optimal": is_optimal,
         "output_file": output_file,
@@ -73,11 +76,15 @@ def create_generation(
 def get_user_generations(user_id: str, limit: Optional[int] = None) -> List[Dict]:
     """Get all generations for a user, sorted by most recent first."""
     generations = load_generations()
+    print(f"[DB] get_user_generations - Looking for user_id: {user_id}")
+    print(f"[DB] get_user_generations - Available user_ids in DB: {list(generations.keys())}")
     
     if user_id not in generations:
+        print(f"[DB] get_user_generations - User ID {user_id} not found in generations DB")
         return []
     
     user_generations = generations[user_id]
+    print(f"[DB] get_user_generations - Found {len(user_generations)} generations for user {user_id}")
     # Sort by created_at descending (most recent first)
     user_generations.sort(key=lambda x: x.get("created_at", ""), reverse=True)
     

@@ -539,7 +539,14 @@
                     return;
                 }
                 
+                if (!response.ok) {
+                    console.error('Error fetching user info:', response.status, response.statusText);
+                    throw new Error(`Failed to fetch user info: ${response.status}`);
+                }
+                
                 const data = await response.json();
+                console.log('User data received:', data);
+                console.log('Total generated:', data.total_generated);
                 const userName = data.name || data.email;
                 document.getElementById('userName').textContent = userName;
                 document.getElementById('userEmail').textContent = data.email;
@@ -587,7 +594,9 @@
                 const isUnlimited = subscription === 'unlimited';
                 const creditsDisplay = isUnlimited ? 'unlimited' : (data.credits || 0);
                 document.getElementById('remainingCredits').textContent = creditsDisplay;
-                document.getElementById('totalGenerated').textContent = data.total_generated || 0;
+                const totalGen = data.total_generated !== undefined ? data.total_generated : 0;
+                console.log('Setting totalGenerated to:', totalGen);
+                document.getElementById('totalGenerated').textContent = totalGen;
                 
                 // Hide "Buy More Credits" button for unlimited accounts
                 const buyCreditsButton = document.getElementById('buyCreditsButton');
@@ -598,7 +607,7 @@
                 // Update billing section
                 document.getElementById('currentPlan').textContent = data.subscription || 'Free';
                 document.getElementById('billingCredits').textContent = creditsDisplay;
-                document.getElementById('billingTotalGenerated').textContent = data.total_generated || 0;
+                document.getElementById('billingTotalGenerated').textContent = totalGen;
                 
                 // Load generation history
                 await loadGenerationHistory();
@@ -619,6 +628,7 @@
             try {
                 const historyDiv = document.getElementById('generationHistory');
                 const paginationDiv = document.getElementById('generationHistoryPagination');
+                console.log('Loading generation history...');
                 const response = await fetch('/api/user/generations', {
                     headers: { 
                         'Authorization': `Bearer ${token}` 
@@ -632,11 +642,14 @@
                 }
                 
                 if (!response.ok) {
-                    throw new Error('Failed to load generation history');
+                    console.error('Error fetching generations:', response.status, response.statusText);
+                    throw new Error(`Failed to load generation history: ${response.status}`);
                 }
                 
                 const data = await response.json();
+                console.log('Generation history data received:', data);
                 allGenerations = data.generations || [];
+                console.log('Total generations:', allGenerations.length);
                 
                 if (allGenerations.length > 0) {
                     currentPage = 1; // Reset to first page

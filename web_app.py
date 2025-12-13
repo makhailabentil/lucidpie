@@ -1160,6 +1160,7 @@ async def get_current_user_info(authorization: Optional[str] = Header(None)):
     
     # Use the user_id from the database, not the token (in case they differ)
     db_user_id = user["user_id"]
+    print(f"[API] /api/user/me - User: {email}, DB User ID: {db_user_id}, Token User ID: {user_id}")
     
     # Get credits
     credits = get_user_credits(db_user_id)
@@ -1171,20 +1172,23 @@ async def get_current_user_info(authorization: Optional[str] = Header(None)):
         if not isinstance(generations, list):
             generations = []
         total_generated = len(generations)
+        print(f"[API] /api/user/me - Found {total_generated} generations for user {db_user_id}")
     except Exception as e:
         import traceback
         print(f"Error getting generation count for user {db_user_id}: {str(e)}")
         print(traceback.format_exc())
         total_generated = 0
     
-    return JSONResponse({
+    response_data = {
         "user_id": db_user_id,
         "email": user["email"],
         "name": user.get("name", ""),
         "subscription": user.get("subscription", "free"),
         "credits": credits,
         "total_generated": total_generated
-    })
+    }
+    print(f"[API] /api/user/me - Returning: {response_data}")
+    return JSONResponse(response_data)
 
 
 @app.get("/api/user/generations")
@@ -1208,12 +1212,14 @@ async def get_generations(authorization: Optional[str] = Header(None)):
     
     # Use the user_id from the database, not the token (in case they differ)
     db_user_id = user["user_id"]
+    print(f"[API] /api/user/generations - User: {email}, DB User ID: {db_user_id}, Token User ID: {user_id}")
     
     try:
         generations = get_user_generations(db_user_id)
         # Ensure we always return a list, even if empty
         if not isinstance(generations, list):
             generations = []
+        print(f"[API] /api/user/generations - Returning {len(generations)} generations for user {db_user_id}")
         return JSONResponse({"generations": generations})
     except Exception as e:
         import traceback
