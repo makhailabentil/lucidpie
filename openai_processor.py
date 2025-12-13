@@ -666,7 +666,7 @@ CRITICAL OUTPUT REQUIREMENTS:
 Generate the complete {max_pages}-page LaTeX document now. Output ONLY the LaTeX code:"""
                 }
             ],
-            max_tokens=16384,  # Maximum tokens for comprehensive output
+            max_tokens=32768,  # Increased for better comprehensive output
             temperature=0.1  # Lower temperature for more consistent, high-quality output
         )
         
