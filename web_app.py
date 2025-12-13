@@ -9,6 +9,7 @@ import shutil
 import tempfile
 import uuid
 import asyncio
+import json
 from pathlib import Path
 from typing import List, Optional
 import uvicorn
@@ -1157,16 +1158,27 @@ async def get_current_user_info(authorization: Optional[str] = Header(None)):
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     
+    # Use the user_id from the database, not the token (in case they differ)
+    db_user_id = user["user_id"]
+    
     # Get credits
-    credits = get_user_credits(user_id)
+    credits = get_user_credits(db_user_id)
     
     # Get generation count
     from lucidpie.database import get_user_generations
-    generations = get_user_generations(user_id)
-    total_generated = len(generations)
+    try:
+        generations = get_user_generations(db_user_id)
+        if not isinstance(generations, list):
+            generations = []
+        total_generated = len(generations)
+    except Exception as e:
+        import traceback
+        print(f"Error getting generation count for user {db_user_id}: {str(e)}")
+        print(traceback.format_exc())
+        total_generated = 0
     
     return JSONResponse({
-        "user_id": user["user_id"],
+        "user_id": db_user_id,
         "email": user["email"],
         "name": user.get("name", ""),
         "subscription": user.get("subscription", "free"),
@@ -1187,9 +1199,28 @@ async def get_generations(authorization: Optional[str] = Header(None)):
         raise HTTPException(status_code=401, detail="Invalid or expired token")
     
     user_id = payload["user_id"]
-    generations = get_user_generations(user_id)
+    email = payload["email"]
     
-    return JSONResponse({"generations": generations})
+    # Get user from database to ensure we use the correct user_id
+    user = find_user_by_email(email)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    # Use the user_id from the database, not the token (in case they differ)
+    db_user_id = user["user_id"]
+    
+    try:
+        generations = get_user_generations(db_user_id)
+        # Ensure we always return a list, even if empty
+        if not isinstance(generations, list):
+            generations = []
+        return JSONResponse({"generations": generations})
+    except Exception as e:
+        import traceback
+        print(f"Error getting generations for user {db_user_id}: {str(e)}")
+        print(traceback.format_exc())
+        # Return empty list on error rather than failing
+        return JSONResponse({"generations": []})
 
 
 @app.get("/api/books/search")
