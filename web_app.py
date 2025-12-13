@@ -518,14 +518,13 @@ async def generate_cheatsheet(
             print(f"[DEBUG] FINAL actual_max_pages being sent to generator: {actual_max_pages}")
             
             # Pass pre-parsed content to avoid double parsing
-            # If books-only mode, saved_files will be empty - generator will handle this
+            # Note: selected_books parameter removed since book search feature was removed
             generator.generate_from_files(
-                saved_files,  # Empty list if books-only mode
+                saved_files,
                 str(output_file),
                 title=title,
                 max_pages=actual_max_pages,
-                parsed_contents=parsed_content,  # None if not optimal, pre-parsed if optimal
-                selected_books=selected_book_ids if has_books else None  # Pass selected books if any
+                parsed_contents=parsed_content  # None if not optimal, pre-parsed if optimal
             )
             print(f"Generation complete: {output_file}")
             
