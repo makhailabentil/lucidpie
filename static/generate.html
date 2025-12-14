@@ -1143,6 +1143,14 @@
                 return;
             }
 
+            // Get authentication token
+            const token = localStorage.getItem('token');
+            if (!token) {
+                showError('Please log in to download files.');
+                window.location.href = '/login';
+                return;
+            }
+
             const title = document.getElementById('title').value.replace(/\s+/g, '_');
             const url = `/api/download/${sessionId}?format=${format}`;
             
@@ -1155,7 +1163,11 @@
             buttonElement.style.opacity = '0.7';
             
             try {
-                const response = await fetch(url);
+                const response = await fetch(url, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
                 
                 if (!response.ok) {
                     const errorData = await response.json().catch(() => ({ detail: 'Download failed' }));
