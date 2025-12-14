@@ -1279,7 +1279,7 @@
 
                 // Start simulated progress animation for long-running operations
                 let progressInterval;
-                let currentProgress = 30;
+                let currentProgress = 15;
                 const numFiles = selectedFiles.length;
                 const isLargeBatch = numFiles > 20;
                 let responseReceived = false;
@@ -1293,36 +1293,55 @@
                     'Formatting LaTeX document...',
                     'Optimizing layout...',
                     'Finalizing document...',
-                    'Almost there...'
+                    'Almost there...',
+                    'Finishing up...'
                 ];
                 let messageIndex = 0;
                 const startTime = Date.now();
                 
+                // Calculate interval based on batch size - slower for more realistic progress
+                const baseInterval = isLargeBatch ? 3000 : 2000; // 2-3 seconds per update
+                
                 progressInterval = setInterval(() => {
                     if (!responseReceived) {
+                        const elapsed = (Date.now() - startTime) / 1000; // seconds
+                        
                         // Continue updating progress until response is received
-                        if (currentProgress < 90) {
-                            // Slower increment after 65% to avoid hitting 100% before completion
-                            const increment = currentProgress < 65 ? (isLargeBatch ? 0.5 : 1) : (isLargeBatch ? 0.3 : 0.5);
+                        if (currentProgress < 95) {
+                            // Very slow increments to match actual processing time
+                            let increment;
+                            if (currentProgress < 40) {
+                                // Early stage: faster (15-40%)
+                                increment = isLargeBatch ? 0.3 : 0.5;
+                            } else if (currentProgress < 70) {
+                                // Middle stage: moderate (40-70%)
+                                increment = isLargeBatch ? 0.2 : 0.3;
+                            } else if (currentProgress < 90) {
+                                // Late stage: slow (70-90%)
+                                increment = isLargeBatch ? 0.15 : 0.2;
+                            } else {
+                                // Final stage: very slow (90-95%)
+                                increment = isLargeBatch ? 0.1 : 0.15;
+                            }
+                            
                             currentProgress += increment;
                             
-                            // Rotate messages every 8-10 seconds
-                            const elapsed = (Date.now() - startTime) / 1000;
-                            if (elapsed > 8 && messageIndex < progressMessages.length - 1) {
-                                messageIndex = Math.min(Math.floor(elapsed / 8), progressMessages.length - 1);
+                            // Rotate messages based on elapsed time (every 10-15 seconds)
+                            const messageChangeInterval = isLargeBatch ? 15 : 10;
+                            if (elapsed > messageChangeInterval && messageIndex < progressMessages.length - 1) {
+                                messageIndex = Math.min(Math.floor(elapsed / messageChangeInterval), progressMessages.length - 1);
                             }
                             
                             const message = progressMessages[messageIndex];
-                            updateProgress(Math.round(currentProgress), message);
-                        } else {
-                            // Slow down near 90% to avoid hitting 100% too early
-                            if (currentProgress < 92) {
-                                currentProgress += 0.2;
-                                updateProgress(Math.round(currentProgress), progressMessages[progressMessages.length - 1]);
-                            }
+                            updateProgress(Math.min(Math.round(currentProgress), 95), message);
+                        } else if (currentProgress < 99) {
+                            // Very slow crawl from 95% to 99% to show it's still working
+                            currentProgress += 0.05;
+                            updateProgress(Math.min(Math.round(currentProgress), 99), progressMessages[progressMessages.length - 1]);
                         }
+                        // Don't go above 99% until response is received
                     }
-                }, isLargeBatch ? 2000 : 1000);
+                }, baseInterval);
 
                 // Get token for authorization
                 const authToken = localStorage.getItem('token');
