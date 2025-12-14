@@ -287,22 +287,40 @@ def use_credit(user_id: str) -> bool:
 
 
 def add_credits(user_id: str, amount: int):
-    """Add credits to a user."""
-    credits = load_credits()
-    
-    if user_id not in credits:
-        credits[user_id] = {
-            "total_credits": amount,
-            "used_credits": 0,
-            "remaining_credits": amount,
-            "last_updated": datetime.utcnow().isoformat()
-        }
-    else:
-        credits[user_id]["total_credits"] += amount
-        credits[user_id]["remaining_credits"] += amount
-        credits[user_id]["last_updated"] = datetime.utcnow().isoformat()
-    
-    save_credits(credits)
+    """Add credits to a user's account (thread-safe atomic operation)."""
+    with _credits_lock:  # Thread-safe: atomic read-modify-write
+        # Load within lock to ensure consistency
+        if not CREDITS_DB.exists():
+            credits = {}
+        else:
+            try:
+                with open(CREDITS_DB, 'r') as f:
+                    credits = json.load(f)
+            except:
+                credits = {}
+        
+        if user_id not in credits:
+            credits[user_id] = {
+                "total_credits": amount,
+                "used_credits": 0,
+                "remaining_credits": amount,
+                "last_updated": datetime.utcnow().isoformat()
+            }
+        else:
+            credits[user_id]["total_credits"] += amount
+            credits[user_id]["remaining_credits"] += amount
+            credits[user_id]["last_updated"] = datetime.utcnow().isoformat()
+        
+        # Save within same lock to ensure atomicity
+        try:
+            CREDITS_DB.parent.mkdir(parents=True, exist_ok=True)
+            with open(CREDITS_DB, 'w') as f:
+                json.dump(credits, f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+        except Exception as e:
+            print(f"Error saving credits in add_credits: {str(e)}")
+            raise
 
 
 def get_user_subscription_tier(user_id: str) -> str:
