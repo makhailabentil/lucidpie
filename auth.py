@@ -182,18 +182,46 @@ def create_user(email: str, password: str = None, name: str = "", oauth_provider
         user_data["oauth_provider"] = oauth_provider
         user_data["oauth_id"] = oauth_id
     
-    users[email] = user_data
-    save_users(users)
+        users[email] = user_data
+        
+        # Save within same lock to ensure atomicity
+        try:
+            USERS_DB.parent.mkdir(parents=True, exist_ok=True)
+            with open(USERS_DB, 'w') as f:
+                json.dump(users, f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+        except Exception as e:
+            print(f"Error saving users in create_user: {str(e)}")
+            raise
     
-    # Initialize credits
-    credits = load_credits()
-    credits[user_id] = {
-        "total_credits": 3,
-        "used_credits": 0,
-        "remaining_credits": 3,
-        "last_updated": datetime.utcnow().isoformat()
-    }
-    save_credits(credits)
+    # Initialize credits (separate lock for credits)
+    with _credits_lock:
+        if not CREDITS_DB.exists():
+            credits = {}
+        else:
+            try:
+                with open(CREDITS_DB, 'r') as f:
+                    credits = json.load(f)
+            except:
+                credits = {}
+        
+        credits[user_id] = {
+            "total_credits": 3,
+            "used_credits": 0,
+            "remaining_credits": 3,
+            "last_updated": datetime.utcnow().isoformat()
+        }
+        
+        try:
+            CREDITS_DB.parent.mkdir(parents=True, exist_ok=True)
+            with open(CREDITS_DB, 'w') as f:
+                json.dump(credits, f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+        except Exception as e:
+            print(f"Error saving credits in create_user: {str(e)}")
+            raise
     
     return users[email]
 
