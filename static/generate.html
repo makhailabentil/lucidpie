@@ -1353,7 +1353,8 @@
                 if (progressInterval) clearInterval(progressInterval);
                 clearTimeout(timeoutId);
 
-                updateProgress(85, 'Compiling document...');
+                // Don't update progress here - let the interval continue
+                // updateProgress(85, 'Compiling document...');
 
                 // Check for authentication errors
                 if (response.status === 401) {
@@ -1407,7 +1408,8 @@
                     throw new Error(errorMsg);
                 }
 
-                updateProgress(90, 'Preparing download options...');
+                // Don't update progress here - let the interval continue
+                // updateProgress(90, 'Preparing download options...');
 
                 const result = await response.json();
                 sessionId = result.session_id;
