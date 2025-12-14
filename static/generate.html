@@ -1433,6 +1433,9 @@
                 const result = await response.json();
                 sessionId = result.session_id;
 
+                // Clear progress interval and show completion
+                responseReceived = true;
+                if (progressInterval) clearInterval(progressInterval);
                 updateProgress(100, 'Generation complete!');
                 
                 setTimeout(() => {
