@@ -4,6 +4,7 @@ Authentication and user management for Cheatsheet Generator.
 
 import hashlib
 import secrets
+import threading
 from datetime import datetime, timedelta
 from typing import Optional, Dict
 from pathlib import Path
@@ -29,6 +30,10 @@ DB_DIR.mkdir(exist_ok=True)
 USERS_DB = DB_DIR / "users.json"
 CREDITS_DB = DB_DIR / "credits.json"
 RESET_TOKENS_DB = DB_DIR / "reset_tokens.json"
+
+# Thread-safe locks for file operations
+_users_lock = threading.Lock()
+_credits_lock = threading.Lock()
 
 # Explicitly export all public functions
 __all__ = [
@@ -97,37 +102,55 @@ def verify_token(token: str) -> Optional[Dict]:
 
 
 def load_users() -> Dict:
-    """Load users from database."""
-    if not USERS_DB.exists():
-        return {}
-    try:
-        with open(USERS_DB, 'r') as f:
-            return json.load(f)
-    except:
-        return {}
+    """Load users from database (thread-safe read)."""
+    with _users_lock:
+        if not USERS_DB.exists():
+            return {}
+        try:
+            with open(USERS_DB, 'r') as f:
+                return json.load(f)
+        except:
+            return {}
 
 
 def save_users(users: Dict):
-    """Save users to database."""
-    with open(USERS_DB, 'w') as f:
-        json.dump(users, f, indent=2)
+    """Save users to database (thread-safe write)."""
+    with _users_lock:  # Thread-safe: only one write at a time
+        try:
+            USERS_DB.parent.mkdir(parents=True, exist_ok=True)
+            with open(USERS_DB, 'w') as f:
+                json.dump(users, f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+        except Exception as e:
+            print(f"Error saving users: {str(e)}")
+            raise
 
 
 def load_credits() -> Dict:
-    """Load credits from database."""
-    if not CREDITS_DB.exists():
-        return {}
-    try:
-        with open(CREDITS_DB, 'r') as f:
-            return json.load(f)
-    except:
-        return {}
+    """Load credits from database (thread-safe read)."""
+    with _credits_lock:
+        if not CREDITS_DB.exists():
+            return {}
+        try:
+            with open(CREDITS_DB, 'r') as f:
+                return json.load(f)
+        except:
+            return {}
 
 
 def save_credits(credits: Dict):
-    """Save credits to database."""
-    with open(CREDITS_DB, 'w') as f:
-        json.dump(credits, f, indent=2)
+    """Save credits to database (thread-safe write)."""
+    with _credits_lock:  # Thread-safe: only one write at a time
+        try:
+            CREDITS_DB.parent.mkdir(parents=True, exist_ok=True)
+            with open(CREDITS_DB, 'w') as f:
+                json.dump(credits, f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+        except Exception as e:
+            print(f"Error saving credits: {str(e)}")
+            raise
 
 
 def create_user(email: str, password: str = None, name: str = "", oauth_provider: str = None, oauth_id: str = None) -> Dict:
@@ -227,21 +250,40 @@ def get_user_credits(user_id: str) -> int:
 
 
 def use_credit(user_id: str) -> bool:
-    """Use one credit for a user. Returns True if successful."""
-    credits = load_credits()
-    
-    if user_id not in credits:
-        return False
-    
-    if credits[user_id]["remaining_credits"] <= 0:
-        return False
-    
-    credits[user_id]["remaining_credits"] -= 1
-    credits[user_id]["used_credits"] += 1
-    credits[user_id]["last_updated"] = datetime.utcnow().isoformat()
-    
-    save_credits(credits)
-    return True
+    """Use one credit for a user (thread-safe atomic operation). Returns True if successful."""
+    with _credits_lock:  # Thread-safe: atomic read-modify-write
+        # Load within lock to ensure consistency
+        if not CREDITS_DB.exists():
+            credits = {}
+        else:
+            try:
+                with open(CREDITS_DB, 'r') as f:
+                    credits = json.load(f)
+            except:
+                credits = {}
+        
+        if user_id not in credits:
+            return False
+        
+        if credits[user_id]["remaining_credits"] <= 0:
+            return False
+        
+        credits[user_id]["remaining_credits"] -= 1
+        credits[user_id]["used_credits"] += 1
+        credits[user_id]["last_updated"] = datetime.utcnow().isoformat()
+        
+        # Save within same lock to ensure atomicity
+        try:
+            CREDITS_DB.parent.mkdir(parents=True, exist_ok=True)
+            with open(CREDITS_DB, 'w') as f:
+                json.dump(credits, f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+        except Exception as e:
+            print(f"Error saving credits in use_credit: {str(e)}")
+            raise
+        
+        return True
 
 
 def add_credits(user_id: str, amount: int):

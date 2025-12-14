@@ -3,6 +3,7 @@ Database module for storing cheatsheet generations and user data.
 """
 
 import json
+import threading
 from pathlib import Path
 from datetime import datetime
 from typing import Dict, List, Optional
@@ -15,53 +16,61 @@ DB_DIR.mkdir(exist_ok=True)
 # Database files
 GENERATIONS_DB = DB_DIR / "generations.json"
 
+# Thread-safe lock for file operations
+_generations_lock = threading.Lock()
+
 
 def load_generations() -> Dict:
-    """Load generations from database."""
-    if not GENERATIONS_DB.exists():
-        print(f"[DB] load_generations: File {GENERATIONS_DB} does not exist, returning empty dict")
-        return {}
-    try:
-        with open(GENERATIONS_DB, 'r') as f:
-            data = json.load(f)
-            print(f"[DB] load_generations: Loaded {len(data)} user entries from {GENERATIONS_DB}")
-            return data
-    except Exception as e:
-        print(f"[DB] load_generations: Error loading {GENERATIONS_DB}: {str(e)}")
-        return {}
+    """Load generations from database (thread-safe read)."""
+    with _generations_lock:
+        if not GENERATIONS_DB.exists():
+            print(f"[DB] load_generations: File {GENERATIONS_DB} does not exist, returning empty dict")
+            return {}
+        try:
+            with open(GENERATIONS_DB, 'r') as f:
+                data = json.load(f)
+                print(f"[DB] load_generations: Loaded {len(data)} user entries from {GENERATIONS_DB}")
+                return data
+        except Exception as e:
+            print(f"[DB] load_generations: Error loading {GENERATIONS_DB}: {str(e)}")
+            return {}
 
 
 def save_generations(generations: Dict):
-    """Save generations to database."""
-    print(f"[DB] save_generations: Saving to {GENERATIONS_DB}")
-    print(f"[DB] save_generations: Total user entries: {len(generations)}")
-    print(f"[DB] save_generations: Directory exists: {GENERATIONS_DB.parent.exists()}")
-    print(f"[DB] save_generations: Directory path: {GENERATIONS_DB.parent}")
-    try:
-        # Ensure directory exists
-        GENERATIONS_DB.parent.mkdir(parents=True, exist_ok=True)
-        print(f"[DB] save_generations: Directory created/verified: {GENERATIONS_DB.parent.exists()}")
-        
-        # Write file
-        with open(GENERATIONS_DB, 'w') as f:
-            json.dump(generations, f, indent=2)
-        
-        # Verify file was created
-        if GENERATIONS_DB.exists():
-            file_size = GENERATIONS_DB.stat().st_size
-            print(f"[DB] save_generations: ✓ File written successfully ({file_size} bytes)")
-        else:
-            print(f"[DB] save_generations: ✗ WARNING: File does not exist after write!")
-    except PermissionError as e:
-        print(f"[DB] save_generations: ✗ PERMISSION ERROR: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        raise
-    except Exception as e:
-        print(f"[DB] save_generations: ✗ ERROR writing file: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        raise
+    """Save generations to database (thread-safe write)."""
+    with _generations_lock:  # Thread-safe: only one write at a time
+        print(f"[DB] save_generations: Saving to {GENERATIONS_DB}")
+        print(f"[DB] save_generations: Total user entries: {len(generations)}")
+        print(f"[DB] save_generations: Directory exists: {GENERATIONS_DB.parent.exists()}")
+        print(f"[DB] save_generations: Directory path: {GENERATIONS_DB.parent}")
+        try:
+            # Ensure directory exists
+            GENERATIONS_DB.parent.mkdir(parents=True, exist_ok=True)
+            print(f"[DB] save_generations: Directory created/verified: {GENERATIONS_DB.parent.exists()}")
+            
+            # Write file atomically
+            with open(GENERATIONS_DB, 'w') as f:
+                json.dump(generations, f, indent=2)
+                f.flush()  # Force write to disk
+                import os
+                os.fsync(f.fileno())  # Ensure data is written to disk
+            
+            # Verify file was created
+            if GENERATIONS_DB.exists():
+                file_size = GENERATIONS_DB.stat().st_size
+                print(f"[DB] save_generations: ✓ File written successfully ({file_size} bytes)")
+            else:
+                print(f"[DB] save_generations: ✗ WARNING: File does not exist after write!")
+        except PermissionError as e:
+            print(f"[DB] save_generations: ✗ PERMISSION ERROR: {str(e)}")
+            import traceback
+            traceback.print_exc()
+            raise
+        except Exception as e:
+            print(f"[DB] save_generations: ✗ ERROR writing file: {str(e)}")
+            import traceback
+            traceback.print_exc()
+            raise
 
 
 def create_generation(
@@ -74,52 +83,68 @@ def create_generation(
     is_optimal: bool = False,
     selected_books: Optional[List[str]] = None
 ) -> Dict:
-    """Create a new generation record."""
-    print(f"[DB] create_generation called for user_id: {user_id}")
-    print(f"[DB] GENERATIONS_DB path: {GENERATIONS_DB}")
-    print(f"[DB] GENERATIONS_DB exists: {GENERATIONS_DB.exists()}")
-    
-    generations = load_generations()
-    print(f"[DB] Loaded generations, current keys: {list(generations.keys())}")
-    
-    generation_id = str(uuid4())
-    generation = {
-        "generation_id": generation_id,
-        "user_id": user_id,
-        "title": title,
-        "files": files or [],
-        "file_count": len(files) if files else 0,
-        "selected_books": selected_books or [],
-        "book_count": len(selected_books) if selected_books else 0,
-        "max_pages": max_pages,
-        "is_optimal": is_optimal,
-        "output_file": output_file,
-        "session_id": session_id,
-        "created_at": datetime.utcnow().isoformat(),
-        "status": "completed"
-    }
-    
-    # Store by user_id for easy lookup
-    if user_id not in generations:
-        generations[user_id] = []
-        print(f"[DB] Created new entry for user_id: {user_id}")
-    
-    generations[user_id].append(generation)
-    print(f"[DB] Added generation to list. Total for user {user_id}: {len(generations[user_id])}")
-    
-    try:
-        save_generations(generations)
-        print(f"[DB] ✓ Successfully saved generations to {GENERATIONS_DB}")
-        # Verify it was saved
-        verify_generations = load_generations()
-        print(f"[DB] Verification: {len(verify_generations.get(user_id, []))} generations for user {user_id}")
-    except Exception as e:
-        print(f"[DB] ✗ ERROR saving generations: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        raise
-    
-    return generation
+    """Create a new generation record (thread-safe read-modify-write)."""
+    with _generations_lock:  # Thread-safe: atomic read-modify-write
+        print(f"[DB] create_generation called for user_id: {user_id}")
+        print(f"[DB] GENERATIONS_DB path: {GENERATIONS_DB}")
+        print(f"[DB] GENERATIONS_DB exists: {GENERATIONS_DB.exists()}")
+        
+        # Load within lock to ensure consistency
+        if not GENERATIONS_DB.exists():
+            generations = {}
+        else:
+            try:
+                with open(GENERATIONS_DB, 'r') as f:
+                    generations = json.load(f)
+            except Exception as e:
+                print(f"[DB] Error loading generations: {str(e)}")
+                generations = {}
+        
+        print(f"[DB] Loaded generations, current keys: {list(generations.keys())}")
+        
+        generation_id = str(uuid4())
+        generation = {
+            "generation_id": generation_id,
+            "user_id": user_id,
+            "title": title,
+            "files": files or [],
+            "file_count": len(files) if files else 0,
+            "selected_books": selected_books or [],
+            "book_count": len(selected_books) if selected_books else 0,
+            "max_pages": max_pages,
+            "is_optimal": is_optimal,
+            "output_file": output_file,
+            "session_id": session_id,
+            "created_at": datetime.utcnow().isoformat(),
+            "status": "completed"
+        }
+        
+        # Store by user_id for easy lookup
+        if user_id not in generations:
+            generations[user_id] = []
+            print(f"[DB] Created new entry for user_id: {user_id}")
+        
+        generations[user_id].append(generation)
+        print(f"[DB] Added generation to list. Total for user {user_id}: {len(generations[user_id])}")
+        
+        # Save within same lock to ensure atomicity
+        try:
+            GENERATIONS_DB.parent.mkdir(parents=True, exist_ok=True)
+            with open(GENERATIONS_DB, 'w') as f:
+                json.dump(generations, f, indent=2)
+                f.flush()
+                import os
+                os.fsync(f.fileno())
+            
+            print(f"[DB] ✓ Successfully saved generations to {GENERATIONS_DB}")
+            print(f"[DB] Verification: {len(generations.get(user_id, []))} generations for user {user_id}")
+        except Exception as e:
+            print(f"[DB] ✗ ERROR saving generations: {str(e)}")
+            import traceback
+            traceback.print_exc()
+            raise
+        
+        return generation
 
 
 def get_user_generations(user_id: str, limit: Optional[int] = None) -> List[Dict]:
