@@ -749,6 +749,51 @@
             }
         }
         
+        async function downloadFile(sessionId, format, buttonElement) {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                alert('Please log in to download files.');
+                window.location.href = '/login';
+                return;
+            }
+            
+            // Show loading state
+            const originalText = buttonElement.innerHTML;
+            buttonElement.disabled = true;
+            buttonElement.style.opacity = '0.7';
+            buttonElement.innerHTML = '<span>Loading...</span>';
+            
+            try {
+                const response = await fetch(`/api/download/${sessionId}?format=${format}`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                if (!response.ok) {
+                    const errorData = await response.json().catch(() => ({ detail: 'Download failed' }));
+                    throw new Error(errorData.detail || 'Download failed');
+                }
+                
+                const blob = await response.blob();
+                const downloadUrl = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = downloadUrl;
+                a.download = `cheatsheet.${format}`;
+                document.body.appendChild(a);
+                a.click();
+                window.URL.revokeObjectURL(downloadUrl);
+                document.body.removeChild(a);
+            } catch (err) {
+                alert(err.message || 'Failed to download file. Please try again.');
+            } finally {
+                // Restore button
+                buttonElement.disabled = false;
+                buttonElement.style.opacity = '1';
+                buttonElement.innerHTML = originalText;
+            }
+        }
+        
         loadDashboard();
         
         // Hamburger menu toggle
