@@ -41,7 +41,7 @@ mark_reset_token_used = auth.mark_reset_token_used
 update_user_password = auth.update_user_password
 get_user_subscription_tier = auth.get_user_subscription_tier
 has_feature_access = auth.has_feature_access
-from lucidpie.database import create_generation, get_user_generations
+from lucidpie.database import create_generation, get_user_generations, get_generation_by_session_id
 from lucidpie.payments import get_pricing_plans, create_paypal_order, process_payment
 # Import academic_resources_service - try multiple methods for compatibility
 try:
@@ -778,33 +778,86 @@ def generate_docx_from_tex(tex_file: Path, output_file: Path, title: str) -> Pat
 
 
 @app.get("/api/download/{session_id}")
-async def download_cheatsheet(session_id: str, format: str = Query("tex", regex="^(tex|pdf|docx)$")):
+async def download_cheatsheet(
+    session_id: str, 
+    format: str = Query("tex", regex="^(tex|pdf|docx)$"),
+    authorization: Optional[str] = Header(None)
+):
     """
     Download cheatsheet in specified format.
     
     Args:
         session_id: Session ID from generation
         format: Output format (tex, pdf, or docx)
+        authorization: Bearer token for authentication
     
     Returns:
         File download
     """
-    tex_file = OUTPUT_DIR / f"{session_id}.tex"
+    # Verify authentication
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
     
-    if not tex_file.exists():
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    email = payload["email"]
+    
+    # Get user from database to ensure we use the correct user_id
+    user = find_user_by_email(email)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    # Get generation record to verify ownership and get LaTeX content
+    generation = get_generation_by_session_id(db_user_id, session_id)
+    
+    if not generation:
         raise HTTPException(status_code=404, detail="Cheatsheet not found. Please generate it first.")
     
-    title = "Cheatsheet"  # Default title
+    # Verify ownership
+    if generation.get("user_id") != db_user_id:
+        raise HTTPException(status_code=403, detail="You don't have permission to download this cheatsheet.")
     
-    # Try to extract title from LaTeX file
-    try:
-        with open(tex_file, 'r', encoding='utf-8') as f:
-            content = f.read()
-            title_match = re.search(r'\\title\{(.*?)\}', content)
-            if title_match:
-                title = title_match.group(1)
-    except:
-        pass
+    title = generation.get("title", "Cheatsheet")
+    latex_content = generation.get("latex_content")
+    
+    tex_file = OUTPUT_DIR / f"{session_id}.tex"
+    
+    # If file doesn't exist but we have LaTeX content, regenerate it
+    if not tex_file.exists() and latex_content:
+        print(f"[DOWNLOAD] File not found, regenerating from stored LaTeX content for session {session_id}")
+        try:
+            tex_file.parent.mkdir(parents=True, exist_ok=True)
+            with open(tex_file, 'w', encoding='utf-8') as f:
+                f.write(latex_content)
+            print(f"[DOWNLOAD] ✓ Regenerated LaTeX file from database")
+        except Exception as e:
+            print(f"[DOWNLOAD] ✗ Error regenerating file: {str(e)}")
+            raise HTTPException(
+                status_code=500,
+                detail="Could not regenerate cheatsheet. Please try generating it again."
+            )
+    elif not tex_file.exists():
+        raise HTTPException(
+            status_code=404, 
+            detail="Cheatsheet file not found and cannot be regenerated. Please generate it again."
+        )
+    
+    # Extract title from LaTeX if not already set
+    if not title or title == "Cheatsheet":
+        try:
+            with open(tex_file, 'r', encoding='utf-8') as f:
+                content = f.read()
+                title_match = re.search(r'\\title\{(.*?)\}', content)
+                if title_match:
+                    title = title_match.group(1)
+        except:
+            pass
     
     title_safe = title.replace(' ', '_')
     

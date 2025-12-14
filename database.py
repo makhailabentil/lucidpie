@@ -184,6 +184,20 @@ def get_generation(user_id: str, generation_id: str) -> Optional[Dict]:
     return None
 
 
+def get_generation_by_session_id(user_id: str, session_id: str) -> Optional[Dict]:
+    """Get a specific generation by session_id."""
+    generations = load_generations()
+    
+    if user_id not in generations:
+        return None
+    
+    for gen in generations[user_id]:
+        if gen.get("session_id") == session_id:
+            return gen
+    
+    return None
+
+
 def delete_generation(user_id: str, generation_id: str) -> bool:
     """Delete a generation."""
     generations = load_generations()
