@@ -550,6 +550,15 @@ async def generate_cheatsheet(
                 detail=error_msg
             )
         
+        # Read LaTeX content to store in database
+        latex_content = None
+        if output_file.exists():
+            try:
+                with open(output_file, 'r', encoding='utf-8') as f:
+                    latex_content = f.read()
+            except Exception as e:
+                print(f"[SAVE] Warning: Could not read LaTeX content: {str(e)}")
+        
         # Save generation history
         try:
             print(f"[SAVE] Attempting to save generation history for user {user_id}")
@@ -562,7 +571,8 @@ async def generate_cheatsheet(
                 output_file=str(output_file),
                 session_id=session_id,
                 is_optimal=is_optimal,
-                selected_books=selected_book_ids if selected_book_ids else None
+                selected_books=selected_book_ids if selected_book_ids else None,
+                latex_content=latex_content  # Store LaTeX content for regeneration
             )
             print(f"[SAVE] ✓ Generation history saved successfully for user {user_id}")
             print(f"[SAVE] Generation ID: {generation_record.get('generation_id', 'N/A')}")

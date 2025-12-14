@@ -81,7 +81,8 @@ def create_generation(
     output_file: str,
     session_id: str,
     is_optimal: bool = False,
-    selected_books: Optional[List[str]] = None
+    selected_books: Optional[List[str]] = None,
+    latex_content: Optional[str] = None
 ) -> Dict:
     """Create a new generation record (thread-safe read-modify-write)."""
     with _generations_lock:  # Thread-safe: atomic read-modify-write
@@ -115,6 +116,7 @@ def create_generation(
             "is_optimal": is_optimal,
             "output_file": output_file,
             "session_id": session_id,
+            "latex_content": latex_content,  # Store LaTeX content for regeneration
             "created_at": datetime.utcnow().isoformat(),
             "status": "completed"
         }
