@@ -204,16 +204,19 @@ async function validateTokenOnLoad() {
             // Update user info in localStorage
             localStorage.setItem('user', JSON.stringify(user));
             console.log('[Auth] Token validated, user remains logged in');
-        } else {
-            // Token is invalid or expired, clear it
-            console.log('[Auth] Token invalid or expired, logging out');
+        } else if (response.status === 401) {
+            // Only clear token on 401 (Unauthorized) - token is actually invalid/expired
+            console.log('[Auth] Token invalid or expired (401), logging out');
             localStorage.removeItem('token');
             localStorage.removeItem('user');
             checkAuth(); // Update UI
+        } else {
+            // Other errors (500, 503, etc.) - keep token, might be temporary server issue
+            console.log('[Auth] Token validation failed with status', response.status, '- keeping token');
         }
     } catch (error) {
-        console.error('[Auth] Error validating token:', error);
-        // On network error, keep the token but don't update user info
+        // Network errors - keep the token, don't log user out due to connectivity issues
+        console.log('[Auth] Network error validating token - keeping token:', error.message);
     }
 }
 

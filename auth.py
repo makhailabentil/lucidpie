@@ -22,7 +22,7 @@ except ImportError:
 # JWT secret key (in production, use environment variable)
 JWT_SECRET = os.getenv("JWT_SECRET", secrets.token_urlsafe(32))
 JWT_ALGORITHM = "HS256"
-JWT_EXPIRATION_HOURS = 24 * 7  # 7 days
+JWT_EXPIRATION_HOURS = 24 * 30  # 30 days
 
 # User database file (inside lucidpie folder)
 DB_DIR = Path(__file__).parent / "data"
