@@ -1366,7 +1366,7 @@
                         body: formData,
                         signal: controller.signal
                     });
-                    responseReceived = true; // Mark that response is received
+                    // Don't set responseReceived yet - let progress continue until response is fully processed
                 } catch (err) {
                     responseReceived = true;
                     if (progressInterval) clearInterval(progressInterval);
@@ -1376,8 +1376,8 @@
                     }
                     throw err;
                 }
-                if (progressInterval) clearInterval(progressInterval);
                 clearTimeout(timeoutId);
+                // Don't clear interval yet - let it continue until response is fully processed
 
                 // Don't update progress here - let the interval continue
                 // updateProgress(85, 'Compiling document...');
