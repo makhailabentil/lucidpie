@@ -888,13 +888,13 @@ async def download_cheatsheet(
     
     # Extract title from LaTeX if not already set
     if not title or title == "Cheatsheet":
-    try:
-        with open(tex_file, 'r', encoding='utf-8') as f:
-            content = f.read()
-            title_match = re.search(r'\\title\{(.*?)\}', content)
-            if title_match:
-                title = title_match.group(1)
-    except:
+        try:
+            with open(tex_file, 'r', encoding='utf-8') as f:
+                content = f.read()
+                title_match = re.search(r'\\title\{(.*?)\}', content)
+                if title_match:
+                    title = title_match.group(1)
+        except:
         pass
     
     title_safe = title.replace(' ', '_')
