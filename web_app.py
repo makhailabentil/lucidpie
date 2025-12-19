@@ -530,8 +530,24 @@ async def generate_cheatsheet(
         output_file = OUTPUT_DIR / f"{session_id}.tex"
         
         try:
-            print(f"Generating cheatsheet from {len(saved_files)} files...")
-            print(f"Files to process: {[Path(f).name for f in saved_files]}")
+            # Convert relative paths to absolute paths for parsing
+            # saved_files contains relative paths from DB_DIR (e.g., "uploads/{session_id}/file.pdf")
+            absolute_file_paths = []
+            for file_path in saved_files:
+                if Path(file_path).is_absolute():
+                    absolute_file_paths.append(file_path)
+                else:
+                    # Convert relative path to absolute path
+                    absolute_path = DB_DIR / file_path
+                    if absolute_path.exists():
+                        absolute_file_paths.append(str(absolute_path))
+                    else:
+                        # Fallback: try original path
+                        absolute_file_paths.append(file_path)
+                        print(f"⚠ Warning: File not found at {absolute_path}, trying original path: {file_path}")
+            
+            print(f"Generating cheatsheet from {len(absolute_file_paths)} files...")
+            print(f"Files to process: {[Path(f).name for f in absolute_file_paths]}")
             
             # For optimal pages, calculate based on content size
             actual_max_pages = max_pages
@@ -543,7 +559,7 @@ async def generate_cheatsheet(
             if is_optimal:
                 # Parse files first to estimate content
                 print("Calculating optimal page count...")
-                parsed_content = generator.parse_files(saved_files)
+                parsed_content = generator.parse_files(absolute_file_paths)
                 total_chars = sum(len(c.get('text', '')) for c in parsed_content)
                 # ~2500 chars per page in two-column layout, max 10 pages
                 estimated_pages = max(1, min(10, (total_chars // 2500) + 1))
@@ -557,7 +573,7 @@ async def generate_cheatsheet(
             # Pass pre-parsed content to avoid double parsing
             # Note: selected_books parameter removed since book search feature was removed
             generator.generate_from_files(
-                saved_files,
+                absolute_file_paths,  # Use absolute paths for parsing
                 str(output_file),
                 title=title,
                 max_pages=actual_max_pages,
