@@ -413,14 +413,16 @@
             max-width: 280px;
         }
         
-        /* Reduce spacing between logos 14, 15, and 16 */
-        .logo-item img[src="/static/14.png"],
-        .logo-item img[src="/static/15.png"],
-        .logo-item img[src="/static/16.png"] {
-            margin-left: -1.5rem;
+        /* Reduce spacing between logos 14, 15, and 16 (last 3 logos) */
+        .logo-item:nth-last-child(3) {
+            margin-right: -1rem;
         }
-        .logo-item img[src="/static/14.png"] {
-            margin-left: 0; /* Don't reduce left margin for first of the three */
+        .logo-item:nth-last-child(2) {
+            margin-left: -1rem;
+            margin-right: -1rem;
+        }
+        .logo-item:nth-last-child(1) {
+            margin-left: -1rem;
         }
         
         @media (max-width: 768px) {
@@ -454,14 +456,16 @@
                 max-height: 65px;
                 max-width: 170px;
             }
-            /* Reduce spacing between logos 14, 15, and 16 on tablet */
-            .logo-item img[src="/static/14.png"],
-            .logo-item img[src="/static/15.png"],
-            .logo-item img[src="/static/16.png"] {
-                margin-left: -0.75rem;
+            /* Reduce spacing between logos 14, 15, and 16 on mobile (last 3 logos) */
+            .logo-item:nth-last-child(3) {
+                margin-right: -0.5rem;
             }
-            .logo-item img[src="/static/14.png"] {
-                margin-left: 0; /* Don't reduce left margin for first of the three */
+            .logo-item:nth-last-child(2) {
+                margin-left: -0.5rem;
+                margin-right: -0.5rem;
+            }
+            .logo-item:nth-last-child(1) {
+                margin-left: -0.5rem;
             }
         }
         
