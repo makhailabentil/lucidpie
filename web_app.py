@@ -44,6 +44,8 @@ has_feature_access = auth.has_feature_access
 from lucidpie.database import create_generation, get_user_generations, get_generation_by_session_id
 from lucidpie.payments import get_pricing_plans, create_paypal_order, process_payment
 # Import academic_resources_service - try multiple methods for compatibility
+# If import fails, create a dummy class so the app can still start
+AcademicResourcesService = None
 try:
     # First try: relative import (should work when inside package)
     from .academic_resources_service import AcademicResourcesService
@@ -65,10 +67,11 @@ except ImportError:
                 spec.loader.exec_module(academic_resources_service)
                 AcademicResourcesService = academic_resources_service.AcademicResourcesService
             else:
-                raise ImportError(f"File not found: {file_path}")
+                print(f"⚠ Warning: academic_resources_service.py not found at {file_path}. Academic resources feature will be disabled.")
         except Exception as e:
-            # If all else fails, raise a clear error
-            raise ImportError(f"Could not import AcademicResourcesService. Error: {e}. Current dir: {Path(__file__).parent}, File exists: {(Path(__file__).parent / 'academic_resources_service.py').exists()}")
+            # If all else fails, log warning but don't crash
+            print(f"⚠ Warning: Could not import AcademicResourcesService: {e}. Academic resources feature will be disabled.")
+            AcademicResourcesService = None
 from lucidpie.production_config import (
     PRODUCTION, HOST, PORT, MAX_UPLOAD_SIZE,
     UPLOAD_DIR, OUTPUT_DIR, ALLOWED_ORIGINS,
@@ -119,9 +122,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Create directories
-UPLOAD_DIR.mkdir(exist_ok=True)
-OUTPUT_DIR.mkdir(exist_ok=True)
+# Create directories with error handling
+try:
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    print(f"✓ Created directories: UPLOAD_DIR={UPLOAD_DIR}, OUTPUT_DIR={OUTPUT_DIR}")
+except Exception as e:
+    print(f"⚠ Warning: Could not create directories: {e}")
+    # Try to continue anyway - directories might already exist
 
 # Security
 security = HTTPBearer(auto_error=False)
@@ -1322,6 +1330,13 @@ async def search_books(
             detail="Academic resources access requires Pro or Unlimited plan. Upgrade to access legal textbooks and academic publications from Internet Archive, Google Books, and OpenStax."
         )
     
+    # Check if AcademicResourcesService is available
+    if AcademicResourcesService is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Academic resources service is currently unavailable. Please try again later."
+        )
+    
     # Search all sources
     service = AcademicResourcesService()
     results = service.get_best_matches(q, subject=subject, max_results=20)
@@ -1357,6 +1372,13 @@ async def find_relevant_books(
         raise HTTPException(
             status_code=403,
             detail="Academic resources access requires Pro or Unlimited plan. Upgrade to access legal textbooks and academic publications from Internet Archive, Google Books, and OpenStax."
+        )
+    
+    # Check if AcademicResourcesService is available
+    if AcademicResourcesService is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Academic resources service is currently unavailable. Please try again later."
         )
     
     # Find relevant books
