@@ -487,7 +487,7 @@ async def generate_cheatsheet(
                 saved_files.append(str(relative_path))
             except ValueError:
                 # If not relative to DB_DIR, store full path as fallback
-                saved_files.append(str(file_path))
+            saved_files.append(str(file_path))
             if (i + 1) % 10 == 0:
                 print(f"Saved {i + 1}/{len(files)} files...")
         
@@ -866,14 +866,14 @@ async def download_cheatsheet(
     
     # Extract title from LaTeX if not already set
     if not title or title == "Cheatsheet":
-    try:
-        with open(tex_file, 'r', encoding='utf-8') as f:
-            content = f.read()
-            title_match = re.search(r'\\title\{(.*?)\}', content)
-            if title_match:
-                title = title_match.group(1)
-    except:
-        pass
+        try:
+            with open(tex_file, 'r', encoding='utf-8') as f:
+                content = f.read()
+                title_match = re.search(r'\\title\{(.*?)\}', content)
+                if title_match:
+                    title = title_match.group(1)
+        except:
+            pass
     
     title_safe = title.replace(' ', '_')
     
