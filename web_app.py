@@ -1275,7 +1275,7 @@ async def get_current_user_info(authorization: Optional[str] = Header(None)):
         generations = get_user_generations(db_user_id)
         if not isinstance(generations, list):
             generations = []
-    total_generated = len(generations)
+        total_generated = len(generations)
         print(f"[API] /api/user/me - Found {total_generated} generations for user {db_user_id}")
     except Exception as e:
         import traceback
@@ -1324,7 +1324,7 @@ async def get_generations(authorization: Optional[str] = Header(None)):
         if not isinstance(generations, list):
             generations = []
         print(f"[API] /api/user/generations - Returning {len(generations)} generations for user {db_user_id}")
-    return JSONResponse({"generations": generations})
+        return JSONResponse({"generations": generations})
     except Exception as e:
         import traceback
         print(f"Error getting generations for user {db_user_id}: {str(e)}")
