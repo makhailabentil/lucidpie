@@ -30,7 +30,10 @@ PORT = int(os.getenv("PORT", 8000))
 # File upload settings
 MAX_UPLOAD_SIZE = int(os.getenv("MAX_UPLOAD_SIZE", 50 * 1024 * 1024))  # 50MB default
 # Use paths relative to lucidpie directory
-UPLOAD_DIR = Path(__file__).parent / os.getenv("UPLOAD_DIR", "uploads")
+# Store uploads in data directory (on persistent disk) instead of ephemeral uploads/
+# This allows uploaded files to persist across deployments using the same disk as generations.json
+DB_DIR = Path(__file__).parent / "data"
+UPLOAD_DIR = DB_DIR / "uploads"  # Changed from: Path(__file__).parent / os.getenv("UPLOAD_DIR", "uploads")
 OUTPUT_DIR = Path(__file__).parent / os.getenv("OUTPUT_DIR", "outputs")
 
 # Cleanup settings
