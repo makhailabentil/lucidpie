@@ -895,7 +895,7 @@ async def download_cheatsheet(
                 if title_match:
                     title = title_match.group(1)
         except:
-        pass
+            pass
     
     title_safe = title.replace(' ', '_')
     
