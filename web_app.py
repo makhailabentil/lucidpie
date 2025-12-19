@@ -984,7 +984,7 @@ async def api_login(request: LoginRequest):
                 else:
                     raise HTTPException(status_code=401, detail="Invalid email or password")
             else:
-            raise HTTPException(status_code=401, detail="Invalid email or password")
+                raise HTTPException(status_code=401, detail="Invalid email or password")
         
         token = create_token(user["user_id"], user["email"])
         return JSONResponse({
