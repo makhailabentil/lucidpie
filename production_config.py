@@ -56,3 +56,7 @@ USE_OPENAI_OCR = os.getenv("USE_OPENAI_OCR", "true").lower() == "true"  # Use Op
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", None)
 ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-20250514")  # Cost-effective model
 USE_ANTHROPIC = os.getenv("USE_ANTHROPIC", "true").lower() == "true"  # Use Anthropic for generation if available
+
+# Admin settings (for data export and analytics)
+ADMIN_EMAILS = os.getenv("ADMIN_EMAILS", "").split(",") if os.getenv("ADMIN_EMAILS") else []
+ADMIN_EMAILS = [email.strip().lower() for email in ADMIN_EMAILS if email.strip()]
