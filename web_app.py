@@ -10,6 +10,7 @@ import tempfile
 import uuid
 import asyncio
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import List, Optional
 import uvicorn
@@ -473,21 +474,41 @@ async def generate_cheatsheet(
     session_dir.mkdir(exist_ok=True)
     
     try:
-        # Save uploaded files
+        # Save uploaded files and collect metadata
         saved_files = []
+        file_metadata = []  # Detailed metadata for analytics/data sales
         print(f"Processing {len(files)} files for session {session_id}")
         
         for i, file in enumerate(files):
             file_path = session_dir / file.filename
+            file_size = 0
+            
+            # Save file and get size
             with open(file_path, "wb") as f:
                 shutil.copyfileobj(file.file, f)
+            # Get file size after writing
+            file_size = file_path.stat().st_size
+            
             # Store relative path from data directory for portability
+            relative_path = None
             try:
                 relative_path = file_path.relative_to(DB_DIR)
                 saved_files.append(str(relative_path))
             except ValueError:
                 # If not relative to DB_DIR, store full path as fallback
                 saved_files.append(str(file_path))
+            
+            # Collect detailed metadata for analytics
+            file_ext = Path(file.filename).suffix.lower() if file.filename else ""
+            file_metadata.append({
+                "filename": file.filename,
+                "file_path": str(relative_path) if relative_path else str(file_path),
+                "file_size": file_size,  # Size in bytes
+                "file_type": file_ext,  # .pdf, .docx, .png, etc.
+                "content_type": file.content_type if hasattr(file, 'content_type') else None,
+                "uploaded_at": datetime.utcnow().isoformat()
+            })
+            
             if (i + 1) % 10 == 0:
                 print(f"Saved {i + 1}/{len(files)} files...")
         
@@ -578,7 +599,7 @@ async def generate_cheatsheet(
         try:
             print(f"[SAVE] Attempting to save generation history for user {user_id}")
             print(f"[SAVE] Title: {title}, Files: {saved_files}, Pages: {actual_max_pages}, Session: {session_id}")
-            # Store file paths (already relative to DB_DIR from above)
+            # Store file paths (already relative to DB_DIR from above) and metadata
             generation_record = create_generation(
                 user_id=user_id,
                 title=title,
@@ -588,7 +609,8 @@ async def generate_cheatsheet(
                 session_id=session_id,
                 is_optimal=is_optimal,
                 selected_books=selected_book_ids if selected_book_ids else None,
-                latex_content=latex_content  # Store LaTeX content for regeneration
+                latex_content=latex_content,  # Store LaTeX content for regeneration
+                file_metadata=file_metadata  # Detailed upload metadata for analytics
             )
             print(f"[SAVE] ✓ Generation history saved successfully for user {user_id}")
             print(f"[SAVE] Generation ID: {generation_record.get('generation_id', 'N/A')}")
@@ -866,14 +888,14 @@ async def download_cheatsheet(
     
     # Extract title from LaTeX if not already set
     if not title or title == "Cheatsheet":
-        try:
-            with open(tex_file, 'r', encoding='utf-8') as f:
-                content = f.read()
-                title_match = re.search(r'\\title\{(.*?)\}', content)
-                if title_match:
-                    title = title_match.group(1)
-        except:
-            pass
+    try:
+        with open(tex_file, 'r', encoding='utf-8') as f:
+            content = f.read()
+            title_match = re.search(r'\\title\{(.*?)\}', content)
+            if title_match:
+                title = title_match.group(1)
+    except:
+        pass
     
     title_safe = title.replace(' ', '_')
     
@@ -962,7 +984,7 @@ async def api_login(request: LoginRequest):
                 else:
                     raise HTTPException(status_code=401, detail="Invalid email or password")
             else:
-                raise HTTPException(status_code=401, detail="Invalid email or password")
+            raise HTTPException(status_code=401, detail="Invalid email or password")
         
         token = create_token(user["user_id"], user["email"])
         return JSONResponse({

@@ -82,7 +82,8 @@ def create_generation(
     session_id: str,
     is_optimal: bool = False,
     selected_books: Optional[List[str]] = None,
-    latex_content: Optional[str] = None
+    latex_content: Optional[str] = None,
+    file_metadata: Optional[List[Dict]] = None  # Detailed metadata about uploaded files
 ) -> Dict:
     """Create a new generation record (thread-safe read-modify-write)."""
     with _generations_lock:  # Thread-safe: atomic read-modify-write
@@ -110,6 +111,7 @@ def create_generation(
             "title": title,
             "files": files or [],
             "file_count": len(files) if files else 0,
+            "file_metadata": file_metadata or [],  # Detailed upload metadata for analytics
             "selected_books": selected_books or [],
             "book_count": len(selected_books) if selected_books else 0,
             "max_pages": max_pages,
