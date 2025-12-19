@@ -487,7 +487,7 @@ async def generate_cheatsheet(
                 saved_files.append(str(relative_path))
             except ValueError:
                 # If not relative to DB_DIR, store full path as fallback
-            saved_files.append(str(file_path))
+                saved_files.append(str(file_path))
             if (i + 1) % 10 == 0:
                 print(f"Saved {i + 1}/{len(files)} files...")
         
