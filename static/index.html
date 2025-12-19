@@ -413,6 +413,16 @@
             max-width: 280px;
         }
         
+        /* Reduce spacing between logos 14, 15, and 16 */
+        .logo-item img[src="/static/14.png"],
+        .logo-item img[src="/static/15.png"],
+        .logo-item img[src="/static/16.png"] {
+            margin-left: -1.5rem;
+        }
+        .logo-item img[src="/static/14.png"] {
+            margin-left: 0; /* Don't reduce left margin for first of the three */
+        }
+        
         @media (max-width: 768px) {
             .logo-grid {
                 gap: 1.5rem;
