@@ -1104,26 +1104,33 @@ async def api_signup(request: SignupRequest):
 async def api_forgot_password(request: ForgotPasswordRequest):
     """Request password reset token."""
     try:
-        token = generate_reset_token(request.email)
+        # Normalize email
+        email = request.email.lower().strip()
+        
+        token = generate_reset_token(email)
         if not token:
             # Don't reveal if user exists - always return success
             return JSONResponse({
                 "message": "If an account with that email exists, a password reset link has been sent."
             })
         
-        # In production, send email here with reset link
-        # For now, return the token (in production, this should be sent via email)
-        reset_url = f"{os.getenv('BASE_URL', 'http://localhost:8000')}/reset-password?token={token}"
+        # Send password reset email
+        from lucidpie.email_service import send_password_reset_email
+        email_sent = send_password_reset_email(email, token)
         
-        # TODO: Send email with reset_url
-        # For development, we'll log it (remove in production)
-        print(f"[DEV] Password reset link for {request.email}: {reset_url}")
+        if email_sent:
+            print(f"[Forgot Password] Password reset email sent successfully to {email}")
+        else:
+            print(f"[Forgot Password] Warning: Could not send email to {email}. Check SMTP configuration.")
+            # Still return success to prevent email enumeration
         
         return JSONResponse({
-            "message": "If an account with that email exists, a password reset link has been sent.",
-            "reset_url": reset_url  # Remove this in production - only for development
+            "message": "If an account with that email exists, a password reset link has been sent."
         })
     except Exception as e:
+        import traceback
+        print(f"[Forgot Password] Error: {str(e)}")
+        print(traceback.format_exc())
         # Always return success to prevent email enumeration
         return JSONResponse({
             "message": "If an account with that email exists, a password reset link has been sent."

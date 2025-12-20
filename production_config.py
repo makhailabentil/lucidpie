@@ -60,3 +60,14 @@ USE_ANTHROPIC = os.getenv("USE_ANTHROPIC", "true").lower() == "true"  # Use Anth
 # Admin settings (for data export and analytics)
 ADMIN_EMAILS = os.getenv("ADMIN_EMAILS", "").split(",") if os.getenv("ADMIN_EMAILS") else []
 ADMIN_EMAILS = [email.strip().lower() for email in ADMIN_EMAILS if email.strip()]
+
+# Email/SMTP settings (for password reset emails)
+SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
+SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
+SMTP_USER = os.getenv("SMTP_USER", "")
+SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
+SMTP_FROM_EMAIL = os.getenv("SMTP_FROM_EMAIL", SMTP_USER)
+SMTP_FROM_NAME = os.getenv("SMTP_FROM_NAME", "LucidPie")
+SMTP_USE_TLS = os.getenv("SMTP_USE_TLS", "true").lower() == "true"
+SMTP_USE_SSL = os.getenv("SMTP_USE_SSL", "false").lower() == "true"
+BASE_URL = os.getenv("BASE_URL", "https://www.lucidpie.com")
