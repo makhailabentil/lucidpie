@@ -1072,7 +1072,14 @@ async def api_login(request: LoginRequest):
 async def api_signup(request: SignupRequest):
     """Signup endpoint."""
     try:
-        user = create_user(request.email, request.password, request.name)
+        # Normalize email (lowercase)
+        email = request.email.lower().strip()
+        name = request.name.strip()
+        
+        print(f"[Signup] Attempting to create user: {email}")
+        user = create_user(email, request.password, name)
+        print(f"[Signup] User created successfully: {user.get('user_id')}")
+        
         token = create_token(user["user_id"], user["email"])
         return JSONResponse({
             "token": token,
@@ -1084,8 +1091,12 @@ async def api_signup(request: SignupRequest):
             }
         })
     except ValueError as e:
+        print(f"[Signup] ValueError: {str(e)}")
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
+        import traceback
+        print(f"[Signup] Unexpected error: {str(e)}")
+        print(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"Signup error: {str(e)}")
 
 

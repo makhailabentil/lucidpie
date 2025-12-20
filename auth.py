@@ -155,6 +155,11 @@ def save_credits(credits: Dict):
 
 def create_user(email: str, password: str = None, name: str = "", oauth_provider: str = None, oauth_id: str = None) -> Dict:
     """Create a new user. Supports both regular and OAuth users."""
+    # Normalize email (lowercase, strip whitespace)
+    email = email.lower().strip() if email else ""
+    if not email:
+        raise ValueError("Email is required")
+    
     users = load_users()
     
     # Check if user exists by email
@@ -182,9 +187,11 @@ def create_user(email: str, password: str = None, name: str = "", oauth_provider
         user_data["oauth_provider"] = oauth_provider
         user_data["oauth_id"] = oauth_id
     
-        users[email] = user_data
-        
-        # Save within same lock to ensure atomicity
+    # Always add user to users dict (for both OAuth and password-based signups)
+    users[email] = user_data
+    
+    # Save within same lock to ensure atomicity
+    with _users_lock:
         try:
             USERS_DB.parent.mkdir(parents=True, exist_ok=True)
             with open(USERS_DB, 'w') as f:
