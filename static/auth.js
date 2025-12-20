@@ -54,8 +54,9 @@ async function signup(name, email, password) {
             localStorage.setItem('token', data.token);
             localStorage.setItem('user', JSON.stringify(data.user));
             
-            // Set flag to show welcome message on dashboard
-            sessionStorage.setItem('justLoggedIn', 'true');
+            // Set flag to show welcome message on dashboard (first-time signup)
+            sessionStorage.setItem('justSignedUp', 'true');
+            sessionStorage.setItem('justLoggedIn', 'true'); // Also set for consistency
             
             // Check for return URL
             const urlParams = new URLSearchParams(window.location.search);
