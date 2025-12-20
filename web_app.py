@@ -184,24 +184,41 @@ async def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] =
 # Admin authentication dependency
 async def verify_admin(authorization: Optional[str] = Header(None)):
     """Verify that the authenticated user is an admin."""
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Authentication required")
-    
-    token = authorization.replace("Bearer ", "")
-    payload = verify_token(token)
-    if not payload:
-        raise HTTPException(status_code=401, detail="Invalid or expired token")
-    
-    email = payload.get("email", "").lower()
-    
-    # Check if user is admin
-    if not ADMIN_EMAILS or email not in ADMIN_EMAILS:
-        raise HTTPException(
-            status_code=403,
-            detail="Admin access required. This endpoint is restricted to administrators."
-        )
-    
-    return payload
+    try:
+        if not authorization or not authorization.startswith("Bearer "):
+            raise HTTPException(status_code=401, detail="Authentication required")
+        
+        token = authorization.replace("Bearer ", "")
+        payload = verify_token(token)
+        if not payload:
+            raise HTTPException(status_code=401, detail="Invalid or expired token")
+        
+        email = payload.get("email", "").lower()
+        
+        # Check if user is admin
+        if not ADMIN_EMAILS:
+            print(f"[Admin] ADMIN_EMAILS is empty or not set. Configured admins: {ADMIN_EMAILS}")
+            raise HTTPException(
+                status_code=403,
+                detail="Admin access required. ADMIN_EMAILS environment variable not configured."
+            )
+        
+        if email not in ADMIN_EMAILS:
+            print(f"[Admin] Access denied for {email}. Configured admins: {ADMIN_EMAILS}")
+            raise HTTPException(
+                status_code=403,
+                detail="Admin access required. This endpoint is restricted to administrators."
+            )
+        
+        print(f"[Admin] Access granted for {email}")
+        return payload
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"[Admin] Error in verify_admin: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Admin verification error: {str(e)}")
 
 # Serve static files (CSS, JS) - mount after routes to avoid conflicts
 # Note: Static files are served via FastAPI's StaticFiles
@@ -526,7 +543,7 @@ async def generate_cheatsheet(
                 saved_files.append(str(relative_path))
             except ValueError:
                 # If not relative to DB_DIR, store full path as fallback
-                saved_files.append(str(file_path))
+            saved_files.append(str(file_path))
             
             # Collect detailed metadata for analytics
             file_ext = Path(file.filename).suffix.lower() if file.filename else ""
@@ -934,14 +951,14 @@ async def download_cheatsheet(
     
     # Extract title from LaTeX if not already set
     if not title or title == "Cheatsheet":
-        try:
-            with open(tex_file, 'r', encoding='utf-8') as f:
-                content = f.read()
-                title_match = re.search(r'\\title\{(.*?)\}', content)
-                if title_match:
-                    title = title_match.group(1)
-        except:
-            pass
+    try:
+        with open(tex_file, 'r', encoding='utf-8') as f:
+            content = f.read()
+            title_match = re.search(r'\\title\{(.*?)\}', content)
+            if title_match:
+                title = title_match.group(1)
+    except:
+        pass
     
     title_safe = title.replace(' ', '_')
     
@@ -1030,7 +1047,7 @@ async def api_login(request: LoginRequest):
                 else:
                     raise HTTPException(status_code=401, detail="Invalid email or password")
             else:
-                raise HTTPException(status_code=401, detail="Invalid email or password")
+            raise HTTPException(status_code=401, detail="Invalid email or password")
         
         token = create_token(user["user_id"], user["email"])
         return JSONResponse({
@@ -1321,7 +1338,7 @@ async def get_current_user_info(authorization: Optional[str] = Header(None)):
         generations = get_user_generations(db_user_id)
         if not isinstance(generations, list):
             generations = []
-        total_generated = len(generations)
+    total_generated = len(generations)
         print(f"[API] /api/user/me - Found {total_generated} generations for user {db_user_id}")
     except Exception as e:
         import traceback
@@ -1370,7 +1387,7 @@ async def get_generations(authorization: Optional[str] = Header(None)):
         if not isinstance(generations, list):
             generations = []
         print(f"[API] /api/user/generations - Returning {len(generations)} generations for user {db_user_id}")
-        return JSONResponse({"generations": generations})
+    return JSONResponse({"generations": generations})
     except Exception as e:
         import traceback
         print(f"Error getting generations for user {db_user_id}: {str(e)}")
@@ -1442,45 +1459,68 @@ async def export_generations(
         anonymize: Whether to anonymize user data (default: True)
         authorization: Bearer token for admin authentication
     """
-    # Verify admin access
-    await verify_admin(authorization)
-    
-    # Load generations
-    from lucidpie.database import load_generations
-    generations = load_generations()
-    
-    # Anonymize if requested
-    if anonymize:
-        generations = anonymize_generations(generations)
-    
-    # Export based on format
-    if format == "csv":
-        # Create temporary CSV file
-        import tempfile
-        temp_file = tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.csv', encoding='utf-8')
-        temp_path = Path(temp_file.name)
-        temp_file.close()
+    try:
+        # Verify admin access
+        await verify_admin(authorization)
         
-        try:
-            export_to_csv(generations, temp_path)
-            return FileResponse(
-                str(temp_path),
-                media_type="text/csv",
-                filename=f"{'anonymized_' if anonymize else ''}generations_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}.csv"
-            )
-        except Exception as e:
-            if temp_path.exists():
-                temp_path.unlink()
-            raise HTTPException(status_code=500, detail=f"Error exporting CSV: {str(e)}")
-    else:
-        # JSON format
-        return JSONResponse({
-            "data": generations,
-            "anonymized": anonymize,
-            "total_users": len(generations),
-            "total_generations": sum(len(gens) for gens in generations.values()),
-            "exported_at": datetime.utcnow().isoformat()
-        })
+        # Load generations
+        from lucidpie.database import load_generations
+        generations = load_generations()
+        
+        print(f"[Admin Export] Loaded {len(generations)} user entries")
+        
+        # Ensure generations is a dict
+        if not isinstance(generations, dict):
+            print(f"[Admin Export] Warning: generations is not a dict, type: {type(generations)}")
+            generations = {}
+        
+        # Anonymize if requested
+        if anonymize:
+            print(f"[Admin Export] Anonymizing data...")
+            generations = anonymize_generations(generations)
+            print(f"[Admin Export] Anonymized to {len(generations)} user entries")
+        
+        # Export based on format
+        if format == "csv":
+            # Create temporary CSV file
+            import tempfile
+            temp_file = tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.csv', encoding='utf-8')
+            temp_path = Path(temp_file.name)
+            temp_file.close()
+            
+            try:
+                print(f"[Admin Export] Exporting to CSV: {temp_path}")
+                export_to_csv(generations, temp_path)
+                return FileResponse(
+                    str(temp_path),
+                    media_type="text/csv",
+                    filename=f"{'anonymized_' if anonymize else ''}generations_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}.csv"
+                )
+            except Exception as e:
+                import traceback
+                print(f"[Admin Export] CSV export error: {str(e)}")
+                print(traceback.format_exc())
+                if temp_path.exists():
+                    temp_path.unlink()
+                raise HTTPException(status_code=500, detail=f"Error exporting CSV: {str(e)}")
+        else:
+            # JSON format
+            total_generations = sum(len(gens) if isinstance(gens, list) else 0 for gens in generations.values())
+            print(f"[Admin Export] Returning JSON: {len(generations)} users, {total_generations} generations")
+            return JSONResponse({
+                "data": generations,
+                "anonymized": anonymize,
+                "total_users": len(generations),
+                "total_generations": total_generations,
+                "exported_at": datetime.utcnow().isoformat()
+            })
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"[Admin Export] Unexpected error: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error exporting generations: {str(e)}")
 
 
 @app.get("/api/admin/analytics/upload-stats")
@@ -1494,25 +1534,42 @@ async def get_upload_statistics_endpoint(
     
     Returns anonymized statistics suitable for market research.
     """
-    # Verify admin access
-    await verify_admin(authorization)
-    
-    # Load generations
-    from lucidpie.database import load_generations
-    generations = load_generations()
-    
-    # Anonymize if requested
-    if anonymize:
-        generations = anonymize_generations(generations)
-    
-    # Get statistics
-    stats = get_upload_statistics(generations, anonymize=anonymize)
+    try:
+        # Verify admin access
+        await verify_admin(authorization)
+        
+        # Load generations
+        from lucidpie.database import load_generations
+        generations = load_generations()
+        
+        print(f"[Admin Stats] Loaded {len(generations)} user entries")
+        
+        # Ensure generations is a dict
+        if not isinstance(generations, dict):
+            print(f"[Admin Stats] Warning: generations is not a dict, type: {type(generations)}")
+            generations = {}
+        
+        # Anonymize if requested
+        if anonymize:
+            print(f"[Admin Stats] Anonymizing data...")
+            generations = anonymize_generations(generations)
+        
+        # Get statistics
+        print(f"[Admin Stats] Calculating statistics...")
+        stats = get_upload_statistics(generations, anonymize=anonymize)
     
     return JSONResponse({
-        "statistics": stats,
-        "anonymized": anonymize,
-        "generated_at": datetime.utcnow().isoformat()
-    })
+            "statistics": stats,
+            "anonymized": anonymize,
+            "generated_at": datetime.utcnow().isoformat()
+        })
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"[Admin Stats] Unexpected error: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error getting statistics: {str(e)}")
 
 
 @app.get("/api/admin/export/all")
@@ -1527,25 +1584,30 @@ async def export_all_data_endpoint(
     
     Returns a zip file containing all exports.
     """
-    # Verify admin access
-    await verify_admin(authorization)
-    
-    # Parse formats
-    format_list = [f.strip() for f in formats.split(",") if f.strip() in ["json", "csv"]]
-    if not format_list:
-        format_list = ["json"]
-    
-    # Create export directory
-    export_dir = DB_DIR / "exports"
-    export_dir.mkdir(exist_ok=True)
-    
     try:
+        # Verify admin access
+        await verify_admin(authorization)
+        
+        # Parse formats
+        format_list = [f.strip() for f in formats.split(",") if f.strip() in ["json", "csv"]]
+        if not format_list:
+            format_list = ["json"]
+        
+        print(f"[Admin Export All] Formats: {format_list}, Anonymize: {anonymize}")
+        
+        # Create export directory
+        export_dir = DB_DIR / "exports"
+        export_dir.mkdir(exist_ok=True)
+        print(f"[Admin Export All] Export directory: {export_dir}")
+        
         # Export all data
         output_files = export_all_data(
             output_dir=export_dir,
             anonymize=anonymize,
             formats=format_list
         )
+        
+        print(f"[Admin Export All] Created {len(output_files)} files")
         
         # Create zip file
         import tempfile
@@ -1561,14 +1623,17 @@ async def export_all_data_endpoint(
                     # Clean up individual files after adding to zip
                     file_path.unlink()
         
+        print(f"[Admin Export All] Created ZIP: {zip_path}")
         return FileResponse(
             str(zip_path),
             media_type="application/zip",
             filename=f"{'anonymized_' if anonymize else ''}data_export_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}.zip"
         )
+    except HTTPException:
+        raise
     except Exception as e:
         import traceback
-        print(f"Error exporting data: {str(e)}")
+        print(f"[Admin Export All] Error: {str(e)}")
         print(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"Error exporting data: {str(e)}")
 
@@ -1581,47 +1646,73 @@ async def get_file_type_analytics(
     Get detailed analytics about file types uploaded.
     Requires admin authentication.
     """
-    # Verify admin access
-    await verify_admin(authorization)
-    
-    # Load generations
-    from lucidpie.database import load_generations
-    generations = load_generations()
-    
-    # Aggregate file type data
-    file_type_stats = defaultdict(lambda: {
-        "count": 0,
-        "total_size": 0,
-        "average_size": 0,
-        "min_size": float('inf'),
-        "max_size": 0
-    })
-    
-    for user_id, user_generations in generations.items():
-        for gen in user_generations:
-            if gen.get("file_metadata"):
-                for file_meta in gen["file_metadata"]:
-                    file_type = file_meta.get("file_type", "").lower()
-                    file_size = file_meta.get("file_size", 0)
+    try:
+        # Verify admin access
+        await verify_admin(authorization)
+        
+        # Load generations
+        from lucidpie.database import load_generations
+        generations = load_generations()
+        
+        print(f"[Admin File Types] Loaded {len(generations)} user entries")
+        
+        # Ensure generations is a dict
+        if not isinstance(generations, dict):
+            print(f"[Admin File Types] Warning: generations is not a dict, type: {type(generations)}")
+            generations = {}
+        
+        # Aggregate file type data
+        file_type_stats = defaultdict(lambda: {
+            "count": 0,
+            "total_size": 0,
+            "average_size": 0,
+            "min_size": float('inf'),
+            "max_size": 0
+        })
+        
+        for user_id, user_generations in generations.items():
+            if not isinstance(user_generations, list):
+                print(f"[Admin File Types] Warning: user_generations for {user_id} is not a list")
+                continue
+                
+            for gen in user_generations:
+                if not isinstance(gen, dict):
+                    continue
                     
-                    if file_type:
-                        stats = file_type_stats[file_type]
-                        stats["count"] += 1
-                        stats["total_size"] += file_size
-                        stats["min_size"] = min(stats["min_size"], file_size)
-                        stats["max_size"] = max(stats["max_size"], file_size)
-    
-    # Calculate averages
-    for file_type, stats in file_type_stats.items():
-        if stats["count"] > 0:
-            stats["average_size"] = stats["total_size"] / stats["count"]
-        if stats["min_size"] == float('inf'):
-            stats["min_size"] = 0
-    
-    return JSONResponse({
-        "file_types": dict(file_type_stats),
-        "generated_at": datetime.utcnow().isoformat()
-    })
+                if gen.get("file_metadata"):
+                    for file_meta in gen["file_metadata"]:
+                        if not isinstance(file_meta, dict):
+                            continue
+                            
+                        file_type = file_meta.get("file_type", "").lower()
+                        file_size = file_meta.get("file_size", 0)
+                        
+                        if file_type:
+                            stats = file_type_stats[file_type]
+                            stats["count"] += 1
+                            stats["total_size"] += file_size
+                            stats["min_size"] = min(stats["min_size"], file_size)
+                            stats["max_size"] = max(stats["max_size"], file_size)
+        
+        # Calculate averages
+        for file_type, stats in file_type_stats.items():
+            if stats["count"] > 0:
+                stats["average_size"] = stats["total_size"] / stats["count"]
+            if stats["min_size"] == float('inf'):
+                stats["min_size"] = 0
+        
+        print(f"[Admin File Types] Found {len(file_type_stats)} file types")
+        return JSONResponse({
+            "file_types": dict(file_type_stats),
+            "generated_at": datetime.utcnow().isoformat()
+        })
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"[Admin File Types] Error: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error getting file type analytics: {str(e)}")
 
 
 @app.get("/api/books/find-relevant")
