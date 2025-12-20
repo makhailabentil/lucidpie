@@ -36,9 +36,20 @@ def send_password_reset_email(to_email: str, reset_token: str) -> bool:
     Returns:
         True if email was sent successfully, False otherwise
     """
+    # Check SMTP configuration
+    print(f"[Email] Attempting to send password reset email to {to_email}")
+    print(f"[Email] SMTP_HOST: {SMTP_HOST}")
+    print(f"[Email] SMTP_PORT: {SMTP_PORT}")
+    print(f"[Email] SMTP_USER configured: {'Yes' if SMTP_USER else 'No'}")
+    print(f"[Email] SMTP_PASSWORD configured: {'Yes' if SMTP_PASSWORD else 'No'}")
+    print(f"[Email] SMTP_FROM_EMAIL: {SMTP_FROM_EMAIL}")
+    print(f"[Email] BASE_URL: {BASE_URL}")
+    
     if not SMTP_USER or not SMTP_PASSWORD:
         logger.warning("SMTP credentials not configured. Email sending disabled.")
-        print(f"[Email] SMTP not configured. Would send reset link to {to_email}: {BASE_URL}/reset-password?token={reset_token}")
+        print(f"[Email] ❌ SMTP not configured. Missing SMTP_USER or SMTP_PASSWORD environment variables.")
+        print(f"[Email] To enable email sending, configure SMTP credentials in Render environment variables.")
+        print(f"[Email] Would send reset link to {to_email}: {BASE_URL}/reset-password?token={reset_token}")
         return False
     
     try:
@@ -142,17 +153,34 @@ def send_password_reset_email(to_email: str, reset_token: str) -> bool:
             if SMTP_USE_TLS:
                 server.starttls()
         
+        print(f"[Email] Connecting to SMTP server {SMTP_HOST}:{SMTP_PORT}...")
         server.login(SMTP_USER, SMTP_PASSWORD)
+        print(f"[Email] ✓ SMTP authentication successful")
+        
+        print(f"[Email] Sending email to {to_email}...")
         server.send_message(msg)
         server.quit()
+        print(f"[Email] ✓ Email sent successfully to {to_email}")
         
         logger.info(f"Password reset email sent successfully to {to_email}")
-        print(f"[Email] Password reset email sent to {to_email}")
         return True
         
+    except smtplib.SMTPAuthenticationError as e:
+        logger.error(f"SMTP authentication failed: {str(e)}")
+        print(f"[Email] ❌ SMTP Authentication Error: {str(e)}")
+        print(f"[Email] Check that SMTP_USER and SMTP_PASSWORD are correct")
+        import traceback
+        traceback.print_exc()
+        return False
+    except smtplib.SMTPException as e:
+        logger.error(f"SMTP error: {str(e)}")
+        print(f"[Email] ❌ SMTP Error: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return False
     except Exception as e:
         logger.error(f"Error sending password reset email to {to_email}: {str(e)}")
-        print(f"[Email] Error sending email to {to_email}: {str(e)}")
+        print(f"[Email] ❌ Unexpected error sending email to {to_email}: {str(e)}")
         import traceback
         traceback.print_exc()
         return False
