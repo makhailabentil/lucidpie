@@ -79,6 +79,7 @@ function logout() {
     localStorage.removeItem('user');
     sessionStorage.removeItem('hasVisitedDashboard');
     sessionStorage.removeItem('justLoggedIn');
+    sessionStorage.removeItem('justSignedUp');
     window.location.href = '/';
 }
 

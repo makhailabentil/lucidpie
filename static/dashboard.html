@@ -218,22 +218,28 @@
                 // Runs right after element is created, before page continues rendering
                 (function() {
                     try {
-                        // Check if user just logged in (flag set on login)
+                        // Check if user just signed up (first time) or just logged in (returning)
+                        const justSignedUp = sessionStorage.getItem('justSignedUp');
                         const justLoggedIn = sessionStorage.getItem('justLoggedIn');
                         const hasVisitedDashboard = sessionStorage.getItem('hasVisitedDashboard');
                         const welcomeText = document.getElementById('welcomeText');
                         const exclamationMark = document.getElementById('exclamationMark');
                         
                         if (welcomeText && exclamationMark) {
-                            // Show welcome message if just logged in (don't clear flag yet - let loadDashboard do it)
+                            // Show welcome message if just signed up or logged in (don't clear flag yet - let loadDashboard do it)
                             // OR if never visited dashboard
-                            if (justLoggedIn === 'true') {
-                                // Just logged in - show "Welcome back, [user]!"
+                            if (justSignedUp === 'true') {
+                                // First-time signup - show "Welcome, [user]!"
+                                welcomeText.textContent = 'Welcome, ';
+                                exclamationMark.textContent = '!';
+                                // Don't clear flags here - let loadDashboard handle it
+                            } else if (justLoggedIn === 'true') {
+                                // Returning user logged in - show "Welcome back, [user]!"
                                 welcomeText.textContent = 'Welcome back, ';
                                 exclamationMark.textContent = '!';
                                 // Don't clear justLoggedIn here - let loadDashboard handle it
                             } else if (!hasVisitedDashboard) {
-                                // First visit (but not from login) - show "Welcome back, [user]!"
+                                // First visit (but not from login/signup) - show "Welcome back, [user]!"
                                 welcomeText.textContent = 'Welcome back, ';
                                 exclamationMark.textContent = '!';
                             } else {
@@ -555,13 +561,23 @@
                 // Note: Initial state is already set by inline script right after the h1 element
                 // This ensures consistency on both mobile and desktop
                 try {
+                    const justSignedUp = sessionStorage.getItem('justSignedUp');
                     const justLoggedIn = sessionStorage.getItem('justLoggedIn');
                     const hasVisitedDashboard = sessionStorage.getItem('hasVisitedDashboard');
                     const welcomeTextEl = document.getElementById('welcomeText');
                     const exclamationMarkEl = document.getElementById('exclamationMark');
                     
-                    // If just logged in, ensure welcome message is shown and set flags
-                    if (justLoggedIn === 'true') {
+                    // If just signed up (first time), show "Welcome, [user]!"
+                    if (justSignedUp === 'true') {
+                        // (Should already be set by inline script, but ensure it's correct)
+                        if (welcomeTextEl) welcomeTextEl.textContent = 'Welcome, ';
+                        if (exclamationMarkEl) exclamationMarkEl.textContent = '!';
+                        // Clear flags and set hasVisitedDashboard
+                        sessionStorage.removeItem('justSignedUp');
+                        sessionStorage.removeItem('justLoggedIn');
+                        sessionStorage.setItem('hasVisitedDashboard', 'true');
+                    } else if (justLoggedIn === 'true') {
+                        // Returning user logged in - show "Welcome back, [user]!"
                         // (Should already be set by inline script, but ensure it's correct)
                         if (welcomeTextEl) welcomeTextEl.textContent = 'Welcome back, ';
                         if (exclamationMarkEl) exclamationMarkEl.textContent = '!';
@@ -569,7 +585,7 @@
                         sessionStorage.removeItem('justLoggedIn');
                         sessionStorage.setItem('hasVisitedDashboard', 'true');
                     } else if (!hasVisitedDashboard) {
-                        // First visit (but not from login) - show welcome message
+                        // First visit (but not from login/signup) - show welcome message
                         if (welcomeTextEl) welcomeTextEl.textContent = 'Welcome back, ';
                         if (exclamationMarkEl) exclamationMarkEl.textContent = '!';
                         sessionStorage.setItem('hasVisitedDashboard', 'true');
