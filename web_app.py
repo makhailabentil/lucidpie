@@ -543,7 +543,7 @@ async def generate_cheatsheet(
                 saved_files.append(str(relative_path))
             except ValueError:
                 # If not relative to DB_DIR, store full path as fallback
-            saved_files.append(str(file_path))
+                saved_files.append(str(file_path))
             
             # Collect detailed metadata for analytics
             file_ext = Path(file.filename).suffix.lower() if file.filename else ""
@@ -951,14 +951,14 @@ async def download_cheatsheet(
     
     # Extract title from LaTeX if not already set
     if not title or title == "Cheatsheet":
-    try:
-        with open(tex_file, 'r', encoding='utf-8') as f:
-            content = f.read()
-            title_match = re.search(r'\\title\{(.*?)\}', content)
-            if title_match:
-                title = title_match.group(1)
-    except:
-        pass
+        try:
+            with open(tex_file, 'r', encoding='utf-8') as f:
+                content = f.read()
+                title_match = re.search(r'\\title\{(.*?)\}', content)
+                if title_match:
+                    title = title_match.group(1)
+        except:
+            pass
     
     title_safe = title.replace(' ', '_')
     
@@ -1047,7 +1047,7 @@ async def api_login(request: LoginRequest):
                 else:
                     raise HTTPException(status_code=401, detail="Invalid email or password")
             else:
-            raise HTTPException(status_code=401, detail="Invalid email or password")
+                raise HTTPException(status_code=401, detail="Invalid email or password")
         
         token = create_token(user["user_id"], user["email"])
         return JSONResponse({
@@ -1338,7 +1338,7 @@ async def get_current_user_info(authorization: Optional[str] = Header(None)):
         generations = get_user_generations(db_user_id)
         if not isinstance(generations, list):
             generations = []
-    total_generated = len(generations)
+        total_generated = len(generations)
         print(f"[API] /api/user/me - Found {total_generated} generations for user {db_user_id}")
     except Exception as e:
         import traceback
@@ -1387,7 +1387,7 @@ async def get_generations(authorization: Optional[str] = Header(None)):
         if not isinstance(generations, list):
             generations = []
         print(f"[API] /api/user/generations - Returning {len(generations)} generations for user {db_user_id}")
-    return JSONResponse({"generations": generations})
+        return JSONResponse({"generations": generations})
     except Exception as e:
         import traceback
         print(f"Error getting generations for user {db_user_id}: {str(e)}")
@@ -1557,8 +1557,8 @@ async def get_upload_statistics_endpoint(
         # Get statistics
         print(f"[Admin Stats] Calculating statistics...")
         stats = get_upload_statistics(generations, anonymize=anonymize)
-    
-    return JSONResponse({
+        
+        return JSONResponse({
             "statistics": stats,
             "anonymized": anonymize,
             "generated_at": datetime.utcnow().isoformat()
