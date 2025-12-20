@@ -1,25 +1,17 @@
 """
-Email service for sending password reset emails and other notifications.
+Email service for sending password reset emails and other notifications using Resend.
 """
 
 import os
-import smtplib
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
 from typing import Optional
 import logging
 
 logger = logging.getLogger(__name__)
 
-# Email configuration from environment variables
-SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
-SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
-SMTP_USER = os.getenv("SMTP_USER", "")
-SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
-SMTP_FROM_EMAIL = os.getenv("SMTP_FROM_EMAIL", SMTP_USER)
-SMTP_FROM_NAME = os.getenv("SMTP_FROM_NAME", "LucidPie")
-SMTP_USE_TLS = os.getenv("SMTP_USE_TLS", "true").lower() == "true"
-SMTP_USE_SSL = os.getenv("SMTP_USE_SSL", "false").lower() == "true"
+# Resend configuration from environment variables
+RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
+RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "onboarding@resend.dev")
+RESEND_FROM_NAME = os.getenv("RESEND_FROM_NAME", "LucidPie")
 
 # Base URL for reset links
 BASE_URL = os.getenv("BASE_URL", "https://www.lucidpie.com")
@@ -27,7 +19,7 @@ BASE_URL = os.getenv("BASE_URL", "https://www.lucidpie.com")
 
 def send_password_reset_email(to_email: str, reset_token: str) -> bool:
     """
-    Send password reset email to user.
+    Send password reset email to user using Resend.
     
     Args:
         to_email: User's email address
@@ -36,32 +28,29 @@ def send_password_reset_email(to_email: str, reset_token: str) -> bool:
     Returns:
         True if email was sent successfully, False otherwise
     """
-    # Check SMTP configuration
+    # Check Resend configuration
     print(f"[Email] Attempting to send password reset email to {to_email}")
-    print(f"[Email] SMTP_HOST: {SMTP_HOST}")
-    print(f"[Email] SMTP_PORT: {SMTP_PORT}")
-    print(f"[Email] SMTP_USER configured: {'Yes' if SMTP_USER else 'No'}")
-    print(f"[Email] SMTP_PASSWORD configured: {'Yes' if SMTP_PASSWORD else 'No'}")
-    print(f"[Email] SMTP_FROM_EMAIL: {SMTP_FROM_EMAIL}")
+    print(f"[Email] RESEND_API_KEY configured: {'Yes' if RESEND_API_KEY else 'No'}")
+    print(f"[Email] RESEND_FROM_EMAIL: {RESEND_FROM_EMAIL}")
     print(f"[Email] BASE_URL: {BASE_URL}")
     
-    if not SMTP_USER or not SMTP_PASSWORD:
-        logger.warning("SMTP credentials not configured. Email sending disabled.")
-        print(f"[Email] ❌ SMTP not configured. Missing SMTP_USER or SMTP_PASSWORD environment variables.")
-        print(f"[Email] To enable email sending, configure SMTP credentials in Render environment variables.")
+    if not RESEND_API_KEY:
+        logger.warning("Resend API key not configured. Email sending disabled.")
+        print(f"[Email] ❌ Resend not configured. Missing RESEND_API_KEY environment variable.")
+        print(f"[Email] To enable email sending, add RESEND_API_KEY to Render environment variables.")
+        print(f"[Email] Get your API key from: https://resend.com/api-keys")
         print(f"[Email] Would send reset link to {to_email}: {BASE_URL}/reset-password?token={reset_token}")
         return False
     
     try:
+        from resend import Resend
+        
         reset_url = f"{BASE_URL}/reset-password?token={reset_token}"
         
-        # Create email message
-        msg = MIMEMultipart('alternative')
-        msg['Subject'] = "Reset Your LucidPie Password"
-        msg['From'] = f"{SMTP_FROM_NAME} <{SMTP_FROM_EMAIL}>"
-        msg['To'] = to_email
+        # Initialize Resend client
+        resend = Resend(api_key=RESEND_API_KEY)
         
-        # Email body (HTML and plain text)
+        # Email HTML body
         html_body = f"""
         <!DOCTYPE html>
         <html>
@@ -121,6 +110,7 @@ def send_password_reset_email(to_email: str, reset_token: str) -> bool:
         </html>
         """
         
+        # Email plain text body
         text_body = f"""
         Reset Your Password
         
@@ -141,47 +131,32 @@ def send_password_reset_email(to_email: str, reset_token: str) -> bool:
         This is an automated message. Please do not reply to this email.
         """
         
-        # Attach both HTML and plain text versions
-        msg.attach(MIMEText(text_body, 'plain'))
-        msg.attach(MIMEText(html_body, 'html'))
+        # Send email via Resend
+        print(f"[Email] Sending email via Resend to {to_email}...")
+        result = resend.emails.send({
+            "from": f"{RESEND_FROM_NAME} <{RESEND_FROM_EMAIL}>",
+            "to": [to_email],
+            "subject": "Reset Your LucidPie Password",
+            "html": html_body,
+            "text": text_body,
+        })
         
-        # Send email
-        if SMTP_USE_SSL:
-            server = smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT)
+        if result and hasattr(result, 'id'):
+            print(f"[Email] ✓ Email sent successfully to {to_email} (ID: {result.id})")
+            logger.info(f"Password reset email sent successfully to {to_email} (ID: {result.id})")
+            return True
         else:
-            server = smtplib.SMTP(SMTP_HOST, SMTP_PORT)
-            if SMTP_USE_TLS:
-                server.starttls()
+            print(f"[Email] ❌ Unexpected response from Resend: {result}")
+            logger.error(f"Unexpected response from Resend: {result}")
+            return False
         
-        print(f"[Email] Connecting to SMTP server {SMTP_HOST}:{SMTP_PORT}...")
-        server.login(SMTP_USER, SMTP_PASSWORD)
-        print(f"[Email] ✓ SMTP authentication successful")
-        
-        print(f"[Email] Sending email to {to_email}...")
-        server.send_message(msg)
-        server.quit()
-        print(f"[Email] ✓ Email sent successfully to {to_email}")
-        
-        logger.info(f"Password reset email sent successfully to {to_email}")
-        return True
-        
-    except smtplib.SMTPAuthenticationError as e:
-        logger.error(f"SMTP authentication failed: {str(e)}")
-        print(f"[Email] ❌ SMTP Authentication Error: {str(e)}")
-        print(f"[Email] Check that SMTP_USER and SMTP_PASSWORD are correct")
-        import traceback
-        traceback.print_exc()
-        return False
-    except smtplib.SMTPException as e:
-        logger.error(f"SMTP error: {str(e)}")
-        print(f"[Email] ❌ SMTP Error: {str(e)}")
-        import traceback
-        traceback.print_exc()
+    except ImportError:
+        logger.error("Resend package not installed. Install with: pip install resend")
+        print(f"[Email] ❌ Resend package not installed. Run: pip install resend")
         return False
     except Exception as e:
         logger.error(f"Error sending password reset email to {to_email}: {str(e)}")
-        print(f"[Email] ❌ Unexpected error sending email to {to_email}: {str(e)}")
+        print(f"[Email] ❌ Error sending email to {to_email}: {str(e)}")
         import traceback
         traceback.print_exc()
         return False
-
