@@ -173,9 +173,11 @@ def create_user(email: str, password: str = None, name: str = "", oauth_provider
         "email": email,
         "name": name,
         "created_at": datetime.utcnow().isoformat(),
+        "last_login": datetime.utcnow().isoformat(),  # Track last login for inactive reminders
         "subscription": "free",
         "credits": 3,  # Free tier: 3 free generations
-        "auth_method": "oauth" if oauth_provider else "password"
+        "auth_method": "oauth" if oauth_provider else "password",
+        "email_verified": False  # Track email verification status
     }
     
     # Add password hash if provided
@@ -272,6 +274,11 @@ def authenticate_user(email: str, password: str) -> Optional[Dict]:
     
     if not verify_password(password, user["password_hash"]):
         return None
+    
+    # Update last login time
+    user["last_login"] = datetime.utcnow().isoformat()
+    users[email] = user
+    save_users(users)
     
     return user
 
@@ -500,4 +507,116 @@ def update_user_password(email: str, new_password: str) -> bool:
     save_users(users)
     
     return True
+
+
+def load_verification_tokens() -> Dict:
+    """Load email verification tokens from database."""
+    if not VERIFICATION_TOKENS_DB.exists():
+        return {}
+    try:
+        with open(VERIFICATION_TOKENS_DB, 'r') as f:
+            return json.load(f)
+    except:
+        return {}
+
+
+def save_verification_tokens(tokens: Dict):
+    """Save email verification tokens to database."""
+    with open(VERIFICATION_TOKENS_DB, 'w') as f:
+        json.dump(tokens, f, indent=2)
+
+
+def generate_verification_token(email: str) -> str:
+    """Generate an email verification token for a user."""
+    token = secrets.token_urlsafe(32)
+    expires_at = datetime.utcnow() + timedelta(days=1)  # Token expires in 24 hours
+    
+    tokens = load_verification_tokens()
+    tokens[token] = {
+        "email": email,
+        "created_at": datetime.utcnow().isoformat(),
+        "expires_at": expires_at.isoformat(),
+        "used": False
+    }
+    save_verification_tokens(tokens)
+    
+    return token
+
+
+def validate_verification_token(token: str) -> Optional[str]:
+    """Validate an email verification token and return the email if valid."""
+    tokens = load_verification_tokens()
+    
+    if token not in tokens:
+        return None
+    
+    token_data = tokens[token]
+    
+    # Check if token is expired
+    expires_at = datetime.fromisoformat(token_data["expires_at"])
+    if datetime.utcnow() > expires_at:
+        # Remove expired token
+        del tokens[token]
+        save_verification_tokens(tokens)
+        return None
+    
+    # Check if token already used
+    if token_data.get("used", False):
+        return None
+    
+    return token_data["email"]
+
+
+def mark_verification_token_used(token: str):
+    """Mark a verification token as used."""
+    tokens = load_verification_tokens()
+    if token in tokens:
+        tokens[token]["used"] = True
+        save_verification_tokens(tokens)
+
+
+def verify_user_email(email: str) -> bool:
+    """Mark a user's email as verified."""
+    users = load_users()
+    if email in users:
+        users[email]["email_verified"] = True
+        save_users(users)
+        return True
+    return False
+
+
+def get_inactive_users(days_threshold: int = 30) -> List[Dict]:
+    """Get list of users who haven't logged in for specified days."""
+    users = load_users()
+    inactive_users = []
+    threshold_date = datetime.utcnow() - timedelta(days=days_threshold)
+    
+    for email, user in users.items():
+        last_login_str = user.get("last_login")
+        if not last_login_str:
+            # If no last_login, use created_at as fallback
+            created_at_str = user.get("created_at")
+            if created_at_str:
+                try:
+                    last_login = datetime.fromisoformat(created_at_str)
+                except:
+                    continue
+            else:
+                continue
+        else:
+            try:
+                last_login = datetime.fromisoformat(last_login_str)
+            except:
+                continue
+        
+        if last_login < threshold_date:
+            inactive_users.append({
+                "email": email,
+                "name": user.get("name", "User"),
+                "user_id": user.get("user_id"),
+                "last_login": last_login_str,
+                "days_inactive": (datetime.utcnow() - last_login).days
+            })
+    
+    return inactive_users
 

@@ -416,3 +416,213 @@ Best regards,
 The LucidPie Team"""
     
     return _send_email(to_email, "Your LucidPie Password Has Been Changed", html_body, text_body)
+
+
+def send_upgrade_confirmation_email(to_email: str, user_name: str, plan_name: str, plan_price: float, credits_added: int, order_id: str) -> bool:
+    """Send email when user upgrades subscription."""
+    dashboard_url = f"{BASE_URL}/dashboard"
+    pricing_url = f"{BASE_URL}/pricing"
+    
+    html_body = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <style>
+            body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; }}
+            .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
+            .button {{ display: inline-block; padding: 12px 24px; background-color: #000000; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; margin: 20px 0; }}
+            .footer {{ margin-top: 30px; padding-top: 20px; border-top: 1px solid #e0e0e0; font-size: 12px; color: #666; }}
+            .success-box {{ background: #d4edda; border: 1px solid #c3e6cb; padding: 15px; border-radius: 6px; margin: 15px 0; }}
+            .receipt-box {{ background: #f5f5f5; padding: 15px; border-radius: 6px; margin: 15px 0; }}
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <h1>Upgrade Successful! 🎉</h1>
+            <p>Hello {user_name},</p>
+            
+            <div class="success-box">
+                <p><strong>✓ Your account has been upgraded to {plan_name}!</strong></p>
+            </div>
+            
+            <div class="receipt-box">
+                <p><strong>Receipt Details:</strong></p>
+                <ul>
+                    <li>Plan: {plan_name}</li>
+                    <li>Amount: ${plan_price:.2f}</li>
+                    <li>Credits Added: {credits_added if credits_added != 1000 else 'Unlimited'}</li>
+                    <li>Order ID: {order_id}</li>
+                </ul>
+            </div>
+            
+            <p>You now have access to all premium features. Start generating cheatsheets with your new credits!</p>
+            
+            <p style="text-align: center;">
+                <a href="{dashboard_url}" class="button">Go to Dashboard</a>
+            </p>
+            
+            <p>Thank you for choosing LucidPie!</p>
+            
+            <div class="footer">
+                <p>Best regards,<br>The LucidPie Team</p>
+                <p>Questions? Contact us at support@lucidpie.com</p>
+            </div>
+        </div>
+    </body>
+    </html>
+    """
+    
+    text_body = f"""Upgrade Successful!
+
+Hello {user_name},
+
+Your account has been upgraded to {plan_name}!
+
+Receipt Details:
+- Plan: {plan_name}
+- Amount: ${plan_price:.2f}
+- Credits Added: {credits_added if credits_added != 1000 else 'Unlimited'}
+- Order ID: {order_id}
+
+You now have access to all premium features.
+
+Dashboard: {dashboard_url}
+
+Thank you for choosing LucidPie!
+
+Best regards,
+The LucidPie Team"""
+    
+    return _send_email(to_email, f"Upgrade Confirmation - {plan_name} Plan", html_body, text_body)
+
+
+def send_subscription_cancelled_email(to_email: str, user_name: str, plan_name: str, access_until: str) -> bool:
+    """Send email when user cancels subscription."""
+    dashboard_url = f"{BASE_URL}/dashboard"
+    pricing_url = f"{BASE_URL}/pricing"
+    support_email = "support@lucidpie.com"
+    
+    html_body = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <style>
+            body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; }}
+            .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
+            .button {{ display: inline-block; padding: 12px 24px; background-color: #000000; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; margin: 20px 0; }}
+            .footer {{ margin-top: 30px; padding-top: 20px; border-top: 1px solid #e0e0e0; font-size: 12px; color: #666; }}
+            .info-box {{ background: #fff3cd; border: 1px solid #ffc107; padding: 15px; border-radius: 6px; margin: 15px 0; }}
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <h1>Subscription Cancelled</h1>
+            <p>Hello {user_name},</p>
+            <p>Your {plan_name} subscription has been cancelled.</p>
+            
+            <div class="info-box">
+                <p><strong>Important:</strong> You will continue to have access to premium features until {access_until}.</p>
+                <p>After this date, your account will revert to the Free plan.</p>
+            </div>
+            
+            <p>We're sorry to see you go! If you change your mind, you can reactivate your subscription anytime.</p>
+            
+            <p style="text-align: center;">
+                <a href="{pricing_url}" class="button">View Plans</a>
+            </p>
+            
+            <p>We'd love to hear your feedback. What could we have done better? Reply to this email or contact us at <a href="mailto:{support_email}">{support_email}</a>.</p>
+            
+            <div class="footer">
+                <p>Best regards,<br>The LucidPie Team</p>
+            </div>
+        </div>
+    </body>
+    </html>
+    """
+    
+    text_body = f"""Subscription Cancelled
+
+Hello {user_name},
+
+Your {plan_name} subscription has been cancelled.
+
+Important: You will continue to have access to premium features until {access_until}.
+After this date, your account will revert to the Free plan.
+
+We're sorry to see you go! If you change your mind, you can reactivate anytime.
+
+View plans: {pricing_url}
+
+We'd love to hear your feedback. Contact us at {support_email}.
+
+Best regards,
+The LucidPie Team"""
+    
+    return _send_email(to_email, "Your LucidPie Subscription Has Been Cancelled", html_body, text_body)
+
+
+def send_inactive_user_reminder_email(to_email: str, user_name: str, days_inactive: int) -> bool:
+    """Send email to re-engage inactive users."""
+    dashboard_url = f"{BASE_URL}/dashboard"
+    generate_url = f"{BASE_URL}/generate"
+    
+    html_body = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <style>
+            body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; }}
+            .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
+            .button {{ display: inline-block; padding: 12px 24px; background-color: #000000; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; margin: 20px 0; }}
+            .footer {{ margin-top: 30px; padding-top: 20px; border-top: 1px solid #e0e0e0; font-size: 12px; color: #666; }}
+            .reminder-box {{ background: #e7f3ff; border: 1px solid #b3d9ff; padding: 15px; border-radius: 6px; margin: 15px 0; }}
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <h1>We Miss You! 👋</h1>
+            <p>Hello {user_name},</p>
+            <p>It's been {days_inactive} days since you last visited LucidPie. We wanted to check in and see how you're doing!</p>
+            
+            <div class="reminder-box">
+                <p><strong>Ready to create your next cheatsheet?</strong></p>
+                <p>We've been working hard to improve the platform and make it even easier to generate study guides.</p>
+            </div>
+            
+            <p style="text-align: center;">
+                <a href="{generate_url}" class="button">Generate a Cheatsheet</a>
+                <a href="{dashboard_url}" class="button">View Dashboard</a>
+            </p>
+            
+            <p>If you have any questions or feedback, we'd love to hear from you!</p>
+            
+            <div class="footer">
+                <p>Best regards,<br>The LucidPie Team</p>
+                <p>P.S. Don't want these reminders? You can manage your email preferences in your account settings.</p>
+            </div>
+        </div>
+    </body>
+    </html>
+    """
+    
+    text_body = f"""We Miss You!
+
+Hello {user_name},
+
+It's been {days_inactive} days since you last visited LucidPie. We wanted to check in!
+
+Ready to create your next cheatsheet? We've been working hard to improve the platform.
+
+Generate a cheatsheet: {generate_url}
+View dashboard: {dashboard_url}
+
+If you have any questions or feedback, we'd love to hear from you!
+
+Best regards,
+The LucidPie Team"""
+    
+    return _send_email(to_email, f"We Miss You - It's Been {days_inactive} Days!", html_body, text_body)

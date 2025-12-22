@@ -411,6 +411,24 @@ async def reset_password_page():
     )
 
 
+@app.get("/verify-email")
+async def verify_email_page():
+    """Serve the email verification page."""
+    html_path = _static_dir / "verify-email.html"
+    if html_path.exists():
+        html_content = html_path.read_text(encoding="utf-8")
+    else:
+        html_content = "<html><body><h1>Error: verify-email.html not found</h1></body></html>"
+    return HTMLResponse(
+        content=html_content,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0"
+        }
+    )
+
+
 @app.post("/api/generate")
 async def generate_cheatsheet(
     files: List[UploadFile] = File(None),  # Optional - can be empty for books-only
@@ -1117,6 +1135,15 @@ async def api_signup(request: SignupRequest):
         except Exception as e:
             print(f"[Signup] Warning: Could not send welcome email: {str(e)}")
         
+        # Send email verification email
+        try:
+            from lucidpie.auth import generate_verification_token
+            from lucidpie.email_service import send_email_verification_email
+            verification_token = generate_verification_token(email)
+            send_email_verification_email(email, user.get("name", "User"), verification_token)
+        except Exception as e:
+            print(f"[Signup] Warning: Could not send verification email: {str(e)}")
+        
         token = create_token(user["user_id"], user["email"])
         return JSONResponse({
             "token": token,
@@ -1209,6 +1236,131 @@ async def api_reset_password(request: ResetPasswordRequest):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error resetting password: {str(e)}")
+
+
+@app.get("/api/auth/verify-email")
+async def verify_email(token: str = Query(...)):
+    """Verify user email address using verification token."""
+    try:
+        from lucidpie.auth import validate_verification_token, mark_verification_token_used, verify_user_email
+        
+        email = validate_verification_token(token)
+        if not email:
+            raise HTTPException(status_code=400, detail="Invalid or expired verification token")
+        
+        # Mark email as verified
+        success = verify_user_email(email)
+        if not success:
+            raise HTTPException(status_code=400, detail="Failed to verify email")
+        
+        # Mark token as used
+        mark_verification_token_used(token)
+        
+        return JSONResponse({
+            "message": "Email verified successfully! You can now use all features of LucidPie."
+        })
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error verifying email: {str(e)}")
+
+
+@app.post("/api/auth/resend-verification")
+async def resend_verification_email(authorization: Optional[str] = Header(None)):
+    """Resend email verification email to the current user."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    email = payload["email"]
+    
+    try:
+        from lucidpie.auth import find_user_by_email, generate_verification_token
+        from lucidpie.email_service import send_email_verification_email
+        
+        user = find_user_by_email(email)
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        
+        # Check if already verified
+        if user.get("email_verified", False):
+            return JSONResponse({
+                "message": "Your email is already verified."
+            })
+        
+        # Generate new verification token
+        verification_token = generate_verification_token(email)
+        
+        # Send verification email
+        success = send_email_verification_email(email, user.get("name", "User"), verification_token)
+        
+        if success:
+            return JSONResponse({
+                "message": "Verification email sent successfully. Please check your inbox."
+            })
+        else:
+            raise HTTPException(status_code=500, detail="Failed to send verification email")
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error sending verification email: {str(e)}")
+
+
+@app.post("/api/user/cancel-subscription")
+async def cancel_subscription(authorization: Optional[str] = Header(None)):
+    """Cancel user subscription."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    email = payload["email"]
+    
+    try:
+        from lucidpie.auth import find_user_by_email, load_users, save_users
+        from datetime import datetime, timedelta
+        
+        user = find_user_by_email(email)
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        
+        current_subscription = user.get("subscription", "free")
+        if current_subscription == "free":
+            raise HTTPException(status_code=400, detail="You don't have an active subscription to cancel")
+        
+        # Calculate access until date (end of current billing period - 30 days from now as placeholder)
+        access_until = (datetime.utcnow() + timedelta(days=30)).isoformat()
+        
+        # Update subscription to free
+        users = load_users()
+        users[email]["subscription"] = "free"
+        save_users(users)
+        
+        # Send cancellation email
+        try:
+            from lucidpie.email_service import send_subscription_cancelled_email
+            from lucidpie.payments import PRICING_PLANS
+            plan_name = PRICING_PLANS.get(current_subscription, {}).get("name", current_subscription.title())
+            send_subscription_cancelled_email(email, user.get("name", "User"), plan_name, access_until)
+        except Exception as e:
+            print(f"[Cancel] Warning: Could not send cancellation email: {str(e)}")
+        
+        return JSONResponse({
+            "message": "Subscription cancelled successfully. You will have access until the end of your billing period.",
+            "access_until": access_until
+        })
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error cancelling subscription: {str(e)}")
 
 
 # OAuth endpoints
@@ -1346,15 +1498,34 @@ async def oauth_callback(provider: str, code: str = Query(...), state: str = Que
             user = find_user_by_email(email)
             if user:
                 # Link OAuth to existing account
-                from lucidpie.auth import load_users, save_users
+                from lucidpie.auth import load_users, save_users, verify_user_email
                 users = load_users()
                 users[email]["oauth_provider"] = provider
                 users[email]["oauth_id"] = oauth_id
+                users[email]["last_login"] = datetime.utcnow().isoformat()  # Update last login
+                # OAuth emails are pre-verified by the provider
+                users[email]["email_verified"] = True
                 save_users(users)
                 user = users[email]
             else:
                 # Create new user
                 user = create_user(email, name=name, oauth_provider=provider, oauth_id=oauth_id)
+                # OAuth emails are pre-verified by the provider
+                from lucidpie.auth import verify_user_email
+                verify_user_email(email)
+                # Send welcome email for new OAuth users
+                try:
+                    from lucidpie.email_service import send_welcome_email
+                    send_welcome_email(user["email"], user.get("name", "User"))
+                except Exception as e:
+                    print(f"[OAuth] Warning: Could not send welcome email: {str(e)}")
+        else:
+            # Update last login for existing OAuth user
+            from lucidpie.auth import load_users, save_users
+            users = load_users()
+            if email in users:
+                users[email]["last_login"] = datetime.utcnow().isoformat()
+                save_users(users)
         
         # Create token and redirect
         token = create_token(user["user_id"], user["email"])
@@ -1780,6 +1951,74 @@ async def get_file_type_analytics(
         raise HTTPException(status_code=500, detail=f"Error getting file type analytics: {str(e)}")
 
 
+@app.post("/api/admin/send-inactive-reminders")
+async def send_inactive_user_reminders(
+    days_threshold: int = Query(30, description="Number of days of inactivity"),
+    authorization: Optional[str] = Header(None)
+):
+    """
+    Send reminder emails to inactive users.
+    Requires admin authentication.
+    """
+    # Verify admin access
+    await verify_admin(authorization)
+    
+    try:
+        from lucidpie.auth import get_inactive_users
+        from lucidpie.email_service import send_inactive_user_reminder_email
+        
+        inactive_users = get_inactive_users(days_threshold)
+        
+        results = {
+            "total_inactive": len(inactive_users),
+            "emails_sent": 0,
+            "emails_failed": 0,
+            "details": []
+        }
+        
+        for user_info in inactive_users:
+            try:
+                success = send_inactive_user_reminder_email(
+                    user_info["email"],
+                    user_info["name"],
+                    user_info["days_inactive"]
+                )
+                if success:
+                    results["emails_sent"] += 1
+                    results["details"].append({
+                        "email": user_info["email"],
+                        "status": "sent",
+                        "days_inactive": user_info["days_inactive"]
+                    })
+                else:
+                    results["emails_failed"] += 1
+                    results["details"].append({
+                        "email": user_info["email"],
+                        "status": "failed",
+                        "days_inactive": user_info["days_inactive"]
+                    })
+            except Exception as e:
+                results["emails_failed"] += 1
+                results["details"].append({
+                    "email": user_info["email"],
+                    "status": "error",
+                    "error": str(e),
+                    "days_inactive": user_info["days_inactive"]
+                })
+        
+        return JSONResponse({
+            "message": f"Processed {len(inactive_users)} inactive users",
+            "results": results
+        })
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"[Admin Inactive] Error: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error sending inactive reminders: {str(e)}")
+
+
 @app.get("/api/admin/test-emails")
 async def test_all_emails(
     test_email: str = Query(..., description="Email address to send test emails to"),
@@ -1798,7 +2037,10 @@ async def test_all_emails(
         send_email_verification_email,
         send_cheatsheet_complete_email,
         send_credit_low_warning_email,
-        send_password_changed_email
+        send_password_changed_email,
+        send_upgrade_confirmation_email,
+        send_subscription_cancelled_email,
+        send_inactive_user_reminder_email
     )
     import secrets
     
@@ -1848,6 +2090,29 @@ async def test_all_emails(
         results["password_changed_email"] = "✓ Sent" if result else "✗ Failed"
     except Exception as e:
         results["password_changed_email"] = f"✗ Error: {str(e)}"
+    
+    # Test 7: Upgrade Confirmation Email
+    try:
+        result = send_upgrade_confirmation_email(test_email, "Test User", "Pro Plan", 19.99, 20, "TEST_ORDER_123")
+        results["upgrade_confirmation_email"] = "✓ Sent" if result else "✗ Failed"
+    except Exception as e:
+        results["upgrade_confirmation_email"] = f"✗ Error: {str(e)}"
+    
+    # Test 8: Subscription Cancelled Email
+    try:
+        from datetime import datetime, timedelta
+        access_until = (datetime.utcnow() + timedelta(days=30)).isoformat()
+        result = send_subscription_cancelled_email(test_email, "Test User", "Pro Plan", access_until)
+        results["subscription_cancelled_email"] = "✓ Sent" if result else "✗ Failed"
+    except Exception as e:
+        results["subscription_cancelled_email"] = f"✗ Error: {str(e)}"
+    
+    # Test 9: Inactive User Reminder Email
+    try:
+        result = send_inactive_user_reminder_email(test_email, "Test User", 35)
+        results["inactive_user_reminder_email"] = "✓ Sent" if result else "✗ Failed"
+    except Exception as e:
+        results["inactive_user_reminder_email"] = f"✗ Error: {str(e)}"
     
     return JSONResponse({
         "message": f"Test emails sent to {test_email}",

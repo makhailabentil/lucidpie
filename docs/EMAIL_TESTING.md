@@ -11,13 +11,16 @@ curl -X GET "https://www.lucidpie.com/api/admin/test-emails?test_email=your-emai
   -H "Authorization: Bearer YOUR_ADMIN_TOKEN"
 ```
 
-This will send all 6 email types:
+This will send all 9 email types:
 1. Welcome Email
 2. Password Reset Email
 3. Email Verification Email
 4. Cheatsheet Complete Email
 5. Credit Low Warning Email
 6. Password Changed Email
+7. Upgrade Confirmation Email
+8. Subscription Cancelled Email
+9. Inactive User Reminder Email
 
 ## Individual Email Testing
 
@@ -46,15 +49,17 @@ This will send all 6 email types:
 ---
 
 ### 3. Email Verification Email
-**Trigger:** Currently manual (can be integrated into signup flow)
+**Trigger:** User signs up (automatically sent)
 
-**Test via API:**
-```bash
-# This would be called during signup if email verification is enabled
-# For now, test via admin endpoint above
-```
+**Test:**
+1. Go to https://www.lucidpie.com/signup
+2. Create a new account
+3. Check email inbox for verification email
+4. Click verification link to verify email
 
 **Expected:** Email with verification link (expires in 24 hours)
+
+**Verify Endpoint:** `GET /api/auth/verify-email?token=VERIFICATION_TOKEN`
 
 ---
 
@@ -100,14 +105,61 @@ This will send all 6 email types:
 
 ---
 
+### 7. Upgrade Confirmation Email
+**Trigger:** User successfully upgrades subscription/purchases credits
+
+**Test:**
+1. Log in to your account
+2. Go to https://www.lucidpie.com/pricing
+3. Purchase a plan (Pro, Unlimited, etc.)
+4. Complete PayPal payment
+5. Check email inbox
+
+**Expected:** Email with upgrade confirmation, receipt details (plan name, price, credits added, order ID), and link to dashboard
+
+---
+
+### 8. Subscription Cancelled Email
+**Trigger:** User cancels their subscription
+
+**Test via API:**
+```bash
+curl -X POST "https://www.lucidpie.com/api/user/cancel-subscription" \
+  -H "Authorization: Bearer YOUR_TOKEN"
+```
+
+**Expected:** Email confirming cancellation, access until date, and feedback request
+
+**Note:** Access continues until end of billing period (30 days from cancellation)
+
+---
+
+### 9. Inactive User Reminder Email
+**Trigger:** Admin sends reminders to users inactive for specified days
+
+**Test via Admin API:**
+```bash
+curl -X POST "https://www.lucidpie.com/api/admin/send-inactive-reminders?days_threshold=30" \
+  -H "Authorization: Bearer YOUR_ADMIN_TOKEN"
+```
+
+**Expected:** Re-engagement email with "We miss you" message, days inactive, and links to generate cheatsheet/dashboard
+
+**Note:** This is an admin-only endpoint. Users are considered inactive if they haven't logged in for the specified number of days (default: 30).
+
+---
+
 ## Testing Checklist
 
 - [ ] Welcome email sent on signup
+- [ ] Email verification email sent on signup
 - [ ] Password reset email sent and link works
-- [ ] Email verification email (if enabled)
 - [ ] Cheatsheet complete email sent after generation
 - [ ] Credit low warning sent when credits are low
 - [ ] Password changed email sent after password reset
+- [ ] Upgrade confirmation email sent after payment
+- [ ] Subscription cancelled email sent after cancellation
+- [ ] Inactive user reminder email (test via admin endpoint)
 - [ ] All emails render correctly on mobile
 - [ ] All links in emails work correctly
 - [ ] Plain text versions are readable

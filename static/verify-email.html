@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="/static/favicon2.png">
+    <link rel="apple-touch-icon" href="/static/favicon2.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <title>Verify Email - LucidPie</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script>
+        // Disable browser's automatic scroll restoration and scroll to top immediately
+        if ('scrollRestoration' in history) {
+            history.scrollRestoration = 'manual';
+        }
+        // Scroll to top immediately - run before page fully loads
+        window.scrollTo(0, 0);
+        document.addEventListener('DOMContentLoaded', function() {
+            window.scrollTo(0, 0);
+            document.documentElement.scrollTop = 0;
+            document.body.scrollTop = 0;
+        });
+    </script>
+    <style>
+        body {
+            background: #f5f2ef !important;
+            background-image: none !important;
+            color: #000000 !important;
+        }
+        body * {
+            color: #000000 !important;
+        }
+        .navbar, .navbar * {
+            background: #ffffff !important;
+        }
+        .navbar .nav-links a:not(#loginLink):not(#signupLink) {
+            color: #000000 !important;
+        }
+        .navbar .nav-links a:not(#loginLink):not(#signupLink).active {
+            color: #000000 !important;
+            font-weight: 600;
+        }
+        .navbar .nav-links a#loginLink {
+            padding: 0.5rem 1.25rem !important;
+            border: 2px solid #000000 !important;
+            border-radius: 6px !important;
+            background: transparent !important;
+            color: #000000 !important;
+            font-weight: 600 !important;
+            transition: all 0.3s ease !important;
+        }
+        .navbar .nav-links a#loginLink:hover {
+            background: #000000 !important;
+            color: #ffffff !important;
+        }
+        .navbar .nav-links a#signupLink {
+            padding: 0.5rem 1.25rem !important;
+            border: 2px solid #000000 !important;
+            border-radius: 6px !important;
+            background: #000000 !important;
+            color: #ffffff !important;
+            font-weight: 600 !important;
+            transition: all 0.3s ease !important;
+        }
+        .navbar .nav-links a#signupLink:hover {
+            background: transparent !important;
+            color: #000000 !important;
+        }
+        .auth-container {
+            min-height: calc(100vh - 200px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem 1rem;
+        }
+        .auth-card {
+            background: #ffffff;
+            border-radius: 12px;
+            padding: 2.5rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            max-width: 500px;
+            width: 100%;
+        }
+        .auth-header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+        .auth-header h1 {
+            font-size: 2rem;
+            font-weight: 700;
+            margin: 1rem 0 0.5rem;
+            color: #000000;
+        }
+        .auth-header .subtitle {
+            color: #666;
+            font-size: 1rem;
+            margin: 0;
+        }
+        .message-box {
+            padding: 1.5rem;
+            border-radius: 8px;
+            margin: 1.5rem 0;
+            text-align: center;
+            font-size: 1rem;
+            line-height: 1.6;
+        }
+        .message-box.success {
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+        }
+        .message-box.error {
+            background: #ffebee;
+            border: 1px solid #f44336;
+            color: #c62828;
+        }
+        .message-box.info {
+            background: #e7f3ff;
+            border: 1px solid #b3d9ff;
+            color: #004085;
+        }
+        .message-box.loading {
+            background: #fff3cd;
+            border: 1px solid #ffc107;
+            color: #856404;
+        }
+        .btn {
+            padding: 0.75rem 1.5rem;
+            border: none;
+            border-radius: 6px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-decoration: none;
+            display: inline-block;
+        }
+        .btn-primary {
+            background: #000000;
+            color: #ffffff;
+        }
+        .btn-primary:hover {
+            background: #333333;
+        }
+        .btn-block {
+            width: 100%;
+            text-align: center;
+        }
+        .auth-footer {
+            margin-top: 1.5rem;
+            text-align: center;
+            color: #666;
+            font-size: 0.9rem;
+        }
+        .auth-footer a {
+            color: #000000;
+            text-decoration: none;
+            font-weight: 600;
+        }
+        .auth-footer a:hover {
+            text-decoration: underline;
+        }
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #000000;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        @media (max-width: 768px) {
+            .auth-card {
+                padding: 2rem 1.5rem;
+            }
+            .auth-header h1 {
+                font-size: 1.75rem;
+            }
+            .navbar .nav-container {
+                padding: 0 1.5rem !important;
+            }
+        }
+        @media (min-width: 769px) {
+            .navbar .nav-container {
+                max-width: 2000px;
+                padding: 0 3rem !important;
+            }
+        }
+        @media (min-width: 1200px) {
+            .navbar .nav-container {
+                max-width: 2200px;
+                padding: 0 3.5rem !important;
+            }
+        }
+        @media (min-width: 1600px) {
+            .navbar .nav-container {
+                max-width: 2600px;
+                padding: 0 4.5rem !important;
+            }
+        }
+        @media (min-width: 1920px) {
+            .navbar .nav-container {
+                max-width: 2800px;
+                padding: 0 5rem !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="/" class="nav-logo" style="display: flex; align-items: center;">
+                <span style="font-size: 2rem; font-weight: 700; color: #000000 !important; font-family: 'Lato', sans-serif; letter-spacing: -0.02em;">LucidPie</span>
+            </a>
+            <button class="hamburger-menu" id="hamburgerMenu" aria-label="Toggle menu" aria-expanded="false">
+                <span></span>
+                <span></span>
+                <span></span>
+            </button>
+            <div class="nav-links" id="navLinks">
+                <a href="/">Home</a>
+                <a href="/about">About</a>
+                <a href="/pricing">Pricing</a>
+                <a href="/generate">Generate</a>
+                <a href="/login" id="loginLink">Login</a>
+                <a href="/signup" id="signupLink">Sign Up</a>
+            </div>
+        </div>
+    </nav>
+    
+    <div class="auth-container">
+        <div class="auth-card">
+            <div class="auth-header">
+                <img src="/static/lucidpie (3).png" alt="LucidPie" style="width: 120px; height: auto; margin: 0 auto 1rem; display: block; mix-blend-mode: multiply;">
+                <h1>Verify Your Email</h1>
+                <p class="subtitle">Confirming your email address...</p>
+            </div>
+            
+            <div id="messageBox" class="message-box loading" style="display: none;">
+                <div class="spinner"></div>
+                <p style="margin-top: 1rem; margin-bottom: 0;">Verifying your email address...</p>
+            </div>
+            
+            <div id="successBox" class="message-box success" style="display: none;">
+                <h2 style="margin-top: 0; margin-bottom: 0.5rem;">✓ Email Verified!</h2>
+                <p style="margin-bottom: 1rem;">Your email address has been successfully verified. You can now use all features of LucidPie.</p>
+                <a href="/dashboard" class="btn btn-primary btn-block">Go to Dashboard</a>
+            </div>
+            
+            <div id="errorBox" class="message-box error" style="display: none;">
+                <h2 style="margin-top: 0; margin-bottom: 0.5rem;">Verification Failed</h2>
+                <p id="errorMessage" style="margin-bottom: 1rem;"></p>
+                <div style="text-align: center;">
+                    <a href="/signup" class="btn btn-primary">Sign Up Again</a>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <footer style="text-align: center; padding: 2rem 1rem; margin-top: 2rem; color: #666; font-size: 0.9rem; border-top: 1px solid rgba(0,0,0,0.1);">
+        <div style="display: flex; justify-content: center; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 1rem;">
+            <a href="mailto:bentilintelligentsystems@gmail.com" style="color: #666; text-decoration: none; transition: color 0.3s;">Contact Us</a>
+            <a href="/privacy" style="color: #666; text-decoration: none; transition: color 0.3s;">Privacy Policy</a>
+            <a href="/terms" style="color: #666; text-decoration: none; transition: color 0.3s;">Terms of Service</a>
+        </div>
+        <p style="margin: 0; white-space: nowrap;">© 2025 Bentil Intelligent Systems LLC. All rights reserved.</p>
+    </footer>
+    <style>
+        footer a:hover {
+            color: #000 !important;
+        }
+        @media (max-width: 480px) {
+            footer div {
+                gap: 1rem !important;
+                font-size: 0.85rem !important;
+            }
+            footer p {
+                font-size: 0.75rem !important;
+            }
+        }
+    </style>
+    
+    <script src="/static/app.js"></script>
+    <script>
+        // Get token from URL
+        const urlParams = new URLSearchParams(window.location.search);
+        const token = urlParams.get('token');
+        
+        const messageBox = document.getElementById('messageBox');
+        const successBox = document.getElementById('successBox');
+        const errorBox = document.getElementById('errorBox');
+        const errorMessage = document.getElementById('errorMessage');
+        
+        // Auto-verify on page load if token exists
+        if (token) {
+            verifyEmail(token);
+        } else {
+            // No token provided
+            errorBox.style.display = 'block';
+            errorMessage.textContent = 'Invalid verification link. Please check your email and try again, or request a new verification email.';
+        }
+        
+        async function verifyEmail(token) {
+            // Show loading state
+            messageBox.style.display = 'block';
+            successBox.style.display = 'none';
+            errorBox.style.display = 'none';
+            
+            try {
+                const response = await fetch(`/api/auth/verify-email?token=${encodeURIComponent(token)}`);
+                const data = await response.json();
+                
+                if (response.ok) {
+                    // Success
+                    messageBox.style.display = 'none';
+                    successBox.style.display = 'block';
+                    
+                    // Optional: Auto-redirect after 3 seconds
+                    setTimeout(() => {
+                        window.location.href = '/dashboard';
+                    }, 3000);
+                } else {
+                    // Error
+                    messageBox.style.display = 'none';
+                    errorBox.style.display = 'block';
+                    errorMessage.textContent = data.detail || 'Failed to verify email. The link may have expired or already been used.';
+                }
+            } catch (error) {
+                // Network or other error
+                messageBox.style.display = 'none';
+                errorBox.style.display = 'block';
+                errorMessage.textContent = 'Network error. Please check your connection and try again.';
+                console.error('Verification error:', error);
+            }
+        }
+    </script>
+</body>
+</html>
+

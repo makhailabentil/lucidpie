@@ -322,14 +322,34 @@ def process_payment(user_id: str, plan_id: str, order_id: str) -> bool:
         print(f"✓ Added {plan['credits']} credits to user {user_id}")
     
     # Update user's subscription tier
-    from .auth import load_users, save_users
+    from .auth import load_users, save_users, find_user_by_email
     users = load_users()
+    user_email = None
     for email, user in users.items():
         if user.get("user_id") == user_id:
             user["subscription"] = plan_id  # Set subscription to plan_id (e.g., "pro", "unlimited")
+            user_email = email
             save_users(users)
             print(f"✓ Updated user {user_id} subscription to {plan_id}")
             break
+    
+    # Send upgrade confirmation email
+    if user_email:
+        try:
+            from .email_service import send_upgrade_confirmation_email
+            user = find_user_by_email(user_email)
+            if user:
+                credits_to_add = 1000 if plan["credits"] == -1 else plan["credits"]
+                send_upgrade_confirmation_email(
+                    user_email,
+                    user.get("name", "User"),
+                    plan["name"],
+                    plan["price"],
+                    credits_to_add,
+                    order_id
+                )
+        except Exception as e:
+            print(f"[Payment] Warning: Could not send upgrade email: {str(e)}")
     
     return True
 
