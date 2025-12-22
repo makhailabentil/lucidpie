@@ -138,13 +138,51 @@ def _send_email(to_email: str, subject: str, html_body: str, text_body: str) -> 
         print(f"[Email] From: {RESEND_FROM_NAME} <{RESEND_FROM_EMAIL}>")
         print(f"[Email] Subject: {subject}")
         
-        result = client.emails.send({
-            "from": f"{RESEND_FROM_NAME} <{RESEND_FROM_EMAIL}>",
-            "to": [to_email],
-            "subject": subject,
-            "html": html_body,
-            "text": text_body,
-        })
+        # Resend SDK v2.x uses different API patterns
+        # Try multiple methods to send email
+        result = None
+        
+        # Method 1: If client is the resend module, try using resend.Emails class
+        if client == resend or (hasattr(client, 'emails') and hasattr(client, 'Emails')):
+            import resend
+            # Create Emails instance with API key
+            emails_client = resend.Emails(api_key=RESEND_API_KEY)
+            result = emails_client.send({
+                "from": f"{RESEND_FROM_NAME} <{RESEND_FROM_EMAIL}>",
+                "to": [to_email],
+                "subject": subject,
+                "html": html_body,
+                "text": text_body,
+            })
+        # Method 2: If client has emails attribute that's callable
+        elif hasattr(client, 'emails') and callable(getattr(client, 'emails', None)):
+            result = client.emails({
+                "from": f"{RESEND_FROM_NAME} <{RESEND_FROM_EMAIL}>",
+                "to": [to_email],
+                "subject": subject,
+                "html": html_body,
+                "text": text_body,
+            })
+        # Method 3: Try client.emails.send (old API)
+        elif hasattr(client, 'emails') and hasattr(client.emails, 'send'):
+            result = client.emails.send({
+                "from": f"{RESEND_FROM_NAME} <{RESEND_FROM_EMAIL}>",
+                "to": [to_email],
+                "subject": subject,
+                "html": html_body,
+                "text": text_body,
+            })
+        # Method 4: Try direct send method on client
+        elif hasattr(client, 'send'):
+            result = client.send({
+                "from": f"{RESEND_FROM_NAME} <{RESEND_FROM_EMAIL}>",
+                "to": [to_email],
+                "subject": subject,
+                "html": html_body,
+                "text": text_body,
+            })
+        else:
+            raise AttributeError(f"Client does not have expected send method. Client type: {type(client)}, attributes: {dir(client)}")
         
         print(f"[Email] Resend API response: {result}")
         print(f"[Email] Response type: {type(result)}")
