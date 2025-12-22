@@ -138,12 +138,15 @@ def _send_email(to_email: str, subject: str, html_body: str, text_body: str) -> 
         print(f"[Email] From: {RESEND_FROM_NAME} <{RESEND_FROM_EMAIL}>")
         print(f"[Email] Subject: {subject}")
         
-        # Resend SDK v2.x API: Use resend.Emails class directly
-        # Based on logs, resend.Emails exists and should be instantiated with api_key
+        # Resend SDK v2.x API: Set api_key on module, then create Emails instance
         import resend
         
-        # Create Emails instance with API key
-        emails_client = resend.Emails(api_key=RESEND_API_KEY)
+        # Set the API key on the module first
+        resend.api_key = RESEND_API_KEY
+        print(f"[Email] Set resend.api_key on module")
+        
+        # Create Emails instance without arguments (it uses resend.api_key)
+        emails_client = resend.Emails()
         print(f"[Email] Created Emails client: {type(emails_client)}")
         
         # Send email using the Emails instance
