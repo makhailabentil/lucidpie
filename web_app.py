@@ -1274,45 +1274,69 @@ async def verify_email(token: str = Query(...)):
 @app.post("/api/auth/resend-verification")
 async def resend_verification_email(authorization: Optional[str] = Header(None)):
     """Resend email verification email to the current user."""
-    if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Authentication required")
-    
-    token = authorization.replace("Bearer ", "")
-    payload = verify_token(token)
-    if not payload:
-        raise HTTPException(status_code=401, detail="Invalid or expired token")
-    
-    email = payload["email"]
-    
     try:
+        if not authorization or not authorization.startswith("Bearer "):
+            raise HTTPException(status_code=401, detail="Authentication required")
+        
+        token = authorization.replace("Bearer ", "")
+        payload = verify_token(token)
+        if not payload:
+            raise HTTPException(status_code=401, detail="Invalid or expired token")
+        
+        email = payload["email"]
+        print(f"[Resend Verification] Request from user: {email}")
+        
         from lucidpie.auth import find_user_by_email, generate_verification_token
         from lucidpie.email_service import send_email_verification_email
         
         user = find_user_by_email(email)
         if not user:
+            print(f"[Resend Verification] User not found: {email}")
             raise HTTPException(status_code=404, detail="User not found")
         
         # Check if already verified
         if user.get("email_verified", False):
+            print(f"[Resend Verification] User already verified: {email}")
             return JSONResponse({
                 "message": "Your email is already verified."
             })
         
         # Generate new verification token
-        verification_token = generate_verification_token(email)
+        print(f"[Resend Verification] Generating verification token for: {email}")
+        try:
+            verification_token = generate_verification_token(email)
+            print(f"[Resend Verification] Token generated successfully")
+        except Exception as e:
+            import traceback
+            print(f"[Resend Verification] Error generating token: {str(e)}")
+            print(traceback.format_exc())
+            raise HTTPException(status_code=500, detail=f"Error generating verification token: {str(e)}")
         
         # Send verification email
-        success = send_email_verification_email(email, user.get("name", "User"), verification_token)
-        
-        if success:
-            return JSONResponse({
-                "message": "Verification email sent successfully. Please check your inbox."
-            })
-        else:
-            raise HTTPException(status_code=500, detail="Failed to send verification email")
+        print(f"[Resend Verification] Sending verification email to: {email}")
+        try:
+            success = send_email_verification_email(email, user.get("name", "User"), verification_token)
+            if success:
+                print(f"[Resend Verification] ✓ Email sent successfully to {email}")
+                return JSONResponse({
+                    "message": "Verification email sent successfully. Please check your inbox."
+                })
+            else:
+                print(f"[Resend Verification] ❌ Email sending returned False for {email}")
+                raise HTTPException(status_code=500, detail="Failed to send verification email. Please check your email configuration.")
+        except HTTPException:
+            raise
+        except Exception as e:
+            import traceback
+            print(f"[Resend Verification] Error sending email: {str(e)}")
+            print(traceback.format_exc())
+            raise HTTPException(status_code=500, detail=f"Error sending verification email: {str(e)}")
     except HTTPException:
         raise
     except Exception as e:
+        import traceback
+        print(f"[Resend Verification] Unexpected error: {str(e)}")
+        print(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"Error sending verification email: {str(e)}")
 
 
