@@ -81,19 +81,26 @@ def _get_resend_client():
             print(f"[Email] ✓ Resend configured (module-level api_key)")
             return resend
         
-        # Method 4: Check if emails is a direct attribute
-        if hasattr(resend, 'emails'):
-            # Maybe we can set api_key and use emails directly
+        # Method 4: Try using resend module directly (v2.x might work this way)
+        # Some SDKs allow setting api_key and using the module directly
+        try:
+            # Try setting api_key attribute
+            resend.api_key = RESEND_API_KEY
+            # Check if emails attribute exists and is callable
+            if hasattr(resend, 'emails'):
+                print(f"[Email] ✓ Using resend module directly with api_key set")
+                return resend
+        except Exception as e:
+            print(f"[Email] ⚠️ Direct module configuration failed: {e}")
+        
+        # Method 5: Try resend.configure() if it exists
+        if hasattr(resend, 'configure'):
             try:
-                # Try to set api_key if there's a way to configure it
-                if hasattr(resend, 'configure') or hasattr(resend, 'set_api_key'):
-                    configure_method = getattr(resend, 'configure', getattr(resend, 'set_api_key', None))
-                    if configure_method:
-                        configure_method(api_key=RESEND_API_KEY)
-                print(f"[Email] ✓ Using resend module directly with emails attribute")
+                resend.configure(api_key=RESEND_API_KEY)
+                print(f"[Email] ✓ Resend configured via configure() method")
                 return resend
             except Exception as e:
-                print(f"[Email] ⚠️ Direct module usage failed: {e}")
+                print(f"[Email] ⚠️ resend.configure() failed: {e}")
         
         # If all else fails, try the old import one more time with full path
         try:
