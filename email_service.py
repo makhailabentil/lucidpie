@@ -33,13 +33,19 @@ def _send_email(to_email: str, subject: str, html_body: str, text_body: str) -> 
     """Internal function to send email via Resend."""
     if not RESEND_API_KEY:
         print(f"[Email] ❌ Resend not configured. Missing RESEND_API_KEY")
+        print(f"[Email] Check that RESEND_API_KEY is set in Render environment variables")
         return False
     
     client = _get_resend_client()
     if not client:
+        print(f"[Email] ❌ Failed to create Resend client")
         return False
     
     try:
+        print(f"[Email] Attempting to send email to {to_email}")
+        print(f"[Email] From: {RESEND_FROM_NAME} <{RESEND_FROM_EMAIL}>")
+        print(f"[Email] Subject: {subject}")
+        
         result = client.emails.send({
             "from": f"{RESEND_FROM_NAME} <{RESEND_FROM_EMAIL}>",
             "to": [to_email],
@@ -48,16 +54,37 @@ def _send_email(to_email: str, subject: str, html_body: str, text_body: str) -> 
             "text": text_body,
         })
         
-        if result and hasattr(result, 'id'):
-            print(f"[Email] ✓ Email sent to {to_email} (ID: {result.id})")
-            logger.info(f"Email sent to {to_email} (ID: {result.id})")
-            return True
+        print(f"[Email] Resend API response: {result}")
+        print(f"[Email] Response type: {type(result)}")
+        
+        # Handle different response formats from Resend SDK
+        if result:
+            # Check if result is a dict with 'id' key
+            if isinstance(result, dict):
+                email_id = result.get('id')
+                if email_id:
+                    print(f"[Email] ✓ Email sent to {to_email} (ID: {email_id})")
+                    logger.info(f"Email sent to {to_email} (ID: {email_id})")
+                    return True
+                else:
+                    print(f"[Email] ❌ Response missing 'id': {result}")
+                    return False
+            # Check if result has 'id' attribute
+            elif hasattr(result, 'id'):
+                print(f"[Email] ✓ Email sent to {to_email} (ID: {result.id})")
+                logger.info(f"Email sent to {to_email} (ID: {result.id})")
+                return True
+            else:
+                print(f"[Email] ❌ Unexpected response format: {result}")
+                return False
         else:
-            print(f"[Email] ❌ Unexpected response: {result}")
+            print(f"[Email] ❌ Empty response from Resend API")
             return False
+            
     except Exception as e:
         logger.error(f"Error sending email to {to_email}: {str(e)}")
-        print(f"[Email] ❌ Error: {str(e)}")
+        print(f"[Email] ❌ Exception sending email: {str(e)}")
+        print(f"[Email] Exception type: {type(e).__name__}")
         import traceback
         traceback.print_exc()
         return False
