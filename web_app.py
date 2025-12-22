@@ -704,9 +704,10 @@ async def generate_cheatsheet(
             if remaining_credits <= 2 and remaining_credits > 0:
                 from lucidpie.email_service import send_credit_low_warning_email
                 from lucidpie.auth import find_user_by_email
-                user = find_user_by_email(email)
+                user_email = payload.get("email", "")
+                user = find_user_by_email(user_email)
                 if user:
-                    send_credit_low_warning_email(email, user.get("name", "User"), remaining_credits)
+                    send_credit_low_warning_email(user_email, user.get("name", "User"), remaining_credits)
         except Exception as e:
             print(f"[Generate] Warning: Could not check/send credit warning: {str(e)}")
         
