@@ -30,6 +30,7 @@ DB_DIR.mkdir(exist_ok=True)
 USERS_DB = DB_DIR / "users.json"
 CREDITS_DB = DB_DIR / "credits.json"
 RESET_TOKENS_DB = DB_DIR / "reset_tokens.json"
+VERIFICATION_TOKENS_DB = DB_DIR / "verification_tokens.json"
 
 # Thread-safe locks for file operations
 _users_lock = threading.Lock()
