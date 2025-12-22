@@ -20,12 +20,43 @@ BASE_URL = os.getenv("BASE_URL", "https://www.lucidpie.com")
 def _get_resend_client():
     """Get Resend client instance."""
     if not RESEND_API_KEY:
+        print("[Email] ❌ RESEND_API_KEY not set in environment variables")
         return None
+    
+    # Try to import resend package with detailed diagnostics
+    try:
+        import resend
+        print(f"[Email] ✓ Resend package imported successfully")
+        try:
+            version = resend.__version__
+            print(f"[Email] ✓ Resend version: {version}")
+        except:
+            pass
+    except ImportError as e:
+        print(f"[Email] ❌ Resend package not installed. Import error: {str(e)}")
+        print("[Email] Run: pip install resend")
+        print("[Email] Checking installed packages...")
+        try:
+            import subprocess
+            result = subprocess.run(['pip', 'list'], capture_output=True, text=True, timeout=5)
+            if 'resend' in result.stdout.lower():
+                print("[Email] ⚠️ Resend appears in pip list but import failed - possible version conflict")
+            else:
+                print("[Email] ❌ Resend not found in installed packages")
+                print("[Email] This means the Docker image needs to be rebuilt on Render")
+        except Exception as check_error:
+            print(f"[Email] Could not check installed packages: {check_error}")
+        return None
+    
     try:
         from resend import Resend
-        return Resend(api_key=RESEND_API_KEY)
-    except ImportError:
-        print("[Email] ❌ Resend package not installed. Run: pip install resend")
+        client = Resend(api_key=RESEND_API_KEY)
+        print(f"[Email] ✓ Resend client created successfully")
+        return client
+    except Exception as e:
+        print(f"[Email] ❌ Error creating Resend client: {str(e)}")
+        import traceback
+        traceback.print_exc()
         return None
 
 
