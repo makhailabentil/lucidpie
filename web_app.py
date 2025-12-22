@@ -2062,6 +2062,67 @@ async def send_inactive_user_reminders(
         raise HTTPException(status_code=500, detail=f"Error sending inactive reminders: {str(e)}")
 
 
+@app.post("/api/admin/cleanup-all-users")
+async def cleanup_all_users(
+    authorization: Optional[str] = Header(None)
+):
+    """
+    Delete all users except developer@test.com (admin only).
+    This is a destructive operation - use with caution!
+    """
+    # Verify admin access
+    await verify_admin(authorization)
+    
+    try:
+        from lucidpie.auth import load_users, save_users, load_credits, save_credits
+        
+        users = load_users()
+        credits = load_credits()
+        
+        deleted_users = []
+        deleted_user_ids = []
+        kept_users = []
+        
+        for email, user in list(users.items()):
+            # Keep developer@test.com
+            if email.lower() == "developer@test.com":
+                kept_users.append(email)
+                continue
+            
+            # Delete all other users
+            user_id = user.get("user_id")
+            deleted_users.append(email)
+            if user_id:
+                deleted_user_ids.append(user_id)
+            
+            # Remove from users
+            del users[email]
+            
+            # Remove credits if exists
+            if user_id and user_id in credits:
+                del credits[user_id]
+        
+        # Save changes
+        if deleted_users:
+            save_users(users)
+            save_credits(credits)
+            print(f"[Admin] Cleaned up {len(deleted_users)} users. Kept: {kept_users}")
+        
+        return JSONResponse({
+            "message": f"Cleaned up {len(deleted_users)} users. Kept: {kept_users}",
+            "deleted_users": deleted_users,
+            "deleted_count": len(deleted_users),
+            "kept_users": kept_users
+        })
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"[Admin Cleanup All] Error: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error cleaning up users: {str(e)}")
+
+
 @app.get("/api/admin/test-emails")
 async def test_all_emails(
     test_email: str = Query(..., description="Email address to send test emails to"),
