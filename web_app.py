@@ -1588,7 +1588,8 @@ async def get_current_user_info(authorization: Optional[str] = Header(None)):
         "name": user.get("name", ""),
         "subscription": user.get("subscription", "free"),
         "credits": credits,
-        "total_generated": total_generated
+        "total_generated": total_generated,
+        "email_verified": user.get("email_verified", False)  # Include verification status
     }
     print(f"[API] /api/user/me - Returning: {response_data}")
     return JSONResponse(response_data)

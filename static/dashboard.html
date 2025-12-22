@@ -159,6 +159,81 @@
         .help-link:hover * {
             color: #ffffff !important;
         }
+        .email-verification-banner {
+            background: #fff3cd;
+            border: 2px solid #ffc107;
+            border-radius: 8px;
+            padding: 1.25rem;
+            margin-bottom: 1.5rem;
+        }
+        .verification-content {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            flex-wrap: wrap;
+        }
+        .verification-icon {
+            font-size: 2rem;
+            flex-shrink: 0;
+        }
+        .verification-text {
+            flex: 1;
+            min-width: 200px;
+        }
+        .verification-text strong {
+            display: block;
+            margin-bottom: 0.5rem;
+            color: #856404;
+        }
+        .verification-text p {
+            margin: 0;
+            color: #856404;
+            font-size: 0.9rem;
+        }
+        .verification-actions {
+            display: flex;
+            gap: 0.5rem;
+            align-items: center;
+        }
+        .btn-verification {
+            padding: 0.5rem 1rem;
+            background: #000000;
+            color: #ffffff;
+            border: none;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .btn-verification:hover {
+            background: #333333;
+        }
+        .btn-verification:disabled {
+            background: #cccccc;
+            cursor: not-allowed;
+        }
+        .btn-dismiss {
+            background: transparent;
+            border: none;
+            font-size: 1.5rem;
+            color: #856404;
+            cursor: pointer;
+            padding: 0.25rem 0.5rem;
+            line-height: 1;
+        }
+        .btn-dismiss:hover {
+            color: #000000;
+        }
+        @media (max-width: 768px) {
+            .verification-content {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+            .verification-actions {
+                width: 100%;
+                justify-content: space-between;
+            }
+        }
         .logout-section {
             margin-top: 2rem;
             padding-top: 2rem;
@@ -557,6 +632,16 @@
                 document.getElementById('userName').textContent = userName;
                 document.getElementById('userEmail').textContent = data.email;
                 
+                // Check email verification status
+                if (data.email_verified === false) {
+                    showEmailVerificationBanner();
+                } else {
+                    hideEmailVerificationBanner();
+                }
+                
+                // Setup verification banner handlers
+                setupVerificationBanner();
+                
                 // Set the hasVisitedDashboard flag after displaying welcome message
                 // Note: Initial state is already set by inline script right after the h1 element
                 // This ensures consistency on both mobile and desktop
@@ -629,6 +714,79 @@
                 await loadGenerationHistory();
             } catch (error) {
                 console.error('Error loading dashboard:', error);
+            }
+        }
+        
+        function showEmailVerificationBanner() {
+            // Check if banner was dismissed this session
+            if (sessionStorage.getItem('verificationBannerDismissed') === 'true') {
+                return;
+            }
+            const banner = document.getElementById('emailVerificationBanner');
+            if (banner) {
+                banner.style.display = 'block';
+            }
+        }
+        
+        function hideEmailVerificationBanner() {
+            const banner = document.getElementById('emailVerificationBanner');
+            if (banner) {
+                banner.style.display = 'none';
+            }
+        }
+        
+        function setupVerificationBanner() {
+            const resendBtn = document.getElementById('resendVerificationBtn');
+            const dismissBtn = document.getElementById('dismissVerificationBtn');
+            
+            if (resendBtn) {
+                // Remove existing listeners to avoid duplicates
+                const newResendBtn = resendBtn.cloneNode(true);
+                resendBtn.parentNode.replaceChild(newResendBtn, resendBtn);
+                
+                newResendBtn.addEventListener('click', async function() {
+                    const token = localStorage.getItem('token');
+                    if (!token) {
+                        alert('Please log in to resend verification email.');
+                        return;
+                    }
+                    
+                    // Disable button and show loading state
+                    newResendBtn.disabled = true;
+                    const originalText = newResendBtn.textContent;
+                    newResendBtn.textContent = 'Sending...';
+                    
+                    try {
+                        const response = await fetch('/api/auth/resend-verification', {
+                            method: 'POST',
+                            headers: {
+                                'Authorization': `Bearer ${token}`
+                            }
+                        });
+                        
+                        const data = await response.json();
+                        
+                        if (response.ok) {
+                            alert('Verification email sent! Please check your inbox.');
+                        } else {
+                            alert(data.detail || 'Failed to send verification email. Please try again.');
+                        }
+                    } catch (error) {
+                        alert('Network error. Please try again.');
+                        console.error('Resend verification error:', error);
+                    } finally {
+                        newResendBtn.disabled = false;
+                        newResendBtn.textContent = originalText;
+                    }
+                });
+            }
+            
+            if (dismissBtn) {
+                dismissBtn.addEventListener('click', function() {
+                    hideEmailVerificationBanner();
+                    // Store dismissal in sessionStorage so it doesn't show again this session
+                    sessionStorage.setItem('verificationBannerDismissed', 'true');
+                });
             }
         }
         
