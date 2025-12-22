@@ -312,6 +312,8 @@
         if (resendBtn) {
             resendBtn.addEventListener('click', async function() {
                 const authToken = localStorage.getItem('token');
+                console.log('[Verify Email] Resend button clicked, token exists:', !!authToken);
+                
                 if (!authToken) {
                     alert('Please log in to resend verification email.');
                     window.location.href = '/login';
@@ -324,23 +326,36 @@
                 resendBtn.textContent = 'Sending...';
                 
                 try {
+                    console.log('[Verify Email] Sending resend request with token:', authToken.substring(0, 20) + '...');
                     const response = await fetch('/api/auth/resend-verification', {
                         method: 'POST',
                         headers: {
-                            'Authorization': `Bearer ${authToken}`
+                            'Authorization': `Bearer ${authToken}`,
+                            'Content-Type': 'application/json'
                         }
                     });
                     
+                    console.log('[Verify Email] Response status:', response.status);
+                    
                     const data = await response.json();
+                    console.log('[Verify Email] Response data:', data);
                     
                     if (response.ok) {
                         alert('Verification email sent! Please check your inbox.');
                     } else {
-                        alert(data.detail || 'Failed to send verification email. Please try again.');
+                        if (response.status === 401) {
+                            // Token invalid - clear it and redirect to login
+                            localStorage.removeItem('token');
+                            localStorage.removeItem('user');
+                            alert('Your session has expired. Please log in again.');
+                            window.location.href = '/login';
+                        } else {
+                            alert(data.detail || 'Failed to send verification email. Please try again.');
+                        }
                     }
                 } catch (error) {
+                    console.error('[Verify Email] Network error:', error);
                     alert('Network error. Please try again.');
-                    console.error('Resend verification error:', error);
                 } finally {
                     resendBtn.disabled = false;
                     resendBtn.textContent = originalText;

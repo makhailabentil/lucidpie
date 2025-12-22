@@ -1275,13 +1275,25 @@ async def verify_email(token: str = Query(...)):
 async def resend_verification_email(authorization: Optional[str] = Header(None)):
     """Resend email verification email to the current user."""
     try:
-        if not authorization or not authorization.startswith("Bearer "):
+        print(f"[Resend Verification] Received request, authorization header: {authorization[:50] if authorization else 'None'}...")
+        
+        if not authorization:
+            print("[Resend Verification] No authorization header provided")
             raise HTTPException(status_code=401, detail="Authentication required")
         
-        token = authorization.replace("Bearer ", "")
+        if not authorization.startswith("Bearer "):
+            print(f"[Resend Verification] Invalid authorization format: {authorization[:20]}...")
+            raise HTTPException(status_code=401, detail="Invalid authorization format")
+        
+        token = authorization.replace("Bearer ", "").strip()
+        print(f"[Resend Verification] Extracted token: {token[:20]}...")
+        
         payload = verify_token(token)
         if not payload:
+            print("[Resend Verification] Token verification failed")
             raise HTTPException(status_code=401, detail="Invalid or expired token")
+        
+        print(f"[Resend Verification] Token verified, payload: {payload}")
         
         email = payload["email"]
         print(f"[Resend Verification] Request from user: {email}")
