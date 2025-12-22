@@ -682,6 +682,34 @@ async def generate_cheatsheet(
             import traceback
             traceback.print_exc()
         
+        # Send cheatsheet complete email
+        try:
+            from lucidpie.email_service import send_cheatsheet_complete_email
+            from lucidpie.auth import find_user_by_email
+            user = find_user_by_email(email)
+            if user:
+                send_cheatsheet_complete_email(
+                    email,
+                    user.get("name", "User"),
+                    title,
+                    session_id,
+                    actual_max_pages
+                )
+        except Exception as e:
+            print(f"[Generate] Warning: Could not send completion email: {str(e)}")
+        
+        # Check if credits are low and send warning
+        try:
+            remaining_credits = get_user_credits(user_id)
+            if remaining_credits <= 2 and remaining_credits > 0:
+                from lucidpie.email_service import send_credit_low_warning_email
+                from lucidpie.auth import find_user_by_email
+                user = find_user_by_email(email)
+                if user:
+                    send_credit_low_warning_email(email, user.get("name", "User"), remaining_credits)
+        except Exception as e:
+            print(f"[Generate] Warning: Could not check/send credit warning: {str(e)}")
+        
         # Return session ID for downloading
         return JSONResponse({
             "session_id": session_id,
@@ -1080,6 +1108,13 @@ async def api_signup(request: SignupRequest):
         user = create_user(email, request.password, name)
         print(f"[Signup] User created successfully: {user.get('user_id')}")
         
+        # Send welcome email
+        try:
+            from lucidpie.email_service import send_welcome_email
+            send_welcome_email(user["email"], user.get("name", "User"))
+        except Exception as e:
+            print(f"[Signup] Warning: Could not send welcome email: {str(e)}")
+        
         token = create_token(user["user_id"], user["email"])
         return JSONResponse({
             "token": token,
@@ -1154,6 +1189,16 @@ async def api_reset_password(request: ResetPasswordRequest):
         
         # Mark token as used
         mark_reset_token_used(request.token)
+        
+        # Send password changed notification email
+        try:
+            from lucidpie.auth import find_user_by_email
+            from lucidpie.email_service import send_password_changed_email
+            user = find_user_by_email(email)
+            if user:
+                send_password_changed_email(email, user.get("name", "User"))
+        except Exception as e:
+            print(f"[Reset Password] Warning: Could not send password changed email: {str(e)}")
         
         return JSONResponse({
             "message": "Password has been reset successfully. You can now login with your new password."
@@ -1731,6 +1776,82 @@ async def get_file_type_analytics(
         print(f"[Admin File Types] Error: {str(e)}")
         print(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"Error getting file type analytics: {str(e)}")
+
+
+@app.get("/api/admin/test-emails")
+async def test_all_emails(
+    test_email: str = Query(..., description="Email address to send test emails to"),
+    authorization: Optional[str] = Header(None)
+):
+    """
+    Test endpoint to send all email types for testing.
+    Requires admin authentication.
+    """
+    # Verify admin access
+    await verify_admin(authorization)
+    
+    from lucidpie.email_service import (
+        send_password_reset_email,
+        send_welcome_email,
+        send_email_verification_email,
+        send_cheatsheet_complete_email,
+        send_credit_low_warning_email,
+        send_password_changed_email
+    )
+    import secrets
+    
+    results = {}
+    
+    # Test 1: Welcome Email
+    try:
+        result = send_welcome_email(test_email, "Test User")
+        results["welcome_email"] = "✓ Sent" if result else "✗ Failed"
+    except Exception as e:
+        results["welcome_email"] = f"✗ Error: {str(e)}"
+    
+    # Test 2: Password Reset Email
+    try:
+        test_token = secrets.token_urlsafe(32)
+        result = send_password_reset_email(test_email, test_token)
+        results["password_reset_email"] = "✓ Sent" if result else "✗ Failed"
+    except Exception as e:
+        results["password_reset_email"] = f"✗ Error: {str(e)}"
+    
+    # Test 3: Email Verification Email
+    try:
+        test_token = secrets.token_urlsafe(32)
+        result = send_email_verification_email(test_email, "Test User", test_token)
+        results["email_verification_email"] = "✓ Sent" if result else "✗ Failed"
+    except Exception as e:
+        results["email_verification_email"] = f"✗ Error: {str(e)}"
+    
+    # Test 4: Cheatsheet Complete Email
+    try:
+        test_session_id = str(uuid.uuid4())
+        result = send_cheatsheet_complete_email(test_email, "Test User", "Test Cheatsheet", test_session_id, 5)
+        results["cheatsheet_complete_email"] = "✓ Sent" if result else "✗ Failed"
+    except Exception as e:
+        results["cheatsheet_complete_email"] = f"✗ Error: {str(e)}"
+    
+    # Test 5: Credit Low Warning Email
+    try:
+        result = send_credit_low_warning_email(test_email, "Test User", 2)
+        results["credit_low_warning_email"] = "✓ Sent" if result else "✗ Failed"
+    except Exception as e:
+        results["credit_low_warning_email"] = f"✗ Error: {str(e)}"
+    
+    # Test 6: Password Changed Email
+    try:
+        result = send_password_changed_email(test_email, "Test User")
+        results["password_changed_email"] = "✓ Sent" if result else "✗ Failed"
+    except Exception as e:
+        results["password_changed_email"] = f"✗ Error: {str(e)}"
+    
+    return JSONResponse({
+        "message": f"Test emails sent to {test_email}",
+        "results": results,
+        "note": "Check your email inbox (and spam folder) to verify all emails were received."
+    })
 
 
 @app.get("/api/books/find-relevant")
