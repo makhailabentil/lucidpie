@@ -2072,7 +2072,7 @@ async def cleanup_all_users(
     authorization: Optional[str] = Header(None)
 ):
     """
-    Delete all users except developer@test.com (admin only).
+    Delete all users except bentilintelligentsystems@gmail.com (admin only).
     This is a destructive operation - use with caution!
     """
     # Verify admin access
@@ -2089,8 +2089,8 @@ async def cleanup_all_users(
         kept_users = []
         
         for email, user in list(users.items()):
-            # Keep developer@test.com
-            if email.lower() == "developer@test.com":
+            # Keep bentilintelligentsystems@gmail.com
+            if email.lower() == "bentilintelligentsystems@gmail.com":
                 kept_users.append(email)
                 continue
             

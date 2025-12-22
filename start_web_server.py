@@ -27,10 +27,10 @@ import uvicorn
 # Initialize test user if it doesn't exist (only in production)
 if PRODUCTION:
     try:
-        test_email = "developer@test.com"
+        test_email = "bentilintelligentsystems@gmail.com"
         user = find_user_by_email(test_email)
         if not user:
-            print("Creating test user: developer@test.com")
+            print("Creating test user: bentilintelligentsystems@gmail.com")
             user = create_user(
                 email=test_email,
                 password="dev123456",
