@@ -686,10 +686,11 @@ async def generate_cheatsheet(
         try:
             from lucidpie.email_service import send_cheatsheet_complete_email
             from lucidpie.auth import find_user_by_email
-            user = find_user_by_email(email)
+            user_email = payload.get("email", "")
+            user = find_user_by_email(user_email)
             if user:
                 send_cheatsheet_complete_email(
-                    email,
+                    user_email,
                     user.get("name", "User"),
                     title,
                     session_id,
