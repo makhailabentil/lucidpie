@@ -1335,12 +1335,17 @@ async def resend_verification_email(authorization: Optional[str] = Header(None))
                 })
             else:
                 print(f"[Resend Verification] ❌ Email sending returned False for {email}")
-                raise HTTPException(status_code=500, detail="Failed to send verification email. Please check your email configuration.")
+                print(f"[Resend Verification] Check Render logs above for [Email] messages to see the actual error")
+                raise HTTPException(
+                    status_code=500, 
+                    detail="Failed to send verification email. Check Render logs for details. Common issues: RESEND_API_KEY not set, invalid API key, or domain not verified."
+                )
         except HTTPException:
             raise
         except Exception as e:
             import traceback
-            print(f"[Resend Verification] Error sending email: {str(e)}")
+            print(f"[Resend Verification] Exception sending email: {str(e)}")
+            print(f"[Resend Verification] Exception type: {type(e).__name__}")
             print(traceback.format_exc())
             raise HTTPException(status_code=500, detail=f"Error sending verification email: {str(e)}")
     except HTTPException:
