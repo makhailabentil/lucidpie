@@ -632,15 +632,15 @@
                 document.getElementById('userName').textContent = userName;
                 document.getElementById('userEmail').textContent = data.email;
                 
-                // Check email verification status
+                // Check email verification status - redirect to verification page if not verified
                 if (data.email_verified === false) {
-                    showEmailVerificationBanner();
-                } else {
-                    hideEmailVerificationBanner();
+                    // Only redirect if user just signed up (not returning users)
+                    const justSignedUp = sessionStorage.getItem('justSignedUp');
+                    if (justSignedUp === 'true') {
+                        window.location.href = '/verify-email';
+                        return;
+                    }
                 }
-                
-                // Setup verification banner handlers
-                setupVerificationBanner();
                 
                 // Set the hasVisitedDashboard flag after displaying welcome message
                 // Note: Initial state is already set by inline script right after the h1 element

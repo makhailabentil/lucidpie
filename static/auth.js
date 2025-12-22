@@ -62,10 +62,11 @@ async function signup(name, email, password) {
             const urlParams = new URLSearchParams(window.location.search);
             const returnUrl = urlParams.get('return');
             
+            // Redirect to verification page first (dashboard will check and redirect if needed)
             if (returnUrl) {
-                window.location.href = decodeURIComponent(returnUrl);
+                window.location.href = `/verify-email?return=${encodeURIComponent(returnUrl)}`;
             } else {
-                window.location.href = '/dashboard';
+                window.location.href = '/verify-email';
             }
         } else {
             showError(data.detail || 'Signup failed');
