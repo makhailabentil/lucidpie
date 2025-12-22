@@ -559,12 +559,9 @@
                 
                 // Check email verification status - redirect to verification page if not verified
                 if (data.email_verified === false) {
-                    // Only redirect if user just signed up (not returning users)
-                    const justSignedUp = sessionStorage.getItem('justSignedUp');
-                    if (justSignedUp === 'true') {
-                        window.location.href = '/verify-email';
-                        return;
-                    }
+                    // Always redirect unverified users to verification page
+                    window.location.href = '/verify-email';
+                    return;
                 }
                 
                 // Set the hasVisitedDashboard flag after displaying welcome message

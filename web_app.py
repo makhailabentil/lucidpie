@@ -1140,9 +1140,15 @@ async def api_signup(request: SignupRequest):
             from lucidpie.auth import generate_verification_token
             from lucidpie.email_service import send_email_verification_email
             verification_token = generate_verification_token(email)
-            send_email_verification_email(email, user.get("name", "User"), verification_token)
+            email_sent = send_email_verification_email(email, user.get("name", "User"), verification_token)
+            if email_sent:
+                print(f"[Signup] ✓ Verification email sent successfully to {email}")
+            else:
+                print(f"[Signup] ❌ Failed to send verification email to {email}. Check Resend configuration.")
         except Exception as e:
-            print(f"[Signup] Warning: Could not send verification email: {str(e)}")
+            import traceback
+            print(f"[Signup] ❌ Error sending verification email: {str(e)}")
+            print(traceback.format_exc())
         
         token = create_token(user["user_id"], user["email"])
         return JSONResponse({
