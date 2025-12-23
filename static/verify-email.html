@@ -306,6 +306,56 @@
         // Auto-verify on page load if token exists
         if (token) {
             verifyEmail(token);
+        } else {
+            // No token in URL - check if user is already verified and start polling
+            checkVerificationStatus();
+            // Start polling every 3 seconds to check if email is verified
+            const pollInterval = setInterval(() => {
+                checkVerificationStatus().then(verified => {
+                    if (verified) {
+                        clearInterval(pollInterval);
+                    }
+                });
+            }, 3000);
+        }
+        
+        async function checkVerificationStatus() {
+            const authToken = localStorage.getItem('token');
+            if (!authToken) {
+                // No token - redirect to login
+                window.location.href = '/login';
+                return false;
+            }
+            
+            try {
+                const response = await fetch('/api/user/me', {
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`
+                    }
+                });
+                
+                if (response.status === 401) {
+                    // Token invalid - redirect to login
+                    localStorage.removeItem('token');
+                    localStorage.removeItem('user');
+                    window.location.href = '/login';
+                    return false;
+                }
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.email_verified === true) {
+                        // Email is verified - redirect to dashboard
+                        console.log('[Verify Email] Email verified, redirecting to dashboard');
+                        window.location.href = '/dashboard';
+                        return true;
+                    }
+                }
+            } catch (error) {
+                console.error('[Verify Email] Error checking verification status:', error);
+            }
+            
+            return false;
         }
         
         // Setup resend button

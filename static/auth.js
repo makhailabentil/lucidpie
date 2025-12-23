@@ -21,6 +21,21 @@ async function login(email, password) {
             // Set flag to show welcome message on dashboard
             sessionStorage.setItem('justLoggedIn', 'true');
             
+            // Check if email is verified - if not, redirect to verify-email only if just signed up
+            // For regular logins, allow access to dashboard even if not verified
+            const justSignedUp = sessionStorage.getItem('justSignedUp');
+            if (data.user && data.user.email_verified === false && justSignedUp === 'true') {
+                // First-time signup, not verified - redirect to verification
+                const urlParams = new URLSearchParams(window.location.search);
+                const returnUrl = urlParams.get('return');
+                if (returnUrl) {
+                    window.location.href = `/verify-email?return=${encodeURIComponent(returnUrl)}`;
+                } else {
+                    window.location.href = '/verify-email';
+                }
+                return;
+            }
+            
             // Check for return URL
             const urlParams = new URLSearchParams(window.location.search);
             const returnUrl = urlParams.get('return');

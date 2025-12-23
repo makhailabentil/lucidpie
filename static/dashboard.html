@@ -580,9 +580,11 @@
                 document.getElementById('userName').textContent = userName;
                 document.getElementById('userEmail').textContent = data.email;
                 
-                // Check email verification status - redirect to verification page if not verified
-                if (data.email_verified === false) {
-                    // Always redirect unverified users to verification page
+                // Check email verification status - only redirect during first-time signup
+                const justSignedUp = sessionStorage.getItem('justSignedUp');
+                if (data.email_verified === false && justSignedUp === 'true') {
+                    // Only redirect to verification page during first-time signup
+                    // Don't redirect on subsequent logins - let users access dashboard
                     window.location.href = '/verify-email';
                     return;
                 }
