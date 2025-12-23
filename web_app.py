@@ -2039,7 +2039,7 @@ async def send_inactive_user_reminders(
                         "status": "sent",
                         "days_inactive": user_info["days_inactive"]
                     })
-    else:
+                else:
                     results["emails_failed"] += 1
                     results["details"].append({
                         "email": user_info["email"],
