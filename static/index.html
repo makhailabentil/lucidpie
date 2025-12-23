@@ -413,6 +413,14 @@
             max-width: 280px;
         }
         
+        /* Reduce spacing between logos 14, 15, and 16 */
+        .logo-item:has(img[src="/static/15.png"]) {
+            margin-left: -1rem;
+        }
+        .logo-item:has(img[src="/static/16.png"]) {
+            margin-left: -1rem;
+        }
+        
         @media (max-width: 768px) {
             .logo-grid {
                 gap: 1.5rem;
@@ -443,6 +451,13 @@
             .logo-item img[src="/static/16.png"] {
                 max-height: 65px;
                 max-width: 170px;
+            }
+            /* Reduce spacing between logos 14, 15, and 16 on tablet */
+            .logo-item:has(img[src="/static/15.png"]) {
+                margin-left: -0.75rem;
+            }
+            .logo-item:has(img[src="/static/16.png"]) {
+                margin-left: -0.75rem;
             }
         }
         
@@ -476,6 +491,13 @@
             .logo-item img[src="/static/16.png"] {
                 max-height: 55px;
                 max-width: 140px;
+            }
+            /* Reduce spacing between logos 14, 15, and 16 on small mobile */
+            .logo-item:has(img[src="/static/15.png"]) {
+                margin-left: -0.5rem;
+            }
+            .logo-item:has(img[src="/static/16.png"]) {
+                margin-left: -0.5rem;
             }
         }
         
