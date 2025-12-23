@@ -10,8 +10,9 @@ logger = logging.getLogger(__name__)
 
 # Resend configuration from environment variables
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
-RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "onboarding@resend.dev")
+RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "onboarding@resend.dev")  # For automatic transactional emails
 RESEND_FROM_NAME = os.getenv("RESEND_FROM_NAME", "LucidPie")
+CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "contact@lucidpie.com")  # For customer service/contact links
 
 # Base URL for links
 BASE_URL = os.getenv("BASE_URL", "https://www.lucidpie.com")
