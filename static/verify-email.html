@@ -425,13 +425,14 @@
                 const data = await response.json();
                 
                 if (response.ok) {
-                    // Success
-                    loadingBox.style.display = 'none';
-                    successBox.style.display = 'block';
-                    
-                    // Update user data in localStorage if available
+                    // Success - check if user has token (same device) or not (different device)
                     const authToken = localStorage.getItem('token');
+                    
                     if (authToken) {
+                        // Same device - user is logged in, update data and redirect to dashboard
+                        loadingBox.style.display = 'none';
+                        successBox.style.display = 'block';
+                        
                         try {
                             const userResponse = await fetch('/api/user/me', {
                                 headers: { 'Authorization': `Bearer ${authToken}` }
@@ -443,12 +444,27 @@
                         } catch (e) {
                             console.error('Error updating user data:', e);
                         }
+                        
+                        // Auto-redirect to dashboard after 2 seconds
+                        setTimeout(() => {
+                            window.location.href = '/dashboard';
+                        }, 2000);
+                    } else {
+                        // Different device - user not logged in, redirect to login
+                        loadingBox.style.display = 'none';
+                        successBox.style.display = 'block';
+                        successBox.innerHTML = `
+                            <div class="verification-icon">✓</div>
+                            <strong>Email Verified!</strong>
+                            <p>Your email address has been successfully verified. Please log in to access your account.</p>
+                            <button onclick="window.location.href='/login'" class="btn-primary" style="margin-top: 1rem;">Go to Login</button>
+                        `;
+                        
+                        // Auto-redirect to login after 3 seconds
+                        setTimeout(() => {
+                            window.location.href = '/login';
+                        }, 3000);
                     }
-                    
-                    // Auto-redirect after 2 seconds
-                    setTimeout(() => {
-                        window.location.href = '/dashboard';
-                    }, 2000);
                 } else {
                     // Error
                     loadingBox.style.display = 'none';
