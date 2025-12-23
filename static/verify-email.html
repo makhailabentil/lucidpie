@@ -391,7 +391,7 @@
                     console.log('[Verify Email] Response data:', data);
                     
                     if (response.ok) {
-                        alert('Verification email sent! Please check your inbox.');
+                        // Email sent successfully - no alert needed
                     } else {
                         if (response.status === 401) {
                             // Token invalid - clear it and redirect to login

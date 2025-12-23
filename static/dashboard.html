@@ -714,7 +714,7 @@
                         const data = await response.json();
                         
                         if (response.ok) {
-                            alert('Verification email sent! Please check your inbox.');
+                            // Email sent successfully - no alert needed
                         } else {
                             alert(data.detail || 'Failed to send verification email. Please try again.');
                         }
