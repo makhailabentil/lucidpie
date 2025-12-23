@@ -561,7 +561,7 @@ async def generate_cheatsheet(
                 saved_files.append(str(relative_path))
             except ValueError:
                 # If not relative to DB_DIR, store full path as fallback
-            saved_files.append(str(file_path))
+                saved_files.append(str(file_path))
             
             # Collect detailed metadata for analytics
             file_ext = Path(file.filename).suffix.lower() if file.filename else ""
