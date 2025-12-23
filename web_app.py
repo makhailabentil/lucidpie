@@ -1672,7 +1672,7 @@ async def get_generations(authorization: Optional[str] = Header(None)):
         if not isinstance(generations, list):
             generations = []
         print(f"[API] /api/user/generations - Returning {len(generations)} generations for user {db_user_id}")
-    return JSONResponse({"generations": generations})
+        return JSONResponse({"generations": generations})
     except Exception as e:
         import traceback
         print(f"Error getting generations for user {db_user_id}: {str(e)}")
