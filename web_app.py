@@ -1842,8 +1842,8 @@ async def get_upload_statistics_endpoint(
         # Get statistics
         print(f"[Admin Stats] Calculating statistics...")
         stats = get_upload_statistics(generations, anonymize=anonymize)
-    
-    return JSONResponse({
+        
+        return JSONResponse({
             "statistics": stats,
             "anonymized": anonymize,
             "generated_at": datetime.utcnow().isoformat()
