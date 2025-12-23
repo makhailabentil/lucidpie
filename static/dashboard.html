@@ -437,6 +437,23 @@
                 padding: 0 5rem !important;
             }
         }
+        /* Circular loading spinner */
+        .download-spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(0, 0, 0, 0.2);
+            border-top-color: #000000;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            vertical-align: middle;
+            margin-right: 0.5rem;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
         @media (max-width: 480px) {
             footer p {
                 font-size: 0.65rem !important;
@@ -459,6 +476,12 @@
             .download-btn-mobile .download-icon svg {
                 width: 14px;
                 height: 14px;
+            }
+            .download-spinner {
+                width: 12px;
+                height: 12px;
+                border-width: 1.5px;
+                margin-right: 0.25rem;
             }
         }
         /* Desktop styling for download buttons */
@@ -853,11 +876,11 @@
                 return;
             }
             
-            // Show loading state
+            // Show loading state with circular spinner
             const originalText = buttonElement.innerHTML;
             buttonElement.disabled = true;
             buttonElement.style.opacity = '0.7';
-            buttonElement.innerHTML = '<span>Loading...</span>';
+            buttonElement.innerHTML = '<span class="download-spinner"></span>';
             
             try {
                 const response = await fetch(`/api/download/${sessionId}?format=${format}`, {
