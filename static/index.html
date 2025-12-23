@@ -407,26 +407,6 @@
             max-width: 175px;
         }
         
-        .logo-item img[src="/static/15.png"],
-        .logo-item img[src="/static/16.png"] {
-            max-height: 110px;
-            max-width: 280px;
-        }
-        
-        /* Reduce spacing between logos 14, 15, and 16 */
-        .logo-item:has(img[src="/static/14.png"]),
-        .logo-item:has(img[src="/static/15.png"]),
-        .logo-item:has(img[src="/static/16.png"]) {
-            margin-right: -1.5rem;
-        }
-        
-        /* Alternative approach using nth-child if :has() not supported */
-        .logo-item:nth-last-child(3),
-        .logo-item:nth-last-child(2),
-        .logo-item:nth-last-child(1) {
-            margin-right: -1.5rem;
-        }
-        
         @media (max-width: 768px) {
             .logo-grid {
                 gap: 1.5rem;
@@ -452,17 +432,6 @@
             .logo-item img[src="/static/12.png"] {
                 max-height: 45px;
                 max-width: 110px;
-            }
-            .logo-item img[src="/static/15.png"],
-            .logo-item img[src="/static/16.png"] {
-                max-height: 65px;
-                max-width: 170px;
-            }
-            /* Reduce spacing between logos 14, 15, and 16 on mobile */
-            .logo-item:nth-last-child(3),
-            .logo-item:nth-last-child(2),
-            .logo-item:nth-last-child(1) {
-                margin-right: -0.75rem;
             }
         }
         
