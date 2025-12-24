@@ -1943,3 +1943,120 @@ Return ONLY valid JSON, no other text."""
                 "deeper_insights": ""
             }
 
+    def generate_academic_draft(
+        self,
+        paper_type: str,
+        topic: str,
+        prompt: str,
+        length: str,
+        academic_level: str,
+        additional_context: Optional[str] = None
+    ) -> str:
+        """
+        Generate a first draft of an academic document.
+        
+        Args:
+            paper_type: Type of document (essay, research_paper, etc.)
+            topic: The topic/subject of the document
+            prompt: Assignment instructions and requirements
+            length: Target length (short, medium, long, extended)
+            academic_level: Academic level (undergraduate, graduate, doctoral)
+            additional_context: Optional additional context or requirements
+            
+        Returns:
+            Complete first draft text
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        # Map length to word counts
+        length_map = {
+            "short": "500-750 words",
+            "medium": "1000-1500 words",
+            "long": "2000-3000 words",
+            "extended": "4000-5000 words"
+        }
+        target_length = length_map.get(length, "1000-1500 words")
+        
+        # Map paper types to descriptions
+        type_descriptions = {
+            "essay": "academic essay",
+            "research_paper": "research paper",
+            "literature_review": "literature review",
+            "case_study": "case study analysis",
+            "report": "academic report",
+            "analysis": "analytical paper",
+            "reflection": "reflection paper"
+        }
+        paper_description = type_descriptions.get(paper_type, "academic document")
+        
+        system_prompt = f"""You are an expert academic writer and educator helping students create first drafts of academic documents. Your role is to generate comprehensive, well-structured first drafts that serve as starting points for revision and personalization.
+
+CRITICAL GUIDELINES:
+1. Generate a COMPLETE first draft - include introduction, body paragraphs/sections, and conclusion
+2. Write at the {academic_level} academic level with appropriate complexity and depth
+3. Target approximately {target_length} in length
+4. Use proper academic writing style, tone, and conventions
+5. Include appropriate structure for a {paper_description}
+6. Incorporate relevant concepts, arguments, and analysis related to the topic
+7. Use proper citations format (use [Author, Year] style for now - students should add proper citations)
+8. Write as a FIRST DRAFT that requires revision - it should be comprehensive but clearly needs student input
+9. Include placeholders or notes where students should add their own analysis, examples, or personal insights
+10. Make it clear this is a draft by including some areas that need development or refinement
+
+The draft should be substantive and complete enough to be useful, but structured in a way that encourages the student to revise, personalize, and enhance it with their own critical thinking and voice."""
+
+        user_prompt = f"""Generate a complete first draft of a {paper_description} on the following topic:
+
+Topic: {topic}
+
+Assignment Instructions/Requirements:
+{prompt}
+
+{f'Additional Context: {additional_context}' if additional_context else ''}
+
+Requirements:
+- Academic Level: {academic_level}
+- Target Length: {target_length}
+- Document Type: {paper_description}
+
+Generate a complete, well-structured first draft that:
+1. Addresses the assignment requirements comprehensively
+2. Includes proper introduction, body, and conclusion
+3. Demonstrates understanding of the topic
+4. Uses appropriate academic writing style
+5. Includes analysis and critical thinking
+6. Has clear structure and flow
+7. Contains placeholders or notes indicating areas for student revision and personalization
+
+Write the complete draft now. Do not include meta-commentary - just write the actual document."""
+
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": system_prompt
+                    },
+                    {
+                        "role": "user",
+                        "content": user_prompt
+                    }
+                ],
+                max_tokens=8000,
+                temperature=0.7
+            )
+            
+            draft_content = response.choices[0].message.content.strip()
+            
+            # Clean up any AI artifacts
+            draft_content = self._clean_ai_artifacts(draft_content)
+            
+            print(f"✓ Generated academic draft ({len(draft_content)} characters)")
+            return draft_content
+            
+        except Exception as e:
+            print(f"⚠ Error generating academic draft: {e}")
+            raise ValueError(f"Failed to generate academic draft: {str(e)}")
+

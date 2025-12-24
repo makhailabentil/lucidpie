@@ -407,6 +407,24 @@ async def review_page():
         }
     )
 
+@app.get("/draft")
+async def draft_page():
+    """Serve the draft page."""
+    # ALWAYS read file directly - never use cache
+    html_path = _static_dir / "draft.html"
+    if html_path.exists():
+        html_content = html_path.read_text(encoding="utf-8")
+    else:
+        html_content = "<html><body><h1>Error: draft.html not found</h1></body></html>"
+    return HTMLResponse(
+        content=html_content,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0"
+        }
+    )
+
 @app.get("/dashboard")
 async def dashboard_page():
     """Serve the dashboard page."""
@@ -2007,6 +2025,172 @@ async def evaluate_short_answer(
         print(f"Error evaluating short answer: {str(e)}")
         print(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"Error evaluating answer: {str(e)}")
+
+
+@app.post("/api/draft/generate")
+async def generate_draft(
+    paper_type: str = Form(...),
+    topic: str = Form(...),
+    prompt: str = Form(...),
+    length: str = Form(...),
+    academic_level: str = Form(...),
+    additional_context: Optional[str] = Form(None),
+    authorization: Optional[str] = Header(None)
+):
+    """Generate a first draft of an academic document."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    email = payload["email"]
+    
+    # Get user from database
+    user = find_user_by_email(email)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    # Check and use credit
+    if not use_credit(db_user_id):
+        raise HTTPException(
+            status_code=402, 
+            detail="Insufficient credits. Please purchase more credits to generate drafts."
+        )
+    
+    try:
+        # Use OpenAI processor to generate draft
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        
+        # Generate the academic draft
+        draft_content = processor.generate_academic_draft(
+            paper_type=paper_type,
+            topic=topic,
+            prompt=prompt,
+            length=length,
+            academic_level=academic_level,
+            additional_context=additional_context
+        )
+        
+        # Generate draft ID
+        draft_id = str(uuid.uuid4())
+        
+        # Store draft content in a simple file for download
+        draft_file = OUTPUT_DIR / f"draft_{draft_id}.txt"
+        draft_file.parent.mkdir(parents=True, exist_ok=True)
+        with open(draft_file, 'w', encoding='utf-8') as f:
+            f.write(draft_content)
+        
+        return JSONResponse({
+            "draft_id": draft_id,
+            "content": draft_content,
+            "paper_type": paper_type,
+            "topic": topic
+        })
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error generating draft: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error generating draft: {str(e)}")
+
+
+@app.get("/api/draft/download/{draft_id}")
+async def download_draft(
+    draft_id: str,
+    format: str = Query("docx", regex="^(docx|pdf|txt)$"),
+    authorization: Optional[str] = Header(None)
+):
+    """Download a generated draft in specified format."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    try:
+        # Read draft content from file
+        draft_file = OUTPUT_DIR / f"draft_{draft_id}.txt"
+        if not draft_file.exists():
+            raise HTTPException(status_code=404, detail="Draft not found")
+        
+        with open(draft_file, 'r', encoding='utf-8') as f:
+            draft_content = f.read()
+        
+        title = f"Draft_{draft_id[:8]}"
+        
+        if format == "txt":
+            return Response(
+                content=draft_content,
+                media_type="text/plain",
+                headers={"Content-Disposition": f'attachment; filename="{title}.txt"'}
+            )
+        
+        elif format == "docx":
+            try:
+                from docx import Document
+                from docx.shared import Pt
+                
+                doc = Document()
+                # Add title
+                doc.add_heading(title, 0)
+                
+                # Split content into paragraphs
+                paragraphs = draft_content.split('\n\n')
+                for para in paragraphs:
+                    if para.strip():
+                        # Check if it's a heading (short line, likely a section)
+                        lines = para.strip().split('\n')
+                        if len(lines) == 1 and len(lines[0]) < 100 and not lines[0].endswith('.'):
+                            doc.add_heading(lines[0], level=1)
+                        else:
+                            p = doc.add_paragraph()
+                            for line in para.split('\n'):
+                                if line.strip():
+                                    run = p.add_run(line.strip() + ' ')
+                                    run.font.size = Pt(11)
+                
+                # Save to temp file
+                docx_file = OUTPUT_DIR / f"draft_{draft_id}.docx"
+                doc.save(docx_file)
+                
+                return FileResponse(
+                    docx_file,
+                    media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    filename=f"{title}.docx"
+                )
+            except ImportError:
+                raise HTTPException(status_code=500, detail="DOCX generation requires python-docx library")
+            except Exception as e:
+                raise HTTPException(status_code=500, detail=f"Error generating DOCX: {str(e)}")
+        
+        elif format == "pdf":
+            # For PDF, we'd need to convert to LaTeX first or use a different library
+            # For now, return error suggesting DOCX or TXT
+            raise HTTPException(
+                status_code=501,
+                detail="PDF download not yet available. Please use DOCX or TXT format, or convert the DOCX to PDF using Word or another tool."
+            )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error downloading draft: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error downloading draft: {str(e)}")
 
 
 @app.get("/api/books/search")
