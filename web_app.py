@@ -2408,7 +2408,9 @@ async def studio_chat_with_files(
         
         document_content = "\n\n".join(all_content)
         
-        # Get chat response
+        # Initialize processor and get chat response
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
         result = processor.chat_with_documents(
             user_question=question,
             document_content=document_content,
