@@ -1135,7 +1135,7 @@ async def get_supported_formats():
 
 # Authentication endpoints
 @app.post("/api/auth/login")
-async def api_login(request: LoginRequest):
+async def api_login(request: LoginRequest, http_request: Request):
     """Login endpoint."""
     try:
         # Normalize email (lowercase)
@@ -1155,6 +1155,35 @@ async def api_login(request: LoginRequest):
                 raise HTTPException(status_code=401, detail="Invalid email or password")
         
         token = create_token(user["user_id"], user["email"])
+        
+        # Send login notification email
+        try:
+            from lucidpie.email_service import send_login_notification_email
+            from datetime import datetime
+            login_time = user.get("last_login", datetime.utcnow().isoformat())
+            # Try to get IP address from request if available
+            ip_address = None
+            try:
+                # Try to get IP from various headers (for proxy/load balancer scenarios)
+                forwarded_for = http_request.headers.get("X-Forwarded-For")
+                real_ip = http_request.headers.get("X-Real-IP")
+                if forwarded_for:
+                    ip_address = forwarded_for.split(',')[0].strip()
+                elif real_ip:
+                    ip_address = real_ip
+                elif http_request.client:
+                    ip_address = http_request.client.host
+            except:
+                pass
+            send_login_notification_email(
+                user["email"],
+                user.get("name", "User"),
+                login_time,
+                ip_address
+            )
+        except Exception as e:
+            print(f"[Login] Warning: Could not send login notification email: {str(e)}")
+        
         return JSONResponse({
             "token": token,
             "user": {
@@ -1631,9 +1660,31 @@ async def oauth_callback(provider: str, code: str = Query(...), state: str = Que
             if email in users:
                 users[email]["last_login"] = datetime.utcnow().isoformat()
                 save_users(users)
+                user = users[email]
         
         # Create token and redirect
         token = create_token(user["user_id"], user["email"])
+        
+        # Send login notification email for OAuth logins too
+        try:
+            from lucidpie.email_service import send_login_notification_email
+            login_time = user.get("last_login", datetime.utcnow().isoformat())
+            # Try to get IP address from request if available
+            ip_address = None
+            try:
+                # For OAuth, we don't have direct access to Request object here
+                # But we can still send the email without IP
+                pass
+            except:
+                pass
+            send_login_notification_email(
+                user["email"],
+                user.get("name", "User"),
+                login_time,
+                ip_address
+            )
+        except Exception as e:
+            print(f"[OAuth Login] Warning: Could not send login notification email: {str(e)}")
         
         # Redirect to dashboard with token
         from fastapi.responses import RedirectResponse

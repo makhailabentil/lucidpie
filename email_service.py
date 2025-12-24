@@ -758,3 +758,98 @@ Best regards,
 The LucidPie Team"""
     
     return _send_email(to_email, f"We Miss You - It's Been {days_inactive} Days!", html_body, text_body)
+
+
+def send_login_notification_email(to_email: str, user_name: str, login_time: str, ip_address: Optional[str] = None) -> bool:
+    """Send email notification when user logs into their account."""
+    dashboard_url = f"{BASE_URL}/dashboard"
+    security_url = f"{BASE_URL}/dashboard"
+    support_email = "support@lucidpie.com"
+    
+    # Format login time nicely
+    from datetime import datetime
+    try:
+        login_dt = datetime.fromisoformat(login_time.replace('Z', '+00:00'))
+        formatted_time = login_dt.strftime("%B %d, %Y at %I:%M %p %Z")
+    except:
+        formatted_time = login_time
+    
+    ip_info = f"<p><strong>IP Address:</strong> {ip_address}</p>" if ip_address else ""
+    ip_text = f"IP Address: {ip_address}\n" if ip_address else ""
+    
+    html_body = f"""
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <style>
+            body {{ font-family: Arial, sans-serif; line-height: 1.6; color: #333; }}
+            .container {{ max-width: 600px; margin: 0 auto; padding: 20px; }}
+            .button {{ display: inline-block; padding: 12px 24px; background-color: #000000; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600; margin: 10px 5px; }}
+            .footer {{ margin-top: 30px; padding-top: 20px; border-top: 1px solid #e0e0e0; font-size: 12px; color: #666; }}
+            .info-box {{ background: #f5f5f5; padding: 15px; border-radius: 6px; margin: 15px 0; }}
+            .security-box {{ background: #d1ecf1; border: 1px solid #bee5eb; padding: 15px; border-radius: 6px; margin: 15px 0; }}
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <h1>New Login Detected</h1>
+            <p>Hello {user_name},</p>
+            <p>We detected a new login to your LucidPie account.</p>
+            
+            <div class="info-box">
+                <p><strong>Login Details:</strong></p>
+                <p><strong>Time:</strong> {formatted_time}</p>
+                {ip_info}
+            </div>
+            
+            <div class="security-box">
+                <p><strong>🔒 Security Notice:</strong></p>
+                <p>If this wasn't you, please secure your account immediately:</p>
+                <ul>
+                    <li>Change your password right away</li>
+                    <li>Review your account activity</li>
+                    <li>Contact our support team if you notice any suspicious activity</li>
+                </ul>
+            </div>
+            
+            <p style="text-align: center;">
+                <a href="{dashboard_url}" class="button">View Dashboard</a>
+            </p>
+            
+            <p>If you have any security concerns, please contact us immediately at <a href="mailto:{support_email}">{support_email}</a>.</p>
+            
+            <div class="footer">
+                <p>Best regards,<br>The LucidPie Team</p>
+                <p style="font-size: 11px; color: #999;">This is an automated security notification. If you didn't log in, please secure your account immediately.</p>
+            </div>
+        </div>
+    </body>
+    </html>
+    """
+    
+    text_body = f"""New Login Detected
+
+Hello {user_name},
+
+We detected a new login to your LucidPie account.
+
+Login Details:
+Time: {formatted_time}
+{ip_text}
+Security Notice:
+If this wasn't you, please secure your account immediately:
+- Change your password right away
+- Review your account activity
+- Contact our support team if you notice any suspicious activity
+
+View Dashboard: {dashboard_url}
+
+If you have any security concerns, please contact us immediately at {support_email}.
+
+Best regards,
+The LucidPie Team
+
+This is an automated security notification. If you didn't log in, please secure your account immediately."""
+    
+    return _send_email(to_email, "New Login to Your LucidPie Account", html_body, text_body)
