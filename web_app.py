@@ -1722,10 +1722,11 @@ async def get_generations(authorization: Optional[str] = Header(None)):
 
 @app.get("/api/review/generate-questions")
 async def generate_practice_questions(
-    session_id: str = Query(...),
+    session_ids: Optional[str] = Query(None),
+    session_id: Optional[str] = Query(None),  # Backward compatibility
     authorization: Optional[str] = Header(None)
 ):
-    """Generate practice questions from a LucidNotes document."""
+    """Generate practice questions from one or more LucidNotes documents."""
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Authentication required")
     
@@ -1744,51 +1745,71 @@ async def generate_practice_questions(
     
     db_user_id = user["user_id"]
     
-    # Get the generation by session_id
-    generation = get_generation_by_session_id(db_user_id, session_id)
-    if not generation:
-        raise HTTPException(status_code=404, detail="LucidNotes not found")
+    # Handle both single session_id (backward compat) and multiple session_ids
+    if session_ids:
+        session_id_list = [s.strip() for s in session_ids.split(',') if s.strip()]
+    elif session_id:
+        session_id_list = [session_id]
+    else:
+        raise HTTPException(status_code=400, detail="Please provide session_id or session_ids parameter")
     
-    # Check if user owns this generation
-    if generation.get("user_id") != db_user_id:
-        raise HTTPException(status_code=403, detail="You don't have permission to access this LucidNotes")
+    if not session_id_list:
+        raise HTTPException(status_code=400, detail="No valid session IDs provided")
     
     try:
-        # Get LaTeX content from generation
-        latex_content = generation.get("latex_content")
-        if not latex_content:
-            # Try to read from file if available
-            output_file = generation.get("output_file")
-            if output_file and Path(output_file).exists():
-                with open(output_file, 'r', encoding='utf-8') as f:
-                    latex_content = f.read()
+        # Collect content from all selected LucidNotes
+        all_text_content = []
+        titles = []
         
-        if not latex_content:
-            raise HTTPException(status_code=400, detail="LucidNotes content not available. Please regenerate the document.")
+        for sid in session_id_list:
+            generation = get_generation_by_session_id(db_user_id, sid)
+            if not generation:
+                raise HTTPException(status_code=404, detail=f"LucidNotes not found: {sid}")
+            
+            # Check if user owns this generation
+            if generation.get("user_id") != db_user_id:
+                raise HTTPException(status_code=403, detail=f"You don't have permission to access this LucidNotes: {sid}")
+            
+            # Get LaTeX content from generation
+            latex_content = generation.get("latex_content")
+            if not latex_content:
+                output_file = generation.get("output_file")
+                if output_file and Path(output_file).exists():
+                    with open(output_file, 'r', encoding='utf-8') as f:
+                        latex_content = f.read()
+            
+            if latex_content:
+                # Extract text content from LaTeX
+                import re
+                text_content = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', latex_content)
+                text_content = re.sub(r'\\begin\{[^\}]+\}.*?\\end\{[^\}]+\}', '', text_content, flags=re.DOTALL)
+                text_content = re.sub(r'\{|\}', '', text_content)
+                text_content = re.sub(r'\s+', ' ', text_content).strip()
+                
+                if len(text_content) >= 100:
+                    all_text_content.append(text_content)
+                    titles.append(generation.get("title", "LucidNotes"))
         
-        # Extract text content from LaTeX (remove LaTeX commands)
-        import re
-        # Remove LaTeX commands and environments
-        text_content = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', latex_content)
-        text_content = re.sub(r'\\begin\{[^\}]+\}.*?\\end\{[^\}]+\}', '', text_content, flags=re.DOTALL)
-        text_content = re.sub(r'\{|\}', '', text_content)
-        text_content = re.sub(r'\s+', ' ', text_content).strip()
+        if not all_text_content:
+            raise HTTPException(status_code=400, detail="No valid content found in selected LucidNotes.")
         
-        if len(text_content) < 100:
-            raise HTTPException(status_code=400, detail="LucidNotes content is too short to generate questions.")
+        # Combine all content
+        combined_content = "\n\n".join(all_text_content)
         
         # Use OpenAI processor to generate questions
         from lucidpie.openai_processor import OpenAIProcessor
         processor = OpenAIProcessor()
         
         # Generate practice questions using AI (25 questions for comprehensive coverage)
-        questions = processor.generate_practice_questions(text_content, num_questions=25)
+        questions = processor.generate_practice_questions(combined_content, num_questions=25)
+        
+        combined_title = " + ".join(titles) if len(titles) > 1 else titles[0] if titles else "LucidNotes"
         
         return JSONResponse({
             "questions": questions,
-            "session_id": session_id,
-            "title": generation.get("title", "LucidNotes"),
-            "content": text_content  # Include content for short answer evaluation
+            "session_ids": session_id_list,
+            "title": combined_title,
+            "content": combined_content  # Include content for short answer evaluation
         })
         
     except HTTPException:
@@ -1796,6 +1817,113 @@ async def generate_practice_questions(
     except Exception as e:
         import traceback
         print(f"Error generating practice questions: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error generating practice questions: {str(e)}")
+
+
+@app.post("/api/review/generate-questions-from-files")
+async def generate_practice_questions_from_files(
+    files: List[UploadFile] = File(...),
+    authorization: Optional[str] = Header(None)
+):
+    """Generate practice questions directly from uploaded files."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    email = payload["email"]
+    
+    # Get user from database
+    user = find_user_by_email(email)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    if not files or len(files) == 0:
+        raise HTTPException(status_code=400, detail="Please upload at least one file")
+    
+    try:
+        # Parse files to extract content
+        from lucidpie.parsers import PDFParser, DOCXParser, PPTXParser
+        from lucidpie.openai_processor import OpenAIProcessor
+        
+        processor = OpenAIProcessor()
+        all_text_content = []
+        
+        # Create temporary directory for uploaded files
+        import tempfile
+        import shutil
+        temp_dir = tempfile.mkdtemp()
+        
+        try:
+            for file in files:
+                # Save file temporarily
+                file_path = Path(temp_dir) / file.filename
+                with open(file_path, 'wb') as f:
+                    content = await file.read()
+                    f.write(content)
+                
+                # Parse file based on extension
+                ext = file_path.suffix.lower()
+                parsed_content = None
+                
+                if ext == '.pdf':
+                    pdf_parser = PDFParser()
+                    parsed_content = pdf_parser.parse(str(file_path))
+                elif ext == '.docx':
+                    docx_parser = DOCXParser()
+                    parsed_content = docx_parser.parse(str(file_path))
+                elif ext == '.pptx':
+                    pptx_parser = PPTXParser()
+                    parsed_content = pptx_parser.parse(str(file_path))
+                elif ext in ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tiff', '.tif']:
+                    parsed_content = processor.parse_file(str(file_path))
+                elif ext in ['.txt', '.md', '.markdown']:
+                    with open(file_path, 'r', encoding='utf-8') as f:
+                        text = f.read()
+                    parsed_content = {
+                        'text': text,
+                        'sections': [],
+                        'metadata': {}
+                    }
+                else:
+                    continue
+                
+                if parsed_content and parsed_content.get('text'):
+                    text = parsed_content['text'].strip()
+                    if len(text) >= 50:  # Minimum content threshold
+                        all_text_content.append(text)
+        
+        finally:
+            # Clean up temporary directory
+            shutil.rmtree(temp_dir, ignore_errors=True)
+        
+        if not all_text_content:
+            raise HTTPException(status_code=400, detail="Could not extract sufficient content from uploaded files.")
+        
+        # Combine all content
+        combined_content = "\n\n".join(all_text_content)
+        
+        # Generate practice questions
+        questions = processor.generate_practice_questions(combined_content, num_questions=25)
+        
+        return JSONResponse({
+            "questions": questions,
+            "title": f"Practice Questions from {len(files)} file{'s' if len(files) > 1 else ''}",
+            "content": combined_content
+        })
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error generating practice questions from files: {str(e)}")
         print(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"Error generating practice questions: {str(e)}")
 

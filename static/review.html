@@ -460,6 +460,52 @@
             color: #000000 !important;
             text-decoration: underline;
         }
+        
+        .file-upload-area:hover {
+            background: rgba(0, 0, 0, 0.05) !important;
+            border-color: #000000 !important;
+        }
+        
+        .file-upload-area.dragover {
+            background: rgba(0, 0, 0, 0.1) !important;
+            border-color: #000000 !important;
+        }
+        
+        .file-item {
+            background: #ffffff !important;
+            border: 2px solid #666666 !important;
+            border-radius: 6px !important;
+            padding: 0.75rem 1rem !important;
+            margin-bottom: 0.5rem !important;
+            display: flex !important;
+            justify-content: space-between !important;
+            align-items: center !important;
+        }
+        
+        .file-item span {
+            color: #000000 !important;
+        }
+        
+        .remove-btn {
+            background: #ef4444 !important;
+            color: #ffffff !important;
+            border: none !important;
+            padding: 0.4rem 0.8rem !important;
+            border-radius: 4px !important;
+            cursor: pointer !important;
+            font-size: 0.85em !important;
+        }
+        
+        .remove-btn:hover {
+            background: #dc2626 !important;
+        }
+        
+        .lucidnote-item input[type="checkbox"] {
+            margin-right: 0.75rem;
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+        }
     </style>
 </head>
 <body>
@@ -493,13 +539,46 @@
     
     <div class="container">
         <div class="info-box">
-            <h3>Practice Questions from Your LucidNotes</h3>
-            <p>Select a LucidNotes document to generate practice questions and test your knowledge.</p>
+            <h3>Practice Questions from Your LucidNotes or Files</h3>
+            <p>Choose to use existing LucidNotes or upload files directly to generate comprehensive practice questions.</p>
         </div>
 
-        <div id="lucidnotesList" class="lucidnotes-list">
-            <div class="empty-state">
-                <p>Loading your LucidNotes...</p>
+        <div class="mode-selector" style="margin-bottom: 2rem; display: flex; gap: 1rem; border: 2px solid #000000; border-radius: 8px; padding: 1rem; background: #ffffff;">
+            <label style="flex: 1; padding: 1rem; border: 2px solid #666666; border-radius: 6px; cursor: pointer; transition: all 0.3s; background: rgba(0, 0, 0, 0.05);" id="lucidnotesModeLabel">
+                <input type="radio" name="reviewMode" id="lucidnotesMode" value="lucidnotes" checked style="margin-right: 10px; cursor: pointer;">
+                <strong style="display: block; margin-bottom: 5px; color: #000000;">Use LucidNotes</strong>
+                <span style="color: #000000; font-size: 0.9em;">Select from your existing LucidNotes documents</span>
+            </label>
+            <label style="flex: 1; padding: 1rem; border: 2px solid #666666; border-radius: 6px; cursor: pointer; transition: all 0.3s; background: transparent;" id="uploadModeLabel">
+                <input type="radio" name="reviewMode" id="uploadMode" value="upload" style="margin-right: 10px; cursor: pointer;">
+                <strong style="display: block; margin-bottom: 5px; color: #000000;">Upload Files</strong>
+                <span style="color: #000000; font-size: 0.9em;">Upload files directly to generate questions</span>
+            </label>
+        </div>
+
+        <div id="lucidnotesSection">
+            <div id="lucidnotesList" class="lucidnotes-list">
+                <div class="empty-state">
+                    <p>Loading your LucidNotes...</p>
+                </div>
+            </div>
+            <p style="margin-top: 1rem; color: #666; font-size: 0.9em;">💡 You can select multiple LucidNotes documents to generate questions from all of them.</p>
+        </div>
+
+        <div id="uploadSection" style="display: none;">
+            <div class="form-group">
+                <label for="reviewFiles">Upload Files</label>
+                <div class="file-upload-area" id="fileUploadArea" style="background: #ffffff !important; border: 3px dashed #666666 !important; border-radius: 12px; padding: 40px; text-align: center; cursor: pointer; transition: all 0.3s;">
+                    <div class="file-upload-icon" style="font-size: 3em; margin-bottom: 15px;">📁</div>
+                    <div class="file-upload-text" style="color: #000000 !important; margin-bottom: 10px;">
+                        <strong>Drop files here or click to upload</strong>
+                    </div>
+                    <div style="font-size: 0.9em; color: #666; margin-top: 5px;">
+                        PDF, DOCX, PPTX, Images, Text, Markdown
+                    </div>
+                    <input type="file" id="reviewFiles" multiple accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg,.txt,.md" style="display: none;">
+                </div>
+                <div class="file-list" id="fileList" style="margin-top: 1rem;"></div>
             </div>
         </div>
 
@@ -528,13 +607,15 @@
     <script src="/static/app.js"></script>
     <script src="/static/auth.js"></script>
     <script>
-        let selectedSessionId = null;
+        let selectedSessionIds = [];
         let allLucidNotes = [];
         let currentQuestions = [];
         let userAnswers = {};
         let answersChecked = false;
         let contentForEvaluation = null;
         let shortAnswerEvaluations = {};
+        let selectedFiles = [];
+        let currentMode = 'lucidnotes';
 
         async function validateTokenOnLoad() {
             const token = localStorage.getItem('token');
@@ -573,6 +654,132 @@
         }
         
         validateTokenOnLoad();
+
+        // Mode selector
+        const lucidnotesMode = document.getElementById('lucidnotesMode');
+        const uploadMode = document.getElementById('uploadMode');
+        const lucidnotesSection = document.getElementById('lucidnotesSection');
+        const uploadSection = document.getElementById('uploadSection');
+        const lucidnotesModeLabel = document.getElementById('lucidnotesModeLabel');
+        const uploadModeLabel = document.getElementById('uploadModeLabel');
+
+        function updateMode() {
+            if (lucidnotesMode.checked) {
+                currentMode = 'lucidnotes';
+                lucidnotesSection.style.display = 'block';
+                uploadSection.style.display = 'none';
+                lucidnotesModeLabel.style.borderColor = '#000000';
+                lucidnotesModeLabel.style.borderWidth = '3px';
+                lucidnotesModeLabel.style.background = 'rgba(0, 0, 0, 0.05)';
+                uploadModeLabel.style.borderColor = '#666666';
+                uploadModeLabel.style.borderWidth = '2px';
+                uploadModeLabel.style.background = 'transparent';
+            } else {
+                currentMode = 'upload';
+                lucidnotesSection.style.display = 'none';
+                uploadSection.style.display = 'block';
+                uploadModeLabel.style.borderColor = '#000000';
+                uploadModeLabel.style.borderWidth = '3px';
+                uploadModeLabel.style.background = 'rgba(0, 0, 0, 0.05)';
+                lucidnotesModeLabel.style.borderColor = '#666666';
+                lucidnotesModeLabel.style.borderWidth = '2px';
+                lucidnotesModeLabel.style.background = 'transparent';
+            }
+            updateGenerateButton();
+        }
+
+        lucidnotesMode.addEventListener('change', updateMode);
+        uploadMode.addEventListener('change', updateMode);
+        updateMode();
+
+        // File upload handling
+        const fileUploadArea = document.getElementById('fileUploadArea');
+        const fileInput = document.getElementById('reviewFiles');
+        const fileList = document.getElementById('fileList');
+
+        fileUploadArea.addEventListener('click', (e) => {
+            if (e.target !== fileInput) {
+                e.preventDefault();
+                fileInput.click();
+            }
+        });
+
+        fileInput.addEventListener('change', function(e) {
+            const files = Array.from(e.target.files);
+            if (files.length > 0) {
+                handleFiles(files);
+                fileInput.value = '';
+            }
+        });
+
+        fileUploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            fileUploadArea.classList.add('dragover');
+        });
+
+        fileUploadArea.addEventListener('dragleave', () => {
+            fileUploadArea.classList.remove('dragover');
+        });
+
+        fileUploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            fileUploadArea.classList.remove('dragover');
+            handleFiles(Array.from(e.dataTransfer.files));
+        });
+
+        function handleFiles(files) {
+            const supportedExtensions = ['.pdf', '.docx', '.pptx', '.txt', '.md', '.markdown', 
+                                        '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tiff', '.tif'];
+            const invalidFiles = [];
+            
+            files.forEach(file => {
+                const fileExt = '.' + file.name.split('.').pop().toLowerCase();
+                if (!supportedExtensions.includes(fileExt)) {
+                    invalidFiles.push(file.name);
+                    return;
+                }
+                
+                if (!selectedFiles.find(f => f.name === file.name && f.size === file.size)) {
+                    selectedFiles.push(file);
+                }
+            });
+            
+            if (invalidFiles.length > 0) {
+                showError(`Unsupported file types: ${invalidFiles.join(', ')}`);
+            }
+            
+            updateFileList();
+            updateGenerateButton();
+        }
+
+        function updateFileList() {
+            fileList.innerHTML = '';
+            selectedFiles.forEach((file, index) => {
+                const fileItem = document.createElement('div');
+                fileItem.className = 'file-item';
+                fileItem.innerHTML = `
+                    <span>${file.name} (${formatFileSize(file.size)})</span>
+                    <button type="button" class="remove-btn" onclick="removeFile(${index})">Remove</button>
+                `;
+                fileList.appendChild(fileItem);
+            });
+        }
+
+        function removeFile(index) {
+            selectedFiles.splice(index, 1);
+            updateFileList();
+            updateGenerateButton();
+        }
+
+        window.removeFile = removeFile;
+
+        function formatFileSize(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+        }
 
         async function loadLucidNotes() {
             const token = localStorage.getItem('token');
@@ -628,38 +835,71 @@
                 const item = document.createElement('div');
                 item.className = 'lucidnote-item';
                 item.dataset.sessionId = notes.session_id;
+                const isSelected = selectedSessionIds.includes(notes.session_id);
                 item.innerHTML = `
-                    <div class="lucidnote-title">${notes.title || 'Untitled LucidNotes'}</div>
-                    <div class="lucidnote-meta">Generated on ${formattedDate} • ${notes.max_pages} ${notes.max_pages === 1 ? 'page' : 'pages'}</div>
+                    <div style="display: flex; align-items: center; width: 100%;">
+                        <input type="checkbox" ${isSelected ? 'checked' : ''} onchange="toggleLucidNote('${notes.session_id}', this)">
+                        <div style="flex: 1;">
+                            <div class="lucidnote-title">${notes.title || 'Untitled LucidNotes'}</div>
+                            <div class="lucidnote-meta">Generated on ${formattedDate} • ${notes.max_pages} ${notes.max_pages === 1 ? 'page' : 'pages'}</div>
+                        </div>
+                    </div>
                 `;
                 
-                item.addEventListener('click', () => selectLucidNote(notes.session_id, item));
+                if (isSelected) {
+                    item.classList.add('selected');
+                }
+                
                 listContainer.appendChild(item);
             });
         }
 
-        function selectLucidNote(sessionId, element) {
-            // Remove previous selection
-            document.querySelectorAll('.lucidnote-item').forEach(item => {
+        function toggleLucidNote(sessionId, checkbox) {
+            if (checkbox.checked) {
+                if (!selectedSessionIds.includes(sessionId)) {
+                    selectedSessionIds.push(sessionId);
+                }
+            } else {
+                selectedSessionIds = selectedSessionIds.filter(id => id !== sessionId);
+            }
+            
+            // Update visual selection
+            const item = checkbox.closest('.lucidnote-item');
+            if (checkbox.checked) {
+                item.classList.add('selected');
+            } else {
                 item.classList.remove('selected');
-            });
+            }
+            
+            updateGenerateButton();
+        }
 
-            // Add selection to clicked item
-            element.classList.add('selected');
-            selectedSessionId = sessionId;
-            document.getElementById('generateQuestionsBtn').disabled = false;
+        window.toggleLucidNote = toggleLucidNote;
+
+        function updateGenerateButton() {
+            const btn = document.getElementById('generateQuestionsBtn');
+            if (currentMode === 'lucidnotes') {
+                btn.disabled = selectedSessionIds.length === 0;
+            } else {
+                btn.disabled = selectedFiles.length === 0;
+            }
         }
 
         document.getElementById('generateQuestionsBtn').addEventListener('click', async () => {
-            if (!selectedSessionId) {
-                showError('Please select a LucidNotes document first.');
-                return;
-            }
-
             const token = localStorage.getItem('token');
             if (!token) {
                 showError('Please log in to generate practice questions.');
                 window.location.href = '/login';
+                return;
+            }
+
+            if (currentMode === 'lucidnotes' && selectedSessionIds.length === 0) {
+                showError('Please select at least one LucidNotes document.');
+                return;
+            }
+
+            if (currentMode === 'upload' && selectedFiles.length === 0) {
+                showError('Please upload at least one file.');
                 return;
             }
 
@@ -675,11 +915,30 @@
             try {
                 updateProgress(10, 'Preparing questions...');
 
-                const response = await fetch(`/api/review/generate-questions?session_id=${selectedSessionId}`, {
-                    headers: {
-                        'Authorization': `Bearer ${token}`
-                    }
-                });
+                let response;
+                if (currentMode === 'lucidnotes') {
+                    // Multiple session IDs
+                    const sessionIdsParam = selectedSessionIds.join(',');
+                    response = await fetch(`/api/review/generate-questions?session_ids=${sessionIdsParam}`, {
+                        headers: {
+                            'Authorization': `Bearer ${token}`
+                        }
+                    });
+                } else {
+                    // File upload
+                    const formData = new FormData();
+                    selectedFiles.forEach(file => {
+                        formData.append('files', file);
+                    });
+
+                    response = await fetch('/api/review/generate-questions-from-files', {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${token}`
+                        },
+                        body: formData
+                    });
+                }
 
                 if (response.status === 401) {
                     localStorage.removeItem('token');
@@ -708,7 +967,10 @@
                     document.getElementById('quizContainer').classList.add('active');
                     const mcCount = currentQuestions.filter(q => q.type === 'multiple_choice').length;
                     const saCount = currentQuestions.filter(q => q.type === 'short_answer').length;
-                    showSuccess(`Generated ${currentQuestions.length} practice questions! (${mcCount} multiple choice, ${saCount} short answer)`);
+                    const sourceText = currentMode === 'lucidnotes' 
+                        ? `from ${selectedSessionIds.length} LucidNotes document${selectedSessionIds.length > 1 ? 's' : ''}`
+                        : `from ${selectedFiles.length} file${selectedFiles.length > 1 ? 's' : ''}`;
+                    showSuccess(`Generated ${currentQuestions.length} practice questions ${sourceText}! (${mcCount} multiple choice, ${saCount} short answer)`);
                 }, 500);
 
             } catch (error) {
@@ -962,11 +1224,15 @@
             answersChecked = false;
             shortAnswerEvaluations = {};
             contentForEvaluation = null;
-            selectedSessionId = null;
+            selectedSessionIds = [];
+            selectedFiles = [];
             document.querySelectorAll('.lucidnote-item').forEach(item => {
                 item.classList.remove('selected');
+                const checkbox = item.querySelector('input[type="checkbox"]');
+                if (checkbox) checkbox.checked = false;
             });
-            document.getElementById('generateQuestionsBtn').disabled = true;
+            fileList.innerHTML = '';
+            updateGenerateButton();
         });
 
         function updateProgress(percent, text) {
