@@ -443,6 +443,24 @@ async def studio_page():
         }
     )
 
+@app.get("/whiteboard")
+async def whiteboard_page():
+    """Serve the whiteboard page."""
+    # ALWAYS read file directly - never use cache
+    html_path = _static_dir / "whiteboard.html"
+    if html_path.exists():
+        html_content = html_path.read_text(encoding="utf-8")
+    else:
+        html_content = "<html><body><h1>Error: whiteboard.html not found</h1></body></html>"
+    return HTMLResponse(
+        content=html_content,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0"
+        }
+    )
+
 @app.get("/dashboard")
 async def dashboard_page():
     """Serve the dashboard page."""
