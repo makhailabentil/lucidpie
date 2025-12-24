@@ -33,7 +33,7 @@
             scrollbar-gutter: stable;
         }
         
-        body *:not(.btn):not(.btn *):not(.profile-circle):not(#profileCircle):not(#signupLink):not(#loginLink):not(a#loginLink:hover) {
+        body *:not(.btn):not(.btn *):not(.profile-circle):not(#profileCircle):not(#signupLink):not(#loginLink):not(a#loginLink:hover):not(.quick-action-btn):not(.quick-action-btn *):not(.chat-send-btn):not(.chat-send-btn *) {
             color: #000000 !important;
         }
         
@@ -455,8 +455,8 @@
         
         .chat-send-btn {
             padding: 1rem 2rem;
-            background: #000000;
-            color: #ffffff;
+            background: #000000 !important;
+            color: #ffffff !important;
             border: none;
             border-radius: 12px;
             font-weight: 600;
@@ -466,13 +466,15 @@
         }
         
         .chat-send-btn:hover:not(:disabled) {
-            background: #333333;
+            background: #333333 !important;
+            color: #ffffff !important;
             transform: translateY(-2px);
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
         }
         
         .chat-send-btn:disabled {
-            background: #666666;
+            background: #666666 !important;
+            color: #ffffff !important;
             cursor: not-allowed;
             opacity: 0.6;
         }
@@ -558,8 +560,8 @@
         
         .quick-action-btn {
             padding: 0.875rem 1rem;
-            background: #000000;
-            color: #ffffff;
+            background: #000000 !important;
+            color: #ffffff !important;
             border: none;
             border-radius: 8px;
             font-weight: 600;
@@ -570,13 +572,15 @@
         }
         
         .quick-action-btn:hover:not(:disabled) {
-            background: #333333;
+            background: #333333 !important;
+            color: #ffffff !important;
             transform: translateY(-2px);
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
         }
         
         .quick-action-btn:disabled {
-            background: #666666;
+            background: #666666 !important;
+            color: #ffffff !important;
             cursor: not-allowed;
             opacity: 0.6;
         }
