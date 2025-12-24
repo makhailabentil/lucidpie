@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
-    <title>Generate Cheatsheet - AI-Powered Study Notes</title>
+    <title>LucidNotes - AI-Powered Study Notes</title>
     <link rel="stylesheet" href="/static/styles.css">
     <script>
         // Disable browser's automatic scroll restoration and scroll to top immediately
@@ -511,7 +511,8 @@
                 <a href="/">Home</a>
                 <a href="/about">About</a>
                 <a href="/pricing">Pricing</a>
-                <a href="/generate" class="active">Generate</a>
+                <a href="/generate" class="active">LucidNotes</a>
+                <a href="/review">LucidReview</a>
                 <a href="/login" id="loginLink">Login</a>
                 <a href="/signup" id="signupLink">Sign Up</a>
                 <div class="profile-container" id="profileContainer" style="display: none;">
@@ -549,7 +550,7 @@
 
             <div class="form-group">
                 <label for="title">Title</label>
-                <input type="text" id="title" name="title" value="Cheatsheet" required>
+                <input type="text" id="title" name="title" value="LucidNotes" required>
             </div>
 
             <div class="form-group">
@@ -581,7 +582,7 @@
                 </div>
             </div>
 
-            <button type="submit" id="generateBtn">Generate Cheatsheet</button>
+            <button type="submit" id="generateBtn">Generate LucidNotes</button>
         </form>
 
         <div class="loading" id="loading">
@@ -607,7 +608,7 @@
         <div class="success" id="success"></div>
 
         <div class="download-options" id="downloadOptions">
-            <h3>Download your cheatsheet:</h3>
+            <h3>Download your LucidNotes:</h3>
             <div class="download-buttons">
                 <button class="download-btn" id="downloadTex" onclick="downloadFile('tex', this)">
                     <span class="btn-text">LaTeX</span>
@@ -1139,7 +1140,7 @@
 
         async function downloadFile(format, buttonElement) {
             if (!sessionId) {
-                showError('No cheatsheet available. Please generate one first.');
+                showError('No LucidNotes available. Please generate one first.');
                 return;
             }
 
@@ -1216,7 +1217,7 @@
                     sessionStorage.setItem('returnToGenerate', 'true');
                     // Also save form state (title, page mode, etc.)
                     const formState = {
-                        title: document.getElementById('title')?.value || 'Cheatsheet',
+                        title: document.getElementById('title')?.value || 'LucidNotes',
                         pageMode: document.getElementById('optimalMode')?.checked ? 'optimal' : 'manual',
                         maxPages: document.getElementById('maxPages')?.value || '1'
                     };
@@ -1236,7 +1237,7 @@
             const hasFiles = selectedFiles && selectedFiles.length > 0;
             
             if (!hasFiles) {
-                showError('Please upload files to generate a cheatsheet.');
+                showError('Please upload files to generate LucidNotes.');
                 return;
             }
 
@@ -1290,7 +1291,7 @@
                     { range: [15, 25], message: 'Extracting text from files...' },
                     { range: [25, 35], message: 'Analyzing content structure...' },
                     { range: [35, 50], message: 'Processing with AI...' },
-                    { range: [50, 65], message: 'Generating cheatsheet content...' },
+                    { range: [50, 65], message: 'Generating LucidNotes content...' },
                     { range: [65, 75], message: 'Formatting LaTeX document...' },
                     { range: [75, 85], message: 'Optimizing layout and structure...' },
                     { range: [85, 92], message: 'Finalizing document formatting...' },
@@ -1399,7 +1400,7 @@
                         sessionStorage.setItem('returnToGenerate', 'true');
                         // Also save form state
                         const formState = {
-                            title: document.getElementById('title')?.value || 'Cheatsheet',
+                            title: document.getElementById('title')?.value || 'LucidNotes',
                             pageMode: document.getElementById('optimalMode')?.checked ? 'optimal' : 'manual',
                             maxPages: document.getElementById('maxPages')?.value || '1'
                         };
@@ -1424,7 +1425,7 @@
 
                 if (!response.ok) {
                     const errorData = await response.json().catch(() => ({ detail: 'Failed to generate cheatsheet' }));
-                    const errorMsg = errorData.detail || 'Failed to generate cheatsheet';
+                    const errorMsg = errorData.detail || 'Failed to generate LucidNotes';
                     
                     // Check if it's a tesseract/OCR error
                     if (errorMsg.includes('Tesseract') || errorMsg.includes('OCR')) {
@@ -1448,13 +1449,13 @@
                 setTimeout(() => {
                     loading.classList.remove('active');
                     downloadOptions.classList.add('active');
-                    showSuccess('Cheatsheet generated successfully! Choose a format to download.');
+                    showSuccess('LucidNotes generated successfully! Choose a format to download.');
                     // Clear stored files after successful generation
                     clearStoredFiles().catch(err => console.error('Error clearing stored files:', err));
                 }, 500);
                 
             } catch (err) {
-                showError(err.message || 'An error occurred while generating the cheatsheet');
+                showError(err.message || 'An error occurred while generating LucidNotes');
                 loading.classList.remove('active');
             } finally {
                 generateBtn.disabled = false;

@@ -19,11 +19,12 @@ import uvicorn
 
 from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Query, Depends, Header, Request
 from fastapi.requests import Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel
+from lucidpie.security_middleware import SecurityHeadersMiddleware
 
 from lucidpie.api import CheatsheetGenerator
 from lucidpie.config import GeneratorConfig
@@ -121,6 +122,9 @@ app = FastAPI(
     description="Generate LaTeX cheatsheets from various file formats",
     version="1.0.0"
 )
+
+# Security headers middleware - must be added first to apply to all responses
+app.add_middleware(SecurityHeadersMiddleware)
 
 # CORS middleware for frontend
 app.add_middleware(
@@ -224,6 +228,23 @@ async def verify_admin(authorization: Optional[str] = Header(None)):
 # Note: Static files are served via FastAPI's StaticFiles
 
 # HTML Routes
+@app.get("/robots.txt")
+async def robots_txt():
+    """Serve robots.txt for search engine crawlers."""
+    robots_content = """User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /admin/
+Sitemap: https://www.lucidpie.com/sitemap.xml
+"""
+    return Response(
+        content=robots_content,
+        media_type="text/plain",
+        headers={
+            "Cache-Control": "public, max-age=86400"  # Cache for 1 day
+        }
+    )
+
 @app.get("/")
 async def read_root():
     """Serve the main page."""
@@ -359,6 +380,24 @@ async def generate_page():
         html_content = html_path.read_text(encoding="utf-8")
     else:
         html_content = "<html><body><h1>Error: generate.html not found</h1></body></html>"
+    return HTMLResponse(
+        content=html_content,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0"
+        }
+    )
+
+@app.get("/review")
+async def review_page():
+    """Serve the review page."""
+    # ALWAYS read file directly - never use cache
+    html_path = _static_dir / "review.html"
+    if html_path.exists():
+        html_content = html_path.read_text(encoding="utf-8")
+    else:
+        html_content = "<html><body><h1>Error: review.html not found</h1></body></html>"
     return HTMLResponse(
         content=html_content,
         headers={
@@ -1679,6 +1718,85 @@ async def get_generations(authorization: Optional[str] = Header(None)):
         print(traceback.format_exc())
         # Return empty list on error rather than failing
         return JSONResponse({"generations": []})
+
+
+@app.get("/api/review/generate-questions")
+async def generate_practice_questions(
+    session_id: str = Query(...),
+    authorization: Optional[str] = Header(None)
+):
+    """Generate practice questions from a LucidNotes document."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    email = payload["email"]
+    
+    # Get user from database
+    user = find_user_by_email(email)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    # Get the generation by session_id
+    generation = get_generation_by_session_id(db_user_id, session_id)
+    if not generation:
+        raise HTTPException(status_code=404, detail="LucidNotes not found")
+    
+    # Check if user owns this generation
+    if generation.get("user_id") != db_user_id:
+        raise HTTPException(status_code=403, detail="You don't have permission to access this LucidNotes")
+    
+    try:
+        # Get LaTeX content from generation
+        latex_content = generation.get("latex_content")
+        if not latex_content:
+            # Try to read from file if available
+            output_file = generation.get("output_file")
+            if output_file and Path(output_file).exists():
+                with open(output_file, 'r', encoding='utf-8') as f:
+                    latex_content = f.read()
+        
+        if not latex_content:
+            raise HTTPException(status_code=400, detail="LucidNotes content not available. Please regenerate the document.")
+        
+        # Extract text content from LaTeX (remove LaTeX commands)
+        import re
+        # Remove LaTeX commands and environments
+        text_content = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', latex_content)
+        text_content = re.sub(r'\\begin\{[^\}]+\}.*?\\end\{[^\}]+\}', '', text_content, flags=re.DOTALL)
+        text_content = re.sub(r'\{|\}', '', text_content)
+        text_content = re.sub(r'\s+', ' ', text_content).strip()
+        
+        if len(text_content) < 100:
+            raise HTTPException(status_code=400, detail="LucidNotes content is too short to generate questions.")
+        
+        # Use OpenAI processor to generate questions
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        
+        # Generate practice questions using AI
+        questions = processor.generate_practice_questions(text_content)
+        
+        return JSONResponse({
+            "questions": questions,
+            "session_id": session_id,
+            "title": generation.get("title", "LucidNotes")
+        })
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error generating practice questions: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error generating practice questions: {str(e)}")
 
 
 @app.get("/api/books/search")

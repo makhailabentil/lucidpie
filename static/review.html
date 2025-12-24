@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="/static/favicon2.png">
+    <link rel="apple-touch-icon" href="/static/favicon2.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <title>LucidReview - Practice Questions from LucidNotes</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script>
+        if ('scrollRestoration' in history) {
+            history.scrollRestoration = 'manual';
+        }
+        window.scrollTo(0, 0);
+        document.addEventListener('DOMContentLoaded', function() {
+            window.scrollTo(0, 0);
+            document.documentElement.scrollTop = 0;
+            document.body.scrollTop = 0;
+        });
+    </script>
+    <style>
+        html {
+            scrollbar-gutter: stable;
+        }
+        body {
+            background: #f5f2ef !important;
+            background-image: none !important;
+            min-height: 100vh;
+            color: #000000 !important;
+            scrollbar-gutter: stable;
+        }
+        
+        body *:not(.btn):not(.btn *):not(.profile-circle):not(#profileCircle):not(#signupLink):not(#loginLink):not(a#loginLink:hover) {
+            color: #000000 !important;
+        }
+        
+        .profile-circle, #profileCircle {
+            color: #ffffff !important;
+        }
+        
+        .navbar, .navbar * {
+            background: #ffffff !important;
+        }
+        .hamburger-menu {
+            display: none !important;
+        }
+        .hamburger-menu span {
+            background: #000000 !important;
+        }
+        @media (max-width: 768px) {
+            .profile-container {
+                display: none !important;
+            }
+            .profile-container-mobile {
+                display: none !important;
+            }
+            .hamburger-menu {
+                display: flex !important;
+                order: 999 !important;
+                margin-left: auto !important;
+                margin-right: 0 !important;
+            }
+            .nav-container.logged-in .hamburger-menu {
+                order: 2 !important;
+                margin-right: 0.1rem !important;
+                margin-left: auto !important;
+            }
+            .nav-container.logged-in .profile-container-mobile {
+                display: flex !important;
+                order: 3 !important;
+                margin-left: 0.5rem !important;
+                margin-right: 0 !important;
+            }
+            .hamburger-menu span {
+                background: #000000 !important;
+            }
+        }
+        @media (min-width: 769px) {
+            .profile-container-mobile {
+                display: none !important;
+                visibility: hidden !important;
+            }
+            #profileContainerMobile {
+                display: none !important;
+                visibility: hidden !important;
+            }
+            #profileCircleMobile {
+                display: none !important;
+                visibility: hidden !important;
+            }
+            .navbar .nav-container {
+                max-width: 2000px;
+                padding: 0 3rem !important;
+            }
+        }
+        
+        @media (min-width: 1200px) {
+            .navbar .nav-container {
+                max-width: 2200px;
+                padding: 0 3.5rem !important;
+            }
+        }
+        
+        @media (min-width: 1600px) {
+            .navbar .nav-container {
+                max-width: 2600px;
+                padding: 0 4.5rem !important;
+            }
+        }
+        
+        @media (min-width: 1920px) {
+            .navbar .nav-container {
+                max-width: 2800px;
+                padding: 0 5rem !important;
+            }
+        }
+        .navbar .nav-links a:not(#loginLink):not(#signupLink):not(.profile-circle) {
+            color: #000000 !important;
+        }
+        .navbar .nav-links a.profile-circle,
+        .navbar .nav-links .profile-container a.profile-circle {
+            color: #ffffff !important;
+        }
+        .navbar .nav-links a:not(#loginLink):not(#signupLink).active {
+            color: #000000 !important;
+            font-weight: 600;
+        }
+        .navbar .nav-links a#loginLink {
+            padding: 0.5rem 1.25rem !important;
+            border: 2px solid #000000 !important;
+            border-radius: 6px !important;
+            background: transparent !important;
+            color: #000000 !important;
+            font-weight: 600 !important;
+            margin-left: 0.5rem !important;
+        }
+        .navbar .nav-links a#loginLink:hover {
+            background: #000000 !important;
+            color: #ffffff !important;
+            border-color: #000000 !important;
+        }
+        .navbar .nav-links a#signupLink {
+            background: #000000 !important;
+            color: #ffffff !important;
+            border: 2px solid #000000 !important;
+            border-radius: 5px !important;
+            padding: 0.4rem 1rem !important;
+        }
+        
+        .navbar .nav-links a#signupLink:hover {
+            background: #333333 !important;
+            border-color: #333333 !important;
+            color: #ffffff !important;
+        }
+        
+        .main-container {
+            background: #f5f2ef !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            padding: 0.5rem 2rem 2rem 2rem !important;
+            margin: 0 !important;
+            padding-top: 0 !important;
+            margin-top: 75px !important;
+            max-width: 100% !important;
+            width: 100% !important;
+            min-height: calc(100vh - 75px) !important;
+        }
+        
+        body {
+            padding-top: 75px !important;
+        }
+        
+        .info-box {
+            background: transparent !important;
+            border: none !important;
+            padding: 0 !important;
+            margin-bottom: 1.5rem !important;
+        }
+        
+        .info-box h3 {
+            margin: 0 0 0.5rem 0 !important;
+        }
+        
+        .info-box p {
+            margin: 0 !important;
+        }
+        
+        .lucidnotes-list {
+            display: grid;
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+        
+        .lucidnote-item {
+            background: #ffffff !important;
+            border: 2px solid #666666 !important;
+            border-radius: 8px !important;
+            padding: 1.25rem !important;
+            cursor: pointer !important;
+            transition: all 0.3s !important;
+        }
+        
+        .lucidnote-item:hover {
+            border-color: #000000 !important;
+            transform: translateY(-2px) !important;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1) !important;
+        }
+        
+        .lucidnote-item.selected {
+            border-color: #000000 !important;
+            background: rgba(0, 0, 0, 0.05) !important;
+            box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.1) !important;
+        }
+        
+        .lucidnote-title {
+            font-weight: 600;
+            font-size: 1.1rem;
+            margin-bottom: 0.5rem;
+        }
+        
+        .lucidnote-meta {
+            font-size: 0.9em;
+            color: #666 !important;
+        }
+        
+        .btn {
+            background: #000000 !important;
+            color: #ffffff !important;
+            border: 2px solid #000000 !important;
+            border-radius: 8px !important;
+            padding: 1rem 2rem !important;
+            font-size: 1.1rem !important;
+            font-weight: 600 !important;
+            cursor: pointer !important;
+            transition: all 0.3s !important;
+            width: 100% !important;
+            margin-top: 1rem !important;
+        }
+        
+        .btn:hover {
+            background: #333333 !important;
+            border-color: #333333 !important;
+            color: #ffffff !important;
+            transform: translateY(-2px) !important;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2) !important;
+        }
+        
+        .btn:disabled {
+            background: #666666 !important;
+            color: #cccccc !important;
+            border-color: #666666 !important;
+            cursor: not-allowed !important;
+            opacity: 0.6 !important;
+        }
+        
+        .loading {
+            display: none;
+        }
+        
+        .loading.active {
+            display: block !important;
+        }
+        
+        .error, .success {
+            display: none;
+        }
+        
+        .error.active, .success.active {
+            display: block !important;
+            padding: 1rem;
+            border-radius: 8px;
+            margin-top: 1rem;
+        }
+        
+        .error.active {
+            background: rgba(239, 68, 68, 0.1) !important;
+            border: 1px solid rgba(239, 68, 68, 0.3) !important;
+        }
+        
+        .success.active {
+            background: rgba(34, 197, 94, 0.1) !important;
+            border: 1px solid rgba(34, 197, 94, 0.3) !important;
+        }
+        
+        .progress-container {
+            background: #333333 !important;
+            border-radius: 10px !important;
+        }
+        
+        .progress-bar {
+            background: linear-gradient(90deg, #22c55e 0%, #16a34a 50%, #22c55e 100%) !important;
+            color: #ffffff !important;
+            background-size: 200% 100%;
+            animation: shimmer 2s ease-in-out infinite;
+        }
+        
+        .progress-text {
+            color: #000000 !important;
+        }
+        
+        .quiz-container {
+            display: none;
+            margin-top: 2rem;
+        }
+        
+        .quiz-container.active {
+            display: block;
+        }
+        
+        .question-card {
+            background: #ffffff !important;
+            border: 2px solid #000000 !important;
+            border-radius: 8px !important;
+            padding: 1.5rem !important;
+            margin-bottom: 1.5rem !important;
+        }
+        
+        .question-number {
+            font-weight: 600;
+            color: #000000 !important;
+            margin-bottom: 0.5rem;
+        }
+        
+        .question-text {
+            font-size: 1.1rem;
+            margin-bottom: 1rem;
+            color: #000000 !important;
+        }
+        
+        .answer-options {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+        
+        .answer-option {
+            padding: 0.75rem 1rem;
+            border: 2px solid #666666;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: #ffffff;
+        }
+        
+        .answer-option:hover {
+            border-color: #000000;
+            background: rgba(0, 0, 0, 0.05);
+        }
+        
+        .answer-option.selected {
+            border-color: #000000;
+            background: rgba(0, 0, 0, 0.1);
+        }
+        
+        .answer-option.correct {
+            border-color: #22c55e;
+            background: rgba(34, 197, 94, 0.1);
+        }
+        
+        .answer-option.incorrect {
+            border-color: #ef4444;
+            background: rgba(239, 68, 68, 0.1);
+        }
+        
+        .quiz-controls {
+            display: flex;
+            gap: 1rem;
+            justify-content: space-between;
+            margin-top: 2rem;
+        }
+        
+        .quiz-controls .btn {
+            width: auto;
+            flex: 1;
+        }
+        
+        .quiz-results {
+            display: none;
+            text-align: center;
+            padding: 2rem;
+            background: #ffffff;
+            border: 2px solid #000000;
+            border-radius: 8px;
+            margin-top: 2rem;
+        }
+        
+        .quiz-results.active {
+            display: block;
+        }
+        
+        .quiz-score {
+            font-size: 2rem;
+            font-weight: 700;
+            margin-bottom: 1rem;
+        }
+        
+        @keyframes shimmer {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 3rem 1rem;
+            color: #666 !important;
+        }
+        
+        .empty-state a {
+            color: #000000 !important;
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="/" class="nav-logo" style="display: flex; align-items: center;">
+                <span style="font-size: 2rem; font-weight: 700; color: #000000 !important; font-family: 'Lato', sans-serif; letter-spacing: -0.02em;">LucidPie</span>
+            </a>
+            <button class="hamburger-menu" id="hamburgerMenu" aria-label="Toggle menu" aria-expanded="false">
+                <span></span>
+                <span></span>
+                <span></span>
+            </button>
+            <div class="nav-links" id="navLinks">
+                <a href="/">Home</a>
+                <a href="/about">About</a>
+                <a href="/pricing">Pricing</a>
+                <a href="/generate">LucidNotes</a>
+                <a href="/review" class="active">LucidReview</a>
+                <a href="/login" id="loginLink">Login</a>
+                <a href="/signup" id="signupLink">Sign Up</a>
+                <div class="profile-container" id="profileContainer" style="display: none;">
+                    <a href="/dashboard" class="profile-circle" id="profileCircle" tabindex="0" role="link" aria-label="Dashboard" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">U</a>
+                </div>
+            </div>
+            <div class="profile-container-mobile" id="profileContainerMobile" style="display: none;">
+                <a href="/dashboard" class="profile-circle" id="profileCircleMobile" tabindex="0" role="link" aria-label="Dashboard" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">U</a>
+            </div>
+        </div>
+    </nav>
+    
+    <div class="container">
+        <div class="info-box">
+            <h3>Practice Questions from Your LucidNotes</h3>
+            <p>Select a LucidNotes document to generate practice questions and test your knowledge.</p>
+        </div>
+
+        <div id="lucidnotesList" class="lucidnotes-list">
+            <div class="empty-state">
+                <p>Loading your LucidNotes...</p>
+            </div>
+        </div>
+
+        <button id="generateQuestionsBtn" class="btn" disabled>Generate Practice Questions</button>
+
+        <div class="loading" id="loading">
+            <p class="progress-text" id="progressText" style="text-align: center; color: #000000; margin-bottom: 1rem; font-weight: 600; font-size: 1.1rem;">Generating questions...</p>
+            <div class="progress-container" style="width: 100%; background: #e5e7eb; border-radius: 12px; height: 32px; margin: 0; overflow: hidden; box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);">
+                <div class="progress-bar" id="progressBar" style="height: 100%; background: linear-gradient(90deg, #22c55e 0%, #16a34a 50%, #22c55e 100%); background-size: 200% 100%; animation: shimmer 2s ease-in-out infinite; border-radius: 12px; width: 0%; transition: width 0.5s ease; display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; font-size: 1rem; text-shadow: 0 1px 2px rgba(0,0,0,0.3);">0%</div>
+            </div>
+        </div>
+
+        <div class="error" id="error"></div>
+        <div class="success" id="success"></div>
+
+        <div class="quiz-container" id="quizContainer">
+            <div id="questionsContainer"></div>
+            <div class="quiz-controls">
+                <button id="checkAnswersBtn" class="btn">Check Answers</button>
+                <button id="resetQuizBtn" class="btn" style="background: #666666 !important; border-color: #666666 !important;">Reset Quiz</button>
+            </div>
+            <div class="quiz-results" id="quizResults"></div>
+        </div>
+    </div>
+
+    <script src="/static/app.js"></script>
+    <script src="/static/auth.js"></script>
+    <script>
+        let selectedSessionId = null;
+        let allLucidNotes = [];
+        let currentQuestions = [];
+        let userAnswers = {};
+        let answersChecked = false;
+
+        async function validateTokenOnLoad() {
+            const token = localStorage.getItem('token');
+            if (!token || token.trim() === '') {
+                console.log('[Auth] No token found, user not logged in');
+                checkAuth();
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/user/me', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                if (response.ok) {
+                    const user = await response.json();
+                    localStorage.setItem('user', JSON.stringify(user));
+                    console.log('[Auth] Token valid, user authenticated:', user.email || user.name);
+                    checkAuth();
+                    loadLucidNotes();
+                } else if (response.status === 401) {
+                    console.log('[Auth] Token invalid, clearing storage');
+                    localStorage.removeItem('token');
+                    localStorage.removeItem('user');
+                    checkAuth();
+                } else {
+                    console.log('[Auth] Token check returned status:', response.status);
+                    checkAuth();
+                }
+            } catch (error) {
+                console.log('[Auth] Token validation error:', error);
+                checkAuth();
+            }
+        }
+        
+        validateTokenOnLoad();
+
+        async function loadLucidNotes() {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                document.getElementById('lucidnotesList').innerHTML = '<div class="empty-state"><p>Please <a href="/login">log in</a> to view your LucidNotes.</p></div>';
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/user/generations', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.status === 401) {
+                    localStorage.removeItem('token');
+                    window.location.href = '/login';
+                    return;
+                }
+
+                if (!response.ok) {
+                    throw new Error('Failed to load LucidNotes');
+                }
+
+                const data = await response.json();
+                allLucidNotes = data.generations || [];
+
+                if (allLucidNotes.length === 0) {
+                    document.getElementById('lucidnotesList').innerHTML = '<div class="empty-state"><p>No LucidNotes found. <a href="/generate">Generate your first LucidNotes</a> to get started!</p></div>';
+                    return;
+                }
+
+                displayLucidNotes();
+            } catch (error) {
+                console.error('Error loading LucidNotes:', error);
+                document.getElementById('lucidnotesList').innerHTML = '<div class="empty-state"><p>Error loading LucidNotes. Please try again later.</p></div>';
+            }
+        }
+
+        function displayLucidNotes() {
+            const listContainer = document.getElementById('lucidnotesList');
+            listContainer.innerHTML = '';
+
+            allLucidNotes.forEach(notes => {
+                const date = new Date(notes.created_at);
+                const formattedDate = date.toLocaleDateString('en-US', { 
+                    year: 'numeric', 
+                    month: 'short', 
+                    day: 'numeric'
+                });
+
+                const item = document.createElement('div');
+                item.className = 'lucidnote-item';
+                item.dataset.sessionId = notes.session_id;
+                item.innerHTML = `
+                    <div class="lucidnote-title">${notes.title || 'Untitled LucidNotes'}</div>
+                    <div class="lucidnote-meta">Generated on ${formattedDate} • ${notes.max_pages} ${notes.max_pages === 1 ? 'page' : 'pages'}</div>
+                `;
+                
+                item.addEventListener('click', () => selectLucidNote(notes.session_id, item));
+                listContainer.appendChild(item);
+            });
+        }
+
+        function selectLucidNote(sessionId, element) {
+            // Remove previous selection
+            document.querySelectorAll('.lucidnote-item').forEach(item => {
+                item.classList.remove('selected');
+            });
+
+            // Add selection to clicked item
+            element.classList.add('selected');
+            selectedSessionId = sessionId;
+            document.getElementById('generateQuestionsBtn').disabled = false;
+        }
+
+        document.getElementById('generateQuestionsBtn').addEventListener('click', async () => {
+            if (!selectedSessionId) {
+                showError('Please select a LucidNotes document first.');
+                return;
+            }
+
+            const token = localStorage.getItem('token');
+            if (!token) {
+                showError('Please log in to generate practice questions.');
+                window.location.href = '/login';
+                return;
+            }
+
+            // Hide previous messages and quiz
+            document.getElementById('error').classList.remove('active');
+            document.getElementById('success').classList.remove('active');
+            document.getElementById('quizContainer').classList.remove('active');
+            document.getElementById('loading').classList.add('active');
+            document.getElementById('generateQuestionsBtn').disabled = true;
+            answersChecked = false;
+            userAnswers = {};
+
+            try {
+                updateProgress(10, 'Preparing questions...');
+
+                const response = await fetch(`/api/review/generate-questions?session_id=${selectedSessionId}`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.status === 401) {
+                    localStorage.removeItem('token');
+                    window.location.href = '/login';
+                    return;
+                }
+
+                if (!response.ok) {
+                    const errorData = await response.json().catch(() => ({ detail: 'Failed to generate questions' }));
+                    throw new Error(errorData.detail || 'Failed to generate practice questions');
+                }
+
+                updateProgress(100, 'Questions ready!');
+                
+                const data = await response.json();
+                currentQuestions = data.questions || [];
+
+                if (currentQuestions.length === 0) {
+                    throw new Error('No questions were generated. Please try again.');
+                }
+
+                setTimeout(() => {
+                    document.getElementById('loading').classList.remove('active');
+                    displayQuestions();
+                    document.getElementById('quizContainer').classList.add('active');
+                    showSuccess(`Generated ${currentQuestions.length} practice questions!`);
+                }, 500);
+
+            } catch (error) {
+                showError(error.message || 'An error occurred while generating questions.');
+                document.getElementById('loading').classList.remove('active');
+                document.getElementById('generateQuestionsBtn').disabled = false;
+            }
+        });
+
+        function displayQuestions() {
+            const container = document.getElementById('questionsContainer');
+            container.innerHTML = '';
+
+            currentQuestions.forEach((question, index) => {
+                const questionCard = document.createElement('div');
+                questionCard.className = 'question-card';
+                questionCard.innerHTML = `
+                    <div class="question-number">Question ${index + 1} of ${currentQuestions.length}</div>
+                    <div class="question-text">${question.question}</div>
+                    <div class="answer-options">
+                        ${question.options.map((option, optIndex) => `
+                            <div class="answer-option" data-option="${optIndex}" onclick="selectAnswer(${index}, ${optIndex})">
+                                ${String.fromCharCode(65 + optIndex)}. ${option}
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+                container.appendChild(questionCard);
+            });
+        }
+
+        function selectAnswer(questionIndex, optionIndex) {
+            if (answersChecked) return;
+            
+            userAnswers[questionIndex] = optionIndex;
+            
+            // Update UI
+            const questionCard = document.querySelectorAll('.question-card')[questionIndex];
+            const options = questionCard.querySelectorAll('.answer-option');
+            options.forEach(opt => opt.classList.remove('selected'));
+            options[optionIndex].classList.add('selected');
+        }
+
+        window.selectAnswer = selectAnswer;
+
+        document.getElementById('checkAnswersBtn').addEventListener('click', () => {
+            if (answersChecked) return;
+
+            let correctCount = 0;
+            const totalQuestions = currentQuestions.length;
+
+            currentQuestions.forEach((question, index) => {
+                const questionCard = document.querySelectorAll('.question-card')[index];
+                const options = questionCard.querySelectorAll('.answer-option');
+                const userAnswer = userAnswers[index];
+                const correctAnswer = question.correct_answer;
+
+                options.forEach((opt, optIndex) => {
+                    if (optIndex === correctAnswer) {
+                        opt.classList.add('correct');
+                    } else if (optIndex === userAnswer && userAnswer !== correctAnswer) {
+                        opt.classList.add('incorrect');
+                    }
+                    opt.style.pointerEvents = 'none';
+                });
+
+                if (userAnswer === correctAnswer) {
+                    correctCount++;
+                }
+            });
+
+            answersChecked = true;
+            displayResults(correctCount, totalQuestions);
+        });
+
+        function displayResults(correct, total) {
+            const resultsDiv = document.getElementById('quizResults');
+            const percentage = Math.round((correct / total) * 100);
+            
+            resultsDiv.innerHTML = `
+                <div class="quiz-score">${correct} / ${total} (${percentage}%)</div>
+                <p>${percentage >= 80 ? 'Excellent work! 🎉' : percentage >= 60 ? 'Good job! Keep practicing.' : 'Keep studying! You\'ll get better.'}</p>
+            `;
+            resultsDiv.classList.add('active');
+        }
+
+        document.getElementById('resetQuizBtn').addEventListener('click', () => {
+            document.getElementById('quizContainer').classList.remove('active');
+            document.getElementById('quizResults').classList.remove('active');
+            currentQuestions = [];
+            userAnswers = {};
+            answersChecked = false;
+            selectedSessionId = null;
+            document.querySelectorAll('.lucidnote-item').forEach(item => {
+                item.classList.remove('selected');
+            });
+            document.getElementById('generateQuestionsBtn').disabled = true;
+        });
+
+        function updateProgress(percent, text) {
+            const progressBar = document.getElementById('progressBar');
+            const progressText = document.getElementById('progressText');
+            progressBar.style.width = percent + '%';
+            progressBar.textContent = percent + '%';
+            progressText.textContent = text;
+        }
+
+        function showError(message) {
+            const errorDiv = document.getElementById('error');
+            errorDiv.textContent = message;
+            errorDiv.classList.add('active');
+        }
+
+        function showSuccess(message) {
+            const successDiv = document.getElementById('success');
+            successDiv.textContent = message;
+            successDiv.classList.add('active');
+        }
+
+        // Hamburger menu toggle
+        const hamburgerMenu = document.getElementById('hamburgerMenu');
+        const navLinks = document.getElementById('navLinks');
+        
+        if (hamburgerMenu && navLinks) {
+            hamburgerMenu.addEventListener('click', function() {
+                hamburgerMenu.classList.toggle('active');
+                navLinks.classList.toggle('active');
+                const isExpanded = hamburgerMenu.classList.contains('active');
+                hamburgerMenu.setAttribute('aria-expanded', isExpanded);
+            });
+            
+            const navLinksItems = navLinks.querySelectorAll('a');
+            navLinksItems.forEach(link => {
+                link.addEventListener('click', function() {
+                    hamburgerMenu.classList.remove('active');
+                    navLinks.classList.remove('active');
+                    hamburgerMenu.setAttribute('aria-expanded', 'false');
+                });
+            });
+            
+            document.addEventListener('click', function(event) {
+                const isClickInsideNav = navLinks.contains(event.target) || hamburgerMenu.contains(event.target);
+                if (!isClickInsideNav && navLinks.classList.contains('active')) {
+                    hamburgerMenu.classList.remove('active');
+                    navLinks.classList.remove('active');
+                    hamburgerMenu.setAttribute('aria-expanded', 'false');
+                }
+            });
+        }
+    </script>
+    <footer style="text-align: center; padding: 2rem 1rem; margin-top: 3rem; color: #666; font-size: 0.9rem; border-top: 1px solid rgba(0,0,0,0.1);">
+        <div style="display: flex; justify-content: center; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 1rem;">
+            <a href="mailto:contact@lucidpie.com" style="color: #666; text-decoration: none; transition: color 0.3s;">Contact Us</a>
+            <a href="/privacy" style="color: #666; text-decoration: none; transition: color 0.3s;">Privacy Policy</a>
+            <a href="/terms" style="color: #666; text-decoration: none; transition: color 0.3s;">Terms of Service</a>
+        </div>
+        <p style="margin: 0; white-space: nowrap;">© 2025 Bentil Intelligent Systems LLC. All rights reserved.</p>
+    </footer>
+</body>
+</html>
+

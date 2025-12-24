@@ -197,7 +197,8 @@
                 <a href="/">Home</a>
                 <a href="/about">About</a>
                 <a href="/pricing">Pricing</a>
-                <a href="/generate">Generate</a>
+                <a href="/generate">LucidNotes</a>
+                <a href="/review">LucidReview</a>
                 <a href="/login" id="loginLink" style="display: none;">Login</a>
                 <a href="/signup" id="signupLink" style="display: none;">Sign Up</a>
                 <div class="profile-container" id="profileContainer" style="display: block;">
@@ -258,7 +259,7 @@
                     }
                 })();
             </script>
-            <p class="subtitle">Manage your account and generate cheatsheets</p>
+            <p class="subtitle">Manage your account and generate LucidNotes</p>
         </div>
         
         <div class="dashboard-grid">
@@ -278,7 +279,7 @@
                 <div class="account-info">
                     <p><strong>Email:</strong> <span id="userEmail">-</span></p>
                     <p><strong>Plan:</strong> <span id="userPlan">Free</span></p>
-                    <p><strong>Total Generated:</strong> <span id="totalGenerated">0</span> cheatsheets</p>
+                    <p><strong>Total Generated:</strong> <span id="totalGenerated">0</span> LucidNotes</p>
                 </div>
             </div>
         </div>
@@ -287,7 +288,7 @@
         <div class="dashboard-card" id="generationHistoryCard">
             <h3 class="section-title">Generation History</h3>
             <div id="generationHistory">
-                <p style="color: #666; text-align: center; padding: 2rem 0;">No generation history yet. <a href="/generate" style="color: #000000; text-decoration: underline;">Generate your first cheatsheet</a> to get started!</p>
+                <p style="color: #666; text-align: center; padding: 2rem 0;">No generation history yet. <a href="/generate" style="color: #000000; text-decoration: underline;">Generate your first LucidNotes</a> to get started!</p>
             </div>
             <div id="generationHistoryPagination" style="display: none; margin-top: 1.5rem; display: flex; justify-content: center; align-items: center; gap: 1rem; flex-wrap: wrap;">
                 <button id="prevPageBtn" class="pagination-btn" onclick="changePage(-1)" disabled style="padding: 0.5rem 1rem; background: transparent; border: 2px solid #000000; border-radius: 6px; color: #000000; font-weight: 500; cursor: pointer; transition: all 0.2s;">Previous</button>
@@ -776,7 +777,7 @@
                     currentPage = 1; // Reset to first page
                     displayGenerationHistoryPage();
                 } else {
-                    historyDiv.innerHTML = '<p style="color: #666; text-align: center; padding: 2rem 0;">No generation history yet. <a href="/generate" style="color: #000000; text-decoration: underline;">Generate your first cheatsheet</a> to get started!</p>';
+                    historyDiv.innerHTML = '<p style="color: #666; text-align: center; padding: 2rem 0;">No generation history yet. <a href="/generate" style="color: #000000; text-decoration: underline;">Generate your first LucidNotes</a> to get started!</p>';
                     paginationDiv.style.display = 'none';
                 }
             } catch (error) {

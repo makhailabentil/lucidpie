@@ -5,6 +5,7 @@ Uses OpenAI for parsing and Anthropic Claude for generation (configurable).
 
 import os
 import base64
+import json
 from typing import List, Dict, Optional
 from pathlib import Path
 
@@ -1702,4 +1703,100 @@ IMPORTANT: Generate the COMPLETE LaTeX document with enough content to fill ALL 
         result = re.sub(r'\\begin\{document\}\s*\n\s*\n\s*\n+', '\\begin{document}\n\\begin{multicols}{2}\n\n', result, flags=re.MULTILINE)
         
         return result
+
+    def generate_practice_questions(self, content: str, num_questions: int = 10) -> List[Dict]:
+        """
+        Generate practice questions from content.
+        
+        Args:
+            content: Text content from LucidNotes
+            num_questions: Number of questions to generate (default: 10)
+            
+        Returns:
+            List of question dictionaries with question, options, and correct_answer
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        try:
+            # Truncate content if too long (keep first 8000 chars to leave room for prompt)
+            if len(content) > 8000:
+                content = content[:8000] + "..."
+            
+            prompt = f"""Generate {num_questions} multiple-choice practice questions based on the following study material content.
+
+Content:
+{content}
+
+Requirements:
+1. Create {num_questions} high-quality multiple-choice questions
+2. Each question should test understanding of key concepts from the content
+3. Each question should have exactly 4 answer options (A, B, C, D)
+4. Mark the correct answer clearly
+5. Questions should vary in difficulty (some easy, some medium, some challenging)
+6. Focus on important concepts, definitions, relationships, and applications
+
+Output format (JSON array):
+[
+  {{
+    "question": "Question text here?",
+    "options": ["Option A", "Option B", "Option C", "Option D"],
+    "correct_answer": 0
+  }},
+  ...
+]
+
+Where correct_answer is the index (0-3) of the correct option.
+Return ONLY valid JSON, no other text."""
+
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are an expert educator creating practice questions for students. Generate high-quality multiple-choice questions that test understanding of the material."
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ],
+                max_tokens=4000,
+                temperature=0.7
+            )
+            
+            response_text = response.choices[0].message.content.strip()
+            
+            # Clean up response (remove markdown code blocks if present)
+            if response_text.startswith("```json"):
+                response_text = response_text[7:]
+            if response_text.startswith("```"):
+                response_text = response_text[3:]
+            if response_text.endswith("```"):
+                response_text = response_text[:-3]
+            response_text = response_text.strip()
+            
+            # Parse JSON
+            questions = json.loads(response_text)
+            
+            # Validate questions structure
+            validated_questions = []
+            for q in questions:
+                if isinstance(q, dict) and "question" in q and "options" in q and "correct_answer" in q:
+                    if len(q["options"]) == 4 and 0 <= q["correct_answer"] < 4:
+                        validated_questions.append(q)
+            
+            if len(validated_questions) == 0:
+                raise ValueError("No valid questions were generated")
+            
+            print(f"✓ Generated {len(validated_questions)} practice questions")
+            return validated_questions
+            
+        except json.JSONDecodeError as e:
+            print(f"⚠ JSON decode error: {e}")
+            print(f"Response text: {response_text[:500]}")
+            raise ValueError(f"Failed to parse questions: {str(e)}")
+        except Exception as e:
+            print(f"⚠ Error generating practice questions: {e}")
+            raise ValueError(f"Failed to generate practice questions: {str(e)}")
 
