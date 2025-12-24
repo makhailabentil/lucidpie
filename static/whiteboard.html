@@ -1134,11 +1134,35 @@
                 }
                 
                 if (!response.ok) {
-                    const error = await response.json();
-                    throw new Error(error.detail || 'Failed to get response');
+                    // Try to parse as JSON, but handle HTML error pages
+                    let errorMessage = `Server error (${response.status})`;
+                    try {
+                        const contentType = response.headers.get('content-type');
+                        if (contentType && contentType.includes('application/json')) {
+                            const error = await response.json();
+                            errorMessage = error.detail || error.message || errorMessage;
+                        } else {
+                            // If it's HTML (like a 502 error page), just use status
+                            errorMessage = `Server error: ${response.status} ${response.statusText}`;
+                        }
+                    } catch (e) {
+                        errorMessage = `Server error: ${response.status} ${response.statusText}`;
+                    }
+                    throw new Error(errorMessage);
                 }
                 
-                const data = await response.json();
+                // Parse response as JSON
+                let data;
+                try {
+                    const contentType = response.headers.get('content-type');
+                    if (contentType && contentType.includes('application/json')) {
+                        data = await response.json();
+                    } else {
+                        throw new Error('Server returned non-JSON response');
+                    }
+                } catch (e) {
+                    throw new Error('Failed to parse server response. Please try again.');
+                }
                 
                 // Update conversation history
                 conversationHistory.push({
