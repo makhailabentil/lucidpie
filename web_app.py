@@ -425,6 +425,24 @@ async def draft_page():
         }
     )
 
+@app.get("/studio")
+async def studio_page():
+    """Serve the studio page."""
+    # ALWAYS read file directly - never use cache
+    html_path = _static_dir / "studio.html"
+    if html_path.exists():
+        html_content = html_path.read_text(encoding="utf-8")
+    else:
+        html_content = "<html><body><h1>Error: studio.html not found</h1></body></html>"
+    return HTMLResponse(
+        content=html_content,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0"
+        }
+    )
+
 @app.get("/dashboard")
 async def dashboard_page():
     """Serve the dashboard page."""
@@ -2242,6 +2260,155 @@ async def download_draft(
         print(f"Error downloading draft: {str(e)}")
         print(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"Error downloading draft: {str(e)}")
+
+
+@app.post("/api/studio/chat")
+async def studio_chat(
+    question: str = Form(...),
+    session_ids: Optional[str] = Form(None),
+    conversation_history: Optional[str] = Form(None),
+    authorization: Optional[str] = Header(None)
+):
+    """Interactive chat with documents - answer questions based on LucidNotes or uploaded files."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    try:
+        # Parse conversation history
+        history = []
+        if conversation_history:
+            try:
+                history = json.loads(conversation_history)
+            except:
+                history = []
+        
+        # Get document content from selected LucidNotes
+        document_content = ""
+        if session_ids:
+            session_id_list = [s.strip() for s in session_ids.split(",") if s.strip()]
+            all_content = []
+            
+            for session_id in session_id_list:
+                generation = get_generation_by_session_id(session_id)
+                if not generation or generation.get("user_id") != user_id:
+                    continue
+                
+                # Read the generated content
+                output_file = OUTPUT_DIR / f"{session_id}.txt"
+                if output_file.exists():
+                    with open(output_file, 'r', encoding='utf-8') as f:
+                        content = f.read()
+                        all_content.append(f"=== {generation.get('title', 'LucidNotes')} ===\n{content}\n")
+            
+            document_content = "\n\n".join(all_content)
+        
+        if not document_content:
+            raise HTTPException(status_code=400, detail="No document content available. Please select LucidNotes or upload files.")
+        
+        # Initialize processor and get chat response
+        processor = OpenAIProcessor()
+        result = processor.chat_with_documents(
+            user_question=question,
+            document_content=document_content,
+            conversation_history=history
+        )
+        
+        return JSONResponse({
+            "answer": result["answer"],
+            "sources": result.get("sources", "Based on your documents")
+        })
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error in studio chat: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error processing chat: {str(e)}")
+
+
+@app.post("/api/studio/chat-with-files")
+async def studio_chat_with_files(
+    question: str = Form(...),
+    conversation_history: Optional[str] = Form(None),
+    files: List[UploadFile] = File(...),
+    authorization: Optional[str] = Header(None)
+):
+    """Interactive chat with directly uploaded files."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    try:
+        # Parse conversation history
+        history = []
+        if conversation_history:
+            try:
+                history = json.loads(conversation_history)
+            except:
+                history = []
+        
+        # Process uploaded files
+        all_content = []
+        processor = OpenAIProcessor()
+        
+        for file in files:
+            # Save uploaded file temporarily
+            file_ext = Path(file.filename).suffix.lower()
+            with tempfile.NamedTemporaryFile(delete=False, suffix=file_ext) as tmp_file:
+                shutil.copyfileobj(file.file, tmp_file)
+                tmp_path = tmp_file.name
+            
+            try:
+                # Parse file
+                parsed = processor.parse_file(tmp_path)
+                content = parsed.get('text', '')
+                if content:
+                    all_content.append(f"=== {file.filename} ===\n{content}\n")
+            except Exception as e:
+                print(f"Error parsing file {file.filename}: {e}")
+            finally:
+                # Clean up temp file
+                if os.path.exists(tmp_path):
+                    os.unlink(tmp_path)
+        
+        if not all_content:
+            raise HTTPException(status_code=400, detail="Could not extract content from uploaded files.")
+        
+        document_content = "\n\n".join(all_content)
+        
+        # Get chat response
+        result = processor.chat_with_documents(
+            user_question=question,
+            document_content=document_content,
+            conversation_history=history
+        )
+        
+        return JSONResponse({
+            "answer": result["answer"],
+            "sources": result.get("sources", "Based on your uploaded files")
+        })
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error in studio chat with files: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error processing chat: {str(e)}")
 
 
 @app.get("/api/books/search")

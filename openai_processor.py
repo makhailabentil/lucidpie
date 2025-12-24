@@ -2060,3 +2060,86 @@ Write the complete draft now. Do not include meta-commentary - just write the ac
             print(f"⚠ Error generating academic draft: {e}")
             raise ValueError(f"Failed to generate academic draft: {str(e)}")
 
+    def chat_with_documents(
+        self,
+        user_question: str,
+        document_content: str,
+        conversation_history: Optional[List[Dict[str, str]]] = None
+    ) -> Dict[str, str]:
+        """
+        Interactive chat with documents - answer questions based on document content.
+        
+        Args:
+            user_question: The user's question
+            document_content: The content from documents to reference
+            conversation_history: Previous messages in the conversation (optional)
+            
+        Returns:
+            Dictionary with 'answer' and 'sources' (if applicable)
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        system_prompt = """You are an intelligent learning assistant helping students understand their study materials through interactive conversation.
+
+Your role:
+- Answer questions based EXCLUSIVELY on the provided document content
+- Explain concepts clearly and in a way that promotes understanding
+- Break down complex ideas into digestible parts
+- Use examples and analogies when helpful
+- If information isn't in the documents, say so clearly
+- Encourage deeper thinking by asking follow-up questions when appropriate
+- Be conversational, friendly, and supportive
+- Help students connect concepts and see the bigger picture
+
+Guidelines:
+- Always ground your answers in the provided document content
+- If asked about something not in the documents, acknowledge this
+- Use clear, accessible language while maintaining accuracy
+- Structure longer explanations with clear organization
+- Be encouraging and help build the student's confidence
+- When appropriate, suggest related topics or concepts they might want to explore"""
+
+        # Build conversation context
+        messages = [{"role": "system", "content": system_prompt}]
+        
+        # Add conversation history if provided
+        if conversation_history:
+            for msg in conversation_history:
+                if msg.get("role") in ["user", "assistant"]:
+                    messages.append({
+                        "role": msg["role"],
+                        "content": msg["content"]
+                    })
+        
+        # Add document context and current question
+        context_message = f"""Document Content:
+{document_content}
+
+User Question: {user_question}
+
+Please answer the user's question based on the document content above. If the question requires information not present in the documents, clearly state that. Provide a helpful, clear, and educational response."""
+        
+        messages.append({"role": "user", "content": context_message})
+        
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=messages,
+                max_tokens=2000,
+                temperature=0.7
+            )
+            
+            answer = response.choices[0].message.content.strip()
+            answer = self._clean_ai_artifacts(answer)
+            
+            print(f"✓ Generated chat response ({len(answer)} characters)")
+            return {
+                "answer": answer,
+                "sources": "Based on your uploaded documents"
+            }
+            
+        except Exception as e:
+            print(f"⚠ Error in chat_with_documents: {e}")
+            raise ValueError(f"Failed to generate chat response: {str(e)}")
+
