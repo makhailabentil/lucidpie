@@ -1781,13 +1781,14 @@ async def generate_practice_questions(
         from lucidpie.openai_processor import OpenAIProcessor
         processor = OpenAIProcessor()
         
-        # Generate practice questions using AI
-        questions = processor.generate_practice_questions(text_content)
+        # Generate practice questions using AI (25 questions for comprehensive coverage)
+        questions = processor.generate_practice_questions(text_content, num_questions=25)
         
         return JSONResponse({
             "questions": questions,
             "session_id": session_id,
-            "title": generation.get("title", "LucidNotes")
+            "title": generation.get("title", "LucidNotes"),
+            "content": text_content  # Include content for short answer evaluation
         })
         
     except HTTPException:
@@ -1797,6 +1798,82 @@ async def generate_practice_questions(
         print(f"Error generating practice questions: {str(e)}")
         print(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"Error generating practice questions: {str(e)}")
+
+
+@app.post("/api/review/evaluate-answer")
+async def evaluate_short_answer(
+    session_id: str = Form(...),
+    question: str = Form(...),
+    user_answer: str = Form(...),
+    question_index: int = Form(...),
+    authorization: Optional[str] = Header(None)
+):
+    """Evaluate a short answer response and provide AI feedback."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    email = payload["email"]
+    
+    # Get user from database
+    user = find_user_by_email(email)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    # Get the generation by session_id
+    generation = get_generation_by_session_id(db_user_id, session_id)
+    if not generation:
+        raise HTTPException(status_code=404, detail="LucidNotes not found")
+    
+    # Check if user owns this generation
+    if generation.get("user_id") != db_user_id:
+        raise HTTPException(status_code=403, detail="You don't have permission to access this LucidNotes")
+    
+    try:
+        # Get LaTeX content from generation
+        latex_content = generation.get("latex_content")
+        if not latex_content:
+            output_file = generation.get("output_file")
+            if output_file and Path(output_file).exists():
+                with open(output_file, 'r', encoding='utf-8') as f:
+                    latex_content = f.read()
+        
+        if not latex_content:
+            raise HTTPException(status_code=400, detail="LucidNotes content not available.")
+        
+        # Extract text content from LaTeX
+        import re
+        text_content = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', latex_content)
+        text_content = re.sub(r'\\begin\{[^\}]+\}.*?\\end\{[^\}]+\}', '', text_content, flags=re.DOTALL)
+        text_content = re.sub(r'\{|\}', '', text_content)
+        text_content = re.sub(r'\s+', ' ', text_content).strip()
+        
+        # Use OpenAI processor to evaluate answer
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        
+        # Evaluate the short answer
+        evaluation = processor.evaluate_short_answer(question, user_answer, text_content)
+        
+        return JSONResponse({
+            "evaluation": evaluation,
+            "question_index": question_index
+        })
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error evaluating short answer: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error evaluating answer: {str(e)}")
 
 
 @app.get("/api/books/search")

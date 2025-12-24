@@ -365,6 +365,54 @@
             background: rgba(239, 68, 68, 0.1);
         }
         
+        .short-answer-input {
+            width: 100%;
+            padding: 0.75rem;
+            border: 2px solid #666666;
+            border-radius: 6px;
+            font-size: 1rem;
+            font-family: inherit;
+            resize: vertical;
+            background: #ffffff;
+            color: #000000;
+            box-sizing: border-box;
+        }
+        
+        .short-answer-input:focus {
+            outline: none;
+            border-color: #000000;
+        }
+        
+        .btn-evaluate {
+            background: #000000 !important;
+            color: #ffffff !important;
+            border: 2px solid #000000 !important;
+            border-radius: 6px !important;
+            padding: 0.75rem 1.5rem !important;
+            font-size: 0.95rem !important;
+            font-weight: 600 !important;
+            cursor: pointer !important;
+            transition: all 0.3s !important;
+        }
+        
+        .btn-evaluate:hover:not(:disabled) {
+            background: #333333 !important;
+            border-color: #333333 !important;
+        }
+        
+        .btn-evaluate:disabled {
+            background: #666666 !important;
+            cursor: wait !important;
+        }
+        
+        .feedback-container {
+            color: #000000 !important;
+        }
+        
+        .feedback-container * {
+            color: #000000 !important;
+        }
+        
         .quiz-controls {
             display: flex;
             gap: 1rem;
@@ -485,6 +533,8 @@
         let currentQuestions = [];
         let userAnswers = {};
         let answersChecked = false;
+        let contentForEvaluation = null;
+        let shortAnswerEvaluations = {};
 
         async function validateTokenOnLoad() {
             const token = localStorage.getItem('token');
@@ -646,6 +696,7 @@
                 
                 const data = await response.json();
                 currentQuestions = data.questions || [];
+                contentForEvaluation = data.content || null;
 
                 if (currentQuestions.length === 0) {
                     throw new Error('No questions were generated. Please try again.');
@@ -655,7 +706,9 @@
                     document.getElementById('loading').classList.remove('active');
                     displayQuestions();
                     document.getElementById('quizContainer').classList.add('active');
-                    showSuccess(`Generated ${currentQuestions.length} practice questions!`);
+                    const mcCount = currentQuestions.filter(q => q.type === 'multiple_choice').length;
+                    const saCount = currentQuestions.filter(q => q.type === 'short_answer').length;
+                    showSuccess(`Generated ${currentQuestions.length} practice questions! (${mcCount} multiple choice, ${saCount} short answer)`);
                 }, 500);
 
             } catch (error) {
@@ -672,17 +725,38 @@
             currentQuestions.forEach((question, index) => {
                 const questionCard = document.createElement('div');
                 questionCard.className = 'question-card';
-                questionCard.innerHTML = `
-                    <div class="question-number">Question ${index + 1} of ${currentQuestions.length}</div>
-                    <div class="question-text">${question.question}</div>
-                    <div class="answer-options">
-                        ${question.options.map((option, optIndex) => `
-                            <div class="answer-option" data-option="${optIndex}" onclick="selectAnswer(${index}, ${optIndex})">
-                                ${String.fromCharCode(65 + optIndex)}. ${option}
-                            </div>
-                        `).join('')}
-                    </div>
-                `;
+                questionCard.dataset.questionIndex = index;
+                
+                if (question.type === 'multiple_choice') {
+                    questionCard.innerHTML = `
+                        <div class="question-number">Question ${index + 1} of ${currentQuestions.length} (Multiple Choice)</div>
+                        <div class="question-text">${question.question}</div>
+                        <div class="answer-options">
+                            ${question.options.map((option, optIndex) => `
+                                <div class="answer-option" data-option="${optIndex}" onclick="selectAnswer(${index}, ${optIndex})">
+                                    ${String.fromCharCode(65 + optIndex)}. ${option}
+                                </div>
+                            `).join('')}
+                        </div>
+                    `;
+                } else if (question.type === 'short_answer') {
+                    questionCard.innerHTML = `
+                        <div class="question-number">Question ${index + 1} of ${currentQuestions.length} (Short Answer)</div>
+                        <div class="question-text">${question.question}</div>
+                        <textarea 
+                            id="shortAnswer_${index}" 
+                            class="short-answer-input" 
+                            placeholder="Type your answer here (2-4 sentences recommended)..."
+                            rows="4"
+                            oninput="updateShortAnswer(${index}, this.value)"
+                        >${userAnswers[index] || ''}</textarea>
+                        <button class="btn-evaluate" onclick="evaluateShortAnswer(${index})" style="margin-top: 0.75rem; padding: 0.75rem 1.5rem; font-size: 0.95rem; width: auto;">
+                            Get AI Feedback
+                        </button>
+                        <div id="feedback_${index}" class="feedback-container" style="display: none; margin-top: 1rem; padding: 1rem; background: #f5f5f5; border-radius: 6px; border-left: 4px solid #000000;"></div>
+                    `;
+                }
+                
                 container.appendChild(questionCard);
             });
         }
@@ -693,52 +767,190 @@
             userAnswers[questionIndex] = optionIndex;
             
             // Update UI
-            const questionCard = document.querySelectorAll('.question-card')[questionIndex];
-            const options = questionCard.querySelectorAll('.answer-option');
-            options.forEach(opt => opt.classList.remove('selected'));
-            options[optionIndex].classList.add('selected');
+            const questionCard = document.querySelector(`.question-card[data-question-index="${questionIndex}"]`);
+            if (questionCard) {
+                const options = questionCard.querySelectorAll('.answer-option');
+                options.forEach(opt => opt.classList.remove('selected'));
+                if (options[optionIndex]) {
+                    options[optionIndex].classList.add('selected');
+                }
+            }
+        }
+
+        function updateShortAnswer(questionIndex, value) {
+            userAnswers[questionIndex] = value;
         }
 
         window.selectAnswer = selectAnswer;
+        window.updateShortAnswer = updateShortAnswer;
+
+        async function evaluateShortAnswer(questionIndex) {
+            const question = currentQuestions[questionIndex];
+            if (!question || question.type !== 'short_answer') return;
+
+            const userAnswer = userAnswers[questionIndex] || '';
+            if (!userAnswer.trim()) {
+                showError('Please enter an answer before requesting feedback.');
+                return;
+            }
+
+            const token = localStorage.getItem('token');
+            if (!token) {
+                showError('Please log in to get feedback.');
+                return;
+            }
+
+            const evaluateBtn = document.querySelector(`#shortAnswer_${questionIndex}`).nextElementSibling;
+            const originalText = evaluateBtn.textContent;
+            evaluateBtn.disabled = true;
+            evaluateBtn.textContent = 'Evaluating...';
+
+            const feedbackDiv = document.getElementById(`feedback_${questionIndex}`);
+            feedbackDiv.style.display = 'block';
+            feedbackDiv.innerHTML = '<p>Getting AI feedback...</p>';
+
+            try {
+                const formData = new FormData();
+                formData.append('session_id', selectedSessionId);
+                formData.append('question', question.question);
+                formData.append('user_answer', userAnswer);
+                formData.append('question_index', questionIndex);
+
+                const response = await fetch('/api/review/evaluate-answer', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formData
+                });
+
+                if (response.status === 401) {
+                    localStorage.removeItem('token');
+                    window.location.href = '/login';
+                    return;
+                }
+
+                if (!response.ok) {
+                    const errorData = await response.json().catch(() => ({ detail: 'Failed to evaluate answer' }));
+                    throw new Error(errorData.detail || 'Failed to evaluate answer');
+                }
+
+                const data = await response.json();
+                const evaluation = data.evaluation;
+                shortAnswerEvaluations[questionIndex] = evaluation;
+
+                // Display feedback
+                let feedbackHTML = `
+                    <div style="margin-bottom: 1rem;">
+                        <div style="font-size: 1.5rem; font-weight: 700; color: #000000; margin-bottom: 0.5rem;">
+                            Score: ${evaluation.score}/100
+                        </div>
+                        <div style="color: #000000; line-height: 1.6;">
+                            ${evaluation.feedback || ''}
+                        </div>
+                    </div>
+                `;
+
+                if (evaluation.strengths && evaluation.strengths.length > 0) {
+                    feedbackHTML += `
+                        <div style="margin-top: 1rem; padding: 0.75rem; background: rgba(34, 197, 94, 0.1); border-radius: 6px; border-left: 3px solid #22c55e;">
+                            <strong style="color: #16a34a;">✓ Strengths:</strong>
+                            <ul style="margin: 0.5rem 0 0 0; padding-left: 1.5rem; color: #000000;">
+                                ${evaluation.strengths.map(s => `<li>${s}</li>`).join('')}
+                            </ul>
+                        </div>
+                    `;
+                }
+
+                if (evaluation.improvements && evaluation.improvements.length > 0) {
+                    feedbackHTML += `
+                        <div style="margin-top: 1rem; padding: 0.75rem; background: rgba(59, 130, 246, 0.1); border-radius: 6px; border-left: 3px solid #3b82f6;">
+                            <strong style="color: #2563eb;">💡 Improvements:</strong>
+                            <ul style="margin: 0.5rem 0 0 0; padding-left: 1.5rem; color: #000000;">
+                                ${evaluation.improvements.map(i => `<li>${i}</li>`).join('')}
+                            </ul>
+                        </div>
+                    `;
+                }
+
+                if (evaluation.deeper_insights) {
+                    feedbackHTML += `
+                        <div style="margin-top: 1rem; padding: 0.75rem; background: rgba(147, 51, 234, 0.1); border-radius: 6px; border-left: 3px solid #9333ea;">
+                            <strong style="color: #7e22ce;">🧠 Deeper Insights:</strong>
+                            <p style="margin: 0.5rem 0 0 0; color: #000000; line-height: 1.6;">
+                                ${evaluation.deeper_insights}
+                            </p>
+                        </div>
+                    `;
+                }
+
+                feedbackDiv.innerHTML = feedbackHTML;
+
+            } catch (error) {
+                feedbackDiv.innerHTML = `<p style="color: #ef4444;">Error: ${error.message}</p>`;
+            } finally {
+                evaluateBtn.disabled = false;
+                evaluateBtn.textContent = originalText;
+            }
+        }
+
+        window.evaluateShortAnswer = evaluateShortAnswer;
 
         document.getElementById('checkAnswersBtn').addEventListener('click', () => {
             if (answersChecked) return;
 
             let correctCount = 0;
-            const totalQuestions = currentQuestions.length;
+            let totalMCQuestions = 0;
 
             currentQuestions.forEach((question, index) => {
-                const questionCard = document.querySelectorAll('.question-card')[index];
-                const options = questionCard.querySelectorAll('.answer-option');
-                const userAnswer = userAnswers[index];
-                const correctAnswer = question.correct_answer;
+                if (question.type === 'multiple_choice') {
+                    totalMCQuestions++;
+                    const questionCard = document.querySelector(`.question-card[data-question-index="${index}"]`);
+                    if (questionCard) {
+                        const options = questionCard.querySelectorAll('.answer-option');
+                        const userAnswer = userAnswers[index];
+                        const correctAnswer = question.correct_answer;
 
-                options.forEach((opt, optIndex) => {
-                    if (optIndex === correctAnswer) {
-                        opt.classList.add('correct');
-                    } else if (optIndex === userAnswer && userAnswer !== correctAnswer) {
-                        opt.classList.add('incorrect');
+                        options.forEach((opt, optIndex) => {
+                            if (optIndex === correctAnswer) {
+                                opt.classList.add('correct');
+                            } else if (optIndex === userAnswer && userAnswer !== correctAnswer) {
+                                opt.classList.add('incorrect');
+                            }
+                            opt.style.pointerEvents = 'none';
+                        });
+
+                        if (userAnswer === correctAnswer) {
+                            correctCount++;
+                        }
                     }
-                    opt.style.pointerEvents = 'none';
-                });
-
-                if (userAnswer === correctAnswer) {
-                    correctCount++;
                 }
             });
 
             answersChecked = true;
-            displayResults(correctCount, totalQuestions);
+            if (totalMCQuestions > 0) {
+                displayResults(correctCount, totalMCQuestions, currentQuestions.length);
+            } else {
+                showSuccess('Review your short answer feedback above!');
+            }
         });
 
-        function displayResults(correct, total) {
+        function displayResults(correct, totalMC, totalQuestions) {
             const resultsDiv = document.getElementById('quizResults');
-            const percentage = Math.round((correct / total) * 100);
+            const percentage = Math.round((correct / totalMC) * 100);
+            const saCount = totalQuestions - totalMC;
             
-            resultsDiv.innerHTML = `
-                <div class="quiz-score">${correct} / ${total} (${percentage}%)</div>
+            let resultsHTML = `
+                <div class="quiz-score">${correct} / ${totalMC} Multiple Choice (${percentage}%)</div>
                 <p>${percentage >= 80 ? 'Excellent work! 🎉' : percentage >= 60 ? 'Good job! Keep practicing.' : 'Keep studying! You\'ll get better.'}</p>
             `;
+            
+            if (saCount > 0) {
+                const evaluatedCount = Object.keys(shortAnswerEvaluations).length;
+                resultsHTML += `<p style="margin-top: 1rem;">${evaluatedCount} of ${saCount} short answer questions evaluated. Check feedback above for detailed insights!</p>`;
+            }
+            
+            resultsDiv.innerHTML = resultsHTML;
             resultsDiv.classList.add('active');
         }
 
@@ -748,6 +960,8 @@
             currentQuestions = [];
             userAnswers = {};
             answersChecked = false;
+            shortAnswerEvaluations = {};
+            contentForEvaluation = null;
             selectedSessionId = null;
             document.querySelectorAll('.lucidnote-item').forEach(item => {
                 item.classList.remove('selected');

@@ -1704,49 +1704,69 @@ IMPORTANT: Generate the COMPLETE LaTeX document with enough content to fill ALL 
         
         return result
 
-    def generate_practice_questions(self, content: str, num_questions: int = 10) -> List[Dict]:
+    def generate_practice_questions(self, content: str, num_questions: int = 25) -> List[Dict]:
         """
-        Generate practice questions from content.
+        Generate comprehensive practice questions from content.
+        Includes both multiple-choice and short-answer questions.
         
         Args:
             content: Text content from LucidNotes
-            num_questions: Number of questions to generate (default: 10)
+            num_questions: Total number of questions to generate (default: 25)
             
         Returns:
-            List of question dictionaries with question, options, and correct_answer
+            List of question dictionaries with type, question, and answer info
         """
         if not self.client:
             raise ValueError("OpenAI client not initialized")
         
         try:
-            # Truncate content if too long (keep first 8000 chars to leave room for prompt)
-            if len(content) > 8000:
-                content = content[:8000] + "..."
+            # Use more content for comprehensive questions (keep first 12000 chars)
+            content_for_questions = content[:12000] if len(content) > 12000 else content
             
-            prompt = f"""Generate {num_questions} multiple-choice practice questions based on the following study material content.
+            # Calculate mix: ~60% multiple choice, ~40% short answer
+            num_mc = int(num_questions * 0.6)
+            num_short = num_questions - num_mc
+            
+            prompt = f"""Generate {num_questions} comprehensive practice questions based on the following study material content.
 
 Content:
-{content}
+{content_for_questions}
 
 Requirements:
-1. Create {num_questions} high-quality multiple-choice questions
-2. Each question should test understanding of key concepts from the content
-3. Each question should have exactly 4 answer options (A, B, C, D)
-4. Mark the correct answer clearly
-5. Questions should vary in difficulty (some easy, some medium, some challenging)
-6. Focus on important concepts, definitions, relationships, and applications
+1. Create {num_mc} multiple-choice questions and {num_short} short-answer questions
+2. Questions should comprehensively cover ALL major topics, concepts, and themes from the content
+3. Multiple-choice questions:
+   - Each should have exactly 4 answer options (A, B, C, D)
+   - Mark the correct answer clearly
+   - Vary in difficulty (easy, medium, challenging)
+   - Test definitions, relationships, applications, and conceptual understanding
+4. Short-answer questions:
+   - Should require 2-4 sentence answers
+   - Test deeper understanding, explanations, comparisons, and analysis
+   - Should cover different aspects than the multiple-choice questions
+5. Ensure questions cover the ENTIRE content comprehensively - don't focus on just one section
+6. Mix question types throughout (don't group all MC together)
 
 Output format (JSON array):
 [
   {{
+    "type": "multiple_choice",
     "question": "Question text here?",
     "options": ["Option A", "Option B", "Option C", "Option D"],
     "correct_answer": 0
   }},
+  {{
+    "type": "short_answer",
+    "question": "Explain or describe...",
+    "sample_answer": "A good answer would include..."
+  }},
   ...
 ]
 
-Where correct_answer is the index (0-3) of the correct option.
+Where:
+- type is either "multiple_choice" or "short_answer"
+- For multiple_choice: correct_answer is the index (0-3) of the correct option
+- For short_answer: sample_answer provides guidance on what a good answer should include
 Return ONLY valid JSON, no other text."""
 
             response = self.client.chat.completions.create(
@@ -1754,14 +1774,14 @@ Return ONLY valid JSON, no other text."""
                 messages=[
                     {
                         "role": "system",
-                        "content": "You are an expert educator creating practice questions for students. Generate high-quality multiple-choice questions that test understanding of the material."
+                        "content": "You are an expert educator creating comprehensive practice questions for students. Generate high-quality questions that thoroughly test understanding across all topics in the material."
                     },
                     {
                         "role": "user",
                         "content": prompt
                     }
                 ],
-                max_tokens=4000,
+                max_tokens=8000,
                 temperature=0.7
             )
             
@@ -1782,14 +1802,22 @@ Return ONLY valid JSON, no other text."""
             # Validate questions structure
             validated_questions = []
             for q in questions:
-                if isinstance(q, dict) and "question" in q and "options" in q and "correct_answer" in q:
-                    if len(q["options"]) == 4 and 0 <= q["correct_answer"] < 4:
+                if not isinstance(q, dict) or "type" not in q or "question" not in q:
+                    continue
+                
+                q_type = q.get("type")
+                if q_type == "multiple_choice":
+                    if "options" in q and "correct_answer" in q:
+                        if len(q["options"]) == 4 and 0 <= q["correct_answer"] < 4:
+                            validated_questions.append(q)
+                elif q_type == "short_answer":
+                    if "sample_answer" in q:
                         validated_questions.append(q)
             
             if len(validated_questions) == 0:
                 raise ValueError("No valid questions were generated")
             
-            print(f"✓ Generated {len(validated_questions)} practice questions")
+            print(f"✓ Generated {len(validated_questions)} practice questions ({sum(1 for q in validated_questions if q.get('type') == 'multiple_choice')} MC, {sum(1 for q in validated_questions if q.get('type') == 'short_answer')} SA)")
             return validated_questions
             
         except json.JSONDecodeError as e:
@@ -1799,4 +1827,119 @@ Return ONLY valid JSON, no other text."""
         except Exception as e:
             print(f"⚠ Error generating practice questions: {e}")
             raise ValueError(f"Failed to generate practice questions: {str(e)}")
+
+    def evaluate_short_answer(self, question: str, user_answer: str, content: str, sample_answer: str = None) -> Dict:
+        """
+        Evaluate a short answer response and provide AI feedback.
+        
+        Args:
+            question: The question that was asked
+            user_answer: The user's answer
+            content: The original LucidNotes content for context
+            sample_answer: Optional sample answer for guidance
+            
+        Returns:
+            Dictionary with score, feedback, and suggestions
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        try:
+            # Use gpt-4o-mini for evaluation (cost-effective and good quality for feedback)
+            eval_model = 'gpt-4o-mini'
+            
+            # Truncate content if needed
+            content_for_eval = content[:10000] if len(content) > 10000 else content
+            
+            prompt = f"""You are an expert educator providing feedback on student answers. Evaluate the following short-answer response.
+
+Question: {question}
+
+Student's Answer: {user_answer}
+
+Study Material Context:
+{content_for_eval}
+
+{f'Sample Answer (for reference): {sample_answer}' if sample_answer else ''}
+
+Provide comprehensive feedback:
+1. Assess accuracy and completeness (0-100 score)
+2. Identify what the student got right
+3. Point out any misconceptions or gaps
+4. Provide constructive feedback
+5. Suggest improvements or additional points to consider
+6. Expand on the topic to help the student gain deeper understanding (even beyond what's in the study material if relevant)
+
+Output format (JSON):
+{{
+    "score": 85,
+    "feedback": "Your answer correctly identifies... However, you missed...",
+    "strengths": ["Point 1", "Point 2"],
+    "improvements": ["Suggestion 1", "Suggestion 2"],
+    "deeper_insights": "Additional context and deeper understanding..."
+}}
+
+Return ONLY valid JSON, no other text."""
+
+            response = self.client.chat.completions.create(
+                model=eval_model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are an expert educator providing detailed, constructive feedback on student answers. Help students understand not just what they got right or wrong, but why, and help them develop deeper understanding."
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ],
+                max_tokens=1500,
+                temperature=0.3
+            )
+            
+            response_text = response.choices[0].message.content.strip()
+            
+            # Clean up response
+            if response_text.startswith("```json"):
+                response_text = response_text[7:]
+            if response_text.startswith("```"):
+                response_text = response_text[3:]
+            if response_text.endswith("```"):
+                response_text = response_text[:-3]
+            response_text = response_text.strip()
+            
+            # Parse JSON
+            evaluation = json.loads(response_text)
+            
+            # Validate structure
+            if not isinstance(evaluation, dict):
+                raise ValueError("Invalid evaluation format")
+            
+            # Ensure required fields
+            if "score" not in evaluation:
+                evaluation["score"] = 0
+            if "feedback" not in evaluation:
+                evaluation["feedback"] = "Unable to provide feedback."
+            
+            print(f"✓ Evaluated short answer (score: {evaluation.get('score', 0)})")
+            return evaluation
+            
+        except json.JSONDecodeError as e:
+            print(f"⚠ JSON decode error in evaluation: {e}")
+            return {
+                "score": 0,
+                "feedback": "Unable to evaluate answer. Please try again.",
+                "strengths": [],
+                "improvements": [],
+                "deeper_insights": ""
+            }
+        except Exception as e:
+            print(f"⚠ Error evaluating short answer: {e}")
+            return {
+                "score": 0,
+                "feedback": f"Error evaluating answer: {str(e)}",
+                "strengths": [],
+                "improvements": [],
+                "deeper_insights": ""
+            }
 
