@@ -6,6 +6,7 @@ Uses OpenAI for parsing and Anthropic Claude for generation (configurable).
 import os
 import base64
 import json
+import re
 from typing import List, Dict, Optional
 from pathlib import Path
 
@@ -2118,7 +2119,9 @@ Guidelines:
 
 User Question: {user_question}
 
-Please answer the user's question based on the document content above. If the question requires information not present in the documents, clearly state that. Provide a helpful, clear, and educational response."""
+Please answer the user's question based on the document content above. If the question requires information not present in the documents, clearly state that. Provide a helpful, clear, and educational response.
+
+IMPORTANT: At the end of your response, if you referenced specific information, briefly mention which document or section it came from (e.g., "This information is from [document name]" or "As mentioned in the section on [topic]")."""
         
         messages.append({"role": "user", "content": context_message})
         
@@ -2142,4 +2145,200 @@ Please answer the user's question based on the document content above. If the qu
         except Exception as e:
             print(f"⚠ Error in chat_with_documents: {e}")
             raise ValueError(f"Failed to generate chat response: {str(e)}")
+
+    def generate_document_summary(self, document_content: str, max_length: str = "medium") -> str:
+        """
+        Generate a concise summary of document content.
+        
+        Args:
+            document_content: The content to summarize
+            max_length: Length of summary (short, medium, long)
+            
+        Returns:
+            Summary text
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        length_instructions = {
+            "short": "2-3 sentences",
+            "medium": "one paragraph (4-6 sentences)",
+            "long": "2-3 paragraphs"
+        }
+        length = length_instructions.get(max_length, "one paragraph (4-6 sentences)")
+        
+        system_prompt = """You are an expert at creating clear, concise summaries of educational content. Your summaries should:
+- Capture the main ideas and key concepts
+- Be well-organized and easy to understand
+- Highlight the most important information
+- Use clear, accessible language"""
+        
+        user_prompt = f"""Please create a {length} summary of the following document content:
+
+{document_content}
+
+Create a clear, well-structured summary that captures the essential information."""
+        
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt}
+                ],
+                max_tokens=1000,
+                temperature=0.5
+            )
+            
+            summary = response.choices[0].message.content.strip()
+            summary = self._clean_ai_artifacts(summary)
+            
+            print(f"✓ Generated document summary ({len(summary)} characters)")
+            return summary
+            
+        except Exception as e:
+            print(f"⚠ Error generating summary: {e}")
+            raise ValueError(f"Failed to generate summary: {str(e)}")
+
+    def generate_key_points(self, document_content: str, num_points: int = 5) -> List[str]:
+        """
+        Extract key points from document content.
+        
+        Args:
+            document_content: The content to analyze
+            num_points: Number of key points to extract
+            
+        Returns:
+            List of key points
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        system_prompt = """You are an expert at identifying and extracting the most important key points from educational content. Your key points should:
+- Be clear and concise
+- Cover the most important concepts
+- Be actionable and memorable
+- Be well-organized"""
+        
+        user_prompt = f"""Extract the {num_points} most important key points from the following document content:
+
+{document_content}
+
+Return ONLY a numbered list of key points, one per line. Do not include any other text."""
+        
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt}
+                ],
+                max_tokens=800,
+                temperature=0.5
+            )
+            
+            content = response.choices[0].message.content.strip()
+            content = self._clean_ai_artifacts(content)
+            
+            # Parse key points from response
+            points = []
+            for line in content.split('\n'):
+                line = line.strip()
+                if line and (line[0].isdigit() or line.startswith('-') or line.startswith('•')):
+                    # Remove numbering/bullets
+                    point = re.sub(r'^[\d\.\-\•\*]\s*', '', line)
+                    if point:
+                        points.append(point)
+            
+            if not points:
+                # Fallback: split by sentences if parsing failed
+                points = [p.strip() for p in content.split('.') if p.strip()][:num_points]
+            
+            print(f"✓ Generated {len(points)} key points")
+            return points[:num_points]
+            
+        except Exception as e:
+            print(f"⚠ Error generating key points: {e}")
+            raise ValueError(f"Failed to generate key points: {str(e)}")
+
+    def generate_flashcards(self, document_content: str, num_cards: int = 10) -> List[Dict[str, str]]:
+        """
+        Generate flashcards from document content.
+        
+        Args:
+            document_content: The content to create flashcards from
+            num_cards: Number of flashcards to generate
+            
+        Returns:
+            List of flashcards with 'question' and 'answer' keys
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        system_prompt = """You are an expert at creating effective flashcards for studying. Your flashcards should:
+- Have clear, focused questions
+- Have concise, accurate answers
+- Cover important concepts and facts
+- Be useful for active recall practice"""
+        
+        user_prompt = f"""Create {num_cards} flashcards from the following document content:
+
+{document_content}
+
+Return ONLY a JSON array of flashcards in this exact format:
+[
+  {{"question": "Question text", "answer": "Answer text"}},
+  {{"question": "Question text", "answer": "Answer text"}}
+]
+
+Do not include any other text, explanations, or markdown formatting."""
+        
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt}
+                ],
+                max_tokens=2000,
+                temperature=0.7
+            )
+            
+            content = response.choices[0].message.content.strip()
+            content = self._clean_ai_artifacts(content)
+            
+            # Clean JSON
+            if content.startswith("```json"):
+                content = content[7:]
+            if content.startswith("```"):
+                content = content[3:]
+            if content.endswith("```"):
+                content = content[:-3]
+            content = content.strip()
+            
+            # Parse JSON
+            flashcards = json.loads(content)
+            
+            if not isinstance(flashcards, list):
+                raise ValueError("Invalid flashcard format")
+            
+            # Validate structure
+            valid_flashcards = []
+            for card in flashcards[:num_cards]:
+                if isinstance(card, dict) and "question" in card and "answer" in card:
+                    valid_flashcards.append({
+                        "question": str(card["question"]),
+                        "answer": str(card["answer"])
+                    })
+            
+            print(f"✓ Generated {len(valid_flashcards)} flashcards")
+            return valid_flashcards
+            
+        except json.JSONDecodeError as e:
+            print(f"⚠ JSON decode error in flashcards: {e}")
+            # Fallback: create simple flashcards
+            return [{"question": "Error generating flashcards", "answer": "Please try again."}]
+        except Exception as e:
+            print(f"⚠ Error generating flashcards: {e}")
+            raise ValueError(f"Failed to generate flashcards: {str(e)}")
 

@@ -547,6 +547,101 @@
             color: #ffffff;
             border-color: #000000;
         }
+        
+        .quick-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+        
+        .quick-action-btn {
+            padding: 0.875rem 1rem;
+            background: #000000;
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 0.95rem;
+            text-align: left;
+        }
+        
+        .quick-action-btn:hover:not(:disabled) {
+            background: #333333;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        }
+        
+        .quick-action-btn:disabled {
+            background: #666666;
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+        
+        .message-sources {
+            margin-top: 0.75rem;
+            padding-top: 0.75rem;
+            border-top: 1px solid #e5e5e5;
+            font-size: 0.85rem;
+            color: #666;
+        }
+        
+        .message-sources strong {
+            color: #000000;
+        }
+        
+        .flashcard-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+        
+        .flashcard {
+            background: #ffffff;
+            border: 2px solid #e5e5e5;
+            border-radius: 12px;
+            padding: 1.25rem;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+        
+        .flashcard:hover {
+            border-color: #000000;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+        
+        .flashcard-question {
+            font-weight: 600;
+            margin-bottom: 0.75rem;
+            color: #000000;
+        }
+        
+        .flashcard-answer {
+            color: #666;
+            font-size: 0.9rem;
+        }
+        
+        .key-points-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+        
+        .key-points-list li {
+            padding: 0.75rem;
+            margin-bottom: 0.5rem;
+            background: #f9f9f9;
+            border-left: 3px solid #000000;
+            border-radius: 4px;
+        }
+        
+        .summary-text {
+            line-height: 1.8;
+            color: #333;
+        }
     </style>
 </head>
 <body>
@@ -610,6 +705,21 @@
                             <input type="file" id="studioFiles" multiple accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg,.txt,.md" style="display: none;">
                         </div>
                         <div class="file-list" id="fileList"></div>
+                    </div>
+                </div>
+                
+                <div class="sidebar-section">
+                    <h3>Quick Actions</h3>
+                    <div class="quick-actions" id="quickActions">
+                        <button class="quick-action-btn" onclick="generateSummary()" id="summaryBtn">
+                            📝 Generate Summary
+                        </button>
+                        <button class="quick-action-btn" onclick="generateKeyPoints()" id="keyPointsBtn">
+                            🔑 Key Points
+                        </button>
+                        <button class="quick-action-btn" onclick="generateFlashcards()" id="flashcardsBtn">
+                            🃏 Flashcards
+                        </button>
                     </div>
                 </div>
                 
@@ -939,8 +1049,8 @@
                     content: data.answer
                 });
                 
-                // Update loading message with actual response
-                updateMessage(loadingId, data.answer);
+                // Update loading message with actual response and sources
+                updateMessage(loadingId, data.answer, data.sources);
                 
             } catch (error) {
                 console.error('Error sending message:', error);
@@ -950,7 +1060,7 @@
             }
         }
         
-        function addMessageToChat(role, content, isLoading = false) {
+        function addMessageToChat(role, content, isLoading = false, sources = null) {
             const messagesContainer = document.getElementById('chatMessages');
             
             // Remove empty state if present
@@ -977,10 +1087,20 @@
             if (isLoading) {
                 messageText.innerHTML = '<div class="loading-indicator"><span>Thinking</span><div class="loading-dots"><div class="loading-dot"></div><div class="loading-dot"></div><div class="loading-dot"></div></div></div>';
             } else {
-                messageText.textContent = content;
+                // Format content with line breaks
+                messageText.innerHTML = content.replace(/\n/g, '<br>');
             }
             
             messageContent.appendChild(messageText);
+            
+            // Add sources if provided
+            if (sources && role === 'assistant') {
+                const sourcesDiv = document.createElement('div');
+                sourcesDiv.className = 'message-sources';
+                sourcesDiv.innerHTML = `<strong>Sources:</strong> ${sources}`;
+                messageContent.appendChild(sourcesDiv);
+            }
+            
             messageDiv.appendChild(avatar);
             messageDiv.appendChild(messageContent);
             messagesContainer.appendChild(messageDiv);
@@ -991,17 +1111,191 @@
             return messageId;
         }
         
-        function updateMessage(messageId, content) {
+        function updateMessage(messageId, content, sources = null) {
             const messageDiv = document.getElementById(messageId);
             if (messageDiv) {
                 const messageText = messageDiv.querySelector('.message-text');
                 if (messageText) {
-                    messageText.textContent = content;
+                    // Check if content is already HTML or plain text
+                    if (content.includes('<div') || content.includes('<ul') || content.includes('<div')) {
+                        messageText.innerHTML = content;
+                    } else {
+                        messageText.innerHTML = content.replace(/\n/g, '<br>');
+                    }
+                }
+                
+                // Update or add sources
+                if (sources) {
+                    let sourcesDiv = messageDiv.querySelector('.message-sources');
+                    if (!sourcesDiv) {
+                        sourcesDiv = document.createElement('div');
+                        sourcesDiv.className = 'message-sources';
+                        messageDiv.querySelector('.message-content').appendChild(sourcesDiv);
+                    }
+                    sourcesDiv.innerHTML = `<strong>Sources:</strong> ${sources}`;
                 }
             }
             // Scroll to bottom
             const messagesContainer = document.getElementById('chatMessages');
             messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+        
+        async function generateSummary() {
+            if (currentMode === 'lucidnotes' && selectedSessionIds.length === 0) {
+                showError('Please select at least one LucidNotes document.');
+                return;
+            }
+            
+            if (currentMode === 'upload' && uploadedFiles.length === 0) {
+                showError('Please upload at least one file.');
+                return;
+            }
+            
+            if (currentMode === 'upload') {
+                showError('Summary generation is currently only available for LucidNotes. Please use LucidNotes mode.');
+                return;
+            }
+            
+            const loadingId = addMessageToChat('assistant', '', true);
+            document.getElementById('summaryBtn').disabled = true;
+            
+            try {
+                const token = localStorage.getItem('token');
+                const formData = new FormData();
+                formData.append('session_ids', selectedSessionIds.join(','));
+                formData.append('max_length', 'medium');
+                
+                const response = await fetch('/api/studio/generate-summary', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formData
+                });
+                
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || 'Failed to generate summary');
+                }
+                
+                const data = await response.json();
+                updateMessage(loadingId, `<div class="summary-text">${data.summary}</div>`, data.sources);
+                
+            } catch (error) {
+                console.error('Error generating summary:', error);
+                updateMessage(loadingId, `Sorry, I encountered an error: ${error.message}`);
+            } finally {
+                document.getElementById('summaryBtn').disabled = false;
+            }
+        }
+        
+        async function generateKeyPoints() {
+            if (currentMode === 'lucidnotes' && selectedSessionIds.length === 0) {
+                showError('Please select at least one LucidNotes document.');
+                return;
+            }
+            
+            if (currentMode === 'upload' && uploadedFiles.length === 0) {
+                showError('Please upload at least one file.');
+                return;
+            }
+            
+            if (currentMode === 'upload') {
+                showError('Key points generation is currently only available for LucidNotes. Please use LucidNotes mode.');
+                return;
+            }
+            
+            const loadingId = addMessageToChat('assistant', '', true);
+            document.getElementById('keyPointsBtn').disabled = true;
+            
+            try {
+                const token = localStorage.getItem('token');
+                const formData = new FormData();
+                formData.append('session_ids', selectedSessionIds.join(','));
+                formData.append('num_points', '5');
+                
+                const response = await fetch('/api/studio/generate-key-points', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formData
+                });
+                
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || 'Failed to generate key points');
+                }
+                
+                const data = await response.json();
+                const pointsHtml = '<ul class="key-points-list">' + 
+                    data.key_points.map(p => `<li>${p}</li>`).join('') + 
+                    '</ul>';
+                updateMessage(loadingId, pointsHtml, data.sources);
+                
+            } catch (error) {
+                console.error('Error generating key points:', error);
+                updateMessage(loadingId, `Sorry, I encountered an error: ${error.message}`);
+            } finally {
+                document.getElementById('keyPointsBtn').disabled = false;
+            }
+        }
+        
+        async function generateFlashcards() {
+            if (currentMode === 'lucidnotes' && selectedSessionIds.length === 0) {
+                showError('Please select at least one LucidNotes document.');
+                return;
+            }
+            
+            if (currentMode === 'upload' && uploadedFiles.length === 0) {
+                showError('Please upload at least one file.');
+                return;
+            }
+            
+            if (currentMode === 'upload') {
+                showError('Flashcard generation is currently only available for LucidNotes. Please use LucidNotes mode.');
+                return;
+            }
+            
+            const loadingId = addMessageToChat('assistant', '', true);
+            document.getElementById('flashcardsBtn').disabled = true;
+            
+            try {
+                const token = localStorage.getItem('token');
+                const formData = new FormData();
+                formData.append('session_ids', selectedSessionIds.join(','));
+                formData.append('num_cards', '10');
+                
+                const response = await fetch('/api/studio/generate-flashcards', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formData
+                });
+                
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.detail || 'Failed to generate flashcards');
+                }
+                
+                const data = await response.json();
+                const cardsHtml = '<div class="flashcard-container">' + 
+                    data.flashcards.map(card => `
+                        <div class="flashcard" onclick="this.querySelector('.flashcard-answer').style.display = this.querySelector('.flashcard-answer').style.display === 'none' ? 'block' : 'none'">
+                            <div class="flashcard-question">${card.question}</div>
+                            <div class="flashcard-answer" style="display: none;">${card.answer}</div>
+                        </div>
+                    `).join('') + 
+                    '</div>';
+                updateMessage(loadingId, cardsHtml, data.sources);
+                
+            } catch (error) {
+                console.error('Error generating flashcards:', error);
+                updateMessage(loadingId, `Sorry, I encountered an error: ${error.message}`);
+            } finally {
+                document.getElementById('flashcardsBtn').disabled = false;
+            }
         }
         
         function showError(message) {

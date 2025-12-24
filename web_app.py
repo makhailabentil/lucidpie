@@ -2411,6 +2411,183 @@ async def studio_chat_with_files(
         raise HTTPException(status_code=500, detail=f"Error processing chat: {str(e)}")
 
 
+@app.post("/api/studio/generate-summary")
+async def studio_generate_summary(
+    session_ids: Optional[str] = Form(None),
+    max_length: str = Form("medium"),
+    authorization: Optional[str] = Header(None)
+):
+    """Generate a summary from selected LucidNotes."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    try:
+        if not session_ids:
+            raise HTTPException(status_code=400, detail="Please select at least one LucidNotes document.")
+        
+        session_id_list = [s.strip() for s in session_ids.split(",") if s.strip()]
+        all_content = []
+        document_names = []
+        
+        for session_id in session_id_list:
+            generation = get_generation_by_session_id(session_id)
+            if not generation or generation.get("user_id") != user_id:
+                continue
+            
+            output_file = OUTPUT_DIR / f"{session_id}.txt"
+            if output_file.exists():
+                with open(output_file, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                    all_content.append(content)
+                    document_names.append(generation.get('title', 'LucidNotes'))
+        
+        if not all_content:
+            raise HTTPException(status_code=400, detail="No document content available.")
+        
+        document_content = "\n\n".join(all_content)
+        
+        processor = OpenAIProcessor()
+        summary = processor.generate_document_summary(document_content, max_length)
+        
+        return JSONResponse({
+            "summary": summary,
+            "sources": ", ".join(document_names)
+        })
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error generating summary: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error generating summary: {str(e)}")
+
+
+@app.post("/api/studio/generate-key-points")
+async def studio_generate_key_points(
+    session_ids: Optional[str] = Form(None),
+    num_points: int = Form(5),
+    authorization: Optional[str] = Header(None)
+):
+    """Generate key points from selected LucidNotes."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    try:
+        if not session_ids:
+            raise HTTPException(status_code=400, detail="Please select at least one LucidNotes document.")
+        
+        session_id_list = [s.strip() for s in session_ids.split(",") if s.strip()]
+        all_content = []
+        document_names = []
+        
+        for session_id in session_id_list:
+            generation = get_generation_by_session_id(session_id)
+            if not generation or generation.get("user_id") != user_id:
+                continue
+            
+            output_file = OUTPUT_DIR / f"{session_id}.txt"
+            if output_file.exists():
+                with open(output_file, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                    all_content.append(content)
+                    document_names.append(generation.get('title', 'LucidNotes'))
+        
+        if not all_content:
+            raise HTTPException(status_code=400, detail="No document content available.")
+        
+        document_content = "\n\n".join(all_content)
+        
+        processor = OpenAIProcessor()
+        key_points = processor.generate_key_points(document_content, num_points)
+        
+        return JSONResponse({
+            "key_points": key_points,
+            "sources": ", ".join(document_names)
+        })
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error generating key points: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error generating key points: {str(e)}")
+
+
+@app.post("/api/studio/generate-flashcards")
+async def studio_generate_flashcards(
+    session_ids: Optional[str] = Form(None),
+    num_cards: int = Form(10),
+    authorization: Optional[str] = Header(None)
+):
+    """Generate flashcards from selected LucidNotes."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    try:
+        if not session_ids:
+            raise HTTPException(status_code=400, detail="Please select at least one LucidNotes document.")
+        
+        session_id_list = [s.strip() for s in session_ids.split(",") if s.strip()]
+        all_content = []
+        document_names = []
+        
+        for session_id in session_id_list:
+            generation = get_generation_by_session_id(session_id)
+            if not generation or generation.get("user_id") != user_id:
+                continue
+            
+            output_file = OUTPUT_DIR / f"{session_id}.txt"
+            if output_file.exists():
+                with open(output_file, 'r', encoding='utf-8') as f:
+                    content = f.read()
+                    all_content.append(content)
+                    document_names.append(generation.get('title', 'LucidNotes'))
+        
+        if not all_content:
+            raise HTTPException(status_code=400, detail="No document content available.")
+        
+        document_content = "\n\n".join(all_content)
+        
+        processor = OpenAIProcessor()
+        flashcards = processor.generate_flashcards(document_content, num_cards)
+        
+        return JSONResponse({
+            "flashcards": flashcards,
+            "sources": ", ".join(document_names)
+        })
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error generating flashcards: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error generating flashcards: {str(e)}")
+
+
 @app.get("/api/books/search")
 async def search_books(
     q: str,
