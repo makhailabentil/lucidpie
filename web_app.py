@@ -1934,6 +1934,7 @@ async def evaluate_short_answer(
     question: str = Form(...),
     user_answer: str = Form(...),
     question_index: int = Form(...),
+    content: Optional[str] = Form(None),
     authorization: Optional[str] = Header(None)
 ):
     """Evaluate a short answer response and provide AI feedback."""
@@ -1955,33 +1956,37 @@ async def evaluate_short_answer(
     
     db_user_id = user["user_id"]
     
-    # Get the generation by session_id
-    generation = get_generation_by_session_id(db_user_id, session_id)
-    if not generation:
-        raise HTTPException(status_code=404, detail="LucidNotes not found")
-    
-    # Check if user owns this generation
-    if generation.get("user_id") != db_user_id:
-        raise HTTPException(status_code=403, detail="You don't have permission to access this LucidNotes")
-    
     try:
-        # Get LaTeX content from generation
-        latex_content = generation.get("latex_content")
-        if not latex_content:
-            output_file = generation.get("output_file")
-            if output_file and Path(output_file).exists():
-                with open(output_file, 'r', encoding='utf-8') as f:
-                    latex_content = f.read()
-        
-        if not latex_content:
-            raise HTTPException(status_code=400, detail="LucidNotes content not available.")
-        
-        # Extract text content from LaTeX
-        import re
-        text_content = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', latex_content)
-        text_content = re.sub(r'\\begin\{[^\}]+\}.*?\\end\{[^\}]+\}', '', text_content, flags=re.DOTALL)
-        text_content = re.sub(r'\{|\}', '', text_content)
-        text_content = re.sub(r'\s+', ' ', text_content).strip()
+        # Use provided content if available (for file upload mode), otherwise get from generation
+        if content:
+            text_content = content
+        else:
+            # Get the generation by session_id
+            generation = get_generation_by_session_id(db_user_id, session_id)
+            if not generation:
+                raise HTTPException(status_code=404, detail="LucidNotes not found")
+            
+            # Check if user owns this generation
+            if generation.get("user_id") != db_user_id:
+                raise HTTPException(status_code=403, detail="You don't have permission to access this LucidNotes")
+            
+            # Get LaTeX content from generation
+            latex_content = generation.get("latex_content")
+            if not latex_content:
+                output_file = generation.get("output_file")
+                if output_file and Path(output_file).exists():
+                    with open(output_file, 'r', encoding='utf-8') as f:
+                        latex_content = f.read()
+            
+            if not latex_content:
+                raise HTTPException(status_code=400, detail="LucidNotes content not available.")
+            
+            # Extract text content from LaTeX
+            import re
+            text_content = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', latex_content)
+            text_content = re.sub(r'\\begin\{[^\}]+\}.*?\\end\{[^\}]+\}', '', text_content, flags=re.DOTALL)
+            text_content = re.sub(r'\{|\}', '', text_content)
+            text_content = re.sub(r'\s+', ' ', text_content).strip()
         
         # Use OpenAI processor to evaluate answer
         from lucidpie.openai_processor import OpenAIProcessor

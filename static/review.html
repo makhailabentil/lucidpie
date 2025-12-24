@@ -1073,10 +1073,18 @@
 
             try {
                 const formData = new FormData();
-                formData.append('session_id', selectedSessionId);
+                // Use first session_id if multiple, or handle file upload mode
+                const sessionIdForEval = currentMode === 'lucidnotes' && selectedSessionIds.length > 0 
+                    ? selectedSessionIds[0] 
+                    : 'file_upload';
+                formData.append('session_id', sessionIdForEval);
                 formData.append('question', question.question);
                 formData.append('user_answer', userAnswer);
                 formData.append('question_index', questionIndex);
+                // Also pass content directly if available (for file upload mode)
+                if (contentForEvaluation) {
+                    formData.append('content', contentForEvaluation);
+                }
 
                 const response = await fetch('/api/review/evaluate-answer', {
                     method: 'POST',
