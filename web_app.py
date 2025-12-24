@@ -2331,6 +2331,7 @@ async def studio_chat(
             raise HTTPException(status_code=400, detail="No document content available. Please select LucidNotes or upload files.")
         
         # Initialize processor and get chat response
+        from lucidpie.openai_processor import OpenAIProcessor
         processor = OpenAIProcessor()
         result = processor.chat_with_documents(
             user_question=question,
