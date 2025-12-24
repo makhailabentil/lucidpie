@@ -10,6 +10,14 @@
     <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
     <title>LucidReview - Practice Questions from LucidNotes</title>
     <link rel="stylesheet" href="/static/styles.css">
+    <!-- Mermaid.js for concept maps -->
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <!-- KaTeX for formula rendering -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+    <!-- Chart.js for analytics -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
     <script>
         if ('scrollRestoration' in history) {
             history.scrollRestoration = 'manual';
@@ -31,6 +39,7 @@
             min-height: 100vh;
             color: #000000 !important;
             scrollbar-gutter: stable;
+            padding-top: 75px !important;
         }
         
         body *:not(.btn):not(.btn *):not(.profile-circle):not(#profileCircle):not(#signupLink):not(#loginLink):not(a#loginLink:hover) {
@@ -156,49 +165,323 @@
             color: #ffffff !important;
         }
         
-        .main-container {
-            background: #f5f2ef !important;
-            border-radius: 0 !important;
-            box-shadow: none !important;
-            padding: 0.5rem 2rem 2rem 2rem !important;
-            margin: 0 !important;
-            padding-top: 0 !important;
-            margin-top: 75px !important;
-            max-width: 100% !important;
-            width: 100% !important;
-            min-height: calc(100vh - 75px) !important;
-        }
-        
-        body {
-            padding-top: 75px !important;
-        }
-        
-        .info-box {
-            background: transparent !important;
-            border: none !important;
-            padding: 0 !important;
-            margin-bottom: 1.5rem !important;
-        }
-        
-        .info-box h3 {
-            margin: 0 0 0.5rem 0 !important;
-        }
-        
-        .info-box p {
-            margin: 0 !important;
-        }
-        
-        .lucidnotes-list {
+        /* Three-Panel Layout */
+        .review-workspace {
             display: grid;
-            gap: 1rem;
-            margin-bottom: 2rem;
+            grid-template-columns: 280px 1fr 320px;
+            gap: 0;
+            height: calc(100vh - 75px);
+            overflow: hidden;
+            background: #f5f2ef;
+        }
+        
+        /* Left Panel - Documents */
+        .left-panel {
+            background: #ffffff;
+            border-right: 2px solid #000000;
+            overflow-y: auto;
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+            z-index: 1;
+        }
+        
+        .left-panel-header {
+            padding: 1.25rem;
+            border-bottom: 2px solid #000000;
+            background: #ffffff;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        
+        .left-panel-header h3 {
+            margin: 0;
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: #000000;
+        }
+        
+        .left-panel-content {
+            flex: 1;
+            padding: 1rem;
+            overflow-y: auto;
+        }
+        
+        /* Center Panel - Main Content */
+        .center-panel {
+            background: #f5f2ef;
+            overflow-y: auto;
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+            z-index: 1;
+        }
+        
+        .center-panel-header {
+            background: #ffffff;
+            border-bottom: 2px solid #000000;
+            padding: 0;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        
+        .tab-navigation {
+            display: flex;
+            gap: 0;
+            border-bottom: 2px solid #000000;
+        }
+        
+        .tab-button {
+            padding: 1rem 1.5rem;
+            background: transparent;
+            border: none;
+            border-bottom: 3px solid transparent;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 600;
+            color: #666666;
+            transition: all 0.3s;
+            position: relative;
+        }
+        
+        .tab-button:hover {
+            background: rgba(0, 0, 0, 0.05);
+            color: #000000;
+        }
+        
+        .tab-button.active {
+            color: #000000;
+            border-bottom-color: #000000;
+            background: rgba(0, 0, 0, 0.02);
+        }
+        
+        .tab-content {
+            display: none;
+            flex: 1;
+            padding: 2rem;
+            overflow-y: auto;
+        }
+        
+        .tab-content.active {
+            display: block;
+        }
+        
+        /* Right Panel - AI Tools */
+        .right-panel {
+            background: #ffffff;
+            border-left: 2px solid #000000;
+            overflow-y: auto;
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+            z-index: 1;
+        }
+        
+        .right-panel-header {
+            padding: 1.25rem;
+            border-bottom: 2px solid #000000;
+            background: #ffffff;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+        
+        .right-panel-header h3 {
+            margin: 0;
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: #000000;
+        }
+        
+        .right-panel-content {
+            flex: 1;
+            padding: 1rem;
+            overflow-y: auto;
+        }
+        
+        /* Responsive Design */
+        @media (max-width: 1024px) {
+            .review-workspace {
+                grid-template-columns: 240px 1fr 280px;
+            }
+        }
+        
+        @media (max-width: 768px) {
+            .review-workspace {
+                grid-template-columns: 1fr;
+                grid-template-rows: auto 1fr auto;
+                height: auto;
+                min-height: calc(100vh - 75px);
+            }
+            
+            .left-panel {
+                border-right: none;
+                border-bottom: 2px solid #000000;
+                max-height: 300px;
+            }
+            
+            .right-panel {
+                border-left: none;
+                border-top: 2px solid #000000;
+                max-height: 300px;
+            }
+            
+            .center-panel {
+                min-height: 400px;
+            }
+            
+            .tab-navigation {
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+            }
+            
+            .tab-button {
+                padding: 0.75rem 1rem;
+                font-size: 0.9rem;
+                white-space: nowrap;
+            }
+            
+            .question-card {
+                padding: 1rem !important;
+            }
+            
+            .answer-option {
+                padding: 1rem !important;
+                min-height: 44px;
+            }
+            
+            .btn {
+                padding: 1rem !important;
+                font-size: 1rem !important;
+                min-height: 44px;
+            }
+            
+            .mode-selector {
+                flex-direction: column;
+            }
+            
+            .mode-selector label {
+                width: 100%;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            .review-workspace {
+                grid-template-rows: auto 1fr;
+            }
+            
+            .right-panel {
+                display: none;
+            }
+            
+            .tab-content {
+                padding: 1rem !important;
+            }
+            
+            .question-text {
+                font-size: 1rem !important;
+            }
+            
+            .quiz-controls {
+                flex-direction: column;
+            }
+            
+            .quiz-controls .btn {
+                width: 100% !important;
+            }
+            
+            .chat-container {
+                max-height: 400px;
+            }
+            
+            .chat-input-area {
+                flex-direction: column;
+            }
+            
+            .chat-send-btn {
+                width: 100%;
+                margin-top: 0.5rem;
+            }
+        }
+        
+        /* Panel Collapse/Expand for Mobile */
+        .panel-toggle {
+            display: none;
+            padding: 0.75rem;
+            background: #000000;
+            color: #ffffff;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            width: 100%;
+            min-height: 44px;
+        }
+        
+        @media (max-width: 768px) {
+            .panel-toggle {
+                display: block;
+            }
+            
+            .left-panel.collapsed,
+            .right-panel.collapsed {
+                display: none;
+            }
+            
+            /* Touch-friendly improvements */
+            .lucidnote-item {
+                padding: 1.25rem !important;
+                min-height: 60px;
+            }
+            
+            .file-upload-area {
+                padding: 2rem 1rem !important;
+            }
+            
+            .ai-tool-card {
+                padding: 1.25rem !important;
+                min-height: 60px;
+            }
+            
+            /* Larger tap targets */
+            button, .btn, .answer-option, .lucidnote-item {
+                min-height: 44px;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            /* Further mobile optimizations */
+            .left-panel-header h3,
+            .right-panel-header h3 {
+                font-size: 1rem;
+            }
+            
+            .tab-content h3 {
+                font-size: 1.2rem;
+            }
+            
+            .study-tool-btn {
+                padding: 1rem !important;
+            }
+            
+            .study-tool-btn div:first-child {
+                font-size: 1.5em !important;
+            }
+        }
+        
+        /* Existing Styles */
+        .lucidnotes-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
         }
         
         .lucidnote-item {
             background: #ffffff !important;
             border: 2px solid #666666 !important;
             border-radius: 8px !important;
-            padding: 1.25rem !important;
+            padding: 1rem !important;
             cursor: pointer !important;
             transition: all 0.3s !important;
         }
@@ -217,13 +500,69 @@
         
         .lucidnote-title {
             font-weight: 600;
-            font-size: 1.1rem;
-            margin-bottom: 0.5rem;
+            font-size: 1rem;
+            margin-bottom: 0.25rem;
         }
         
         .lucidnote-meta {
-            font-size: 0.9em;
+            font-size: 0.85em;
             color: #666 !important;
+        }
+        
+        .lucidnote-item input[type="checkbox"] {
+            margin-right: 0.75rem;
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+        }
+        
+        .file-upload-area {
+            background: #ffffff !important;
+            border: 3px dashed #666666 !important;
+            border-radius: 12px;
+            padding: 2rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .file-upload-area:hover {
+            background: rgba(0, 0, 0, 0.05) !important;
+            border-color: #000000 !important;
+        }
+        
+        .file-upload-area.dragover {
+            background: rgba(0, 0, 0, 0.1) !important;
+            border-color: #000000 !important;
+        }
+        
+        .file-item {
+            background: #ffffff !important;
+            border: 2px solid #666666 !important;
+            border-radius: 6px !important;
+            padding: 0.75rem 1rem !important;
+            margin-bottom: 0.5rem !important;
+            display: flex !important;
+            justify-content: space-between !important;
+            align-items: center !important;
+        }
+        
+        .file-item span {
+            color: #000000 !important;
+        }
+        
+        .remove-btn {
+            background: #ef4444 !important;
+            color: #ffffff !important;
+            border: none !important;
+            padding: 0.4rem 0.8rem !important;
+            border-radius: 4px !important;
+            cursor: pointer !important;
+            font-size: 0.85em !important;
+        }
+        
+        .remove-btn:hover {
+            background: #dc2626 !important;
         }
         
         .btn {
@@ -231,16 +570,15 @@
             color: #ffffff !important;
             border: 2px solid #000000 !important;
             border-radius: 8px !important;
-            padding: 1rem 2rem !important;
-            font-size: 1.1rem !important;
+            padding: 0.75rem 1.5rem !important;
+            font-size: 1rem !important;
             font-weight: 600 !important;
             cursor: pointer !important;
             transition: all 0.3s !important;
-            width: 100% !important;
-            margin-top: 1rem !important;
+            width: 100%;
         }
         
-        .btn:hover {
+        .btn:hover:not(:disabled) {
             background: #333333 !important;
             border-color: #333333 !important;
             color: #ffffff !important;
@@ -256,6 +594,12 @@
             opacity: 0.6 !important;
         }
         
+        .btn-small {
+            width: auto;
+            padding: 0.5rem 1rem;
+            font-size: 0.9rem;
+        }
+        
         .loading {
             display: none;
         }
@@ -266,13 +610,13 @@
         
         .error, .success {
             display: none;
+            padding: 1rem;
+            border-radius: 8px;
+            margin: 1rem 0;
         }
         
         .error.active, .success.active {
             display: block !important;
-            padding: 1rem;
-            border-radius: 8px;
-            margin-top: 1rem;
         }
         
         .error.active {
@@ -283,6 +627,28 @@
         .success.active {
             background: rgba(34, 197, 94, 0.1) !important;
             border: 1px solid rgba(34, 197, 94, 0.3) !important;
+        }
+        
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        
+        @keyframes slideOut {
+            from {
+                transform: translateX(0);
+                opacity: 1;
+            }
+            to {
+                transform: translateX(100%);
+                opacity: 0;
+            }
         }
         
         .progress-container {
@@ -299,15 +665,6 @@
         
         .progress-text {
             color: #000000 !important;
-        }
-        
-        .quiz-container {
-            display: none;
-            margin-top: 2rem;
-        }
-        
-        .quiz-container.active {
-            display: block;
         }
         
         .question-card {
@@ -452,7 +809,7 @@
         
         .empty-state {
             text-align: center;
-            padding: 3rem 1rem;
+            padding: 2rem 1rem;
             color: #666 !important;
         }
         
@@ -461,50 +818,176 @@
             text-decoration: underline;
         }
         
-        .file-upload-area:hover {
-            background: rgba(0, 0, 0, 0.05) !important;
-            border-color: #000000 !important;
+        .mode-selector {
+            display: flex;
+            gap: 1rem;
+            border: 2px solid #000000;
+            border-radius: 8px;
+            padding: 1rem;
+            background: #ffffff;
+            margin-bottom: 1.5rem;
         }
         
-        .file-upload-area.dragover {
-            background: rgba(0, 0, 0, 0.1) !important;
-            border-color: #000000 !important;
-        }
-        
-        .file-item {
-            background: #ffffff !important;
-            border: 2px solid #666666 !important;
-            border-radius: 6px !important;
-            padding: 0.75rem 1rem !important;
-            margin-bottom: 0.5rem !important;
-            display: flex !important;
-            justify-content: space-between !important;
-            align-items: center !important;
-        }
-        
-        .file-item span {
-            color: #000000 !important;
-        }
-        
-        .remove-btn {
-            background: #ef4444 !important;
-            color: #ffffff !important;
-            border: none !important;
-            padding: 0.4rem 0.8rem !important;
-            border-radius: 4px !important;
-            cursor: pointer !important;
-            font-size: 0.85em !important;
-        }
-        
-        .remove-btn:hover {
-            background: #dc2626 !important;
-        }
-        
-        .lucidnote-item input[type="checkbox"] {
-            margin-right: 0.75rem;
-            width: 18px;
-            height: 18px;
+        .mode-selector label {
+            flex: 1;
+            padding: 1rem;
+            border: 2px solid #666666;
+            border-radius: 6px;
             cursor: pointer;
+            transition: all 0.3s;
+            background: rgba(0, 0, 0, 0.05);
+        }
+        
+        .mode-selector label input[type="radio"] {
+            margin-right: 10px;
+            cursor: pointer;
+        }
+        
+        .mode-selector label strong {
+            display: block;
+            margin-bottom: 5px;
+            color: #000000;
+        }
+        
+        .mode-selector label span {
+            color: #000000;
+            font-size: 0.9em;
+        }
+        
+        /* AI Tools Section */
+        .ai-tool-card {
+            background: #ffffff;
+            border: 2px solid #666666;
+            border-radius: 8px;
+            padding: 1rem;
+            margin-bottom: 1rem;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .ai-tool-card:hover {
+            border-color: #000000;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+        
+        .ai-tool-card h4 {
+            margin: 0 0 0.5rem 0;
+            font-size: 1rem;
+            font-weight: 600;
+        }
+        
+        .ai-tool-card p {
+            margin: 0;
+            font-size: 0.85em;
+            color: #666;
+        }
+        
+        /* Review Queue */
+        .review-queue-item {
+            background: #ffffff;
+            border: 2px solid #666666;
+            border-radius: 6px;
+            padding: 0.75rem;
+            margin-bottom: 0.75rem;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .review-queue-item:hover {
+            border-color: #000000;
+        }
+        
+        .review-queue-item .question-preview {
+            font-size: 0.9em;
+            margin-bottom: 0.5rem;
+            color: #000000;
+        }
+        
+        .review-queue-item .mastery-level {
+            font-size: 0.8em;
+            color: #666;
+        }
+        
+        /* Chat Interface */
+        .chat-container {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            max-height: 500px;
+        }
+        
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 1rem;
+            background: #f5f5f5;
+            border-radius: 8px;
+            margin-bottom: 1rem;
+        }
+        
+        .chat-message {
+            margin-bottom: 1rem;
+            padding: 0.75rem;
+            border-radius: 6px;
+            background: #ffffff;
+            border: 1px solid #e0e0e0;
+        }
+        
+        .chat-input-area {
+            display: flex;
+            gap: 0.5rem;
+        }
+        
+        .chat-input {
+            flex: 1;
+            padding: 0.75rem;
+            border: 2px solid #666666;
+            border-radius: 6px;
+            font-size: 0.9rem;
+        }
+        
+        .chat-send-btn {
+            padding: 0.75rem 1rem;
+            background: #000000;
+            color: #ffffff;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+        
+        /* Loading States */
+        .panel-loading {
+            text-align: center;
+            padding: 2rem;
+            color: #666;
+        }
+        
+        /* Smooth Transitions */
+        .left-panel,
+        .center-panel,
+        .right-panel {
+            transition: all 0.3s ease;
+        }
+        
+        /* Focused Reading Mode */
+        .bionic-reading {
+            font-weight: normal;
+        }
+        
+        .bionic-reading-word {
+            display: inline;
+        }
+        
+        .bionic-reading-word-bold {
+            font-weight: 700;
+        }
+        
+        .focused-line {
+            background: rgba(0, 0, 0, 0.05);
+            padding: 0.25rem 0;
+            border-radius: 4px;
         }
     </style>
 </head>
@@ -528,6 +1011,9 @@
                 <a href="/draft">LucidDraft</a>
                 <a href="/login" id="loginLink">Login</a>
                 <a href="/signup" id="signupLink">Sign Up</a>
+                <div id="coinDisplay" style="display: none; margin-right: 1rem; padding: 0.5rem 1rem; background: #fbbf24; border: 2px solid #000000; border-radius: 6px; font-weight: 600; color: #000000; cursor: pointer;" onclick="openShop()">
+                    🪙 <span id="coinBalance">0</span> Coins
+                </div>
                 <div class="profile-container" id="profileContainer" style="display: none;">
                     <a href="/dashboard" class="profile-circle" id="profileCircle" tabindex="0" role="link" aria-label="Dashboard" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">U</a>
                 </div>
@@ -538,76 +1024,442 @@
         </div>
     </nav>
     
-    <div class="container">
-        <div class="info-box">
-            <h3>Practice Questions from Your LucidNotes or Files</h3>
-            <p>Choose to use existing LucidNotes or upload files directly to generate comprehensive practice questions.</p>
+    <!-- Three-Panel Workspace -->
+    <div class="review-workspace">
+        <!-- Left Panel: Documents -->
+        <div class="left-panel" id="leftPanel">
+            <button class="panel-toggle" onclick="togglePanel('leftPanel')">Toggle Documents Panel</button>
+            <div class="left-panel-header">
+                <h3>Documents</h3>
+            </div>
+            <div class="left-panel-content">
+                <div class="mode-selector">
+                    <label id="lucidnotesModeLabel">
+                        <input type="radio" name="reviewMode" id="lucidnotesMode" value="lucidnotes" checked>
+                        <strong>LucidNotes</strong>
+                        <span>Select documents</span>
+                    </label>
+                    <label id="uploadModeLabel">
+                        <input type="radio" name="reviewMode" id="uploadMode" value="upload">
+                        <strong>Upload Files</strong>
+                        <span>Upload directly</span>
+                    </label>
+                </div>
+                
+                <div id="lucidnotesSection">
+                    <div id="lucidnotesList" class="lucidnotes-list">
+                        <div class="empty-state">
+                            <p>Loading your LucidNotes...</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="uploadSection" style="display: none;">
+                    <div class="file-upload-area" id="fileUploadArea">
+                        <div style="font-size: 2em; margin-bottom: 10px;">📁</div>
+                        <div style="color: #000000; margin-bottom: 5px;">
+                            <strong>Drop files or click</strong>
+                        </div>
+                        <div style="font-size: 0.85em; color: #666;">
+                            PDF, DOCX, PPTX, Images, Text, Markdown
+                        </div>
+                        <input type="file" id="reviewFiles" multiple accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg,.txt,.md" style="display: none;">
+                    </div>
+                    <div class="file-list" id="fileList" style="margin-top: 1rem;"></div>
+                </div>
+                
+                <button id="generateQuestionsBtn" class="btn" disabled style="margin-top: 1.5rem;">Generate Questions</button>
+            </div>
         </div>
-
-        <div class="mode-selector" style="margin-bottom: 2rem; display: flex; gap: 1rem; border: 2px solid #000000; border-radius: 8px; padding: 1rem; background: #ffffff;">
-            <label style="flex: 1; padding: 1rem; border: 2px solid #666666; border-radius: 6px; cursor: pointer; transition: all 0.3s; background: rgba(0, 0, 0, 0.05);" id="lucidnotesModeLabel">
-                <input type="radio" name="reviewMode" id="lucidnotesMode" value="lucidnotes" checked style="margin-right: 10px; cursor: pointer;">
-                <strong style="display: block; margin-bottom: 5px; color: #000000;">Use LucidNotes</strong>
-                <span style="color: #000000; font-size: 0.9em;">Select from your existing LucidNotes documents</span>
-            </label>
-            <label style="flex: 1; padding: 1rem; border: 2px solid #666666; border-radius: 6px; cursor: pointer; transition: all 0.3s; background: transparent;" id="uploadModeLabel">
-                <input type="radio" name="reviewMode" id="uploadMode" value="upload" style="margin-right: 10px; cursor: pointer;">
-                <strong style="display: block; margin-bottom: 5px; color: #000000;">Upload Files</strong>
-                <span style="color: #000000; font-size: 0.9em;">Upload files directly to generate questions</span>
-            </label>
-        </div>
-
-        <div id="lucidnotesSection">
-            <div id="lucidnotesList" class="lucidnotes-list">
-                <div class="empty-state">
-                    <p>Loading your LucidNotes...</p>
+        
+        <!-- Center Panel: Main Content -->
+        <div class="center-panel">
+            <div class="center-panel-header">
+                <div class="tab-navigation">
+                    <button class="tab-button active" data-tab="questions">Questions</button>
+                    <button class="tab-button" data-tab="study-tools">Study Tools</button>
+                    <button class="tab-button" data-tab="analytics">Analytics</button>
+                    <button class="tab-button" data-tab="chat">Chat</button>
                 </div>
             </div>
-            <p style="margin-top: 1rem; color: #666; font-size: 0.9em;">💡 You can select multiple LucidNotes documents to generate questions from all of them.</p>
-        </div>
-
-        <div id="uploadSection" style="display: none;">
-            <div class="form-group">
-                <label for="reviewFiles">Upload Files</label>
-                <div class="file-upload-area" id="fileUploadArea" style="background: #ffffff !important; border: 3px dashed #666666 !important; border-radius: 12px; padding: 40px; text-align: center; cursor: pointer; transition: all 0.3s;">
-                    <div class="file-upload-icon" style="font-size: 3em; margin-bottom: 15px;">📁</div>
-                    <div class="file-upload-text" style="color: #000000 !important; margin-bottom: 10px;">
-                        <strong>Drop files here or click to upload</strong>
+            
+            <div class="tab-content active" id="tab-questions">
+                <div style="margin-bottom: 2rem;">
+                    <h3 style="margin-bottom: 1rem;">Practice Questions</h3>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem;">
+                        <div>
+                            <label style="margin-right: 1rem; font-weight: 600;">Study Mode:</label>
+                            <select id="studyMode" style="padding: 0.5rem 1rem; border: 2px solid #000000; border-radius: 6px; font-size: 1rem; background: #ffffff; color: #000000; width: 100%;">
+                                <option value="practice">Practice Mode</option>
+                                <option value="test">Test Mode</option>
+                                <option value="review">Review Mode</option>
+                                <option value="study">Study Mode</option>
+                            </select>
+                            <div style="margin-top: 0.5rem; font-size: 0.9em; color: #666;" id="studyModeDescription">
+                                Untimed questions with hints and immediate explanations.
+                            </div>
+                        </div>
+                        <div>
+                            <label style="margin-right: 1rem; font-weight: 600;">Filter by Topic:</label>
+                            <div id="topicFilterContainer" style="margin-top: 0.5rem;">
+                                <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem;" id="topicChips"></div>
+                                <div style="display: flex; gap: 0.5rem;">
+                                    <button class="btn btn-small" onclick="selectAllTopics()" style="width: auto; padding: 0.4rem 0.8rem; font-size: 0.85rem;">Select All</button>
+                                    <button class="btn btn-small" onclick="clearAllTopics()" style="width: auto; padding: 0.4rem 0.8rem; font-size: 0.85rem; background: #666666 !important; border-color: #666666 !important;">Clear All</button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
-                    <div style="font-size: 0.9em; color: #666; margin-top: 5px;">
-                        PDF, DOCX, PPTX, Images, Text, Markdown
-                    </div>
-                    <input type="file" id="reviewFiles" multiple accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg,.txt,.md" style="display: none;">
                 </div>
-                <div class="file-list" id="fileList" style="margin-top: 1rem;"></div>
+                
+                <div class="loading" id="loading">
+                    <p class="progress-text" id="progressText" style="text-align: center; color: #000000; margin-bottom: 1rem; font-weight: 600; font-size: 1.1rem;">Generating questions...</p>
+                    <div class="progress-container" style="width: 100%; background: #e5e7eb; border-radius: 12px; height: 32px; margin: 0; overflow: hidden; box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);">
+                        <div class="progress-bar" id="progressBar" style="height: 100%; background: linear-gradient(90deg, #22c55e 0%, #16a34a 50%, #22c55e 100%); background-size: 200% 100%; animation: shimmer 2s ease-in-out infinite; border-radius: 12px; width: 0%; transition: width 0.5s ease; display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; font-size: 1rem; text-shadow: 0 1px 2px rgba(0,0,0,0.3);">0%</div>
+                    </div>
+                </div>
+                
+                <div class="error" id="error"></div>
+                <div class="success" id="success"></div>
+                
+                <div class="quiz-container" id="quizContainer" style="display: none;">
+                    <div id="questionsContainer"></div>
+                    <div class="quiz-controls">
+                        <button id="checkAnswersBtn" class="btn">Check Answers</button>
+                        <button id="resetQuizBtn" class="btn" style="background: #666666 !important; border-color: #666666 !important;">Reset Quiz</button>
+                    </div>
+                    <div class="quiz-results" id="quizResults"></div>
+                </div>
+            </div>
+            
+            <div class="tab-content" id="tab-study-tools">
+                <div style="margin-bottom: 2rem;">
+                    <h3 style="margin-bottom: 1rem;">Study Tools</h3>
+                    
+                    <!-- Visual Tools -->
+                    <div style="margin-bottom: 2rem;">
+                        <h4 style="margin-bottom: 0.75rem; font-size: 1.1rem;">Visual Learning Tools</h4>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+                            <button class="btn study-tool-btn" data-tool="concept-map" style="width: 100%; padding: 1.5rem;">
+                                <div style="font-size: 2em; margin-bottom: 0.5rem;">🗺️</div>
+                                <div style="font-weight: 600;">Concept Map</div>
+                            </button>
+                            <button class="btn study-tool-btn" data-tool="comparison-table" style="width: 100%; padding: 1.5rem;">
+                                <div style="font-size: 2em; margin-bottom: 0.5rem;">📊</div>
+                                <div style="font-weight: 600;">Comparison Table</div>
+                            </button>
+                            <button class="btn study-tool-btn" data-tool="timeline" style="width: 100%; padding: 1.5rem;">
+                                <div style="font-size: 2em; margin-bottom: 0.5rem;">📅</div>
+                                <div style="font-weight: 600;">Timeline</div>
+                            </button>
+                            <button class="btn study-tool-btn" data-tool="formula-sheet" style="width: 100%; padding: 1.5rem;">
+                                <div style="font-size: 2em; margin-bottom: 0.5rem;">📐</div>
+                                <div style="font-weight: 600;">Formula Sheet</div>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- Creative Challenge Modes -->
+                    <div style="margin-bottom: 2rem; padding-top: 1.5rem; border-top: 2px solid #000000;">
+                        <h4 style="margin-bottom: 0.75rem; font-size: 1.1rem;">Creative Challenges</h4>
+                        <p style="font-size: 0.9em; color: #666; margin-bottom: 1rem;">Create your own study materials, then enhance with AI!</p>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
+                            <button class="btn study-tool-btn" data-tool="create-flashcards" data-creative="true" style="width: 100%; padding: 1.25rem;">
+                                <div style="font-size: 1.8em; margin-bottom: 0.5rem;">✏️</div>
+                                <div style="font-weight: 600; font-size: 0.95rem;">Create Flashcards</div>
+                            </button>
+                            <button class="btn study-tool-btn" data-tool="create-questions" data-creative="true" style="width: 100%; padding: 1.25rem;">
+                                <div style="font-size: 1.8em; margin-bottom: 0.5rem;">❓</div>
+                                <div style="font-weight: 600; font-size: 0.95rem;">Create Questions</div>
+                            </button>
+                            <button class="btn study-tool-btn" data-tool="create-summary" data-creative="true" style="width: 100%; padding: 1.25rem;">
+                                <div style="font-size: 1.8em; margin-bottom: 0.5rem;">📝</div>
+                                <div style="font-weight: 600; font-size: 0.95rem;">Create Summary</div>
+                            </button>
+                            <button class="btn study-tool-btn" data-tool="create-concept-map" data-creative="true" style="width: 100%; padding: 1.25rem;">
+                                <div style="font-size: 1.8em; margin-bottom: 0.5rem;">🗺️</div>
+                                <div style="font-weight: 600; font-size: 0.95rem;">Create Concept Map</div>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <!-- Educational Games -->
+                    <div style="margin-bottom: 2rem; padding-top: 1.5rem; border-top: 2px solid #000000;">
+                        <h4 style="margin-bottom: 0.75rem; font-size: 1.1rem;">Educational Games</h4>
+                        <div style="margin-bottom: 1rem;">
+                            <label style="margin-right: 1rem; font-weight: 600;">Theme (optional):</label>
+                            <select id="gameTheme" style="padding: 0.5rem; border: 2px solid #000000; border-radius: 6px; margin-right: 1rem;">
+                                <option value="">None</option>
+                                <option value="sci-fi">Sci-Fi</option>
+                                <option value="fantasy">Fantasy</option>
+                                <option value="mystery">Mystery</option>
+                                <option value="adventure">Adventure</option>
+                                <option value="history">History</option>
+                            </select>
+                        </div>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
+                            <button class="btn study-tool-btn" data-tool="trivia" data-game="true" style="width: 100%; padding: 1.25rem;">
+                                <div style="font-size: 1.8em; margin-bottom: 0.5rem;">🎯</div>
+                                <div style="font-weight: 600; font-size: 0.95rem;">Trivia</div>
+                            </button>
+                            <button class="btn study-tool-btn" data-tool="escape_room" data-game="true" style="width: 100%; padding: 1.25rem;">
+                                <div style="font-size: 1.8em; margin-bottom: 0.5rem;">🚪</div>
+                                <div style="font-weight: 600; font-size: 0.95rem;">Escape Room</div>
+                            </button>
+                            <button class="btn study-tool-btn" data-tool="word_scramble" data-game="true" style="width: 100%; padding: 1.25rem;">
+                                <div style="font-size: 1.8em; margin-bottom: 0.5rem;">🔤</div>
+                                <div style="font-weight: 600; font-size: 0.95rem;">Word Scramble</div>
+                            </button>
+                            <button class="btn study-tool-btn" data-tool="jeopardy" data-game="true" style="width: 100%; padding: 1.25rem;">
+                                <div style="font-size: 1.8em; margin-bottom: 0.5rem;">🎲</div>
+                                <div style="font-weight: 600; font-size: 0.95rem;">Jeopardy</div>
+                            </button>
+                            <button class="btn study-tool-btn" data-tool="memory" data-game="true" style="width: 100%; padding: 1.25rem;">
+                                <div style="font-size: 1.8em; margin-bottom: 0.5rem;">🧠</div>
+                                <div style="font-weight: 600; font-size: 0.95rem;">Memory Match</div>
+                            </button>
+                            <button class="btn study-tool-btn" data-tool="story" data-game="true" style="width: 100%; padding: 1.25rem;">
+                                <div style="font-size: 1.8em; margin-bottom: 0.5rem;">📖</div>
+                                <div style="font-weight: 600; font-size: 0.95rem;">Story Adventure</div>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="studyToolContainer" style="display: none;">
+                    <div id="studyToolContent"></div>
+                </div>
+                
+                <div id="studyToolEmpty" class="empty-state">
+                    <p>Select a study tool or game above to generate visual learning aids from your documents.</p>
+                </div>
+            </div>
+            
+            <div class="tab-content" id="tab-analytics">
+                <div style="margin-bottom: 2rem;">
+                    <h3 style="margin-bottom: 1rem;">Performance Analytics</h3>
+                    <div style="margin-bottom: 1rem;">
+                        <label style="margin-right: 1rem;">Date Range:</label>
+                        <select id="analyticsDateRange" style="padding: 0.5rem; border: 2px solid #000000; border-radius: 6px;">
+                            <option value="all">All Time</option>
+                            <option value="week">Last Week</option>
+                            <option value="month">Last Month</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div id="analyticsLoading" class="panel-loading">Loading analytics...</div>
+                
+                <div id="analyticsContent" style="display: none;">
+                    <!-- Overall Stats Cards -->
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem;">
+                        <div style="background: #ffffff; border: 2px solid #000000; border-radius: 8px; padding: 1.5rem; text-align: center;">
+                            <div style="font-size: 2.5rem; font-weight: 700; color: #000000;" id="totalSessions">0</div>
+                            <div style="color: #666; margin-top: 0.5rem;">Total Sessions</div>
+                        </div>
+                        <div style="background: #ffffff; border: 2px solid #000000; border-radius: 8px; padding: 1.5rem; text-align: center;">
+                            <div style="font-size: 2.5rem; font-weight: 700; color: #000000;" id="totalQuestions">0</div>
+                            <div style="color: #666; margin-top: 0.5rem;">Total Questions</div>
+                        </div>
+                        <div style="background: #ffffff; border: 2px solid #000000; border-radius: 8px; padding: 1.5rem; text-align: center;">
+                            <div style="font-size: 2.5rem; font-weight: 700; color: #000000;" id="averageAccuracy">0%</div>
+                            <div style="color: #666; margin-top: 0.5rem;">Average Accuracy</div>
+                        </div>
+                        <div style="background: #ffffff; border: 2px solid #000000; border-radius: 8px; padding: 1.5rem; text-align: center;">
+                            <div style="font-size: 2.5rem; font-weight: 700; color: #000000;" id="studyStreak">0</div>
+                            <div style="color: #666; margin-top: 0.5rem;">Study Streak</div>
+                        </div>
+                    </div>
+                    
+                    <!-- Charts -->
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 2rem; margin-bottom: 2rem;">
+                        <div style="background: #ffffff; border: 2px solid #000000; border-radius: 8px; padding: 1.5rem;">
+                            <h4 style="margin-bottom: 1rem;">Performance by Topic</h4>
+                            <canvas id="topicPerformanceChart"></canvas>
+                        </div>
+                        <div style="background: #ffffff; border: 2px solid #000000; border-radius: 8px; padding: 1.5rem;">
+                            <h4 style="margin-bottom: 1rem;">Progress Over Time</h4>
+                            <canvas id="progressChart"></canvas>
+                        </div>
+                        <div style="background: #ffffff; border: 2px solid #000000; border-radius: 8px; padding: 1.5rem;">
+                            <h4 style="margin-bottom: 1rem;">Question Type Performance</h4>
+                            <canvas id="questionTypeChart"></canvas>
+                        </div>
+                        <div style="background: #ffffff; border: 2px solid #000000; border-radius: 8px; padding: 1.5rem;">
+                            <h4 style="margin-bottom: 1rem;">Time Spent</h4>
+                            <div id="timeSpentDisplay"></div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div id="analyticsEmpty" class="empty-state" style="display: none;">
+                    <p>No analytics data yet. Complete some review sessions to see your progress!</p>
+                </div>
+            </div>
+            
+            <div class="tab-content" id="tab-chat">
+                <div class="chat-container">
+                    <div class="chat-messages" id="chatMessages">
+                        <div class="chat-message">
+                            <p>Hello! I'm your AI study assistant. Ask me anything about your study materials.</p>
+                        </div>
+                    </div>
+                    <div class="chat-input-area">
+                        <input type="text" class="chat-input" id="chatInput" placeholder="Ask a question...">
+                        <button class="chat-send-btn" id="chatSendBtn">Send</button>
+                    </div>
+                </div>
             </div>
         </div>
-
-        <button id="generateQuestionsBtn" class="btn" disabled>Generate Practice Questions</button>
-
-        <div class="loading" id="loading">
-            <p class="progress-text" id="progressText" style="text-align: center; color: #000000; margin-bottom: 1rem; font-weight: 600; font-size: 1.1rem;">Generating questions...</p>
-            <div class="progress-container" style="width: 100%; background: #e5e7eb; border-radius: 12px; height: 32px; margin: 0; overflow: hidden; box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);">
-                <div class="progress-bar" id="progressBar" style="height: 100%; background: linear-gradient(90deg, #22c55e 0%, #16a34a 50%, #22c55e 100%); background-size: 200% 100%; animation: shimmer 2s ease-in-out infinite; border-radius: 12px; width: 0%; transition: width 0.5s ease; display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; font-size: 1rem; text-shadow: 0 1px 2px rgba(0,0,0,0.3);">0%</div>
+        
+        <!-- Right Panel: AI Tools -->
+        <div class="right-panel" id="rightPanel">
+            <button class="panel-toggle" onclick="togglePanel('rightPanel')">Toggle AI Tools Panel</button>
+            <div class="right-panel-header">
+                <h3>AI Tools</h3>
             </div>
-        </div>
-
-        <div class="error" id="error"></div>
-        <div class="success" id="success"></div>
-
-        <div class="quiz-container" id="quizContainer">
-            <div id="questionsContainer"></div>
-            <div class="quiz-controls">
-                <button id="checkAnswersBtn" class="btn">Check Answers</button>
-                <button id="resetQuizBtn" class="btn" style="background: #666666 !important; border-color: #666666 !important;">Reset Quiz</button>
+            <div class="right-panel-content">
+                <div class="ai-tool-card" onclick="generateSummary()">
+                    <h4>📝 Generate Summary</h4>
+                    <p>Create a summary of your documents</p>
+                </div>
+                <div class="ai-tool-card" onclick="generateKeyPoints()">
+                    <h4>🔑 Key Points</h4>
+                    <p>Extract key points from content</p>
+                </div>
+                <div class="ai-tool-card" onclick="generateFlashcards()">
+                    <h4>🎴 Flashcards</h4>
+                    <p>Generate flashcards for study</p>
+                </div>
+                
+                <div style="margin-top: 1.5rem; padding-top: 1.5rem; border-top: 2px solid #000000;">
+                    <h4 style="margin-bottom: 1rem; font-size: 1rem;">Reading Mode</h4>
+                    <div style="margin-bottom: 1rem;">
+                        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                            <input type="checkbox" id="focusedReadingToggle" onchange="toggleFocusedReading()">
+                            <span>Focused Reading Mode</span>
+                        </label>
+                    </div>
+                    <div id="readingSpeedControl" style="display: none; margin-top: 0.5rem;">
+                        <label style="font-size: 0.9em; margin-bottom: 0.25rem; display: block;">Reading Speed:</label>
+                        <div style="display: flex; gap: 0.5rem;">
+                            <button class="btn btn-small" onclick="setReadingSpeed('slow')" style="width: auto; padding: 0.4rem 0.8rem; font-size: 0.85rem;">Slow</button>
+                            <button class="btn btn-small" onclick="setReadingSpeed('normal')" style="width: auto; padding: 0.4rem 0.8rem; font-size: 0.85rem;">Normal</button>
+                            <button class="btn btn-small" onclick="setReadingSpeed('fast')" style="width: auto; padding: 0.4rem 0.8rem; font-size: 0.85rem;">Fast</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div style="margin-top: 2rem; padding-top: 1.5rem; border-top: 2px solid #000000;">
+                    <h4 style="margin-bottom: 1rem; font-size: 1rem;">Review Queue</h4>
+                    <div id="reviewQueueHeader" style="margin-bottom: 0.75rem; font-weight: 600; color: #000000;">
+                        <span id="reviewQueueCount">0 questions due</span>
+                    </div>
+                    <div id="reviewQueue">
+                        <div class="empty-state" style="padding: 1rem;">
+                            <p style="font-size: 0.9em;">No questions due</p>
+                        </div>
+                    </div>
+                    <button id="reviewAllBtn" class="btn btn-small" style="margin-top: 1rem; width: 100%; display: none;">Review All</button>
+                </div>
+                
+                <div style="margin-top: 2rem; padding-top: 1.5rem; border-top: 2px solid #000000;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                        <h4 style="font-size: 1rem; margin: 0;">🪙 Shop</h4>
+                        <div style="font-weight: 600; color: #000000;">
+                            <span id="rightPanelCoinBalance">0</span> coins
+                        </div>
+                    </div>
+                    <div id="shopItems" style="max-height: 300px; overflow-y: auto;">
+                        <div class="empty-state" style="padding: 1rem;">
+                            <p style="font-size: 0.9em;">Loading shop...</p>
+                        </div>
+                    </div>
+                </div>
             </div>
-            <div class="quiz-results" id="quizResults"></div>
         </div>
     </div>
 
     <script src="/static/app.js"></script>
     <script src="/static/auth.js"></script>
     <script>
+        // Panel toggle function
+        function togglePanel(panelId) {
+            const panel = document.getElementById(panelId);
+            panel.classList.toggle('collapsed');
+        }
+        
+        // Tab switching
+        document.querySelectorAll('.tab-button').forEach(button => {
+            button.addEventListener('click', () => {
+                const tabName = button.dataset.tab;
+                
+                // Update active tab button
+                document.querySelectorAll('.tab-button').forEach(btn => btn.classList.remove('active'));
+                button.classList.add('active');
+                
+                // Update active tab content
+                document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+                document.getElementById(`tab-${tabName}`).classList.add('active');
+                
+                // Save to sessionStorage
+                sessionStorage.setItem('activeTab', tabName);
+            });
+        });
+        
+        // Restore active tab from sessionStorage
+        const savedTab = sessionStorage.getItem('activeTab');
+        if (savedTab) {
+            const tabButton = document.querySelector(`[data-tab="${savedTab}"]`);
+            if (tabButton) {
+                tabButton.click();
+            }
+        }
+        
+        // Study Mode functionality
+        const studyModeSelect = document.getElementById('studyMode');
+        const studyModeDescription = document.getElementById('studyModeDescription');
+        
+        const modeDescriptions = {
+            practice: "Untimed questions with hints and immediate explanations.",
+            test: "Timed questions, no hints, explanations after submission.",
+            review: "Focus on incorrect/weak areas with previous answers shown.",
+            study: "All explanations visible, explore related concepts."
+        };
+        
+        // Restore saved mode
+        const savedMode = localStorage.getItem('studyMode') || 'practice';
+        if (studyModeSelect) {
+            studyModeSelect.value = savedMode;
+            currentStudyMode = savedMode;
+            studyModeDescription.textContent = modeDescriptions[savedMode];
+        }
+        
+        studyModeSelect?.addEventListener('change', (e) => {
+            currentStudyMode = e.target.value;
+            localStorage.setItem('studyMode', currentStudyMode);
+            studyModeDescription.textContent = modeDescriptions[currentStudyMode];
+            
+            // If questions are already displayed, refresh with new mode
+            if (currentQuestions.length > 0) {
+                displayQuestions();
+            }
+            
+            // Show confirmation if switching modes during a test
+            if (testTimer && currentStudyMode !== 'test') {
+                if (confirm('Switching modes will end your test. Continue?')) {
+                    clearInterval(testTimer);
+                    testTimer = null;
+                    testTimeRemaining = 0;
+                } else {
+                    studyModeSelect.value = 'test';
+                    currentStudyMode = 'test';
+                    studyModeDescription.textContent = modeDescriptions.test;
+                }
+            }
+        });
+        
+        // Existing JavaScript variables and functions
         let selectedSessionIds = [];
         let allLucidNotes = [];
         let currentQuestions = [];
@@ -617,13 +1469,19 @@
         let shortAnswerEvaluations = {};
         let selectedFiles = [];
         let currentMode = 'lucidnotes';
+        let currentStudyMode = 'practice';
+        let testTimer = null;
+        let testTimeRemaining = 0;
+        let availableTopics = [];
+        let selectedTopics = [];
+        let allQuestions = [];
 
         async function validateTokenOnLoad() {
             const token = localStorage.getItem('token');
             if (!token || token.trim() === '') {
                 console.log('[Auth] No token found, user not logged in');
                 checkAuth();
-                loadLucidNotes(); // Show login message if not logged in
+                loadLucidNotes();
                 return;
             }
             
@@ -645,21 +1503,214 @@
                     localStorage.removeItem('token');
                     localStorage.removeItem('user');
                     checkAuth();
-                    loadLucidNotes(); // Show login message after clearing invalid token
+                    loadLucidNotes();
                 } else {
                     console.log('[Auth] Token check returned status:', response.status);
                     checkAuth();
-                    loadLucidNotes(); // Try to load anyway
+                    loadLucidNotes();
                 }
             } catch (error) {
                 console.log('[Auth] Token validation error:', error);
                 checkAuth();
-                loadLucidNotes(); // Show login message on error
+                loadLucidNotes();
             }
         }
         
         validateTokenOnLoad();
-
+        
+        // Reward System Functions
+        let userCoins = 0;
+        
+        async function loadCoins() {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                document.getElementById('coinDisplay').style.display = 'none';
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/review/coins', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    userCoins = data.coins || 0;
+                    updateCoinDisplay();
+                }
+            } catch (error) {
+                console.error('Error loading coins:', error);
+            }
+        }
+        
+        function updateCoinDisplay() {
+            document.getElementById('coinBalance').textContent = userCoins;
+            const rightPanelBalance = document.getElementById('rightPanelCoinBalance');
+            if (rightPanelBalance) {
+                rightPanelBalance.textContent = userCoins;
+            }
+            const coinDisplay = document.getElementById('coinDisplay');
+            if (coinDisplay && localStorage.getItem('token')) {
+                coinDisplay.style.display = 'flex';
+            }
+        }
+        
+        async function loadShopItems() {
+            const token = localStorage.getItem('token');
+            if (!token) return;
+            
+            try {
+                const response = await fetch('/api/review/shop', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    displayShopItems(data.items || []);
+                }
+            } catch (error) {
+                console.error('Error loading shop items:', error);
+            }
+        }
+        
+        function displayShopItems(items) {
+            const shopContainer = document.getElementById('shopItems');
+            if (!shopContainer) return;
+            
+            if (items.length === 0) {
+                shopContainer.innerHTML = '<div class="empty-state" style="padding: 1rem;"><p style="font-size: 0.9em;">No items available</p></div>';
+                return;
+            }
+            
+            let html = '';
+            items.forEach(item => {
+                const isUnlocked = item.unlocked || false;
+                const canAfford = userCoins >= item.price;
+                
+                html += `
+                    <div style="background: ${isUnlocked ? '#e0e0e0' : '#ffffff'}; border: 2px solid #000000; border-radius: 6px; padding: 1rem; margin-bottom: 0.75rem;">
+                        <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 0.5rem;">
+                            <div>
+                                <h5 style="margin: 0; font-size: 0.95rem; font-weight: 600;">${item.name}</h5>
+                                <p style="margin: 0.25rem 0 0 0; font-size: 0.85em; color: #666;">${item.description}</p>
+                            </div>
+                            <div style="text-align: right;">
+                                <div style="font-weight: 600; color: #000000;">🪙 ${item.price}</div>
+                            </div>
+                        </div>
+                        ${isUnlocked 
+                            ? '<div style="padding: 0.5rem; background: rgba(34, 197, 94, 0.1); border-radius: 4px; font-size: 0.85em; color: #16a34a; font-weight: 600;">✓ Unlocked</div>'
+                            : `<button class="btn btn-small" onclick="purchaseItem('${item.id}')" ${!canAfford ? 'disabled style="opacity: 0.5; cursor: not-allowed;"' : ''} style="width: 100%; padding: 0.5rem; font-size: 0.85rem;">${canAfford ? 'Purchase' : 'Insufficient Coins'}</button>`
+                        }
+                    </div>
+                `;
+            });
+            
+            shopContainer.innerHTML = html;
+        }
+        
+        async function purchaseItem(itemId) {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                showError('Please log in to purchase items.');
+                return;
+            }
+            
+            try {
+                const formData = new FormData();
+                formData.append('item_id', itemId);
+                
+                const response = await fetch('/api/review/purchase', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formData
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    userCoins = data.coins;
+                    updateCoinDisplay();
+                    showSuccess(data.message || 'Item purchased successfully!');
+                    await loadShopItems(); // Refresh shop
+                } else {
+                    const error = await response.json();
+                    showError(error.detail || 'Purchase failed.');
+                }
+            } catch (error) {
+                console.error('Error purchasing item:', error);
+                showError('Error purchasing item. Please try again.');
+            }
+        }
+        
+        function openShop() {
+            // Scroll to shop section in right panel
+            const rightPanel = document.getElementById('rightPanel');
+            if (rightPanel) {
+                rightPanel.scrollTop = rightPanel.scrollHeight;
+                // Highlight shop section briefly
+                const shopSection = rightPanel.querySelector('[id="shopItems"]')?.parentElement;
+                if (shopSection) {
+                    shopSection.style.background = 'rgba(251, 191, 36, 0.1)';
+                    setTimeout(() => {
+                        shopSection.style.background = '';
+                    }, 2000);
+                }
+            }
+        }
+        
+        function showCoinNotification(amount) {
+            // Create a temporary notification
+            const notification = document.createElement('div');
+            notification.style.cssText = `
+                position: fixed;
+                top: 100px;
+                right: 20px;
+                background: #fbbf24;
+                border: 2px solid #000000;
+                border-radius: 8px;
+                padding: 1rem 1.5rem;
+                font-weight: 600;
+                color: #000000;
+                z-index: 10000;
+                box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+                animation: slideIn 0.3s ease-out;
+            `;
+            notification.textContent = `🪙 +${amount} Coins!`;
+            document.body.appendChild(notification);
+            
+            setTimeout(() => {
+                notification.style.animation = 'slideOut 0.3s ease-out';
+                setTimeout(() => notification.remove(), 300);
+            }, 3000);
+        }
+        
+        // Load coins and shop on page load if logged in
+        // Also reload when token is validated
+        async function initializeRewardSystem() {
+            if (localStorage.getItem('token')) {
+                await loadCoins();
+                await loadShopItems();
+            }
+        }
+        
+        // Initialize reward system
+        initializeRewardSystem();
+        
+        // Also reload coins when user logs in
+        const originalCheckAuth = window.checkAuth;
+        if (originalCheckAuth) {
+            window.checkAuth = function() {
+                originalCheckAuth();
+                initializeRewardSystem();
+            };
+        }
+        
         // Mode selector
         const lucidnotesMode = document.getElementById('lucidnotesMode');
         const uploadMode = document.getElementById('uploadMode');
@@ -868,7 +1919,6 @@
                 selectedSessionIds = selectedSessionIds.filter(id => id !== sessionId);
             }
             
-            // Update visual selection
             const item = checkbox.closest('.lucidnote-item');
             if (checkbox.checked) {
                 item.classList.add('selected');
@@ -908,10 +1958,13 @@
                 return;
             }
 
+            // Switch to Questions tab
+            document.querySelector('[data-tab="questions"]').click();
+
             // Hide previous messages and quiz
             document.getElementById('error').classList.remove('active');
             document.getElementById('success').classList.remove('active');
-            document.getElementById('quizContainer').classList.remove('active');
+            document.getElementById('quizContainer').style.display = 'none';
             document.getElementById('loading').classList.add('active');
             document.getElementById('generateQuestionsBtn').disabled = true;
             answersChecked = false;
@@ -922,7 +1975,6 @@
 
                 let response;
                 if (currentMode === 'lucidnotes') {
-                    // Multiple session IDs
                     const sessionIdsParam = selectedSessionIds.join(',');
                     response = await fetch(`/api/review/generate-questions?session_ids=${sessionIdsParam}`, {
                         headers: {
@@ -930,7 +1982,6 @@
                         }
                     });
                 } else {
-                    // File upload
                     const formData = new FormData();
                     selectedFiles.forEach(file => {
                         formData.append('files', file);
@@ -959,17 +2010,21 @@
                 updateProgress(100, 'Questions ready!');
                 
                 const data = await response.json();
-                currentQuestions = data.questions || [];
+                allQuestions = data.questions || [];
+                currentQuestions = allQuestions;
                 contentForEvaluation = data.content || null;
 
                 if (currentQuestions.length === 0) {
                     throw new Error('No questions were generated. Please try again.');
                 }
 
+                // Extract topics
+                await extractTopics();
+
                 setTimeout(() => {
                     document.getElementById('loading').classList.remove('active');
                     displayQuestions();
-                    document.getElementById('quizContainer').classList.add('active');
+                    document.getElementById('quizContainer').style.display = 'block';
                     const mcCount = currentQuestions.filter(q => q.type === 'multiple_choice').length;
                     const saCount = currentQuestions.filter(q => q.type === 'short_answer').length;
                     const sourceText = currentMode === 'lucidnotes' 
@@ -988,27 +2043,73 @@
         function displayQuestions() {
             const container = document.getElementById('questionsContainer');
             container.innerHTML = '';
+            
+            // Add timer for test mode
+            if (currentStudyMode === 'test' && testTimeRemaining === 0) {
+                // Calculate time: 1 minute per question
+                testTimeRemaining = currentQuestions.length * 60;
+                startTestTimer();
+            }
+            
+            // Show timer if in test mode
+            if (currentStudyMode === 'test' && testTimer) {
+                const timerDiv = document.createElement('div');
+                timerDiv.id = 'testTimer';
+                timerDiv.style.cssText = 'position: sticky; top: 0; background: #000000; color: #ffffff; padding: 1rem; text-align: center; font-size: 1.5rem; font-weight: 700; z-index: 100; border-radius: 8px; margin-bottom: 1rem;';
+                timerDiv.innerHTML = `Time Remaining: <span id="timerDisplay">${formatTime(testTimeRemaining)}</span>`;
+                container.appendChild(timerDiv);
+            }
 
             currentQuestions.forEach((question, index) => {
                 const questionCard = document.createElement('div');
                 questionCard.className = 'question-card';
                 questionCard.dataset.questionIndex = index;
                 
+                // Mode-specific features
+                const showHints = currentStudyMode === 'practice' || currentStudyMode === 'study';
+                const showExplanations = currentStudyMode === 'practice' || currentStudyMode === 'study';
+                const canSkip = currentStudyMode === 'practice' || currentStudyMode === 'review';
+                const showPreviousAnswer = currentStudyMode === 'review';
+                
                 if (question.type === 'multiple_choice') {
+                    let previousAnswerHTML = '';
+                    if (showPreviousAnswer && userAnswers[index] !== undefined) {
+                        const prevAnswer = question.options[userAnswers[index]];
+                        const wasCorrect = userAnswers[index] === question.correct_answer;
+                        previousAnswerHTML = `
+                            <div style="margin-bottom: 1rem; padding: 0.75rem; background: ${wasCorrect ? 'rgba(34, 197, 94, 0.1)' : 'rgba(239, 68, 68, 0.1)'}; border-radius: 6px; border-left: 3px solid ${wasCorrect ? '#22c55e' : '#ef4444'};">
+                                <strong>Previous Answer:</strong> ${prevAnswer} ${wasCorrect ? '✓' : '✗'}
+                            </div>
+                        `;
+                    }
+                    
                     questionCard.innerHTML = `
                         <div class="question-number">Question ${index + 1} of ${currentQuestions.length} (Multiple Choice)</div>
+                        ${previousAnswerHTML}
                         <div class="question-text">${question.question}</div>
                         <div class="answer-options">
                             ${question.options.map((option, optIndex) => `
-                                <div class="answer-option" data-option="${optIndex}" onclick="selectAnswer(${index}, ${optIndex})">
+                                <div class="answer-option" data-option="${optIndex}" onclick="selectAnswer(${index}, ${optIndex})" ${currentStudyMode === 'test' && answersChecked ? 'style="pointer-events: none;"' : ''}>
                                     ${String.fromCharCode(65 + optIndex)}. ${option}
                                 </div>
                             `).join('')}
                         </div>
+                        ${showExplanations && question.explanation ? `<div style="margin-top: 1rem; padding: 0.75rem; background: rgba(0, 0, 0, 0.05); border-radius: 6px;"><strong>Explanation:</strong> ${question.explanation}</div>` : ''}
+                        ${canSkip ? `<button class="btn btn-small" onclick="skipQuestion(${index})" style="margin-top: 0.75rem;">Skip Question</button>` : ''}
                     `;
                 } else if (question.type === 'short_answer') {
+                    let previousAnswerHTML = '';
+                    if (showPreviousAnswer && userAnswers[index]) {
+                        previousAnswerHTML = `
+                            <div style="margin-bottom: 1rem; padding: 0.75rem; background: rgba(0, 0, 0, 0.05); border-radius: 6px;">
+                                <strong>Previous Answer:</strong> ${userAnswers[index]}
+                            </div>
+                        `;
+                    }
+                    
                     questionCard.innerHTML = `
                         <div class="question-number">Question ${index + 1} of ${currentQuestions.length} (Short Answer)</div>
+                        ${previousAnswerHTML}
                         <div class="question-text">${question.question}</div>
                         <textarea 
                             id="shortAnswer_${index}" 
@@ -1016,10 +2117,13 @@
                             placeholder="Type your answer here (2-4 sentences recommended)..."
                             rows="4"
                             oninput="updateShortAnswer(${index}, this.value)"
+                            ${currentStudyMode === 'test' && answersChecked ? 'readonly' : ''}
                         >${userAnswers[index] || ''}</textarea>
+                        ${showHints ? `<button class="btn-evaluate" onclick="getHints(${index})" style="margin-top: 0.75rem; padding: 0.75rem 1.5rem; font-size: 0.95rem; width: auto; margin-right: 0.5rem;">Get Hints</button>` : ''}
                         <button class="btn-evaluate" onclick="evaluateShortAnswer(${index})" style="margin-top: 0.75rem; padding: 0.75rem 1.5rem; font-size: 0.95rem; width: auto;">
                             Get AI Feedback
                         </button>
+                        <div id="hints_${index}" style="display: none; margin-top: 1rem; padding: 1rem; background: rgba(59, 130, 246, 0.1); border-radius: 6px; border-left: 4px solid #3b82f6;"></div>
                         <div id="feedback_${index}" class="feedback-container" style="display: none; margin-top: 1rem; padding: 1rem; background: #f5f5f5; border-radius: 6px; border-left: 4px solid #000000;"></div>
                     `;
                 }
@@ -1027,13 +2131,296 @@
                 container.appendChild(questionCard);
             });
         }
+        
+        function formatTime(seconds) {
+            const mins = Math.floor(seconds / 60);
+            const secs = seconds % 60;
+            return `${mins}:${secs.toString().padStart(2, '0')}`;
+        }
+        
+        function startTestTimer() {
+            if (testTimer) clearInterval(testTimer);
+            
+            testTimer = setInterval(() => {
+                testTimeRemaining--;
+                const timerDisplay = document.getElementById('timerDisplay');
+                if (timerDisplay) {
+                    timerDisplay.textContent = formatTime(testTimeRemaining);
+                }
+                
+                if (testTimeRemaining <= 0) {
+                    clearInterval(testTimer);
+                    testTimer = null;
+                    alert('Time is up! Submitting your test...');
+                    document.getElementById('checkAnswersBtn').click();
+                }
+            }, 1000);
+        }
+        
+        function skipQuestion(questionIndex) {
+            // Mark as skipped
+            userAnswers[questionIndex] = 'skipped';
+            // Move to next question (scroll)
+            const nextCard = document.querySelector(`.question-card[data-question-index="${questionIndex + 1}"]`);
+            if (nextCard) {
+                nextCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }
+        
+        window.skipQuestion = skipQuestion;
+        
+        async function getHints(questionIndex) {
+            const question = currentQuestions[questionIndex];
+            if (!question) return;
+            
+            const token = localStorage.getItem('token');
+            if (!token) {
+                showError('Please log in to get hints.');
+                return;
+            }
+            
+            const hintsDiv = document.getElementById(`hints_${questionIndex}`);
+            hintsDiv.style.display = 'block';
+            hintsDiv.innerHTML = '<p>Generating hints...</p>';
+            
+            try {
+                const formData = new FormData();
+                formData.append('question', question.question);
+                formData.append('answer', question.correct_answer || question.sample_answer || '');
+                formData.append('num_hints', '3');
+                
+                const response = await fetch('/api/review/generate-hints', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formData
+                });
+                
+                if (response.status === 401) {
+                    localStorage.removeItem('token');
+                    window.location.href = '/login';
+                    return;
+                }
+                
+                if (!response.ok) {
+                    throw new Error('Failed to generate hints');
+                }
+                
+                const data = await response.json();
+                const hints = data.hints || [];
+                
+                hintsDiv.innerHTML = `
+                    <div style="font-weight: 600; margin-bottom: 0.5rem;">Hints:</div>
+                    <ol style="margin: 0; padding-left: 1.5rem;">
+                        ${hints.map((hint, i) => `<li style="margin-bottom: 0.5rem;">${hint}</li>`).join('')}
+                    </ol>
+                `;
+                
+            } catch (error) {
+                hintsDiv.innerHTML = `<p style="color: #ef4444;">Error: ${error.message}</p>`;
+            }
+        }
+        
+        window.getHints = getHints;
+        
+        // Topic extraction and filtering
+        async function extractTopics() {
+            const token = localStorage.getItem('token');
+            if (!token || selectedSessionIds.length === 0) {
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/api/review/extract-topics?session_ids=${selectedSessionIds.join(',')}`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    availableTopics = data.topics || [];
+                    selectedTopics = [...availableTopics]; // Select all by default
+                    displayTopicChips();
+                }
+            } catch (error) {
+                console.error('Error extracting topics:', error);
+            }
+        }
+        
+        function displayTopicChips() {
+            const container = document.getElementById('topicChips');
+            if (!container) return;
+            
+            container.innerHTML = '';
+            
+            if (availableTopics.length === 0) {
+                container.innerHTML = '<div style="color: #666; font-size: 0.9em;">No topics available</div>';
+                return;
+            }
+            
+            availableTopics.forEach(topic => {
+                const chip = document.createElement('div');
+                const isSelected = selectedTopics.includes(topic);
+                chip.style.cssText = `
+                    padding: 0.5rem 1rem;
+                    border: 2px solid ${isSelected ? '#000000' : '#666666'};
+                    border-radius: 20px;
+                    background: ${isSelected ? 'rgba(0, 0, 0, 0.1)' : '#ffffff'};
+                    cursor: pointer;
+                    font-size: 0.9em;
+                    transition: all 0.3s;
+                `;
+                chip.textContent = topic;
+                chip.onclick = () => toggleTopic(topic, chip);
+                
+                // Show question count
+                const count = allQuestions.filter(q => 
+                    q.question.toLowerCase().includes(topic.toLowerCase()) ||
+                    (q.topic && q.topic === topic)
+                ).length;
+                if (count > 0) {
+                    chip.textContent += ` (${count})`;
+                }
+                
+                container.appendChild(chip);
+            });
+            
+            filterQuestionsByTopics();
+        }
+        
+        function toggleTopic(topic, chipElement) {
+            if (selectedTopics.includes(topic)) {
+                selectedTopics = selectedTopics.filter(t => t !== topic);
+            } else {
+                selectedTopics.push(topic);
+            }
+            
+            displayTopicChips();
+        }
+        
+        function selectAllTopics() {
+            selectedTopics = [...availableTopics];
+            displayTopicChips();
+        }
+        
+        function clearAllTopics() {
+            selectedTopics = [];
+            displayTopicChips();
+        }
+        
+        window.selectAllTopics = selectAllTopics;
+        window.clearAllTopics = clearAllTopics;
+        
+        // Focused Reading Mode
+        let focusedReadingEnabled = false;
+        let readingSpeed = 'normal';
+        
+        function toggleFocusedReading() {
+            const toggle = document.getElementById('focusedReadingToggle');
+            focusedReadingEnabled = toggle.checked;
+            const speedControl = document.getElementById('readingSpeedControl');
+            speedControl.style.display = focusedReadingEnabled ? 'block' : 'none';
+            
+            if (focusedReadingEnabled) {
+                applyBionicReading();
+            } else {
+                removeBionicReading();
+            }
+            
+            localStorage.setItem('focusedReadingEnabled', focusedReadingEnabled);
+        }
+        
+        function setReadingSpeed(speed) {
+            readingSpeed = speed;
+            localStorage.setItem('readingSpeed', speed);
+            
+            if (focusedReadingEnabled) {
+                applyBionicReading();
+            }
+            
+            // Update button states
+            document.querySelectorAll('#readingSpeedControl button').forEach(btn => {
+                if (btn.textContent.toLowerCase().includes(speed)) {
+                    btn.style.background = '#000000';
+                    btn.style.borderColor = '#000000';
+                } else {
+                    btn.style.background = '#666666';
+                    btn.style.borderColor = '#666666';
+                }
+            });
+        }
+        
+        function applyBionicReading() {
+            const intensity = readingSpeed === 'slow' ? 3 : readingSpeed === 'normal' ? 2 : 1;
+            
+            // Apply to question text
+            document.querySelectorAll('.question-text').forEach(element => {
+                if (!element.classList.contains('bionic-reading')) {
+                    element.classList.add('bionic-reading');
+                    const text = element.textContent;
+                    const words = text.split(/(\s+)/);
+                    const processed = words.map(word => {
+                        if (word.trim().length === 0) return word;
+                        const boldLength = Math.min(intensity, Math.floor(word.length / 2));
+                        const boldPart = word.substring(0, boldLength);
+                        const normalPart = word.substring(boldLength);
+                        return `<span class="bionic-reading-word"><span class="bionic-reading-word-bold">${boldPart}</span>${normalPart}</span>`;
+                    }).join('');
+                    element.innerHTML = processed;
+                }
+            });
+        }
+        
+        function removeBionicReading() {
+            document.querySelectorAll('.bionic-reading').forEach(element => {
+                element.classList.remove('bionic-reading');
+                const text = element.textContent || element.innerText;
+                element.textContent = text;
+            });
+        }
+        
+        window.setReadingSpeed = setReadingSpeed;
+        
+        // Restore focused reading preference
+        const savedFocusedReading = localStorage.getItem('focusedReadingEnabled') === 'true';
+        const savedSpeed = localStorage.getItem('readingSpeed') || 'normal';
+        if (savedFocusedReading) {
+            document.getElementById('focusedReadingToggle').checked = true;
+            readingSpeed = savedSpeed;
+            toggleFocusedReading();
+            setReadingSpeed(savedSpeed);
+        }
+        
+        function filterQuestionsByTopics() {
+            if (selectedTopics.length === 0) {
+                currentQuestions = [];
+            } else if (selectedTopics.length === availableTopics.length) {
+                currentQuestions = allQuestions;
+            } else {
+                currentQuestions = allQuestions.filter(q => {
+                    const questionText = q.question.toLowerCase();
+                    return selectedTopics.some(topic => 
+                        questionText.includes(topic.toLowerCase()) ||
+                        (q.topic && selectedTopics.includes(q.topic))
+                    );
+                });
+            }
+            
+            // Re-display filtered questions
+            if (currentQuestions.length > 0) {
+                displayQuestions();
+            } else {
+                document.getElementById('questionsContainer').innerHTML = '<div class="empty-state"><p>No questions match the selected topics.</p></div>';
+            }
+        }
 
         function selectAnswer(questionIndex, optionIndex) {
             if (answersChecked) return;
             
             userAnswers[questionIndex] = optionIndex;
             
-            // Update UI
             const questionCard = document.querySelector(`.question-card[data-question-index="${questionIndex}"]`);
             if (questionCard) {
                 const options = questionCard.querySelectorAll('.answer-option');
@@ -1078,7 +2465,6 @@
 
             try {
                 const formData = new FormData();
-                // Use first session_id if multiple, or handle file upload mode
                 const sessionIdForEval = currentMode === 'lucidnotes' && selectedSessionIds.length > 0 
                     ? selectedSessionIds[0] 
                     : 'file_upload';
@@ -1086,7 +2472,6 @@
                 formData.append('question', question.question);
                 formData.append('user_answer', userAnswer);
                 formData.append('question_index', questionIndex);
-                // Also pass content directly if available (for file upload mode)
                 if (contentForEvaluation) {
                     formData.append('content', contentForEvaluation);
                 }
@@ -1114,7 +2499,6 @@
                 const evaluation = data.evaluation;
                 shortAnswerEvaluations[questionIndex] = evaluation;
 
-                // Display feedback
                 let feedbackHTML = `
                     <div style="margin-bottom: 1rem;">
                         <div style="font-size: 1.5rem; font-weight: 700; color: #000000; margin-bottom: 0.5rem;">
@@ -1205,6 +2589,14 @@
             answersChecked = true;
             if (totalMCQuestions > 0) {
                 displayResults(correctCount, totalMCQuestions, currentQuestions.length);
+                
+                // Award coins for correct answers
+                if (correctCount > 0 && localStorage.getItem('token')) {
+                    awardCoinsForAnswers(correctCount);
+                }
+                
+                // Save review session
+                saveReviewSession(correctCount, totalMCQuestions);
             } else {
                 showSuccess('Review your short answer feedback above!');
             }
@@ -1230,7 +2622,7 @@
         }
 
         document.getElementById('resetQuizBtn').addEventListener('click', () => {
-            document.getElementById('quizContainer').classList.remove('active');
+            document.getElementById('quizContainer').style.display = 'none';
             document.getElementById('quizResults').classList.remove('active');
             currentQuestions = [];
             userAnswers = {};
@@ -1267,6 +2659,1338 @@
             successDiv.textContent = message;
             successDiv.classList.add('active');
         }
+        
+        async function awardCoinsForAnswers(correctCount) {
+            const token = localStorage.getItem('token');
+            if (!token) return;
+            
+            try {
+                // Award coins for each correct answer
+                for (let i = 0; i < correctCount; i++) {
+                    const formData = new FormData();
+                    formData.append('activity_type', 'question_correct');
+                    
+                    const response = await fetch('/api/review/award-coins', {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${token}`
+                        },
+                        body: formData
+                    });
+                    
+                    if (response.ok) {
+                        const data = await response.json();
+                        userCoins = data.coins;
+                        updateCoinDisplay();
+                    }
+                }
+                
+                // Show notification for total coins earned
+                if (correctCount > 0) {
+                    const coinsEarned = correctCount * 10;
+                    showCoinNotification(coinsEarned);
+                }
+            } catch (error) {
+                console.error('Error awarding coins:', error);
+            }
+        }
+        
+        async function saveReviewSession(correctCount, totalQuestions) {
+            const token = localStorage.getItem('token');
+            if (!token) return;
+            
+            try {
+                const formData = new FormData();
+                formData.append('questions_answered', totalQuestions);
+                formData.append('correct_count', correctCount);
+                formData.append('topics', JSON.stringify(selectedTopics.length > 0 ? selectedTopics : availableTopics));
+                
+                const questionTypes = {};
+                currentQuestions.forEach(q => {
+                    const type = q.type || 'multiple_choice';
+                    questionTypes[type] = (questionTypes[type] || 0) + 1;
+                });
+                formData.append('question_types', JSON.stringify(questionTypes));
+                
+                // Estimate time spent (could be improved with actual timer)
+                const timeSpent = Math.max(60, totalQuestions * 30); // At least 1 minute, ~30 seconds per question
+                formData.append('time_spent_seconds', timeSpent);
+                
+                const response = await fetch('/api/review/save-review-session', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formData
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.coins_awarded > 0) {
+                        userCoins = data.coins;
+                        updateCoinDisplay();
+                        showCoinNotification(data.coins_awarded);
+                    }
+                }
+            } catch (error) {
+                console.error('Error saving review session:', error);
+            }
+        }
+        
+        // AI Tool functions (placeholders)
+        function generateSummary() {
+            alert('Summary generation coming soon!');
+        }
+        
+        function generateKeyPoints() {
+            alert('Key points generation coming soon!');
+        }
+        
+        function generateFlashcards() {
+            alert('Flashcard generation coming soon!');
+        }
+        
+        // Chat functionality
+        let chatHistory = [];
+        
+        document.getElementById('chatSendBtn').addEventListener('click', async () => {
+            await sendChatMessage();
+        });
+        
+        document.getElementById('chatInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendChatMessage();
+            }
+        });
+        
+        async function sendChatMessage() {
+            const input = document.getElementById('chatInput');
+            const message = input.value.trim();
+            if (!message) return;
+            
+            const token = localStorage.getItem('token');
+            if (!token) {
+                showError('Please log in to use chat.');
+                return;
+            }
+            
+            const messagesDiv = document.getElementById('chatMessages');
+            
+            // Add user message
+            const userMessageDiv = document.createElement('div');
+            userMessageDiv.className = 'chat-message';
+            userMessageDiv.innerHTML = `<p><strong>You:</strong> ${message}</p>`;
+            messagesDiv.appendChild(userMessageDiv);
+            input.value = '';
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+            
+            // Add to history
+            chatHistory.push({"role": "user", "content": message});
+            
+            // Show loading
+            const loadingDiv = document.createElement('div');
+            loadingDiv.className = 'chat-message';
+            loadingDiv.id = 'chatLoading';
+            loadingDiv.innerHTML = '<p><strong>AI:</strong> Thinking...</p>';
+            messagesDiv.appendChild(loadingDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+            
+            try {
+                const formData = new FormData();
+                formData.append('message', message);
+                
+                // Add context if available
+                const sessionIds = selectedSessionIds.length > 0 ? selectedSessionIds.join(',') : null;
+                if (sessionIds) {
+                    formData.append('session_ids', sessionIds);
+                } else if (selectedFiles.length > 0) {
+                    // For file uploads, we'd need to send files again or use content
+                    // For now, just use session_ids if available
+                }
+                
+                // Add current question context if available
+                const currentQuestion = currentQuestions.length > 0 ? currentQuestions[0].question : null;
+                if (currentQuestion) {
+                    formData.append('current_question', currentQuestion);
+                }
+                
+                const response = await fetch('/api/review/chat', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formData
+                });
+                
+                if (response.status === 401) {
+                    localStorage.removeItem('token');
+                    window.location.href = '/login';
+                    return;
+                }
+                
+                if (!response.ok) {
+                    const errorData = await response.json().catch(() => ({ detail: 'Failed to get response' }));
+                    throw new Error(errorData.detail || 'Failed to get response');
+                }
+                
+                const data = await response.json();
+                
+                // Remove loading
+                loadingDiv.remove();
+                
+                // Add AI response
+                const aiMessageDiv = document.createElement('div');
+                aiMessageDiv.className = 'chat-message';
+                
+                let responseHTML = `<p><strong>AI:</strong> ${data.answer || data.response || 'No response'}</p>`;
+                
+                // Add related concepts if available
+                if (data.related_concepts && data.related_concepts.length > 0) {
+                    responseHTML += `<div style="margin-top: 1rem; padding: 0.75rem; background: rgba(0, 0, 0, 0.05); border-radius: 6px; border-left: 3px solid #000000;">
+                        <div style="font-weight: 600; margin-bottom: 0.5rem;">Related Concepts:</div>
+                        <ul style="margin: 0; padding-left: 1.5rem;">
+                            ${data.related_concepts.map(c => `<li>${c.concept} (${c.relationship})</li>`).join('')}
+                        </ul>
+                    </div>`;
+                }
+                
+                aiMessageDiv.innerHTML = responseHTML;
+                messagesDiv.appendChild(aiMessageDiv);
+                messagesDiv.scrollTop = messagesDiv.scrollHeight;
+                
+                // Add to history
+                chatHistory.push({"role": "assistant", "content": data.answer || data.response || ''});
+                
+                // Limit history length
+                if (chatHistory.length > 20) {
+                    chatHistory = chatHistory.slice(-20);
+                }
+                
+            } catch (error) {
+                loadingDiv.remove();
+                const errorDiv = document.createElement('div');
+                errorDiv.className = 'chat-message';
+                errorDiv.innerHTML = `<p style="color: #ef4444;"><strong>Error:</strong> ${error.message}</p>`;
+                messagesDiv.appendChild(errorDiv);
+                messagesDiv.scrollTop = messagesDiv.scrollHeight;
+            }
+        }
+        
+        // Study Tools functionality
+        document.querySelectorAll('.study-tool-btn').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const tool = btn.dataset.tool;
+                const isGame = btn.dataset.game === 'true';
+                const isCreative = btn.dataset.creative === 'true';
+                if (isGame) {
+                    await generateGame(tool);
+                } else if (isCreative) {
+                    openCreativeMode(tool);
+                } else {
+                    await generateStudyTool(tool);
+                }
+            });
+        });
+        
+        // Creative Challenge Modes
+        function openCreativeMode(mode) {
+            const container = document.getElementById('studyToolContainer');
+            const content = document.getElementById('studyToolContent');
+            const empty = document.getElementById('studyToolEmpty');
+            
+            container.style.display = 'block';
+            empty.style.display = 'none';
+            
+            if (mode === 'create-flashcards') {
+                content.innerHTML = `
+                    <div style="margin-bottom: 2rem;">
+                        <h4>Create Your Own Flashcards</h4>
+                        <p>Create flashcards, then enhance with AI!</p>
+                    </div>
+                    <div id="flashcardCreator">
+                        <div id="flashcardList" style="margin-bottom: 1.5rem;"></div>
+                        <button class="btn" onclick="addFlashcard()" style="margin-bottom: 1rem;">+ Add Flashcard</button>
+                        <button class="btn" onclick="enhanceFlashcards()" style="background: #000000 !important;">Enhance with AI</button>
+                    </div>
+                    <div id="flashcardComparison" style="display: none; margin-top: 2rem; padding-top: 2rem; border-top: 2px solid #000000;"></div>
+                `;
+                loadFlashcardCreator();
+            } else if (mode === 'create-questions') {
+                content.innerHTML = `
+                    <div style="margin-bottom: 2rem;">
+                        <h4>Create Your Own Questions</h4>
+                        <p>Create questions, then enhance with AI!</p>
+                    </div>
+                    <div id="questionCreator">
+                        <div id="questionList" style="margin-bottom: 1.5rem;"></div>
+                        <button class="btn" onclick="addQuestion()" style="margin-bottom: 1rem;">+ Add Question</button>
+                        <button class="btn" onclick="enhanceQuestions()" style="background: #000000 !important;">Enhance with AI</button>
+                    </div>
+                    <div id="questionComparison" style="display: none; margin-top: 2rem; padding-top: 2rem; border-top: 2px solid #000000;"></div>
+                `;
+                loadQuestionCreator();
+            } else if (mode === 'create-summary') {
+                content.innerHTML = `
+                    <div style="margin-bottom: 2rem;">
+                        <h4>Create Your Own Summary</h4>
+                        <p>Write a summary, then enhance with AI!</p>
+                    </div>
+                    <div id="summaryCreator">
+                        <textarea id="studentSummary" style="width: 100%; min-height: 300px; padding: 1rem; border: 2px solid #000000; border-radius: 8px; font-size: 1rem; font-family: inherit;" placeholder="Write your summary here..."></textarea>
+                        <div style="margin-top: 0.5rem; color: #666; font-size: 0.9em;">Word count: <span id="wordCount">0</span></div>
+                        <button class="btn" onclick="enhanceSummary()" style="margin-top: 1rem; background: #000000 !important;">Enhance with AI</button>
+                    </div>
+                    <div id="summaryComparison" style="display: none; margin-top: 2rem; padding-top: 2rem; border-top: 2px solid #000000;"></div>
+                `;
+                document.getElementById('studentSummary').addEventListener('input', function() {
+                    const words = this.value.trim().split(/\s+/).filter(w => w.length > 0);
+                    document.getElementById('wordCount').textContent = words.length;
+                });
+            } else if (mode === 'create-concept-map') {
+                content.innerHTML = `
+                    <div style="margin-bottom: 2rem;">
+                        <h4>Create Your Own Concept Map</h4>
+                        <p>Draw connections, then enhance with AI!</p>
+                    </div>
+                    <div id="conceptMapCreator">
+                        <div style="background: #ffffff; border: 2px solid #000000; border-radius: 8px; padding: 2rem; min-height: 400px; margin-bottom: 1rem;" id="conceptMapCanvas">
+                            <p style="color: #666; text-align: center;">Click to add concepts, drag to connect them</p>
+                        </div>
+                        <button class="btn" onclick="enhanceConceptMap()" style="background: #000000 !important;">Enhance with AI</button>
+                    </div>
+                    <div id="conceptMapComparison" style="display: none; margin-top: 2rem; padding-top: 2rem; border-top: 2px solid #000000;"></div>
+                `;
+            }
+        }
+        
+        let studentFlashcards = [];
+        let studentQuestions = [];
+        
+        function loadFlashcardCreator() {
+            const list = document.getElementById('flashcardList');
+            list.innerHTML = '';
+            studentFlashcards.forEach((card, index) => {
+                const cardDiv = document.createElement('div');
+                cardDiv.style.cssText = 'background: #ffffff; border: 2px solid #000000; border-radius: 8px; padding: 1rem; margin-bottom: 1rem;';
+                cardDiv.innerHTML = `
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 0.5rem;">
+                        <div>
+                            <label style="font-weight: 600; display: block; margin-bottom: 0.25rem;">Question:</label>
+                            <input type="text" value="${card.question || ''}" onchange="updateFlashcard(${index}, 'question', this.value)" style="width: 100%; padding: 0.5rem; border: 2px solid #666666; border-radius: 6px;">
+                        </div>
+                        <div>
+                            <label style="font-weight: 600; display: block; margin-bottom: 0.25rem;">Answer:</label>
+                            <input type="text" value="${card.answer || ''}" onchange="updateFlashcard(${index}, 'answer', this.value)" style="width: 100%; padding: 0.5rem; border: 2px solid #666666; border-radius: 6px;">
+                        </div>
+                    </div>
+                    <button class="btn btn-small" onclick="removeFlashcard(${index})" style="background: #ef4444 !important; border-color: #ef4444 !important; width: auto; padding: 0.4rem 0.8rem;">Remove</button>
+                `;
+                list.appendChild(cardDiv);
+            });
+        }
+        
+        function addFlashcard() {
+            studentFlashcards.push({question: '', answer: ''});
+            loadFlashcardCreator();
+        }
+        
+        function updateFlashcard(index, field, value) {
+            if (studentFlashcards[index]) {
+                studentFlashcards[index][field] = value;
+            }
+        }
+        
+        function removeFlashcard(index) {
+            studentFlashcards.splice(index, 1);
+            loadFlashcardCreator();
+        }
+        
+        window.addFlashcard = addFlashcard;
+        window.updateFlashcard = updateFlashcard;
+        window.removeFlashcard = removeFlashcard;
+        
+        async function enhanceFlashcards() {
+            if (studentFlashcards.length === 0) {
+                showError('Please create at least one flashcard first.');
+                return;
+            }
+            
+            const token = localStorage.getItem('token');
+            if (!token) {
+                showError('Please log in to enhance flashcards.');
+                return;
+            }
+            
+            const comparison = document.getElementById('flashcardComparison');
+            comparison.style.display = 'block';
+            comparison.innerHTML = '<div class="panel-loading">Enhancing flashcards with AI...</div>';
+            
+            try {
+                const formData = new FormData();
+                formData.append('flashcards', JSON.stringify(studentFlashcards));
+                
+                const response = await fetch('/api/review/enhance-flashcards', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formData
+                });
+                
+                if (!response.ok) {
+                    throw new Error('Failed to enhance flashcards');
+                }
+                
+                const data = await response.json();
+                
+                // Display comparison
+                let html = '<h5>Your Flashcards vs. AI Enhanced</h5>';
+                html += '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem;">';
+                html += '<div><h6>Your Version</h6>';
+                studentFlashcards.forEach(card => {
+                    html += `<div style="margin-bottom: 1rem; padding: 1rem; background: #f5f5f5; border-radius: 6px;"><strong>Q:</strong> ${card.question}<br><strong>A:</strong> ${card.answer}</div>`;
+                });
+                html += '</div><div><h6>AI Enhanced</h6>';
+                (data.enhanced || []).forEach(card => {
+                    html += `<div style="margin-bottom: 1rem; padding: 1rem; background: rgba(0, 0, 0, 0.05); border-radius: 6px;"><strong>Q:</strong> ${card.question}<br><strong>A:</strong> ${card.answer}</div>`;
+                });
+                html += '</div></div>';
+                if (data.feedback) {
+                    html += `<div style="margin-top: 1rem; padding: 1rem; background: rgba(59, 130, 246, 0.1); border-radius: 6px;"><strong>AI Feedback:</strong> ${data.feedback}</div>`;
+                }
+                comparison.innerHTML = html;
+                
+            } catch (error) {
+                comparison.innerHTML = `<div class="error active">Error: ${error.message}</div>`;
+            }
+        }
+        
+        window.enhanceFlashcards = enhanceFlashcards;
+        
+        function loadQuestionCreator() {
+            const list = document.getElementById('questionList');
+            list.innerHTML = '';
+            studentQuestions.forEach((q, index) => {
+                const qDiv = document.createElement('div');
+                qDiv.style.cssText = 'background: #ffffff; border: 2px solid #000000; border-radius: 8px; padding: 1rem; margin-bottom: 1rem;';
+                qDiv.innerHTML = `
+                    <div style="margin-bottom: 0.5rem;">
+                        <label style="font-weight: 600; display: block; margin-bottom: 0.25rem;">Question:</label>
+                        <input type="text" value="${q.question || ''}" onchange="updateQuestion(${index}, 'question', this.value)" style="width: 100%; padding: 0.5rem; border: 2px solid #666666; border-radius: 6px;">
+                    </div>
+                    <div style="margin-bottom: 0.5rem;">
+                        <label style="font-weight: 600; display: block; margin-bottom: 0.25rem;">Answer:</label>
+                        <input type="text" value="${q.answer || ''}" onchange="updateQuestion(${index}, 'answer', this.value)" style="width: 100%; padding: 0.5rem; border: 2px solid #666666; border-radius: 6px;">
+                    </div>
+                    <button class="btn btn-small" onclick="removeQuestion(${index})" style="background: #ef4444 !important; border-color: #ef4444 !important; width: auto; padding: 0.4rem 0.8rem;">Remove</button>
+                `;
+                list.appendChild(qDiv);
+            });
+        }
+        
+        function addQuestion() {
+            studentQuestions.push({question: '', answer: ''});
+            loadQuestionCreator();
+        }
+        
+        function updateQuestion(index, field, value) {
+            if (studentQuestions[index]) {
+                studentQuestions[index][field] = value;
+            }
+        }
+        
+        function removeQuestion(index) {
+            studentQuestions.splice(index, 1);
+            loadQuestionCreator();
+        }
+        
+        window.addQuestion = addQuestion;
+        window.updateQuestion = updateQuestion;
+        window.removeQuestion = removeQuestion;
+        
+        async function enhanceQuestions() {
+            if (studentQuestions.length === 0) {
+                showError('Please create at least one question first.');
+                return;
+            }
+            
+            const token = localStorage.getItem('token');
+            if (!token) {
+                showError('Please log in to enhance questions.');
+                return;
+            }
+            
+            const comparison = document.getElementById('questionComparison');
+            comparison.style.display = 'block';
+            comparison.innerHTML = '<div class="panel-loading">Enhancing questions with AI...</div>';
+            
+            try {
+                const formData = new FormData();
+                formData.append('questions', JSON.stringify(studentQuestions));
+                
+                const response = await fetch('/api/review/enhance-questions', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formData
+                });
+                
+                if (!response.ok) {
+                    throw new Error('Failed to enhance questions');
+                }
+                
+                const data = await response.json();
+                
+                // Display comparison (similar to flashcards)
+                let html = '<h5>Your Questions vs. AI Enhanced</h5>';
+                html += '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem;">';
+                html += '<div><h6>Your Version</h6>';
+                studentQuestions.forEach(q => {
+                    html += `<div style="margin-bottom: 1rem; padding: 1rem; background: #f5f5f5; border-radius: 6px;"><strong>Q:</strong> ${q.question}<br><strong>A:</strong> ${q.answer}</div>`;
+                });
+                html += '</div><div><h6>AI Enhanced</h6>';
+                (data.enhanced || []).forEach(q => {
+                    html += `<div style="margin-bottom: 1rem; padding: 1rem; background: rgba(0, 0, 0, 0.05); border-radius: 6px;"><strong>Q:</strong> ${q.question}<br><strong>A:</strong> ${q.answer}</div>`;
+                });
+                html += '</div></div>';
+                if (data.feedback) {
+                    html += `<div style="margin-top: 1rem; padding: 1rem; background: rgba(59, 130, 246, 0.1); border-radius: 6px;"><strong>AI Feedback:</strong> ${data.feedback}</div>`;
+                }
+                comparison.innerHTML = html;
+                
+            } catch (error) {
+                comparison.innerHTML = `<div class="error active">Error: ${error.message}</div>`;
+            }
+        }
+        
+        window.enhanceQuestions = enhanceQuestions;
+        
+        async function enhanceSummary() {
+            const summary = document.getElementById('studentSummary').value.trim();
+            if (!summary) {
+                showError('Please write a summary first.');
+                return;
+            }
+            
+            const token = localStorage.getItem('token');
+            if (!token) {
+                showError('Please log in to enhance summary.');
+                return;
+            }
+            
+            const comparison = document.getElementById('summaryComparison');
+            comparison.style.display = 'block';
+            comparison.innerHTML = '<div class="panel-loading">Enhancing summary with AI...</div>';
+            
+            try {
+                const formData = new FormData();
+                formData.append('summary', summary);
+                
+                const response = await fetch('/api/review/enhance-summary', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formData
+                });
+                
+                if (!response.ok) {
+                    throw new Error('Failed to enhance summary');
+                }
+                
+                const data = await response.json();
+                
+                // Display comparison
+                let html = '<h5>Your Summary vs. AI Enhanced</h5>';
+                html += '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem;">';
+                html += `<div><h6>Your Version</h6><div style="padding: 1rem; background: #f5f5f5; border-radius: 6px; white-space: pre-wrap;">${summary}</div></div>`;
+                html += `<div><h6>AI Enhanced</h6><div style="padding: 1rem; background: rgba(0, 0, 0, 0.05); border-radius: 6px; white-space: pre-wrap;">${data.enhanced || ''}</div></div>`;
+                html += '</div>';
+                if (data.feedback) {
+                    html += `<div style="margin-top: 1rem; padding: 1rem; background: rgba(59, 130, 246, 0.1); border-radius: 6px;"><strong>AI Feedback:</strong> ${data.feedback}</div>`;
+                }
+                comparison.innerHTML = html;
+                
+            } catch (error) {
+                comparison.innerHTML = `<div class="error active">Error: ${error.message}</div>`;
+            }
+        }
+        
+        window.enhanceSummary = enhanceSummary;
+        
+        async function enhanceConceptMap() {
+            // Placeholder - would need canvas/drawing implementation
+            alert('Concept map enhancement coming soon!');
+        }
+        
+        window.enhanceConceptMap = enhanceConceptMap;
+        
+        async function generateStudyTool(toolType) {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                showError('Please log in to use study tools.');
+                return;
+            }
+            
+            const sessionIds = selectedSessionIds.length > 0 ? selectedSessionIds.join(',') : null;
+            if (!sessionIds && selectedFiles.length === 0) {
+                showError('Please select LucidNotes or upload files first.');
+                return;
+            }
+            
+            const container = document.getElementById('studyToolContainer');
+            const content = document.getElementById('studyToolContent');
+            const empty = document.getElementById('studyToolEmpty');
+            
+            container.style.display = 'block';
+            empty.style.display = 'none';
+            content.innerHTML = '<div class="panel-loading">Generating ' + toolType.replace('-', ' ') + '...</div>';
+            
+            try {
+                let endpoint = '';
+                let formData = new FormData();
+                
+                if (sessionIds) {
+                    formData.append('session_ids', sessionIds);
+                    endpoint = `/api/review/generate-${toolType}`;
+                } else {
+                    selectedFiles.forEach(file => {
+                        formData.append('files', file);
+                    });
+                    endpoint = `/api/review/generate-${toolType}`;
+                }
+                
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formData
+                });
+                
+                if (response.status === 401) {
+                    localStorage.removeItem('token');
+                    window.location.href = '/login';
+                    return;
+                }
+                
+                if (!response.ok) {
+                    const errorData = await response.json().catch(() => ({ detail: 'Failed to generate study tool' }));
+                    throw new Error(errorData.detail || 'Failed to generate study tool');
+                }
+                
+                const data = await response.json();
+                
+                // Render based on tool type
+                if (toolType === 'concept-map') {
+                    renderConceptMap(data);
+                } else if (toolType === 'comparison-table') {
+                    renderComparisonTable(data);
+                } else if (toolType === 'timeline') {
+                    renderTimeline(data.events || data);
+                } else if (toolType === 'formula-sheet') {
+                    renderFormulaSheet(data.formulas || data);
+                }
+                
+            } catch (error) {
+                content.innerHTML = `<div class="error active">Error: ${error.message}</div>`;
+            }
+        }
+        
+        function renderConceptMap(data) {
+            const content = document.getElementById('studyToolContent');
+            
+            if (!data.nodes || !data.edges) {
+                content.innerHTML = '<div class="error active">Invalid concept map data</div>';
+                return;
+            }
+            
+            // Build Mermaid diagram
+            let mermaidCode = 'graph TD\n';
+            
+            // Add nodes
+            data.nodes.forEach(node => {
+                const nodeId = node.id.replace(/[^a-zA-Z0-9]/g, '_');
+                const label = node.label.replace(/"/g, '&quot;');
+                mermaidCode += `    ${nodeId}["${label}"]\n`;
+            });
+            
+            // Add edges
+            data.edges.forEach(edge => {
+                const fromId = edge.from.replace(/[^a-zA-Z0-9]/g, '_');
+                const toId = edge.to.replace(/[^a-zA-Z0-9]/g, '_');
+                const label = edge.label ? `|"${edge.label.replace(/"/g, '&quot;')}"|` : '';
+                mermaidCode += `    ${fromId} -->${label} ${toId}\n`;
+            });
+            
+            const html = `
+                <div style="margin-bottom: 1rem;">
+                    <h4>${data.central_concept || 'Concept Map'}</h4>
+                </div>
+                <div class="mermaid" style="background: #ffffff; padding: 2rem; border-radius: 8px; border: 2px solid #000000;">
+                    ${mermaidCode}
+                </div>
+            `;
+            
+            content.innerHTML = html;
+            
+            // Initialize Mermaid
+            mermaid.initialize({ startOnLoad: true, theme: 'default' });
+            mermaid.run();
+        }
+        
+        function renderComparisonTable(data) {
+            const content = document.getElementById('studyToolContent');
+            
+            if (!data.topics || !data.attributes || !data.data) {
+                content.innerHTML = '<div class="error active">Invalid comparison table data</div>';
+                return;
+            }
+            
+            let tableHTML = `
+                <div style="overflow-x: auto;">
+                    <table style="width: 100%; border-collapse: collapse; background: #ffffff; border: 2px solid #000000;">
+                        <thead>
+                            <tr>
+                                <th style="padding: 1rem; border: 1px solid #000000; background: #f5f5f5; font-weight: 600; text-align: left;">Attribute</th>
+            `;
+            
+            data.topics.forEach(topic => {
+                tableHTML += `<th style="padding: 1rem; border: 1px solid #000000; background: #f5f5f5; font-weight: 600; text-align: left;">${topic}</th>`;
+            });
+            
+            tableHTML += `</tr></thead><tbody>`;
+            
+            data.attributes.forEach(attr => {
+                tableHTML += `<tr>`;
+                tableHTML += `<td style="padding: 1rem; border: 1px solid #000000; font-weight: 600;">${attr}</td>`;
+                data.topics.forEach(topic => {
+                    const value = data.data[topic] && data.data[topic][attr] ? data.data[topic][attr] : '-';
+                    tableHTML += `<td style="padding: 1rem; border: 1px solid #000000;">${value}</td>`;
+                });
+                tableHTML += `</tr>`;
+            });
+            
+            tableHTML += `</tbody></table></div>`;
+            
+            content.innerHTML = tableHTML;
+        }
+        
+        function renderTimeline(events) {
+            const content = document.getElementById('studyToolContent');
+            
+            if (!Array.isArray(events) || events.length === 0) {
+                content.innerHTML = '<div class="error active">No timeline events found</div>';
+                return;
+            }
+            
+            let timelineHTML = '<div style="position: relative; padding-left: 2rem;">';
+            
+            events.forEach((event, index) => {
+                timelineHTML += `
+                    <div style="position: relative; margin-bottom: 2rem;">
+                        <div style="position: absolute; left: -2rem; width: 12px; height: 12px; background: #000000; border-radius: 50%; border: 2px solid #ffffff; top: 0.25rem;"></div>
+                        ${index < events.length - 1 ? '<div style="position: absolute; left: -1.4rem; top: 1rem; width: 2px; height: calc(100% + 1rem); background: #000000;"></div>' : ''}
+                        <div style="background: #ffffff; border: 2px solid #000000; border-radius: 8px; padding: 1rem; margin-left: 1rem;">
+                            <div style="font-weight: 600; color: #000000; margin-bottom: 0.5rem;">${event.date || 'Unknown'}</div>
+                            <div style="font-size: 1.1rem; font-weight: 600; margin-bottom: 0.5rem;">${event.event || 'Event'}</div>
+                            <div style="color: #000000; margin-bottom: 0.5rem;">${event.description || ''}</div>
+                            ${event.significance ? `<div style="color: #666; font-size: 0.9em;"><em>${event.significance}</em></div>` : ''}
+                        </div>
+                    </div>
+                `;
+            });
+            
+            timelineHTML += '</div>';
+            content.innerHTML = timelineHTML;
+        }
+        
+        function renderFormulaSheet(formulas) {
+            const content = document.getElementById('studyToolContent');
+            
+            if (!Array.isArray(formulas) || formulas.length === 0) {
+                content.innerHTML = '<div class="error active">No formulas found</div>';
+                return;
+            }
+            
+            let formulasHTML = '<div style="display: grid; gap: 1.5rem;">';
+            
+            formulas.forEach(formula => {
+                formulasHTML += `
+                    <div style="background: #ffffff; border: 2px solid #000000; border-radius: 8px; padding: 1.5rem;">
+                        <div style="font-size: 1.2rem; font-weight: 600; margin-bottom: 0.5rem;">${formula.name || 'Formula'}</div>
+                        <div style="font-size: 1.5rem; margin: 1rem 0; padding: 1rem; background: #f5f5f5; border-radius: 6px; text-align: center;" class="formula-display">${formula.formula || ''}</div>
+                        ${formula.description ? `<div style="color: #000000; margin-bottom: 1rem;">${formula.description}</div>` : ''}
+                        ${Object.keys(formula.variables || {}).length > 0 ? `
+                            <div style="margin-bottom: 1rem;">
+                                <div style="font-weight: 600; margin-bottom: 0.5rem;">Variables:</div>
+                                <ul style="margin: 0; padding-left: 1.5rem;">
+                                    ${Object.entries(formula.variables).map(([varName, varDesc]) => 
+                                        `<li><strong>${varName}:</strong> ${varDesc}</li>`
+                                    ).join('')}
+                                </ul>
+                            </div>
+                        ` : ''}
+                        ${formula.example ? `<div style="padding: 0.75rem; background: rgba(0, 0, 0, 0.05); border-radius: 6px; border-left: 3px solid #000000;">
+                            <div style="font-weight: 600; margin-bottom: 0.25rem;">Example:</div>
+                            <div>${formula.example}</div>
+                        </div>` : ''}
+                    </div>
+                `;
+            });
+            
+            formulasHTML += '</div>';
+            content.innerHTML = formulasHTML;
+            
+            // Render LaTeX formulas
+            if (typeof renderMathInElement !== 'undefined') {
+                renderMathInElement(content, {
+                    delimiters: [
+                        {left: '$$', right: '$$', display: true},
+                        {left: '$', right: '$', display: false},
+                        {left: '\\[', right: '\\]', display: true},
+                        {left: '\\(', right: '\\)', display: false}
+                    ]
+                });
+            }
+        }
+        
+        // Game generation and rendering
+        async function generateGame(gameType) {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                showError('Please log in to generate games.');
+                return;
+            }
+            
+            const sessionIds = selectedSessionIds.length > 0 ? selectedSessionIds.join(',') : null;
+            if (!sessionIds && selectedFiles.length === 0) {
+                showError('Please select LucidNotes or upload files first.');
+                return;
+            }
+            
+            const theme = document.getElementById('gameTheme')?.value || null;
+            
+            const container = document.getElementById('studyToolContainer');
+            const content = document.getElementById('studyToolContent');
+            const empty = document.getElementById('studyToolEmpty');
+            
+            container.style.display = 'block';
+            empty.style.display = 'none';
+            content.innerHTML = '<div class="panel-loading">Generating ' + gameType.replace('_', ' ') + ' game...</div>';
+            
+            try {
+                let formData = new FormData();
+                
+                if (sessionIds) {
+                    formData.append('session_ids', sessionIds);
+                } else {
+                    selectedFiles.forEach(file => {
+                        formData.append('files', file);
+                    });
+                }
+                
+                formData.append('game_type', gameType);
+                if (theme) {
+                    formData.append('theme', theme);
+                }
+                
+                const response = await fetch('/api/review/generate-game', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formData
+                });
+                
+                if (response.status === 401) {
+                    localStorage.removeItem('token');
+                    window.location.href = '/login';
+                    return;
+                }
+                
+                if (!response.ok) {
+                    const errorData = await response.json().catch(() => ({ detail: 'Failed to generate game' }));
+                    throw new Error(errorData.detail || 'Failed to generate game');
+                }
+                
+                const data = await response.json();
+                
+                // Render based on game type
+                if (gameType === 'trivia') {
+                    renderTriviaGame(data);
+                } else if (gameType === 'escape_room') {
+                    renderEscapeRoomGame(data);
+                } else if (gameType === 'word_scramble') {
+                    renderWordScrambleGame(data);
+                } else if (gameType === 'jeopardy') {
+                    renderJeopardyGame(data);
+                } else if (gameType === 'memory') {
+                    renderMemoryGame(data);
+                } else if (gameType === 'story') {
+                    renderStoryGame(data);
+                }
+                
+            } catch (error) {
+                content.innerHTML = `<div class="error active">Error: ${error.message}</div>`;
+            }
+        }
+        
+        function renderTriviaGame(data) {
+            const content = document.getElementById('studyToolContent');
+            let html = `
+                <div style="margin-bottom: 2rem;">
+                    <h4>${data.title || 'Trivia Game'}</h4>
+                    <p>${data.description || ''}</p>
+                </div>
+                <div id="triviaGameContent"></div>
+            `;
+            content.innerHTML = html;
+            
+            // Render trivia game UI
+            const gameContent = document.getElementById('triviaGameContent');
+            // Placeholder - full implementation would render categories and questions
+            gameContent.innerHTML = '<div class="empty-state"><p>Trivia game UI coming soon!</p></div>';
+        }
+        
+        function renderEscapeRoomGame(data) {
+            const content = document.getElementById('studyToolContent');
+            let html = `
+                <div style="margin-bottom: 2rem;">
+                    <h4>${data.title || 'Escape Room'}</h4>
+                    <p>${data.scenario || ''}</p>
+                </div>
+                <div id="escapeRoomContent"></div>
+            `;
+            content.innerHTML = html;
+            // Placeholder
+            document.getElementById('escapeRoomContent').innerHTML = '<div class="empty-state"><p>Escape room UI coming soon!</p></div>';
+        }
+        
+        function renderWordScrambleGame(data) {
+            const content = document.getElementById('studyToolContent');
+            let html = `
+                <div style="margin-bottom: 2rem;">
+                    <h4>${data.title || 'Word Scramble'}</h4>
+                </div>
+                <div id="wordScrambleContent"></div>
+            `;
+            content.innerHTML = html;
+            // Placeholder
+            document.getElementById('wordScrambleContent').innerHTML = '<div class="empty-state"><p>Word scramble UI coming soon!</p></div>';
+        }
+        
+        function renderJeopardyGame(data) {
+            const content = document.getElementById('studyToolContent');
+            let html = `
+                <div style="margin-bottom: 2rem;">
+                    <h4>${data.title || 'Jeopardy Game'}</h4>
+                </div>
+                <div id="jeopardyContent"></div>
+            `;
+            content.innerHTML = html;
+            // Placeholder
+            document.getElementById('jeopardyContent').innerHTML = '<div class="empty-state"><p>Jeopardy UI coming soon!</p></div>';
+        }
+        
+        function renderMemoryGame(data) {
+            const content = document.getElementById('studyToolContent');
+            let html = `
+                <div style="margin-bottom: 2rem;">
+                    <h4>${data.title || 'Memory Match'}</h4>
+                </div>
+                <div id="memoryContent"></div>
+            `;
+            content.innerHTML = html;
+            // Placeholder
+            document.getElementById('memoryContent').innerHTML = '<div class="empty-state"><p>Memory match UI coming soon!</p></div>';
+        }
+        
+        function renderStoryGame(data) {
+            const content = document.getElementById('studyToolContent');
+            let html = `
+                <div style="margin-bottom: 2rem;">
+                    <h4>${data.title || 'Interactive Story'}</h4>
+                    <p>${data.description || ''}</p>
+                </div>
+                <div id="storyContent" style="background: #ffffff; border: 2px solid #000000; border-radius: 8px; padding: 2rem; min-height: 400px;">
+                    <div id="storyText" style="margin-bottom: 2rem; line-height: 1.8; font-size: 1.1rem; color: #000000;"></div>
+                    <div id="storyChoices" style="display: flex; flex-direction: column; gap: 1rem;"></div>
+                    <div id="storyProgress" style="margin-top: 1rem; font-size: 0.9em; color: #666;"></div>
+                </div>
+            `;
+            content.innerHTML = html;
+            
+            // Initialize story state
+            let storyState = {
+                currentChapter: data.story?.chapters?.[0]?.id || 'chapter1',
+                chapters: data.story?.chapters || [],
+                opening: data.story?.opening || '',
+                performance: 0,
+                choices: []
+            };
+            
+            displayStoryChapter(storyState, data);
+        }
+        
+        function displayStoryChapter(storyState, gameData) {
+            const storyText = document.getElementById('storyText');
+            const storyChoices = document.getElementById('storyChoices');
+            const storyProgress = document.getElementById('storyProgress');
+            
+            // Display opening if first chapter
+            if (storyState.currentChapter === storyState.chapters[0]?.id && storyState.opening) {
+                storyText.innerHTML = `<p style="font-size: 1.2rem; margin-bottom: 1rem;">${storyState.opening}</p>`;
+            }
+            
+            // Find current chapter
+            const chapter = storyState.chapters.find(c => c.id === storyState.currentChapter);
+            if (!chapter) {
+                // Show ending
+                const endings = gameData.endings || [];
+                const ending = endings.find(e => {
+                    if (e.requires_performance === 'high' && storyState.performance >= 0.8) return true;
+                    if (e.requires_performance === 'medium' && storyState.performance >= 0.5) return true;
+                    return e.requires_performance === 'low' || !e.requires_performance;
+                }) || endings[0];
+                
+                storyText.innerHTML = `<h5>${ending.title || 'The End'}</h5><p>${ending.text || ''}</p>`;
+                storyChoices.innerHTML = '<button class="btn" onclick="location.reload()">Play Again</button>';
+                storyProgress.innerHTML = `Final Performance: ${Math.round(storyState.performance * 100)}%`;
+                return;
+            }
+            
+            // Display chapter text
+            if (chapter.text) {
+                storyText.innerHTML += `<p>${chapter.text}</p>`;
+            }
+            
+            // Display decision point
+            if (chapter.decision_point) {
+                storyChoices.innerHTML = '';
+                chapter.decision_point.choices.forEach((choice, index) => {
+                    const choiceBtn = document.createElement('button');
+                    choiceBtn.className = 'btn';
+                    choiceBtn.style.cssText = 'text-align: left; padding: 1rem; margin-bottom: 0.5rem;';
+                    choiceBtn.textContent = choice.text;
+                    choiceBtn.onclick = () => {
+                        storyState.choices.push({
+                            chapter: storyState.currentChapter,
+                            choice: index,
+                            correct: choice.correct
+                        });
+                        if (choice.correct) {
+                            storyState.performance += 0.2;
+                        }
+                        storyState.currentChapter = chapter.next_chapter || 'end';
+                        displayStoryChapter(storyState, gameData);
+                    };
+                    storyChoices.appendChild(choiceBtn);
+                });
+            } else {
+                // No decision, move to next chapter
+                storyState.currentChapter = chapter.next_chapter || 'end';
+                setTimeout(() => displayStoryChapter(storyState, gameData), 1000);
+            }
+            
+            storyProgress.innerHTML = `Performance: ${Math.round(storyState.performance * 100)}% | Chapter ${storyState.chapters.findIndex(c => c.id === storyState.currentChapter) + 1} of ${storyState.chapters.length}`;
+        }
+
+        // Analytics functionality
+        let analyticsCharts = {};
+        
+        document.getElementById('analyticsDateRange')?.addEventListener('change', () => {
+            loadAnalytics();
+        });
+        
+        // Load analytics when Analytics tab is clicked
+        document.querySelector('[data-tab="analytics"]')?.addEventListener('click', () => {
+            loadAnalytics();
+        });
+        
+        async function loadAnalytics() {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                document.getElementById('analyticsEmpty').style.display = 'block';
+                document.getElementById('analyticsLoading').style.display = 'none';
+                document.getElementById('analyticsContent').style.display = 'none';
+                return;
+            }
+            
+            const loading = document.getElementById('analyticsLoading');
+            const content = document.getElementById('analyticsContent');
+            const empty = document.getElementById('analyticsEmpty');
+            
+            loading.style.display = 'block';
+            content.style.display = 'none';
+            empty.style.display = 'none';
+            
+            try {
+                const dateRange = document.getElementById('analyticsDateRange')?.value || 'all';
+                const response = await fetch(`/api/review/analytics?date_range=${dateRange}`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                if (response.status === 401) {
+                    localStorage.removeItem('token');
+                    window.location.href = '/login';
+                    return;
+                }
+                
+                if (!response.ok) {
+                    throw new Error('Failed to load analytics');
+                }
+                
+                const data = await response.json();
+                
+                if (data.total_sessions === 0) {
+                    loading.style.display = 'none';
+                    empty.style.display = 'block';
+                    return;
+                }
+                
+                // Update stats cards
+                document.getElementById('totalSessions').textContent = data.total_sessions || 0;
+                document.getElementById('totalQuestions').textContent = data.total_questions || 0;
+                document.getElementById('averageAccuracy').textContent = (data.average_accuracy || 0) + '%';
+                document.getElementById('studyStreak').textContent = data.study_streak || 0;
+                
+                // Render charts
+                renderAnalyticsCharts(data);
+                
+                loading.style.display = 'none';
+                content.style.display = 'block';
+                
+            } catch (error) {
+                console.error('Error loading analytics:', error);
+                loading.style.display = 'none';
+                empty.style.display = 'block';
+                empty.innerHTML = `<p>Error loading analytics: ${error.message}</p>`;
+            }
+        }
+        
+        function renderAnalyticsCharts(data) {
+            // Performance by Topic Chart
+            const topicCtx = document.getElementById('topicPerformanceChart');
+            if (topicCtx && data.performance_by_topic) {
+                if (analyticsCharts.topic) {
+                    analyticsCharts.topic.destroy();
+                }
+                
+                const topics = Object.keys(data.performance_by_topic);
+                const accuracies = Object.values(data.performance_by_topic);
+                
+                analyticsCharts.topic = new Chart(topicCtx, {
+                    type: 'bar',
+                    data: {
+                        labels: topics,
+                        datasets: [{
+                            label: 'Accuracy %',
+                            data: accuracies,
+                            backgroundColor: '#000000',
+                            borderColor: '#000000',
+                            borderWidth: 2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                max: 100
+                            }
+                        }
+                    }
+                });
+            }
+            
+            // Progress Over Time Chart
+            const progressCtx = document.getElementById('progressChart');
+            if (progressCtx && data.improvement_trends) {
+                if (analyticsCharts.progress) {
+                    analyticsCharts.progress.destroy();
+                }
+                
+                const trends = data.improvement_trends.reverse();
+                const dates = trends.map(t => {
+                    const date = new Date(t.timestamp);
+                    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+                });
+                const accuracies = trends.map(t => t.accuracy);
+                
+                analyticsCharts.progress = new Chart(progressCtx, {
+                    type: 'line',
+                    data: {
+                        labels: dates,
+                        datasets: [{
+                            label: 'Accuracy %',
+                            data: accuracies,
+                            borderColor: '#000000',
+                            backgroundColor: 'rgba(0, 0, 0, 0.1)',
+                            borderWidth: 2,
+                            fill: true
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                max: 100
+                            }
+                        }
+                    }
+                });
+            }
+            
+            // Question Type Performance Chart
+            const typeCtx = document.getElementById('questionTypeChart');
+            if (typeCtx && data.performance_by_question_type) {
+                if (analyticsCharts.questionType) {
+                    analyticsCharts.questionType.destroy();
+                }
+                
+                const types = Object.keys(data.performance_by_question_type);
+                const performances = Object.values(data.performance_by_question_type);
+                
+                analyticsCharts.questionType = new Chart(typeCtx, {
+                    type: 'pie',
+                    data: {
+                        labels: types,
+                        datasets: [{
+                            data: performances,
+                            backgroundColor: [
+                                '#000000',
+                                '#333333',
+                                '#666666',
+                                '#999999'
+                            ]
+                        }]
+                    },
+                    options: {
+                        responsive: true
+                    }
+                });
+            }
+            
+            // Time Spent Display
+            const timeDisplay = document.getElementById('timeSpentDisplay');
+            if (timeDisplay && data.time_spent_stats) {
+                const totalHours = Math.floor(data.time_spent_stats.total_seconds / 3600);
+                const totalMinutes = Math.floor((data.time_spent_stats.total_seconds % 3600) / 60);
+                const avgMinutes = Math.floor(data.time_spent_stats.average_per_session / 60);
+                
+                timeDisplay.innerHTML = `
+                    <div style="margin-bottom: 1rem;">
+                        <div style="font-size: 2rem; font-weight: 700;">${totalHours}h ${totalMinutes}m</div>
+                        <div style="color: #666;">Total Study Time</div>
+                    </div>
+                    <div>
+                        <div style="font-size: 1.5rem; font-weight: 600;">${avgMinutes} min</div>
+                        <div style="color: #666;">Average per Session</div>
+                    </div>
+                `;
+            }
+        }
+
+        // Review Queue functionality
+        async function loadReviewQueue() {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/review/due-questions', {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                if (response.status === 401) {
+                    return;
+                }
+                
+                if (!response.ok) {
+                    console.error('Failed to load review queue');
+                    return;
+                }
+                
+                const data = await response.json();
+                const dueQuestions = data.due_questions || [];
+                
+                displayReviewQueue(dueQuestions);
+                
+            } catch (error) {
+                console.error('Error loading review queue:', error);
+            }
+        }
+        
+        function displayReviewQueue(dueQuestions) {
+            const queueContainer = document.getElementById('reviewQueue');
+            const queueCount = document.getElementById('reviewQueueCount');
+            const reviewAllBtn = document.getElementById('reviewAllBtn');
+            
+            if (dueQuestions.length === 0) {
+                queueContainer.innerHTML = '<div class="empty-state" style="padding: 1rem;"><p style="font-size: 0.9em;">No questions due - great job!</p></div>';
+                queueCount.textContent = '0 questions due';
+                reviewAllBtn.style.display = 'none';
+                return;
+            }
+            
+            queueCount.textContent = `${dueQuestions.length} question${dueQuestions.length > 1 ? 's' : ''} due`;
+            reviewAllBtn.style.display = dueQuestions.length > 0 ? 'block' : 'none';
+            
+            queueContainer.innerHTML = '';
+            
+            dueQuestions.forEach((item, index) => {
+                const queueItem = document.createElement('div');
+                queueItem.className = 'review-queue-item';
+                queueItem.style.cursor = 'pointer';
+                
+                const masteryLevel = item.mastery_level || 0;
+                const masteryColor = masteryLevel >= 80 ? '#22c55e' : masteryLevel >= 50 ? '#f59e0b' : '#ef4444';
+                
+                queueItem.innerHTML = `
+                    <div class="question-preview" style="font-weight: 600; margin-bottom: 0.5rem;">Question ${index + 1}</div>
+                    <div class="mastery-level" style="margin-bottom: 0.5rem;">
+                        <div style="display: flex; align-items: center; gap: 0.5rem;">
+                            <div style="flex: 1; height: 8px; background: #e5e7eb; border-radius: 4px; overflow: hidden;">
+                                <div style="height: 100%; width: ${masteryLevel}%; background: ${masteryColor}; transition: width 0.3s;"></div>
+                            </div>
+                            <span style="font-size: 0.85em; color: #666;">${Math.round(masteryLevel)}%</span>
+                        </div>
+                    </div>
+                    ${item.days_overdue > 0 ? `<div style="font-size: 0.8em; color: #ef4444;">${item.days_overdue} day${item.days_overdue > 1 ? 's' : ''} overdue</div>` : ''}
+                    <button class="btn btn-small" style="margin-top: 0.5rem; width: 100%; padding: 0.5rem;" onclick="reviewQuestion('${item.question_id}')">Review Now</button>
+                `;
+                
+                queueContainer.appendChild(queueItem);
+            });
+        }
+        
+        function reviewQuestion(questionId) {
+            // Switch to Questions tab and load the question
+            document.querySelector('[data-tab="questions"]').click();
+            // TODO: Load and display the specific question
+            alert('Review question functionality coming soon!');
+        }
+        
+        // Load review queue on page load and periodically
+        if (localStorage.getItem('token')) {
+            loadReviewQueue();
+            setInterval(loadReviewQueue, 60000); // Refresh every minute
+        }
+        
+        // Review All button
+        document.getElementById('reviewAllBtn')?.addEventListener('click', () => {
+            document.querySelector('[data-tab="questions"]').click();
+            // TODO: Load all due questions
+            alert('Review all functionality coming soon!');
+        });
 
         // Hamburger menu toggle
         const hamburgerMenu = document.getElementById('hamburgerMenu');
@@ -1309,4 +4033,3 @@
     </footer>
 </body>
 </html>
-

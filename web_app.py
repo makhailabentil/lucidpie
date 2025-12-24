@@ -2078,6 +2078,1439 @@ async def evaluate_short_answer(
         raise HTTPException(status_code=500, detail=f"Error evaluating answer: {str(e)}")
 
 
+@app.post("/api/review/generate-fill-blank")
+async def generate_fill_blank_questions(
+    session_ids: Optional[str] = Form(None),
+    files: Optional[List[UploadFile]] = File(None),
+    num_questions: int = Form(10),
+    authorization: Optional[str] = Header(None)
+):
+    """Generate fill-in-the-blank questions from LucidNotes or uploaded files."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    email = payload["email"]
+    
+    user = find_user_by_email(email)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        content = ""
+        
+        if session_ids:
+            session_id_list = [s.strip() for s in session_ids.split(',') if s.strip()]
+            all_text_content = []
+            
+            for sid in session_id_list:
+                generation = get_generation_by_session_id(db_user_id, sid)
+                if not generation or generation.get("user_id") != db_user_id:
+                    raise HTTPException(status_code=403, detail="Access denied")
+                
+                latex_content = generation.get("latex_content")
+                if not latex_content:
+                    output_file = generation.get("output_file")
+                    if output_file and Path(output_file).exists():
+                        with open(output_file, 'r', encoding='utf-8') as f:
+                            latex_content = f.read()
+                
+                if latex_content:
+                    import re
+                    text_content = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', latex_content)
+                    text_content = re.sub(r'\\begin\{[^\}]+\}.*?\\end\{[^\}]+\}', '', text_content, flags=re.DOTALL)
+                    text_content = re.sub(r'\{|\}', '', text_content)
+                    text_content = re.sub(r'\s+', ' ', text_content).strip()
+                    if len(text_content) >= 100:
+                        all_text_content.append(text_content)
+            
+            if not all_text_content:
+                raise HTTPException(status_code=400, detail="No valid content found")
+            content = "\n\n".join(all_text_content)
+            
+        elif files:
+            from lucidpie.parsers import PDFParser, DOCXParser, PPTXParser
+            import tempfile
+            import shutil
+            
+            temp_dir = tempfile.mkdtemp()
+            all_text_content = []
+            
+            try:
+                for file in files:
+                    file_path = Path(temp_dir) / file.filename
+                    with open(file_path, 'wb') as f:
+                        content_data = await file.read()
+                        f.write(content_data)
+                    
+                    parsed = processor.parse_file(str(file_path))
+                    if parsed and parsed.get("text"):
+                        text = parsed["text"]
+                        if len(text) >= 100:
+                            all_text_content.append(text)
+            finally:
+                shutil.rmtree(temp_dir, ignore_errors=True)
+            
+            if not all_text_content:
+                raise HTTPException(status_code=400, detail="Could not extract content from files")
+            content = "\n\n".join(all_text_content)
+        else:
+            raise HTTPException(status_code=400, detail="Please provide session_ids or files")
+        
+        questions = processor.generate_fill_blank_questions(content, num_questions)
+        return JSONResponse({"questions": questions})
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error generating fill-in-the-blank questions: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error generating questions: {str(e)}")
+
+
+@app.post("/api/review/generate-true-false")
+async def generate_true_false_questions(
+    session_ids: Optional[str] = Form(None),
+    files: Optional[List[UploadFile]] = File(None),
+    num_questions: int = Form(10),
+    authorization: Optional[str] = Header(None)
+):
+    """Generate true/false questions from LucidNotes or uploaded files."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    email = payload["email"]
+    
+    user = find_user_by_email(email)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        content = ""
+        
+        if session_ids:
+            session_id_list = [s.strip() for s in session_ids.split(',') if s.strip()]
+            all_text_content = []
+            
+            for sid in session_id_list:
+                generation = get_generation_by_session_id(db_user_id, sid)
+                if not generation or generation.get("user_id") != db_user_id:
+                    raise HTTPException(status_code=403, detail="Access denied")
+                
+                latex_content = generation.get("latex_content")
+                if not latex_content:
+                    output_file = generation.get("output_file")
+                    if output_file and Path(output_file).exists():
+                        with open(output_file, 'r', encoding='utf-8') as f:
+                            latex_content = f.read()
+                
+                if latex_content:
+                    import re
+                    text_content = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', latex_content)
+                    text_content = re.sub(r'\\begin\{[^\}]+\}.*?\\end\{[^\}]+\}', '', text_content, flags=re.DOTALL)
+                    text_content = re.sub(r'\{|\}', '', text_content)
+                    text_content = re.sub(r'\s+', ' ', text_content).strip()
+                    if len(text_content) >= 100:
+                        all_text_content.append(text_content)
+            
+            if not all_text_content:
+                raise HTTPException(status_code=400, detail="No valid content found")
+            content = "\n\n".join(all_text_content)
+            
+        elif files:
+            from lucidpie.parsers import PDFParser, DOCXParser, PPTXParser
+            import tempfile
+            import shutil
+            
+            temp_dir = tempfile.mkdtemp()
+            all_text_content = []
+            
+            try:
+                for file in files:
+                    file_path = Path(temp_dir) / file.filename
+                    with open(file_path, 'wb') as f:
+                        content_data = await file.read()
+                        f.write(content_data)
+                    
+                    parsed = processor.parse_file(str(file_path))
+                    if parsed and parsed.get("text"):
+                        text = parsed["text"]
+                        if len(text) >= 100:
+                            all_text_content.append(text)
+            finally:
+                shutil.rmtree(temp_dir, ignore_errors=True)
+            
+            if not all_text_content:
+                raise HTTPException(status_code=400, detail="Could not extract content from files")
+            content = "\n\n".join(all_text_content)
+        else:
+            raise HTTPException(status_code=400, detail="Please provide session_ids or files")
+        
+        questions = processor.generate_true_false_questions(content, num_questions)
+        return JSONResponse({"questions": questions})
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error generating true/false questions: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error generating questions: {str(e)}")
+
+
+@app.post("/api/review/generate-matching")
+async def generate_matching_questions(
+    session_ids: Optional[str] = Form(None),
+    files: Optional[List[UploadFile]] = File(None),
+    num_pairs: int = Form(5),
+    authorization: Optional[str] = Header(None)
+):
+    """Generate matching questions from LucidNotes or uploaded files."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    email = payload["email"]
+    
+    user = find_user_by_email(email)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        content = ""
+        
+        if session_ids:
+            session_id_list = [s.strip() for s in session_ids.split(',') if s.strip()]
+            all_text_content = []
+            
+            for sid in session_id_list:
+                generation = get_generation_by_session_id(db_user_id, sid)
+                if not generation or generation.get("user_id") != db_user_id:
+                    raise HTTPException(status_code=403, detail="Access denied")
+                
+                latex_content = generation.get("latex_content")
+                if not latex_content:
+                    output_file = generation.get("output_file")
+                    if output_file and Path(output_file).exists():
+                        with open(output_file, 'r', encoding='utf-8') as f:
+                            latex_content = f.read()
+                
+                if latex_content:
+                    import re
+                    text_content = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', latex_content)
+                    text_content = re.sub(r'\\begin\{[^\}]+\}.*?\\end\{[^\}]+\}', '', text_content, flags=re.DOTALL)
+                    text_content = re.sub(r'\{|\}', '', text_content)
+                    text_content = re.sub(r'\s+', ' ', text_content).strip()
+                    if len(text_content) >= 100:
+                        all_text_content.append(text_content)
+            
+            if not all_text_content:
+                raise HTTPException(status_code=400, detail="No valid content found")
+            content = "\n\n".join(all_text_content)
+            
+        elif files:
+            from lucidpie.parsers import PDFParser, DOCXParser, PPTXParser
+            import tempfile
+            import shutil
+            
+            temp_dir = tempfile.mkdtemp()
+            all_text_content = []
+            
+            try:
+                for file in files:
+                    file_path = Path(temp_dir) / file.filename
+                    with open(file_path, 'wb') as f:
+                        content_data = await file.read()
+                        f.write(content_data)
+                    
+                    parsed = processor.parse_file(str(file_path))
+                    if parsed and parsed.get("text"):
+                        text = parsed["text"]
+                        if len(text) >= 100:
+                            all_text_content.append(text)
+            finally:
+                shutil.rmtree(temp_dir, ignore_errors=True)
+            
+            if not all_text_content:
+                raise HTTPException(status_code=400, detail="Could not extract content from files")
+            content = "\n\n".join(all_text_content)
+        else:
+            raise HTTPException(status_code=400, detail="Please provide session_ids or files")
+        
+        questions = processor.generate_matching_questions(content, num_pairs)
+        return JSONResponse({"questions": questions})
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error generating matching questions: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error generating questions: {str(e)}")
+
+
+@app.post("/api/review/generate-essay-prompts")
+async def generate_essay_prompts(
+    session_ids: Optional[str] = Form(None),
+    files: Optional[List[UploadFile]] = File(None),
+    num_prompts: int = Form(5),
+    authorization: Optional[str] = Header(None)
+):
+    """Generate essay prompts from LucidNotes or uploaded files."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    email = payload["email"]
+    
+    user = find_user_by_email(email)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        content = ""
+        
+        if session_ids:
+            session_id_list = [s.strip() for s in session_ids.split(',') if s.strip()]
+            all_text_content = []
+            
+            for sid in session_id_list:
+                generation = get_generation_by_session_id(db_user_id, sid)
+                if not generation or generation.get("user_id") != db_user_id:
+                    raise HTTPException(status_code=403, detail="Access denied")
+                
+                latex_content = generation.get("latex_content")
+                if not latex_content:
+                    output_file = generation.get("output_file")
+                    if output_file and Path(output_file).exists():
+                        with open(output_file, 'r', encoding='utf-8') as f:
+                            latex_content = f.read()
+                
+                if latex_content:
+                    import re
+                    text_content = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', latex_content)
+                    text_content = re.sub(r'\\begin\{[^\}]+\}.*?\\end\{[^\}]+\}', '', text_content, flags=re.DOTALL)
+                    text_content = re.sub(r'\{|\}', '', text_content)
+                    text_content = re.sub(r'\s+', ' ', text_content).strip()
+                    if len(text_content) >= 100:
+                        all_text_content.append(text_content)
+            
+            if not all_text_content:
+                raise HTTPException(status_code=400, detail="No valid content found")
+            content = "\n\n".join(all_text_content)
+            
+        elif files:
+            from lucidpie.parsers import PDFParser, DOCXParser, PPTXParser
+            import tempfile
+            import shutil
+            
+            temp_dir = tempfile.mkdtemp()
+            all_text_content = []
+            
+            try:
+                for file in files:
+                    file_path = Path(temp_dir) / file.filename
+                    with open(file_path, 'wb') as f:
+                        content_data = await file.read()
+                        f.write(content_data)
+                    
+                    parsed = processor.parse_file(str(file_path))
+                    if parsed and parsed.get("text"):
+                        text = parsed["text"]
+                        if len(text) >= 100:
+                            all_text_content.append(text)
+            finally:
+                shutil.rmtree(temp_dir, ignore_errors=True)
+            
+            if not all_text_content:
+                raise HTTPException(status_code=400, detail="Could not extract content from files")
+            content = "\n\n".join(all_text_content)
+        else:
+            raise HTTPException(status_code=400, detail="Please provide session_ids or files")
+        
+        prompts = processor.generate_essay_prompts(content, num_prompts)
+        return JSONResponse({"prompts": prompts})
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error generating essay prompts: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error generating prompts: {str(e)}")
+
+
+async def _extract_content_for_review(
+    session_ids: Optional[str],
+    files: Optional[List[UploadFile]],
+    db_user_id: str,
+    processor
+) -> str:
+    """Helper function to extract content from session_ids or files."""
+    content = ""
+    
+    if session_ids:
+        session_id_list = [s.strip() for s in session_ids.split(',') if s.strip()]
+        all_text_content = []
+        
+        for sid in session_id_list:
+            generation = get_generation_by_session_id(db_user_id, sid)
+            if not generation or generation.get("user_id") != db_user_id:
+                raise HTTPException(status_code=403, detail="Access denied")
+            
+            latex_content = generation.get("latex_content")
+            if not latex_content:
+                output_file = generation.get("output_file")
+                if output_file and Path(output_file).exists():
+                    with open(output_file, 'r', encoding='utf-8') as f:
+                        latex_content = f.read()
+            
+            if latex_content:
+                import re
+                text_content = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', latex_content)
+                text_content = re.sub(r'\\begin\{[^\}]+\}.*?\\end\{[^\}]+\}', '', text_content, flags=re.DOTALL)
+                text_content = re.sub(r'\{|\}', '', text_content)
+                text_content = re.sub(r'\s+', ' ', text_content).strip()
+                if len(text_content) >= 100:
+                    all_text_content.append(text_content)
+        
+        if not all_text_content:
+            raise HTTPException(status_code=400, detail="No valid content found")
+        content = "\n\n".join(all_text_content)
+        
+    elif files:
+        import tempfile
+        import shutil
+        
+        temp_dir = tempfile.mkdtemp()
+        all_text_content = []
+        
+        try:
+            for file in files:
+                file_path = Path(temp_dir) / file.filename
+                with open(file_path, 'wb') as f:
+                    content_data = await file.read()
+                    f.write(content_data)
+                
+                parsed = processor.parse_file(str(file_path))
+                if parsed and parsed.get("text"):
+                    text = parsed["text"]
+                    if len(text) >= 100:
+                        all_text_content.append(text)
+        finally:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+        
+        if not all_text_content:
+            raise HTTPException(status_code=400, detail="Could not extract content from files")
+        content = "\n\n".join(all_text_content)
+    else:
+        raise HTTPException(status_code=400, detail="Please provide session_ids or files")
+    
+    return content
+
+
+@app.post("/api/review/generate-concept-map")
+async def generate_concept_map(
+    session_ids: Optional[str] = Form(None),
+    files: Optional[List[UploadFile]] = File(None),
+    authorization: Optional[str] = Header(None)
+):
+    """Generate a concept map from LucidNotes or uploaded files."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user = find_user_by_email(payload["email"])
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        content = await _extract_content_for_review(session_ids, files, db_user_id, processor)
+        
+        concept_map = processor.generate_concept_map(content)
+        return JSONResponse(concept_map)
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error generating concept map: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error generating concept map: {str(e)}")
+
+
+@app.post("/api/review/generate-comparison-table")
+async def generate_comparison_table(
+    session_ids: Optional[str] = Form(None),
+    files: Optional[List[UploadFile]] = File(None),
+    topics: Optional[str] = Form(None),
+    authorization: Optional[str] = Header(None)
+):
+    """Generate a comparison table from LucidNotes or uploaded files."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user = find_user_by_email(payload["email"])
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        content = await _extract_content_for_review(session_ids, files, db_user_id, processor)
+        
+        topics_list = None
+        if topics:
+            topics_list = [t.strip() for t in topics.split(',') if t.strip()]
+        
+        table = processor.generate_comparison_table(content, topics_list)
+        return JSONResponse(table)
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error generating comparison table: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error generating comparison table: {str(e)}")
+
+
+@app.post("/api/review/generate-timeline")
+async def generate_timeline(
+    session_ids: Optional[str] = Form(None),
+    files: Optional[List[UploadFile]] = File(None),
+    authorization: Optional[str] = Header(None)
+):
+    """Generate a timeline from LucidNotes or uploaded files."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user = find_user_by_email(payload["email"])
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        content = await _extract_content_for_review(session_ids, files, db_user_id, processor)
+        
+        timeline = processor.generate_timeline(content)
+        return JSONResponse({"events": timeline})
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error generating timeline: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error generating timeline: {str(e)}")
+
+
+@app.post("/api/review/generate-formula-sheet")
+async def generate_formula_sheet(
+    session_ids: Optional[str] = Form(None),
+    files: Optional[List[UploadFile]] = File(None),
+    authorization: Optional[str] = Header(None)
+):
+    """Generate a formula sheet from LucidNotes or uploaded files."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user = find_user_by_email(payload["email"])
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        content = await _extract_content_for_review(session_ids, files, db_user_id, processor)
+        
+        formulas = processor.generate_formula_sheet(content)
+        return JSONResponse({"formulas": formulas})
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error generating formula sheet: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error generating formula sheet: {str(e)}")
+
+
+@app.get("/api/review/extract-topics")
+async def extract_topics(
+    session_ids: Optional[str] = Query(None),
+    authorization: Optional[str] = Header(None)
+):
+    """Extract topics from LucidNotes."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user = find_user_by_email(payload["email"])
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    if not session_ids:
+        raise HTTPException(status_code=400, detail="Please provide session_ids")
+    
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        
+        session_id_list = [s.strip() for s in session_ids.split(',') if s.strip()]
+        all_text_content = []
+        
+        for sid in session_id_list:
+            generation = get_generation_by_session_id(db_user_id, sid)
+            if not generation or generation.get("user_id") != db_user_id:
+                raise HTTPException(status_code=403, detail="Access denied")
+            
+            latex_content = generation.get("latex_content")
+            if not latex_content:
+                output_file = generation.get("output_file")
+                if output_file and Path(output_file).exists():
+                    with open(output_file, 'r', encoding='utf-8') as f:
+                        latex_content = f.read()
+            
+            if latex_content:
+                import re
+                text_content = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', latex_content)
+                text_content = re.sub(r'\\begin\{[^\}]+\}.*?\\end\{[^\}]+\}', '', text_content, flags=re.DOTALL)
+                text_content = re.sub(r'\{|\}', '', text_content)
+                text_content = re.sub(r'\s+', ' ', text_content).strip()
+                if len(text_content) >= 100:
+                    all_text_content.append(text_content)
+        
+        if not all_text_content:
+            raise HTTPException(status_code=400, detail="No valid content found")
+        content = "\n\n".join(all_text_content)
+        
+        topics = processor.extract_topics(content)
+        return JSONResponse({"topics": topics})
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error extracting topics: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error extracting topics: {str(e)}")
+
+
+@app.post("/api/review/save-review-session")
+async def save_review_session(
+    questions_answered: int = Form(...),
+    correct_count: int = Form(...),
+    topics: str = Form(...),
+    question_types: str = Form(...),
+    time_spent_seconds: int = Form(...),
+    performance_by_topic: Optional[str] = Form(None),
+    authorization: Optional[str] = Header(None)
+):
+    """Save a review session and award coins."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user = find_user_by_email(payload["email"])
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    try:
+        import json
+        from lucidpie.database import create_review_session, award_coins_for_activity
+        
+        topics_list = json.loads(topics) if topics else []
+        question_types_dict = json.loads(question_types) if question_types else {}
+        performance_dict = json.loads(performance_by_topic) if performance_by_topic else None
+        
+        session = create_review_session(
+            db_user_id,
+            questions_answered,
+            correct_count,
+            topics_list,
+            question_types_dict,
+            time_spent_seconds,
+            performance_dict
+        )
+        
+        # Award coins based on session performance
+        accuracy = correct_count / questions_answered if questions_answered > 0 else 0
+        coins_awarded = award_coins_for_activity(db_user_id, "session_completed", accuracy)
+        
+        # Award additional coins for each correct answer
+        for _ in range(correct_count):
+            award_coins_for_activity(db_user_id, "question_correct")
+        
+        return JSONResponse({
+            "session_id": session.get("session_id"),
+            "coins_awarded": coins_awarded + (correct_count * 10),
+            "message": f"Session saved! Earned {coins_awarded + (correct_count * 10)} coins!"
+        })
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error saving review session: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error saving review session: {str(e)}")
+
+
+@app.get("/api/review/analytics")
+async def get_review_analytics(
+    date_range: str = Query("all"),
+    authorization: Optional[str] = Header(None)
+):
+    """Get review analytics for the authenticated user."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user = find_user_by_email(payload["email"])
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    try:
+        from lucidpie.database import get_review_analytics, get_user_review_sessions
+        
+        analytics = get_review_analytics(db_user_id)
+        
+        # Filter by date range if needed
+        if date_range != "all":
+            sessions = get_user_review_sessions(db_user_id)
+            now = datetime.utcnow()
+            filtered_sessions = []
+            
+            for session in sessions:
+                session_date = datetime.fromisoformat(session.get("timestamp", "").replace('Z', '+00:00'))
+                days_diff = (now - session_date.replace(tzinfo=None)).days
+                
+                if date_range == "week" and days_diff <= 7:
+                    filtered_sessions.append(session)
+                elif date_range == "month" and days_diff <= 30:
+                    filtered_sessions.append(session)
+            
+            # Recalculate analytics for filtered sessions
+            if filtered_sessions:
+                total_questions = sum(s.get("questions_answered", 0) for s in filtered_sessions)
+                total_correct = sum(s.get("correct_count", 0) for s in filtered_sessions)
+                analytics["total_sessions"] = len(filtered_sessions)
+                analytics["total_questions"] = total_questions
+                analytics["average_accuracy"] = round((total_correct / total_questions * 100) if total_questions > 0 else 0, 2)
+        
+        # Add study streak (placeholder - will be implemented with gamification)
+        analytics["study_streak"] = 0
+        
+        return JSONResponse(analytics)
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error getting analytics: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error getting analytics: {str(e)}")
+
+
+@app.get("/api/review/due-questions")
+async def get_due_questions(
+    authorization: Optional[str] = Header(None)
+):
+    """Get questions due for spaced repetition review."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user = find_user_by_email(payload["email"])
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    try:
+        from lucidpie.database import get_due_questions
+        due = get_due_questions(db_user_id)
+        return JSONResponse({"due_questions": due})
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error getting due questions: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error getting due questions: {str(e)}")
+
+
+@app.post("/api/review/update-mastery")
+async def update_mastery(
+    question_id: str = Form(...),
+    performance_rating: int = Form(...),
+    authorization: Optional[str] = Header(None)
+):
+    """Update question mastery after review."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user = find_user_by_email(payload["email"])
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    if not 0 <= performance_rating <= 5:
+        raise HTTPException(status_code=400, detail="Performance rating must be between 0 and 5")
+    
+    try:
+        from lucidpie.database import update_question_mastery
+        mastery = update_question_mastery(db_user_id, question_id, performance_rating)
+        return JSONResponse({"mastery": mastery})
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error updating mastery: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error updating mastery: {str(e)}")
+
+
+@app.post("/api/review/chat")
+async def chat_with_documents(
+    message: str = Form(...),
+    session_ids: Optional[str] = Form(None),
+    files: Optional[List[UploadFile]] = File(None),
+    current_topic: Optional[str] = Form(None),
+    current_question: Optional[str] = Form(None),
+    authorization: Optional[str] = Header(None)
+):
+    """Chat with AI about study materials."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user = find_user_by_email(payload["email"])
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        content = await _extract_content_for_review(session_ids, files, db_user_id, processor)
+        
+        response = processor.chat_with_documents(
+            user_question=message,
+            document_content=content,
+            context_aware=True,
+            current_topic=current_topic,
+            current_question=current_question
+        )
+        
+        return JSONResponse(response)
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error in chat: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error in chat: {str(e)}")
+
+
+@app.post("/api/review/generate-hints")
+async def generate_hints(
+    question: str = Form(...),
+    answer: str = Form(...),
+    num_hints: int = Form(3),
+    authorization: Optional[str] = Header(None)
+):
+    """Generate progressive hints for a question."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        hints = processor.generate_progressive_hints(question, answer, num_hints)
+        return JSONResponse({"hints": hints})
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error generating hints: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error generating hints: {str(e)}")
+
+
+@app.post("/api/review/related-concepts")
+async def get_related_concepts(
+    concept: str = Form(...),
+    session_ids: Optional[str] = Form(None),
+    files: Optional[List[UploadFile]] = File(None),
+    authorization: Optional[str] = Header(None)
+):
+    """Get related concepts for a given concept."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user = find_user_by_email(payload["email"])
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        content = await _extract_content_for_review(session_ids, files, db_user_id, processor)
+        
+        related = processor.get_related_concepts(concept, content)
+        return JSONResponse({"related_concepts": related})
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error getting related concepts: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error getting related concepts: {str(e)}")
+
+
+@app.post("/api/review/explain-concept")
+async def explain_concept(
+    concept: str = Form(...),
+    session_ids: Optional[str] = Form(None),
+    files: Optional[List[UploadFile]] = File(None),
+    difficulty_level: str = Form("intermediate"),
+    authorization: Optional[str] = Header(None)
+):
+    """Explain a concept at a specific difficulty level."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user = find_user_by_email(payload["email"])
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        content = await _extract_content_for_review(session_ids, files, db_user_id, processor)
+        
+        explanation = processor.explain_concept(concept, content, difficulty_level)
+        return JSONResponse(explanation)
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error explaining concept: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error explaining concept: {str(e)}")
+
+
+@app.post("/api/review/generate-game")
+async def generate_game(
+    game_type: str = Form(...),
+    session_ids: Optional[str] = Form(None),
+    files: Optional[List[UploadFile]] = File(None),
+    theme: Optional[str] = Form(None),
+    authorization: Optional[str] = Header(None)
+):
+    """Generate an educational game from LucidNotes or uploaded files."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user = find_user_by_email(payload["email"])
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        content = await _extract_content_for_review(session_ids, files, db_user_id, processor)
+        
+        if game_type == 'story':
+            game = processor.generate_interactive_story(content, genre=theme or 'adventure')
+        else:
+            game = processor.generate_educational_game(content, game_type, theme)
+        
+        return JSONResponse(game)
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error generating game: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error generating game: {str(e)}")
+
+
+@app.post("/api/review/enhance-flashcards")
+async def enhance_flashcards(
+    flashcards: str = Form(...),
+    authorization: Optional[str] = Header(None)
+):
+    """Enhance student-created flashcards with AI."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    try:
+        import json
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        
+        student_flashcards = json.loads(flashcards)
+        
+        # Generate enhanced version
+        enhanced = []
+        feedback_items = []
+        
+        for card in student_flashcards:
+            prompt = f"""Enhance this flashcard to make it more educational and effective:
+
+Question: {card.get('question', '')}
+Answer: {card.get('answer', '')}
+
+Provide an improved version that:
+1. Is clearer and more precise
+2. Tests deeper understanding
+3. Is more educational
+4. Maintains the original intent
+
+Output format (JSON):
+{{
+  "question": "Enhanced question",
+  "answer": "Enhanced answer",
+  "improvements": ["Improvement 1", "Improvement 2"]
+}}
+
+Return ONLY valid JSON, no other text."""
+            
+            response = processor.client.chat.completions.create(
+                model=processor.model,
+                messages=[
+                    {"role": "system", "content": "You are an expert educator improving student-created flashcards."},
+                    {"role": "user", "content": prompt}
+                ],
+                max_tokens=500,
+                temperature=0.7
+            )
+            
+            response_text = response.choices[0].message.content.strip()
+            if response_text.startswith("```json"):
+                response_text = response_text[7:]
+            if response_text.startswith("```"):
+                response_text = response_text[3:]
+            if response_text.endswith("```"):
+                response_text = response_text[:-3]
+            
+            enhanced_card = json.loads(response_text)
+            enhanced.append(enhanced_card)
+            if enhanced_card.get("improvements"):
+                feedback_items.extend(enhanced_card["improvements"])
+        
+        return JSONResponse({
+            "enhanced": enhanced,
+            "feedback": "Key improvements: " + "; ".join(feedback_items[:5])
+        })
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error enhancing flashcards: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error enhancing flashcards: {str(e)}")
+
+
+@app.post("/api/review/enhance-questions")
+async def enhance_questions(
+    questions: str = Form(...),
+    authorization: Optional[str] = Header(None)
+):
+    """Enhance student-created questions with AI."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    try:
+        import json
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        
+        student_questions = json.loads(questions)
+        
+        enhanced = []
+        for q in student_questions:
+            prompt = f"""Enhance this question to make it more educational:
+
+Question: {q.get('question', '')}
+Answer: {q.get('answer', '')}
+
+Provide an improved version.
+
+Output format (JSON):
+{{
+  "question": "Enhanced question",
+  "answer": "Enhanced answer",
+  "improvements": ["Improvement 1"]
+}}
+
+Return ONLY valid JSON, no other text."""
+            
+            response = processor.client.chat.completions.create(
+                model=processor.model,
+                messages=[
+                    {"role": "system", "content": "You are an expert educator improving student-created questions."},
+                    {"role": "user", "content": prompt}
+                ],
+                max_tokens=500,
+                temperature=0.7
+            )
+            
+            response_text = response.choices[0].message.content.strip()
+            if response_text.startswith("```json"):
+                response_text = response_text[7:]
+            if response_text.startswith("```"):
+                response_text = response_text[3:]
+            if response_text.endswith("```"):
+                response_text = response_text[:-3]
+            
+            enhanced_q = json.loads(response_text)
+            enhanced.append(enhanced_q)
+        
+        return JSONResponse({
+            "enhanced": enhanced,
+            "feedback": "Questions enhanced with improved clarity and educational value."
+        })
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error enhancing questions: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error enhancing questions: {str(e)}")
+
+
+@app.post("/api/review/enhance-summary")
+async def enhance_summary(
+    summary: str = Form(...),
+    authorization: Optional[str] = Header(None)
+):
+    """Enhance student-created summary with AI."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        
+        prompt = f"""Enhance this student summary to make it more comprehensive and educational:
+
+Student Summary:
+{summary}
+
+Provide:
+1. An enhanced version
+2. Feedback on what was improved
+
+Output format (JSON):
+{{
+  "enhanced": "Enhanced summary text",
+  "feedback": "Feedback on improvements made"
+}}
+
+Return ONLY valid JSON, no other text."""
+        
+        response = processor.client.chat.completions.create(
+            model=processor.model,
+            messages=[
+                {"role": "system", "content": "You are an expert educator improving student summaries."},
+                {"role": "user", "content": prompt}
+            ],
+            max_tokens=2000,
+            temperature=0.7
+        )
+        
+        response_text = response.choices[0].message.content.strip()
+        if response_text.startswith("```json"):
+            response_text = response_text[7:]
+        if response_text.startswith("```"):
+            response_text = response_text[3:]
+        if response_text.endswith("```"):
+            response_text = response_text[:-3]
+        
+        result = json.loads(response_text)
+        return JSONResponse(result)
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error enhancing summary: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error enhancing summary: {str(e)}")
+
+
+@app.get("/api/review/export-quizlet")
+async def export_quizlet(
+    session_id: Optional[str] = Query(None),
+    authorization: Optional[str] = Header(None)
+):
+    """Export questions to Quizlet CSV format."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user = find_user_by_email(payload["email"])
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    try:
+        # Generate CSV content (placeholder - would need actual questions from session)
+        csv_content = "Term,Definition\n"
+        csv_content += "Sample Term,Sample Definition\n"
+        
+        return Response(
+            content=csv_content,
+            media_type="text/csv",
+            headers={"Content-Disposition": f"attachment; filename=quizlet_export.csv"}
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error exporting to Quizlet: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error exporting: {str(e)}")
+
+
+@app.get("/api/review/export-pdf")
+async def export_pdf(
+    session_id: Optional[str] = Query(None),
+    include_answers: bool = Query(False),
+    authorization: Optional[str] = Header(None)
+):
+    """Export questions to PDF format."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user = find_user_by_email(payload["email"])
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    try:
+        # Generate PDF (using reportlab if available, otherwise return text)
+        try:
+            from reportlab.lib.pagesizes import letter
+            from reportlab.pdfgen import canvas
+            from reportlab.lib.units import inch
+            import io
+            
+            buffer = io.BytesIO()
+            p = canvas.Canvas(buffer, pagesize=letter)
+            width, height = letter
+            
+            p.setFont("Helvetica-Bold", 16)
+            p.drawString(100, height - 100, "Practice Questions")
+            
+            p.setFont("Helvetica", 12)
+            y = height - 150
+            
+            # Add questions (placeholder - would need actual questions)
+            p.drawString(100, y, "Question 1: Sample question?")
+            y -= 30
+            if include_answers:
+                p.drawString(100, y, "Answer: Sample answer")
+                y -= 30
+            
+            p.showPage()
+            p.save()
+            
+            buffer.seek(0)
+            return Response(
+                content=buffer.read(),
+                media_type="application/pdf",
+                headers={"Content-Disposition": f"attachment; filename=questions.pdf"}
+            )
+        except ImportError:
+            # Fallback to text if reportlab not available
+            text_content = "Practice Questions\n\n"
+            text_content += "Question 1: Sample question?\n"
+            if include_answers:
+                text_content += "Answer: Sample answer\n"
+            
+            return Response(
+                content=text_content,
+                media_type="text/plain",
+                headers={"Content-Disposition": f"attachment; filename=questions.txt"}
+            )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error exporting to PDF: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error exporting: {str(e)}")
+
+
 @app.post("/api/draft/generate")
 async def generate_draft(
     paper_type: str = Form(...),
@@ -2242,6 +3675,162 @@ async def download_draft(
         print(f"Error downloading draft: {str(e)}")
         print(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"Error downloading draft: {str(e)}")
+
+
+@app.get("/api/review/coins")
+async def get_user_coins_endpoint(
+    authorization: Optional[str] = Header(None)
+):
+    """Get user's current coin balance."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    try:
+        from lucidpie.database import get_user_coins
+        coins = get_user_coins(user_id)
+        return JSONResponse({"coins": coins})
+    except Exception as e:
+        import traceback
+        print(f"Error getting user coins: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error getting user coins: {str(e)}")
+
+
+@app.get("/api/review/shop")
+async def get_shop_items_endpoint(
+    authorization: Optional[str] = Header(None)
+):
+    """Get available shop items."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    try:
+        from lucidpie.database import get_shop_items, get_unlocked_items
+        shop_items = get_shop_items()
+        unlocked = get_unlocked_items(user_id)
+        
+        # Mark which items are unlocked
+        for item in shop_items:
+            item["unlocked"] = item["id"] in unlocked
+        
+        return JSONResponse({"items": shop_items})
+    except Exception as e:
+        import traceback
+        print(f"Error getting shop items: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error getting shop items: {str(e)}")
+
+
+@app.post("/api/review/purchase")
+async def purchase_item_endpoint(
+    item_id: str = Form(...),
+    authorization: Optional[str] = Header(None)
+):
+    """Purchase an item from the shop."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    try:
+        from lucidpie.database import purchase_item, get_user_coins
+        success = purchase_item(user_id, item_id)
+        
+        if not success:
+            raise HTTPException(status_code=400, detail="Purchase failed. Item may already be unlocked or insufficient coins.")
+        
+        new_balance = get_user_coins(user_id)
+        return JSONResponse({
+            "success": True,
+            "coins": new_balance,
+            "message": "Item purchased successfully!"
+        })
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error purchasing item: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error purchasing item: {str(e)}")
+
+
+@app.get("/api/review/unlocked")
+async def get_unlocked_items_endpoint(
+    authorization: Optional[str] = Header(None)
+):
+    """Get list of unlocked items for the user."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    try:
+        from lucidpie.database import get_unlocked_items
+        unlocked = get_unlocked_items(user_id)
+        return JSONResponse({"unlocked_items": unlocked})
+    except Exception as e:
+        import traceback
+        print(f"Error getting unlocked items: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error getting unlocked items: {str(e)}")
+
+
+@app.post("/api/review/award-coins")
+async def award_coins_endpoint(
+    activity_type: str = Form(...),
+    performance: Optional[float] = Form(None),
+    authorization: Optional[str] = Header(None)
+):
+    """Award coins to user for completing an activity."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    try:
+        from lucidpie.database import award_coins_for_activity, get_user_coins
+        coins_awarded = award_coins_for_activity(user_id, activity_type, performance)
+        new_balance = get_user_coins(user_id)
+        
+        return JSONResponse({
+            "coins_awarded": coins_awarded,
+            "coins": new_balance,
+            "message": f"Earned {coins_awarded} coins!"
+        })
+    except Exception as e:
+        import traceback
+        print(f"Error awarding coins: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error awarding coins: {str(e)}")
 
 
 @app.get("/api/books/search")

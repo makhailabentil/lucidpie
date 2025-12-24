@@ -1944,6 +1944,869 @@ Return ONLY valid JSON, no other text."""
                 "deeper_insights": ""
             }
 
+    def generate_fill_blank_questions(self, content: str, num_questions: int = 10) -> List[Dict]:
+        """
+        Generate fill-in-the-blank questions from content.
+        
+        Args:
+            content: Text content to generate questions from
+            num_questions: Number of questions to generate
+            
+        Returns:
+            List of question dictionaries with structure: {"question": str, "answer": str, "hint": str, "difficulty": str}
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        try:
+            content_for_questions = content[:10000] if len(content) > 10000 else content
+            
+            prompt = f"""Generate {num_questions} fill-in-the-blank questions based on the following study material.
+
+Content:
+{content_for_questions}
+
+Requirements:
+1. Create meaningful fill-in-the-blank questions that test understanding of key concepts
+2. Each question should have ONE blank (use _____ or [blank])
+3. Provide the correct answer
+4. Include a helpful hint that guides without giving away the answer
+5. Mark difficulty level: "easy", "medium", or "hard"
+6. Focus on important terms, concepts, definitions, and relationships
+7. Ensure blanks test understanding, not just memorization
+
+Output format (JSON array):
+[
+  {{
+    "question": "The process of _____ involves converting energy from one form to another.",
+    "answer": "photosynthesis",
+    "hint": "This process occurs in plants and requires sunlight.",
+    "difficulty": "medium"
+  }},
+  ...
+]
+
+Return ONLY valid JSON, no other text."""
+
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are an expert educator creating fill-in-the-blank questions that test conceptual understanding."
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ],
+                max_tokens=4000,
+                temperature=0.7
+            )
+            
+            response_text = response.choices[0].message.content.strip()
+            
+            # Clean up response
+            if response_text.startswith("```json"):
+                response_text = response_text[7:]
+            if response_text.startswith("```"):
+                response_text = response_text[3:]
+            if response_text.endswith("```"):
+                response_text = response_text[:-3]
+            response_text = response_text.strip()
+            
+            questions = json.loads(response_text)
+            
+            # Validate and add type
+            validated_questions = []
+            for q in questions:
+                if isinstance(q, dict) and "question" in q and "answer" in q:
+                    q["type"] = "fill_blank"
+                    if "hint" not in q:
+                        q["hint"] = ""
+                    if "difficulty" not in q:
+                        q["difficulty"] = "medium"
+                    validated_questions.append(q)
+            
+            print(f"✓ Generated {len(validated_questions)} fill-in-the-blank questions")
+            return validated_questions
+            
+        except Exception as e:
+            print(f"⚠ Error generating fill-in-the-blank questions: {e}")
+            raise ValueError(f"Failed to generate fill-in-the-blank questions: {str(e)}")
+
+    def generate_true_false_questions(self, content: str, num_questions: int = 10) -> List[Dict]:
+        """
+        Generate true/false questions from content.
+        
+        Args:
+            content: Text content to generate questions from
+            num_questions: Number of questions to generate
+            
+        Returns:
+            List of question dictionaries with structure: {"statement": str, "correct": bool, "explanation": str}
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        try:
+            content_for_questions = content[:10000] if len(content) > 10000 else content
+            
+            prompt = f"""Generate {num_questions} true/false questions based on the following study material.
+
+Content:
+{content_for_questions}
+
+Requirements:
+1. Create statements that test understanding, not just recall
+2. Mix true and false statements (aim for roughly 50/50)
+3. False statements should be plausible but incorrect (test understanding of misconceptions)
+4. Each statement should be clear and unambiguous
+5. Provide detailed explanations for why each statement is true or false
+6. Focus on important concepts, relationships, and applications
+
+Output format (JSON array):
+[
+  {{
+    "statement": "Photosynthesis occurs only in plants.",
+    "correct": false,
+    "explanation": "Photosynthesis also occurs in some bacteria and algae, not just plants."
+  }},
+  ...
+]
+
+Return ONLY valid JSON, no other text."""
+
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are an expert educator creating true/false questions that test deep understanding."
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ],
+                max_tokens=4000,
+                temperature=0.7
+            )
+            
+            response_text = response.choices[0].message.content.strip()
+            
+            # Clean up response
+            if response_text.startswith("```json"):
+                response_text = response_text[7:]
+            if response_text.startswith("```"):
+                response_text = response_text[3:]
+            if response_text.endswith("```"):
+                response_text = response_text[:-3]
+            response_text = response_text.strip()
+            
+            questions = json.loads(response_text)
+            
+            # Validate and add type
+            validated_questions = []
+            for q in questions:
+                if isinstance(q, dict) and "statement" in q and "correct" in q:
+                    q["type"] = "true_false"
+                    if "explanation" not in q:
+                        q["explanation"] = ""
+                    validated_questions.append(q)
+            
+            print(f"✓ Generated {len(validated_questions)} true/false questions")
+            return validated_questions
+            
+        except Exception as e:
+            print(f"⚠ Error generating true/false questions: {e}")
+            raise ValueError(f"Failed to generate true/false questions: {str(e)}")
+
+    def generate_matching_questions(self, content: str, num_pairs: int = 5) -> List[Dict]:
+        """
+        Generate matching questions from content.
+        
+        Args:
+            content: Text content to generate questions from
+            num_pairs: Number of matching pairs to create
+            
+        Returns:
+            List of question dictionaries with structure: {"left_items": List[str], "right_items": List[str], "matches": Dict[int, int]}
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        try:
+            content_for_questions = content[:10000] if len(content) > 10000 else content
+            
+            prompt = f"""Generate {num_pairs} matching pairs based on the following study material.
+
+Content:
+{content_for_questions}
+
+Requirements:
+1. Create {num_pairs} pairs of related items (concept-definition, term-example, cause-effect, etc.)
+2. Create two lists: left_items and right_items
+3. Each list should have {num_pairs} items
+4. Provide the correct matches as a mapping (left index to right index)
+5. All items must come from the content
+6. Mix different types of relationships (definitions, examples, applications, etc.)
+
+Output format (JSON):
+{{
+  "left_items": ["Term 1", "Term 2", "Term 3", "Term 4", "Term 5"],
+  "right_items": ["Definition A", "Definition B", "Definition C", "Definition D", "Definition E"],
+  "matches": {{"0": 2, "1": 0, "2": 4, "3": 1, "4": 3}}
+}}
+
+Where matches maps left index to right index (0-based).
+
+Return ONLY valid JSON, no other text."""
+
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are an expert educator creating matching questions that test understanding of relationships."
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ],
+                max_tokens=3000,
+                temperature=0.7
+            )
+            
+            response_text = response.choices[0].message.content.strip()
+            
+            # Clean up response
+            if response_text.startswith("```json"):
+                response_text = response_text[7:]
+            if response_text.startswith("```"):
+                response_text = response_text[3:]
+            if response_text.endswith("```"):
+                response_text = response_text[:-3]
+            response_text = response_text.strip()
+            
+            result = json.loads(response_text)
+            
+            # Validate structure
+            if not isinstance(result, dict):
+                raise ValueError("Invalid matching question format")
+            
+            if "left_items" not in result or "right_items" not in result or "matches" not in result:
+                raise ValueError("Missing required fields in matching question")
+            
+            if len(result["left_items"]) != num_pairs or len(result["right_items"]) != num_pairs:
+                raise ValueError(f"Expected {num_pairs} items in each list")
+            
+            # Convert matches to integers
+            matches = {}
+            for k, v in result["matches"].items():
+                matches[int(k)] = int(v)
+            result["matches"] = matches
+            result["type"] = "matching"
+            
+            print(f"✓ Generated matching question with {num_pairs} pairs")
+            return [result]
+            
+        except Exception as e:
+            print(f"⚠ Error generating matching questions: {e}")
+            raise ValueError(f"Failed to generate matching questions: {str(e)}")
+
+    def generate_essay_prompts(self, content: str, num_prompts: int = 5) -> List[Dict]:
+        """
+        Generate essay prompts from content.
+        
+        Args:
+            content: Text content to generate prompts from
+            num_prompts: Number of prompts to generate
+            
+        Returns:
+            List of prompt dictionaries with structure: {"prompt": str, "rubric": Dict, "sample_points": List[str]}
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        try:
+            content_for_questions = content[:10000] if len(content) > 10000 else content
+            
+            prompt = f"""Generate {num_prompts} essay prompts based on the following study material.
+
+Content:
+{content_for_questions}
+
+Requirements:
+1. Create prompts that require analysis, synthesis, evaluation, or critical thinking
+2. Each prompt should require 2-4 paragraphs to answer well
+3. Include a grading rubric with criteria (e.g., "Understanding", "Analysis", "Evidence", "Clarity")
+4. Provide sample points that a good answer should include
+5. Prompts should test deeper understanding, not just recall
+6. Vary the types of prompts (compare/contrast, analyze, evaluate, explain, argue, etc.)
+
+Output format (JSON array):
+[
+  {{
+    "prompt": "Compare and contrast X and Y, discussing their similarities and key differences.",
+    "rubric": {{
+      "Understanding": "Demonstrates clear understanding of both concepts",
+      "Analysis": "Provides thoughtful comparison with specific examples",
+      "Evidence": "Uses relevant information from the material",
+      "Clarity": "Well-organized and clearly written"
+    }},
+    "sample_points": [
+      "Point 1 that should be included",
+      "Point 2 that should be included",
+      "Point 3 that should be included"
+    ]
+  }},
+  ...
+]
+
+Return ONLY valid JSON, no other text."""
+
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are an expert educator creating essay prompts that test higher-order thinking skills."
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ],
+                max_tokens=4000,
+                temperature=0.7
+            )
+            
+            response_text = response.choices[0].message.content.strip()
+            
+            # Clean up response
+            if response_text.startswith("```json"):
+                response_text = response_text[7:]
+            if response_text.startswith("```"):
+                response_text = response_text[3:]
+            if response_text.endswith("```"):
+                response_text = response_text[:-3]
+            response_text = response_text.strip()
+            
+            prompts = json.loads(response_text)
+            
+            # Validate and add type
+            validated_prompts = []
+            for p in prompts:
+                if isinstance(p, dict) and "prompt" in p:
+                    p["type"] = "essay"
+                    if "rubric" not in p:
+                        p["rubric"] = {}
+                    if "sample_points" not in p:
+                        p["sample_points"] = []
+                    validated_prompts.append(p)
+            
+            print(f"✓ Generated {len(validated_prompts)} essay prompts")
+            return validated_prompts
+            
+        except Exception as e:
+            print(f"⚠ Error generating essay prompts: {e}")
+            raise ValueError(f"Failed to generate essay prompts: {str(e)}")
+
+    def generate_diagram_labeling(self, content: str, images: List[str] = None) -> List[Dict]:
+        """
+        Generate diagram labeling questions (for future image support).
+        
+        Args:
+            content: Text content to generate questions from
+            images: List of image URLs or paths (optional, for future use)
+            
+        Returns:
+            List of question dictionaries with structure: {"image_url": str, "labels": List[Dict], "correct_positions": Dict}
+        """
+        # Placeholder for future implementation
+        # This will be implemented when image support is added
+        return []
+
+    def generate_concept_map(self, content: str) -> Dict:
+        """
+        Generate a concept map from content.
+        
+        Args:
+            content: Text content to generate concept map from
+            
+        Returns:
+            Dictionary with structure: {"nodes": List[Dict], "edges": List[Dict], "central_concept": str}
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        try:
+            content_for_map = content[:10000] if len(content) > 10000 else content
+            
+            prompt = f"""Generate a concept map from the following study material.
+
+Content:
+{content_for_map}
+
+Requirements:
+1. Identify the central/main concept
+2. Extract key concepts and their relationships
+3. Create nodes (concepts) with labels and descriptions
+4. Create edges (relationships) between concepts with labels
+5. Organize concepts into categories when appropriate
+6. Show hierarchical relationships and connections
+
+Output format (JSON):
+{{
+  "central_concept": "Main topic or central idea",
+  "nodes": [
+    {{
+      "id": "node1",
+      "label": "Concept Name",
+      "description": "Brief description of the concept",
+      "category": "Category name (optional)"
+    }},
+    ...
+  ],
+  "edges": [
+    {{
+      "from": "node1",
+      "to": "node2",
+      "label": "Relationship type",
+      "type": "relationship type (e.g., 'causes', 'includes', 'relates_to', 'example_of')"
+    }},
+    ...
+  ]
+}}
+
+Return ONLY valid JSON, no other text."""
+
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are an expert educator creating concept maps that visualize relationships between ideas."
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ],
+                max_tokens=4000,
+                temperature=0.7
+            )
+            
+            response_text = response.choices[0].message.content.strip()
+            
+            # Clean up response
+            if response_text.startswith("```json"):
+                response_text = response_text[7:]
+            if response_text.startswith("```"):
+                response_text = response_text[3:]
+            if response_text.endswith("```"):
+                response_text = response_text[:-3]
+            response_text = response_text.strip()
+            
+            concept_map = json.loads(response_text)
+            
+            # Validate structure
+            if not isinstance(concept_map, dict):
+                raise ValueError("Invalid concept map format")
+            
+            if "nodes" not in concept_map:
+                concept_map["nodes"] = []
+            if "edges" not in concept_map:
+                concept_map["edges"] = []
+            if "central_concept" not in concept_map:
+                concept_map["central_concept"] = ""
+            
+            print(f"✓ Generated concept map with {len(concept_map.get('nodes', []))} nodes and {len(concept_map.get('edges', []))} edges")
+            return concept_map
+            
+        except Exception as e:
+            print(f"⚠ Error generating concept map: {e}")
+            raise ValueError(f"Failed to generate concept map: {str(e)}")
+
+    def generate_comparison_table(self, content: str, topics: Optional[List[str]] = None) -> Dict:
+        """
+        Generate a comparison table from content.
+        
+        Args:
+            content: Text content to generate comparison from
+            topics: Optional list of topics to compare (if None, AI will suggest)
+            
+        Returns:
+            Dictionary with structure: {"topics": List[str], "attributes": List[str], "data": Dict[str, Dict[str, str]]}
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        try:
+            content_for_table = content[:10000] if len(content) > 10000 else content
+            
+            topics_text = ""
+            if topics and len(topics) > 0:
+                topics_text = f"\n\nTopics to compare: {', '.join(topics)}"
+            else:
+                topics_text = "\n\nYou should identify 2-4 key topics/concepts to compare from the content."
+            
+            prompt = f"""Generate a comparison table from the following study material.
+
+Content:
+{content_for_table}
+{topics_text}
+
+Requirements:
+1. Identify 2-4 topics/concepts to compare
+2. Identify key attributes/dimensions for comparison
+3. Fill in comparison data for each topic across each attribute
+4. Ensure comparisons are meaningful and highlight differences and similarities
+
+Output format (JSON):
+{{
+  "topics": ["Topic 1", "Topic 2", "Topic 3"],
+  "attributes": ["Attribute 1", "Attribute 2", "Attribute 3", "Attribute 4"],
+  "data": {{
+    "Topic 1": {{
+      "Attribute 1": "Value for Topic 1",
+      "Attribute 2": "Value for Topic 1",
+      "Attribute 3": "Value for Topic 1",
+      "Attribute 4": "Value for Topic 1"
+    }},
+    "Topic 2": {{
+      "Attribute 1": "Value for Topic 2",
+      ...
+    }},
+    ...
+  }}
+}}
+
+Return ONLY valid JSON, no other text."""
+
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are an expert educator creating comparison tables that help students understand similarities and differences."
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ],
+                max_tokens=3000,
+                temperature=0.7
+            )
+            
+            response_text = response.choices[0].message.content.strip()
+            
+            # Clean up response
+            if response_text.startswith("```json"):
+                response_text = response_text[7:]
+            if response_text.startswith("```"):
+                response_text = response_text[3:]
+            if response_text.endswith("```"):
+                response_text = response_text[:-3]
+            response_text = response_text.strip()
+            
+            table = json.loads(response_text)
+            
+            # Validate structure
+            if not isinstance(table, dict):
+                raise ValueError("Invalid comparison table format")
+            
+            if "topics" not in table:
+                table["topics"] = []
+            if "attributes" not in table:
+                table["attributes"] = []
+            if "data" not in table:
+                table["data"] = {}
+            
+            print(f"✓ Generated comparison table with {len(table.get('topics', []))} topics and {len(table.get('attributes', []))} attributes")
+            return table
+            
+        except Exception as e:
+            print(f"⚠ Error generating comparison table: {e}")
+            raise ValueError(f"Failed to generate comparison table: {str(e)}")
+
+    def generate_timeline(self, content: str) -> List[Dict]:
+        """
+        Generate a timeline from content.
+        
+        Args:
+            content: Text content to extract chronological events from
+            
+        Returns:
+            List of event dictionaries with structure: [{"date": str, "event": str, "description": str, "significance": str}]
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        try:
+            content_for_timeline = content[:10000] if len(content) > 10000 else content
+            
+            prompt = f"""Extract chronological events and create a timeline from the following study material.
+
+Content:
+{content_for_timeline}
+
+Requirements:
+1. Extract all chronological events, dates, or time-ordered information
+2. For each event, provide:
+   - Date or time period (use "Unknown" if not specified)
+   - Event name/title
+   - Description of what happened
+   - Significance or importance
+3. Sort events chronologically
+4. Include as many relevant events as possible
+
+Output format (JSON array):
+[
+  {{
+    "date": "2020",
+    "event": "Event Name",
+    "description": "What happened",
+    "significance": "Why it matters"
+  }},
+  ...
+]
+
+Return ONLY valid JSON, no other text."""
+
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are an expert educator creating timelines that help students understand chronological sequences."
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ],
+                max_tokens=4000,
+                temperature=0.7
+            )
+            
+            response_text = response.choices[0].message.content.strip()
+            
+            # Clean up response
+            if response_text.startswith("```json"):
+                response_text = response_text[7:]
+            if response_text.startswith("```"):
+                response_text = response_text[3:]
+            if response_text.endswith("```"):
+                response_text = response_text[:-3]
+            response_text = response_text.strip()
+            
+            events = json.loads(response_text)
+            
+            # Validate and sort by date
+            validated_events = []
+            for event in events:
+                if isinstance(event, dict) and "event" in event:
+                    if "date" not in event:
+                        event["date"] = "Unknown"
+                    if "description" not in event:
+                        event["description"] = ""
+                    if "significance" not in event:
+                        event["significance"] = ""
+                    validated_events.append(event)
+            
+            # Sort by date (simple string sort - could be improved)
+            validated_events.sort(key=lambda x: x.get("date", "Unknown"))
+            
+            print(f"✓ Generated timeline with {len(validated_events)} events")
+            return validated_events
+            
+        except Exception as e:
+            print(f"⚠ Error generating timeline: {e}")
+            raise ValueError(f"Failed to generate timeline: {str(e)}")
+
+    def generate_formula_sheet(self, content: str) -> List[Dict]:
+        """
+        Generate a formula sheet from content.
+        
+        Args:
+            content: Text content to extract formulas from
+            
+        Returns:
+            List of formula dictionaries with structure: [{"formula": str, "name": str, "description": str, "variables": Dict, "example": str}]
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        try:
+            content_for_formulas = content[:10000] if len(content) > 10000 else content
+            
+            prompt = f"""Extract mathematical and scientific formulas from the following study material.
+
+Content:
+{content_for_formulas}
+
+Requirements:
+1. Identify all formulas, equations, and mathematical relationships
+2. For each formula, provide:
+   - The formula itself (use LaTeX format when possible, e.g., E = mc^2 or \\frac{{a}}{{b}})
+   - Name of the formula
+   - Description of what it represents
+   - Variables and their meanings
+   - An example calculation or application
+3. Include all relevant formulas, even if they appear multiple times
+
+Output format (JSON array):
+[
+  {{
+    "formula": "E = mc^2",
+    "name": "Mass-Energy Equivalence",
+    "description": "Relates energy to mass",
+    "variables": {{
+      "E": "Energy",
+      "m": "Mass",
+      "c": "Speed of light"
+    }},
+    "example": "If m = 1 kg and c = 3×10^8 m/s, then E = 9×10^16 J"
+  }},
+  ...
+]
+
+Return ONLY valid JSON, no other text."""
+
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are an expert educator extracting and organizing formulas for study purposes."
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ],
+                max_tokens=4000,
+                temperature=0.7
+            )
+            
+            response_text = response.choices[0].message.content.strip()
+            
+            # Clean up response
+            if response_text.startswith("```json"):
+                response_text = response_text[7:]
+            if response_text.startswith("```"):
+                response_text = response_text[3:]
+            if response_text.endswith("```"):
+                response_text = response_text[:-3]
+            response_text = response_text.strip()
+            
+            formulas = json.loads(response_text)
+            
+            # Validate structure
+            validated_formulas = []
+            for formula in formulas:
+                if isinstance(formula, dict) and "formula" in formula:
+                    if "name" not in formula:
+                        formula["name"] = "Unnamed Formula"
+                    if "description" not in formula:
+                        formula["description"] = ""
+                    if "variables" not in formula:
+                        formula["variables"] = {}
+                    if "example" not in formula:
+                        formula["example"] = ""
+                    validated_formulas.append(formula)
+            
+            print(f"✓ Generated formula sheet with {len(validated_formulas)} formulas")
+            return validated_formulas
+            
+        except Exception as e:
+            print(f"⚠ Error generating formula sheet: {e}")
+            raise ValueError(f"Failed to generate formula sheet: {str(e)}")
+
+    def extract_topics(self, content: str) -> List[str]:
+        """
+        Extract main topics/concepts from content.
+        
+        Args:
+            content: Text content to extract topics from
+            
+        Returns:
+            List of topic names
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        try:
+            content_for_topics = content[:10000] if len(content) > 10000 else content
+            
+            prompt = f"""Extract the main topics and concepts from the following study material.
+
+Content:
+{content_for_topics}
+
+Requirements:
+1. Identify all major topics, themes, and concepts
+2. List them as clear, concise topic names
+3. Group related topics together
+4. Return 5-15 topics depending on content length
+5. Order by importance or appearance in content
+
+Output format (JSON array):
+[
+  "Topic 1",
+  "Topic 2",
+  "Topic 3",
+  ...
+]
+
+Return ONLY valid JSON, no other text."""
+
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are an expert educator identifying key topics and concepts in study materials."
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ],
+                max_tokens=2000,
+                temperature=0.5
+            )
+            
+            response_text = response.choices[0].message.content.strip()
+            
+            # Clean up response
+            if response_text.startswith("```json"):
+                response_text = response_text[7:]
+            if response_text.startswith("```"):
+                response_text = response_text[3:]
+            if response_text.endswith("```"):
+                response_text = response_text[:-3]
+            response_text = response_text.strip()
+            
+            topics = json.loads(response_text)
+            
+            # Validate
+            if not isinstance(topics, list):
+                topics = []
+            
+            validated_topics = [str(t) for t in topics if t]
+            
+            print(f"✓ Extracted {len(validated_topics)} topics")
+            return validated_topics
+            
+        except Exception as e:
+            print(f"⚠ Error extracting topics: {e}")
+            return []  # Return empty list on error rather than raising
+
     def generate_academic_draft(
         self,
         paper_type: str,
@@ -2061,22 +2924,640 @@ Write the complete draft now. Do not include meta-commentary - just write the ac
             print(f"⚠ Error generating academic draft: {e}")
             raise ValueError(f"Failed to generate academic draft: {str(e)}")
 
+    def generate_progressive_hints(self, question: str, answer: str, num_hints: int = 3) -> List[str]:
+        """
+        Generate progressive hints for a question.
+        
+        Args:
+            question: The question being asked
+            answer: The correct answer
+            num_hints: Number of hints to generate (default 3)
+            
+        Returns:
+            List of hints from most general to most specific
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        try:
+            prompt = f"""Generate {num_hints} progressive hints for the following question. Hints should guide the student without giving away the answer.
+
+Question: {question}
+Correct Answer: {answer}
+
+Requirements:
+1. Generate {num_hints} hints
+2. Start with the most general hint
+3. Each subsequent hint should be more specific
+4. The last hint should be very specific but still not give the answer directly
+5. Hints should guide thinking, not just provide facts
+
+Output format (JSON array):
+[
+  "Most general hint that guides thinking",
+  "More specific hint",
+  "Very specific hint (but not the answer)"
+]
+
+Return ONLY valid JSON, no other text."""
+
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are an expert educator creating progressive hints that guide students to discover answers themselves."
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ],
+                max_tokens=500,
+                temperature=0.7
+            )
+            
+            response_text = response.choices[0].message.content.strip()
+            
+            # Clean up response
+            if response_text.startswith("```json"):
+                response_text = response_text[7:]
+            if response_text.startswith("```"):
+                response_text = response_text[3:]
+            if response_text.endswith("```"):
+                response_text = response_text[:-3]
+            response_text = response_text.strip()
+            
+            hints = json.loads(response_text)
+            
+            if not isinstance(hints, list):
+                hints = [str(hints)]
+            
+            return hints[:num_hints]
+            
+        except Exception as e:
+            print(f"⚠ Error generating hints: {e}")
+            return []
+
+    def get_related_concepts(self, current_concept: str, document_content: str) -> List[Dict]:
+        """
+        Find related concepts in the document content.
+        
+        Args:
+            current_concept: The concept to find relations for
+            document_content: The document content to search
+            
+        Returns:
+            List of related concepts with relationships and relevance scores
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        try:
+            content_for_search = document_content[:8000] if len(document_content) > 8000 else document_content
+            
+            prompt = f"""Find concepts related to "{current_concept}" in the following study material.
+
+Current Concept: {current_concept}
+
+Study Material:
+{content_for_search}
+
+Requirements:
+1. Find 3-5 related concepts
+2. Identify the type of relationship (e.g., "part_of", "causes", "example_of", "similar_to", "opposite_of")
+3. Provide a relevance score (0.0 to 1.0)
+4. Only include concepts that are actually in the material
+
+Output format (JSON array):
+[
+  {{
+    "concept": "Related Concept Name",
+    "relationship": "Type of relationship",
+    "relevance": 0.85
+  }},
+  ...
+]
+
+Return ONLY valid JSON, no other text."""
+
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are an expert educator identifying relationships between concepts in study materials."
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ],
+                max_tokens=1000,
+                temperature=0.5
+            )
+            
+            response_text = response.choices[0].message.content.strip()
+            
+            # Clean up response
+            if response_text.startswith("```json"):
+                response_text = response_text[7:]
+            if response_text.startswith("```"):
+                response_text = response_text[3:]
+            if response_text.endswith("```"):
+                response_text = response_text[:-3]
+            response_text = response_text.strip()
+            
+            related = json.loads(response_text)
+            
+            if not isinstance(related, list):
+                return []
+            
+            # Sort by relevance
+            related.sort(key=lambda x: x.get("relevance", 0), reverse=True)
+            
+            return related[:5]
+            
+        except Exception as e:
+            print(f"⚠ Error finding related concepts: {e}")
+            return []
+
+    def explain_concept(self, concept: str, document_content: str, difficulty_level: str = "intermediate") -> Dict:
+        """
+        Generate an explanation of a concept appropriate for the difficulty level.
+        
+        Args:
+            concept: The concept to explain
+            document_content: The document content for context
+            difficulty_level: "beginner", "intermediate", or "advanced"
+            
+        Returns:
+            Dictionary with explanation, examples, and analogies
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        try:
+            content_for_explanation = document_content[:8000] if len(document_content) > 8000 else document_content
+            
+            prompt = f"""Explain the concept "{concept}" at a {difficulty_level} level based on the following study material.
+
+Concept: {concept}
+Difficulty Level: {difficulty_level}
+
+Study Material:
+{content_for_explanation}
+
+Requirements:
+1. Provide a clear explanation appropriate for {difficulty_level} level
+2. Include 2-3 concrete examples
+3. Provide 1-2 analogies to help understanding
+4. Reference the study material when relevant
+
+Output format (JSON):
+{{
+  "explanation": "Clear explanation of the concept...",
+  "examples": [
+    "Example 1",
+    "Example 2"
+  ],
+  "analogies": [
+    "Analogy 1"
+  ]
+}}
+
+Return ONLY valid JSON, no other text."""
+
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": f"You are an expert educator explaining concepts at a {difficulty_level} level with clear examples and analogies."
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ],
+                max_tokens=1500,
+                temperature=0.7
+            )
+            
+            response_text = response.choices[0].message.content.strip()
+            
+            # Clean up response
+            if response_text.startswith("```json"):
+                response_text = response_text[7:]
+            if response_text.startswith("```"):
+                response_text = response_text[3:]
+            if response_text.endswith("```"):
+                response_text = response_text[:-3]
+            response_text = response_text.strip()
+            
+            explanation = json.loads(response_text)
+            
+            if not isinstance(explanation, dict):
+                explanation = {"explanation": str(explanation), "examples": [], "analogies": []}
+            
+            return explanation
+            
+        except Exception as e:
+            print(f"⚠ Error explaining concept: {e}")
+            return {
+                "explanation": f"Error explaining concept: {str(e)}",
+                "examples": [],
+                "analogies": []
+            }
+
+    def generate_educational_game(self, content: str, game_type: str, theme: Optional[str] = None) -> Dict:
+        """
+        Generate an educational game from content.
+        
+        Args:
+            content: Text content to generate game from
+            game_type: Type of game (trivia, escape_room, word_scramble, crossword, jeopardy, memory, story, rpg)
+            theme: Optional theme for the game
+            
+        Returns:
+            Dictionary with game data structure
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        try:
+            content_for_game = content[:10000] if len(content) > 10000 else content
+            
+            game_prompts = {
+                "trivia": f"""Generate a trivia game based on the following study material.
+
+Content:
+{content_for_game}
+
+Requirements:
+1. Create 3-5 categories
+2. Generate 5 questions per category
+3. Assign point values (100, 200, 300, 400, 500) based on difficulty
+4. Include correct answers
+5. Make it engaging and fun
+
+Output format (JSON):
+{{
+  "title": "Game Title",
+  "description": "Game description",
+  "estimated_time": "15-20 minutes",
+  "categories": [
+    {{
+      "name": "Category Name",
+      "questions": [
+        {{
+          "question": "Question text?",
+          "answer": "Correct answer",
+          "points": 100,
+          "difficulty": "easy"
+        }},
+        ...
+      ]
+    }},
+    ...
+  ],
+  "scoring": {{
+    "points_per_correct": 1,
+    "bonus_round": false
+  }}
+}}
+
+Return ONLY valid JSON, no other text.""",
+                
+                "escape_room": f"""Generate an escape room game based on the following study material.
+
+Content:
+{content_for_game}
+
+Requirements:
+1. Create a scenario/story
+2. Generate 5-7 puzzles (questions) that unlock doors/items
+3. Create a progression system (solve puzzle 1 to unlock puzzle 2)
+4. Each puzzle should test understanding of the material
+5. Include hints for each puzzle
+
+Output format (JSON):
+{{
+  "title": "Escape Room Title",
+  "scenario": "Story/scenario description",
+  "estimated_time": "20-30 minutes",
+  "puzzles": [
+    {{
+      "id": "puzzle1",
+      "name": "Puzzle Name",
+      "description": "What you need to solve",
+      "question": "Question to answer",
+      "answer": "Correct answer",
+      "hint": "Helpful hint",
+      "unlocks": ["puzzle2"]
+    }},
+    ...
+  ],
+  "unlock_chain": {{
+    "puzzle1": [],
+    "puzzle2": ["puzzle1"],
+    ...
+  }}
+}}
+
+Return ONLY valid JSON, no other text.""",
+                
+                "word_scramble": f"""Generate a word scramble game based on the following study material.
+
+Content:
+{content_for_game}
+
+Requirements:
+1. Extract 10-15 key terms
+2. Scramble the letters of each term
+3. Provide hints for each term
+4. Include definitions
+
+Output format (JSON):
+{{
+  "title": "Word Scramble Game",
+  "description": "Unscramble the terms!",
+  "estimated_time": "10-15 minutes",
+  "terms": [
+    {{
+      "term": "Original Term",
+      "scrambled": "Scrambled letters",
+      "hint": "Helpful hint",
+      "definition": "Term definition"
+    }},
+    ...
+  ]
+}}
+
+Return ONLY valid JSON, no other text.""",
+                
+                "jeopardy": f"""Generate a Jeopardy-style game based on the following study material.
+
+Content:
+{content_for_game}
+
+Requirements:
+1. Create 5 categories
+2. Generate questions with point values (100, 200, 300, 400, 500)
+3. Format as answers (students provide questions)
+4. Include correct responses
+
+Output format (JSON):
+{{
+  "title": "Jeopardy Game",
+  "description": "Jeopardy-style quiz",
+  "estimated_time": "20-25 minutes",
+  "categories": ["Category 1", "Category 2", "Category 3", "Category 4", "Category 5"],
+  "questions": {{
+    "Category 1": [
+      {{
+        "answer": "This is the answer (students provide question)",
+        "question": "What is the correct question?",
+        "points": 100
+      }},
+      ...
+    ]},
+    ...
+  }}
+}}
+
+Return ONLY valid JSON, no other text.""",
+                
+                "memory": f"""Generate a memory match game based on the following study material.
+
+Content:
+{content_for_game}
+
+Requirements:
+1. Extract 8-12 concept-definition pairs
+2. Create card data for matching
+3. Ensure all pairs are from the content
+
+Output format (JSON):
+{{
+  "title": "Memory Match Game",
+  "description": "Match concepts with definitions",
+  "estimated_time": "10-15 minutes",
+  "cards": [
+    {{
+      "id": "card1",
+      "type": "concept",
+      "content": "Concept name"
+    }},
+    {{
+      "id": "card2",
+      "type": "definition",
+      "content": "Definition text"
+    }},
+    ...
+  ],
+  "pairs": {{
+    "card1": "card2",
+    ...
+  }}
+}}
+
+Return ONLY valid JSON, no other text."""
+            }
+            
+            if game_type not in game_prompts:
+                raise ValueError(f"Unsupported game type: {game_type}")
+            
+            prompt = game_prompts[game_type]
+            if theme:
+                prompt = f"Theme: {theme}\n\n" + prompt
+            
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": f"You are an expert game designer creating educational {game_type} games that make learning fun and engaging."
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ],
+                max_tokens=4000,
+                temperature=0.8
+            )
+            
+            response_text = response.choices[0].message.content.strip()
+            
+            # Clean up response
+            if response_text.startswith("```json"):
+                response_text = response_text[7:]
+            if response_text.startswith("```"):
+                response_text = response_text[3:]
+            if response_text.endswith("```"):
+                response_text = response_text[:-3]
+            response_text = response_text.strip()
+            
+            game_data = json.loads(response_text)
+            game_data["game_type"] = game_type
+            if theme:
+                game_data["theme"] = theme
+            
+            print(f"✓ Generated {game_type} game")
+            return game_data
+            
+        except Exception as e:
+            print(f"⚠ Error generating {game_type} game: {e}")
+            raise ValueError(f"Failed to generate game: {str(e)}")
+
+    def generate_interactive_story(self, content: str, genre: str = "adventure") -> Dict:
+        """
+        Generate an interactive story based on study material.
+        
+        Args:
+            content: Text content to base story on
+            genre: Story genre (sci-fi, fantasy, mystery, adventure, etc.)
+            
+        Returns:
+            Dictionary with story structure, decisions, and endings
+        """
+        if not self.client:
+            raise ValueError("OpenAI client not initialized")
+        
+        try:
+            content_for_story = content[:10000] if len(content) > 10000 else content
+            
+            prompt = f"""Generate an interactive {genre} story based on the following study material.
+
+Content:
+{content_for_story}
+
+Requirements:
+1. Create an engaging story that incorporates concepts from the material
+2. Include 3-5 decision points where choices require understanding concepts
+3. Create branching narratives based on correct/incorrect answers
+4. Include 2-3 different endings based on performance
+5. Make learning fun through narrative
+
+Output format (JSON):
+{{
+  "title": "Story Title",
+  "genre": "{genre}",
+  "description": "Story description",
+  "estimated_time": "15-20 minutes",
+  "story": {{
+    "opening": "Opening narrative",
+    "chapters": [
+      {{
+        "id": "chapter1",
+        "text": "Chapter narrative",
+        "decision_point": {{
+          "question": "Decision question based on study material",
+          "choices": [
+            {{
+              "text": "Choice 1",
+              "correct": true,
+              "consequence": "What happens if chosen"
+            }},
+            {{
+              "text": "Choice 2",
+              "correct": false,
+              "consequence": "What happens if chosen"
+            }}
+          ]
+        }},
+        "next_chapter": "chapter2"
+      }},
+      ...
+    ]
+  }},
+  "endings": [
+    {{
+      "id": "ending1",
+      "title": "Ending Title",
+      "text": "Ending narrative",
+      "requires_performance": "high"
+    }},
+    ...
+  ]
+}}
+
+Return ONLY valid JSON, no other text."""
+
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": f"You are an expert storyteller creating interactive {genre} stories that teach through narrative."
+                    },
+                    {
+                        "role": "user",
+                        "content": prompt
+                    }
+                ],
+                max_tokens=4000,
+                temperature=0.8
+            )
+            
+            response_text = response.choices[0].message.content.strip()
+            
+            # Clean up response
+            if response_text.startswith("```json"):
+                response_text = response_text[7:]
+            if response_text.startswith("```"):
+                response_text = response_text[3:]
+            if response_text.endswith("```"):
+                response_text = response_text[:-3]
+            response_text = response_text.strip()
+            
+            story = json.loads(response_text)
+            story["type"] = "interactive_story"
+            
+            print(f"✓ Generated interactive {genre} story")
+            return story
+            
+        except Exception as e:
+            print(f"⚠ Error generating interactive story: {e}")
+            raise ValueError(f"Failed to generate story: {str(e)}")
+
+    def generate_themed_adventure(self, content: str, theme: str) -> Dict:
+        """
+        Generate a themed learning adventure.
+        
+        Args:
+            content: Text content to base adventure on
+            theme: Theme (sci-fi, fantasy, mystery, adventure, etc.)
+            
+        Returns:
+            Dictionary with adventure structure and chapters
+        """
+        return self.generate_interactive_story(content, genre=theme)
+
     def chat_with_documents(
         self,
         user_question: str,
         document_content: str,
-        conversation_history: Optional[List[Dict[str, str]]] = None
+        conversation_history: Optional[List[Dict[str, str]]] = None,
+        context_aware: bool = True,
+        current_topic: Optional[str] = None,
+        current_question: Optional[str] = None
     ) -> Dict[str, str]:
         """
         Interactive chat with documents - answer questions based on document content.
+        Enhanced with context-awareness, hints, and related concepts.
         
         Args:
             user_question: The user's question
             document_content: The content from documents to reference
             conversation_history: Previous messages in the conversation (optional)
+            context_aware: Whether to include additional context (default True)
+            current_topic: Current topic being studied (optional)
+            current_question: Current question being worked on (optional)
             
         Returns:
-            Dictionary with 'answer' and 'sources' (if applicable)
+            Dictionary with 'answer', 'sources', 'related_concepts', and 'hints' (if applicable)
         """
         if not self.client:
             raise ValueError("OpenAI client not initialized")
@@ -2092,6 +3573,8 @@ Your role:
 - Encourage deeper thinking by asking follow-up questions when appropriate
 - Be conversational, friendly, and supportive
 - Help students connect concepts and see the bigger picture
+- Provide hints when students are struggling (but don't give answers directly)
+- Suggest related concepts to explore
 
 Formatting Guidelines:
 - For math equations, ALWAYS use LaTeX format:
@@ -2108,7 +3591,8 @@ Guidelines:
 - Use clear, accessible language while maintaining accuracy
 - Structure longer explanations with clear organization
 - Be encouraging and help build the student's confidence
-- When appropriate, suggest related topics or concepts they might want to explore"""
+- When appropriate, suggest related topics or concepts they might want to explore
+- Provide progressive hints when students ask for help"""
 
         # Build conversation context
         messages = [{"role": "system", "content": system_prompt}]
@@ -2122,16 +3606,23 @@ Guidelines:
                         "content": msg["content"]
                     })
         
-        # Add document context and current question
-        context_message = f"""Document Content:
-{document_content}
-
-User Question: {user_question}
-
-Please answer the user's question based on the document content above. If the question requires information not present in the documents, clearly state that. Provide a helpful, clear, and educational response.
-
-IMPORTANT: At the end of your response, if you referenced specific information, briefly mention which document or section it came from (e.g., "This information is from [document name]" or "As mentioned in the section on [topic]")."""
+        # Build context message with optional context awareness
+        context_parts = [f"Document Content:\n{document_content}"]
         
+        if context_aware:
+            if current_topic:
+                context_parts.append(f"Current Topic: {current_topic}")
+            if current_question:
+                context_parts.append(f"Current Question Being Worked On: {current_question}")
+        
+        context_parts.append(f"User Question: {user_question}")
+        context_parts.append("\nPlease answer the user's question based on the document content above. If the question requires information not present in the documents, clearly state that. Provide a helpful, clear, and educational response.")
+        context_parts.append("\nIMPORTANT: At the end of your response, if you referenced specific information, briefly mention which document or section it came from (e.g., 'This information is from [document name]' or 'As mentioned in the section on [topic]').")
+        
+        if context_aware and current_question:
+            context_parts.append("\nIf the user is asking for help with the current question, provide hints and guidance rather than giving the answer directly. Help them think through the problem.")
+        
+        context_message = "\n".join(context_parts)
         messages.append({"role": "user", "content": context_message})
         
         try:
@@ -2145,11 +3636,25 @@ IMPORTANT: At the end of your response, if you referenced specific information, 
             answer = response.choices[0].message.content.strip()
             answer = self._clean_ai_artifacts(answer)
             
-            print(f"✓ Generated chat response ({len(answer)} characters)")
-            return {
+            result = {
                 "answer": answer,
                 "sources": "Based on your uploaded documents"
             }
+            
+            # Add related concepts if context-aware
+            if context_aware:
+                try:
+                    # Extract main concept from question
+                    question_lower = user_question.lower()
+                    # Simple extraction - could be improved
+                    related = self.get_related_concepts(user_question[:50], document_content[:5000])
+                    if related:
+                        result["related_concepts"] = related
+                except Exception as e:
+                    print(f"⚠ Error getting related concepts: {e}")
+            
+            print(f"✓ Generated chat response ({len(answer)} characters)")
+            return result
             
         except Exception as e:
             print(f"⚠ Error in chat_with_documents: {e}")
