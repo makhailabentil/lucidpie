@@ -623,6 +623,7 @@
             if (!token || token.trim() === '') {
                 console.log('[Auth] No token found, user not logged in');
                 checkAuth();
+                loadLucidNotes(); // Show login message if not logged in
                 return;
             }
             
@@ -644,13 +645,16 @@
                     localStorage.removeItem('token');
                     localStorage.removeItem('user');
                     checkAuth();
+                    loadLucidNotes(); // Show login message after clearing invalid token
                 } else {
                     console.log('[Auth] Token check returned status:', response.status);
                     checkAuth();
+                    loadLucidNotes(); // Try to load anyway
                 }
             } catch (error) {
                 console.log('[Auth] Token validation error:', error);
                 checkAuth();
+                loadLucidNotes(); // Show login message on error
             }
         }
         
@@ -785,7 +789,7 @@
         async function loadLucidNotes() {
             const token = localStorage.getItem('token');
             if (!token) {
-                document.getElementById('lucidnotesList').innerHTML = '<div class="empty-state"><p>Please <a href="/login">log in</a> to view your LucidNotes.</p></div>';
+                document.getElementById('lucidnotesList').innerHTML = '<div class="empty-state"><p>Please <a href="/login">log in</a> to use LucidReview and generate practice questions from your LucidNotes or uploaded files.</p></div>';
                 return;
             }
 
