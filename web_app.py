@@ -2381,6 +2381,7 @@ async def studio_chat_with_files(
         
         # Process uploaded files
         all_content = []
+        from lucidpie.openai_processor import OpenAIProcessor
         processor = OpenAIProcessor()
         
         for file in files:
