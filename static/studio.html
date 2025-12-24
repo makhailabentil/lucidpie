@@ -24,6 +24,7 @@
     <style>
         html {
             scrollbar-gutter: stable;
+            overflow-x: hidden;
         }
         body {
             background: #f5f2ef !important;
@@ -31,6 +32,9 @@
             min-height: 100vh;
             color: #000000 !important;
             scrollbar-gutter: stable;
+            overflow-x: hidden;
+            width: 100%;
+            max-width: 100vw;
         }
         
         body *:not(.btn):not(.btn *):not(.profile-circle):not(#profileCircle):not(#signupLink):not(#loginLink):not(a#loginLink:hover):not(.quick-action-btn):not(.quick-action-btn *):not(.chat-send-btn):not(.chat-send-btn *) {
@@ -169,6 +173,8 @@
             min-height: calc(100vh - 75px) !important;
             display: flex;
             flex-direction: column;
+            overflow-x: hidden;
+            box-sizing: border-box;
         }
         
         body {
@@ -182,6 +188,10 @@
             min-height: 0;
             margin-top: 0;
             padding-top: 0;
+            overflow-x: hidden;
+            width: 100%;
+            max-width: 100%;
+            box-sizing: border-box;
         }
         
         .studio-sidebar {
@@ -203,6 +213,9 @@
             border-radius: 12px;
             box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
             overflow: hidden;
+            min-width: 0;
+            max-width: 100%;
+            box-sizing: border-box;
         }
         
         @media (max-width: 968px) {
