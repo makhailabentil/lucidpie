@@ -3321,7 +3321,7 @@ Output format (JSON):
         "points": 100
       }},
       ...
-    ]},
+    ]}},
     ...
   }}
 }}
