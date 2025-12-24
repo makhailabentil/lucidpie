@@ -760,6 +760,38 @@ The LucidPie Team"""
     return _send_email(to_email, f"We Miss You - It's Been {days_inactive} Days!", html_body, text_body)
 
 
+def _get_location_from_ip(ip_address: Optional[str]) -> Optional[str]:
+    """Get location information from IP address using free geolocation API."""
+    if not ip_address or ip_address == "Unknown":
+        return None
+    
+    try:
+        import urllib.request
+        import json
+        
+        # Use ip-api.com free service (no API key required, 45 requests/minute limit)
+        url = f"http://ip-api.com/json/{ip_address}?fields=status,message,country,regionName,city"
+        
+        with urllib.request.urlopen(url, timeout=3) as response:
+            data = json.loads(response.read().decode())
+            
+            if data.get('status') == 'success':
+                location_parts = []
+                if data.get('city'):
+                    location_parts.append(data['city'])
+                if data.get('regionName'):
+                    location_parts.append(data['regionName'])
+                if data.get('country'):
+                    location_parts.append(data['country'])
+                
+                if location_parts:
+                    return ", ".join(location_parts)
+    except Exception as e:
+        print(f"[Email] Could not get location from IP {ip_address}: {e}")
+    
+    return None
+
+
 def send_login_notification_email(to_email: str, user_name: str, login_time: str, ip_address: Optional[str] = None) -> bool:
     """Send email notification when user logs into their account."""
     dashboard_url = f"{BASE_URL}/dashboard"
@@ -774,8 +806,10 @@ def send_login_notification_email(to_email: str, user_name: str, login_time: str
     except:
         formatted_time = login_time
     
-    ip_info = f"<p><strong>IP Address:</strong> {ip_address}</p>" if ip_address else ""
-    ip_text = f"IP Address: {ip_address}\n" if ip_address else ""
+    # Get location from IP address
+    location = _get_location_from_ip(ip_address)
+    location_info = f"<p><strong>Location:</strong> {location}</p>" if location else ""
+    location_text = f"Location: {location}\n" if location else ""
     
     html_body = f"""
     <!DOCTYPE html>
@@ -800,7 +834,7 @@ def send_login_notification_email(to_email: str, user_name: str, login_time: str
             <div class="info-box">
                 <p><strong>Login Details:</strong></p>
                 <p><strong>Time:</strong> {formatted_time}</p>
-                {ip_info}
+                {location_info}
             </div>
             
             <div class="security-box">
@@ -836,7 +870,7 @@ We detected a new login to your LucidPie account.
 
 Login Details:
 Time: {formatted_time}
-{ip_text}
+{location_text}
 Security Notice:
 If this wasn't you, please secure your account immediately:
 - Change your password right away
