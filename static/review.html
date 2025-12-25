@@ -4140,13 +4140,18 @@
             });
         }
         
-        // Document Modal Functions
-        function toggleDocumentModal(event) {
+        // Document Modal Functions - Define early and assign to window immediately
+        window.toggleDocumentModal = function(event) {
             if (event) {
                 event.stopPropagation();
             }
             const modal = document.getElementById('documentModal');
             const btn = document.getElementById('chatAttachBtn');
+            
+            if (!modal || !btn) {
+                console.error('Document modal elements not found');
+                return;
+            }
             
             const isActive = modal.classList.contains('active');
             
@@ -4181,18 +4186,15 @@
                 modal.classList.add('active');
                 btn.classList.add('active');
             }
-        }
+        };
         
-        function closeDocumentModal() {
+        window.closeDocumentModal = function() {
             const modal = document.getElementById('documentModal');
             const btn = document.getElementById('chatAttachBtn');
             
-            modal.classList.remove('active');
-            btn.classList.remove('active');
-        }
-        
-        window.toggleDocumentModal = toggleDocumentModal;
-        window.closeDocumentModal = closeDocumentModal;
+            if (modal) modal.classList.remove('active');
+            if (btn) btn.classList.remove('active');
+        };
         
         // Close modal when clicking outside
         document.addEventListener('click', function(event) {
