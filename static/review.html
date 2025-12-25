@@ -1279,14 +1279,14 @@
         <div class="center-panel">
             <div class="center-panel-header">
                 <div class="tab-navigation">
-                    <button class="tab-button active" data-tab="questions">Questions</button>
+                    <button class="tab-button" data-tab="questions">Questions</button>
                     <button class="tab-button" data-tab="study-tools">Study Tools</button>
                     <button class="tab-button" data-tab="analytics">Analytics</button>
-                    <button class="tab-button" data-tab="chat">Chat</button>
+                    <button class="tab-button active" data-tab="chat">Chat</button>
                 </div>
             </div>
             
-            <div class="tab-content active" id="tab-questions">
+            <div class="tab-content" id="tab-questions">
                 <div style="margin-bottom: 2rem;">
                     <h3 style="margin-bottom: 1rem;">Practice Questions</h3>
                     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem;">
@@ -1660,12 +1660,18 @@
             });
         });
         
-        // Restore active tab from sessionStorage
+        // Restore active tab from sessionStorage, or default to chat
         const savedTab = sessionStorage.getItem('activeTab');
         if (savedTab) {
             const tabButton = document.querySelector(`[data-tab="${savedTab}"]`);
             if (tabButton) {
                 tabButton.click();
+            }
+        } else {
+            // Default to chat tab on first visit
+            const chatTabButton = document.querySelector(`[data-tab="chat"]`);
+            if (chatTabButton) {
+                chatTabButton.click();
             }
         }
         
