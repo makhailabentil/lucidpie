@@ -653,6 +653,23 @@
             cursor: pointer !important;
             transition: all 0.2s ease !important;
             width: 100%;
+        }
+        
+        /* Study Tool Button Hover Effects */
+        .study-tool-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1) !important;
+            border-color: #6366f1 !important;
+        }
+        
+        .study-tool-btn:hover svg {
+            color: #6366f1 !important;
+            transform: scale(1.1);
+        }
+        
+        .study-tool-btn:active {
+            transform: translateY(0);
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05) !important;
             letter-spacing: -0.01em;
         }
         
@@ -1336,61 +1353,96 @@
             
             <div class="tab-content" id="tab-study-tools">
                 <div style="margin-bottom: 2rem;">
-                    <h3 style="margin-bottom: 1rem;">Study Tools</h3>
+                    <h3 style="margin-bottom: 1.5rem; font-size: 1.5rem; font-weight: 700; color: #1a1a1a;">Study Tools</h3>
                     
                     <!-- Visual Tools -->
-                    <div style="margin-bottom: 2rem;">
-                        <h4 style="margin-bottom: 0.75rem; font-size: 1.1rem;">Visual Learning Tools</h4>
-                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
-                            <button class="btn study-tool-btn" data-tool="concept-map" style="width: 100%; padding: 1.5rem;">
-                                <div style="font-size: 2em; margin-bottom: 0.5rem;">🗺️</div>
-                                <div style="font-weight: 600;">Concept Map</div>
+                    <div style="margin-bottom: 2.5rem;">
+                        <h4 style="margin-bottom: 1rem; font-size: 1.1rem; font-weight: 600; color: #374151;">Visual Learning Tools</h4>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+                            <button class="btn study-tool-btn" data-tool="concept-map" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.5rem; background: #ffffff; border: 1px solid #e0e0e0; border-radius: 12px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05); transition: all 0.2s ease;">
+                                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #6366f1;">
+                                    <path d="M3 3h18v18H3z"></path>
+                                    <path d="M3 9h18"></path>
+                                    <path d="M9 3v18"></path>
+                                </svg>
+                                <div style="font-weight: 600; color: #1a1a1a; font-size: 0.95rem;">Concept Map</div>
                             </button>
-                            <button class="btn study-tool-btn" data-tool="comparison-table" style="width: 100%; padding: 1.5rem;">
-                                <div style="font-size: 2em; margin-bottom: 0.5rem;">📊</div>
-                                <div style="font-weight: 600;">Comparison Table</div>
+                            <button class="btn study-tool-btn" data-tool="comparison-table" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.5rem; background: #ffffff; border: 1px solid #e0e0e0; border-radius: 12px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05); transition: all 0.2s ease;">
+                                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #6366f1;">
+                                    <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                                    <path d="M3 9h18"></path>
+                                    <path d="M9 3v18"></path>
+                                </svg>
+                                <div style="font-weight: 600; color: #1a1a1a; font-size: 0.95rem;">Comparison Table</div>
                             </button>
-                            <button class="btn study-tool-btn" data-tool="timeline" style="width: 100%; padding: 1.5rem;">
-                                <div style="font-size: 2em; margin-bottom: 0.5rem;">📅</div>
-                                <div style="font-weight: 600;">Timeline</div>
+                            <button class="btn study-tool-btn" data-tool="timeline" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.5rem; background: #ffffff; border: 1px solid #e0e0e0; border-radius: 12px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05); transition: all 0.2s ease;">
+                                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #6366f1;">
+                                    <circle cx="12" cy="12" r="10"></circle>
+                                    <polyline points="12 6 12 12 16 14"></polyline>
+                                </svg>
+                                <div style="font-weight: 600; color: #1a1a1a; font-size: 0.95rem;">Timeline</div>
                             </button>
-                            <button class="btn study-tool-btn" data-tool="formula-sheet" style="width: 100%; padding: 1.5rem;">
-                                <div style="font-size: 2em; margin-bottom: 0.5rem;">📐</div>
-                                <div style="font-weight: 600;">Formula Sheet</div>
+                            <button class="btn study-tool-btn" data-tool="formula-sheet" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.5rem; background: #ffffff; border: 1px solid #e0e0e0; border-radius: 12px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05); transition: all 0.2s ease;">
+                                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #6366f1;">
+                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                    <polyline points="14 2 14 8 20 8"></polyline>
+                                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                                    <polyline points="10 9 9 9 8 9"></polyline>
+                                </svg>
+                                <div style="font-weight: 600; color: #1a1a1a; font-size: 0.95rem;">Formula Sheet</div>
                             </button>
                         </div>
                     </div>
                     
                     <!-- Creative Challenge Modes -->
-                    <div style="margin-bottom: 2rem; padding-top: 1.5rem; border-top: 1px solid #e0e0e0;">
-                        <h4 style="margin-bottom: 0.75rem; font-size: 1.1rem;">Creative Challenges</h4>
-                        <p style="font-size: 0.9em; color: #666; margin-bottom: 1rem;">Create your own study materials, then enhance with AI!</p>
-                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1rem;">
-                            <button class="btn study-tool-btn" data-tool="create-flashcards" data-creative="true" style="width: 100%; padding: 1.25rem;">
-                                <div style="font-size: 1.8em; margin-bottom: 0.5rem;">✏️</div>
-                                <div style="font-weight: 600; font-size: 0.95rem;">Create Flashcards</div>
+                    <div style="margin-bottom: 2.5rem; padding-top: 2rem; border-top: 1px solid #e0e0e0;">
+                        <h4 style="margin-bottom: 0.5rem; font-size: 1.1rem; font-weight: 600; color: #374151;">Creative Challenges</h4>
+                        <p style="font-size: 0.9em; color: #6b7280; margin-bottom: 1.25rem;">Create your own study materials, then enhance with AI!</p>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
+                            <button class="btn study-tool-btn" data-tool="create-flashcards" data-creative="true" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.25rem; background: #ffffff; border: 1px solid #e0e0e0; border-radius: 12px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05); transition: all 0.2s ease;">
+                                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #6366f1;">
+                                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                                    <line x1="3" y1="9" x2="21" y2="9"></line>
+                                    <line x1="9" y1="21" x2="9" y2="9"></line>
+                                </svg>
+                                <div style="font-weight: 600; color: #1a1a1a; font-size: 0.9rem;">Create Flashcards</div>
                             </button>
-                            <button class="btn study-tool-btn" data-tool="create-questions" data-creative="true" style="width: 100%; padding: 1.25rem;">
-                                <div style="font-size: 1.8em; margin-bottom: 0.5rem;">❓</div>
-                                <div style="font-weight: 600; font-size: 0.95rem;">Create Questions</div>
+                            <button class="btn study-tool-btn" data-tool="create-questions" data-creative="true" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.25rem; background: #ffffff; border: 1px solid #e0e0e0; border-radius: 12px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05); transition: all 0.2s ease;">
+                                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #6366f1;">
+                                    <circle cx="12" cy="12" r="10"></circle>
+                                    <line x1="12" y1="16" x2="12" y2="12"></line>
+                                    <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                                </svg>
+                                <div style="font-weight: 600; color: #1a1a1a; font-size: 0.9rem;">Create Questions</div>
                             </button>
-                            <button class="btn study-tool-btn" data-tool="create-summary" data-creative="true" style="width: 100%; padding: 1.25rem;">
-                                <div style="font-size: 1.8em; margin-bottom: 0.5rem;">📝</div>
-                                <div style="font-weight: 600; font-size: 0.95rem;">Create Summary</div>
+                            <button class="btn study-tool-btn" data-tool="create-summary" data-creative="true" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.25rem; background: #ffffff; border: 1px solid #e0e0e0; border-radius: 12px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05); transition: all 0.2s ease;">
+                                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #6366f1;">
+                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                    <polyline points="14 2 14 8 20 8"></polyline>
+                                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                                    <line x1="10" y1="9" x2="8" y2="9"></line>
+                                </svg>
+                                <div style="font-weight: 600; color: #1a1a1a; font-size: 0.9rem;">Create Summary</div>
                             </button>
-                            <button class="btn study-tool-btn" data-tool="create-concept-map" data-creative="true" style="width: 100%; padding: 1.25rem;">
-                                <div style="font-size: 1.8em; margin-bottom: 0.5rem;">🗺️</div>
-                                <div style="font-weight: 600; font-size: 0.95rem;">Create Concept Map</div>
+                            <button class="btn study-tool-btn" data-tool="create-concept-map" data-creative="true" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.25rem; background: #ffffff; border: 1px solid #e0e0e0; border-radius: 12px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05); transition: all 0.2s ease;">
+                                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #6366f1;">
+                                    <path d="M3 3h18v18H3z"></path>
+                                    <path d="M3 9h18"></path>
+                                    <path d="M9 3v18"></path>
+                                </svg>
+                                <div style="font-weight: 600; color: #1a1a1a; font-size: 0.9rem;">Create Concept Map</div>
                             </button>
                         </div>
                     </div>
                     
                     <!-- Educational Games -->
-                    <div style="margin-bottom: 2rem; padding-top: 1.5rem; border-top: 1px solid #e0e0e0;">
-                        <h4 style="margin-bottom: 0.75rem; font-size: 1.1rem;">Educational Games</h4>
-                        <div style="margin-bottom: 1rem;">
-                            <label style="margin-right: 1rem; font-weight: 600;">Theme (optional):</label>
-                            <select id="gameTheme" style="padding: 0.5rem; border: 2px solid #000000; border-radius: 6px; margin-right: 1rem;">
+                    <div style="margin-bottom: 2rem; padding-top: 2rem; border-top: 1px solid #e0e0e0;">
+                        <h4 style="margin-bottom: 1rem; font-size: 1.1rem; font-weight: 600; color: #374151;">Educational Games</h4>
+                        <div style="margin-bottom: 1.25rem;">
+                            <label style="margin-right: 1rem; font-weight: 600; color: #374151; font-size: 0.95rem;">Theme (optional):</label>
+                            <select id="gameTheme" style="padding: 0.625rem 0.875rem; border: 1px solid #d1d5db; border-radius: 8px; background: #ffffff; color: #1a1a1a; font-size: 0.95rem; cursor: pointer; transition: all 0.2s ease;">
                                 <option value="">None</option>
                                 <option value="sci-fi">Sci-Fi</option>
                                 <option value="fantasy">Fantasy</option>
@@ -1400,29 +1452,53 @@
                             </select>
                         </div>
                         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem;">
-                            <button class="btn study-tool-btn" data-tool="trivia" data-game="true" style="width: 100%; padding: 1.25rem;">
-                                <div style="font-size: 1.8em; margin-bottom: 0.5rem;">🎯</div>
-                                <div style="font-weight: 600; font-size: 0.95rem;">Trivia</div>
+                            <button class="btn study-tool-btn" data-tool="trivia" data-game="true" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.25rem; background: #ffffff; border: 1px solid #e0e0e0; border-radius: 12px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05); transition: all 0.2s ease;">
+                                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #6366f1;">
+                                    <circle cx="12" cy="12" r="10"></circle>
+                                    <circle cx="12" cy="12" r="6"></circle>
+                                    <circle cx="12" cy="12" r="2"></circle>
+                                </svg>
+                                <div style="font-weight: 600; color: #1a1a1a; font-size: 0.9rem;">Trivia</div>
                             </button>
-                            <button class="btn study-tool-btn" data-tool="escape_room" data-game="true" style="width: 100%; padding: 1.25rem;">
-                                <div style="font-size: 1.8em; margin-bottom: 0.5rem;">🚪</div>
-                                <div style="font-weight: 600; font-size: 0.95rem;">Escape Room</div>
+                            <button class="btn study-tool-btn" data-tool="escape_room" data-game="true" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.25rem; background: #ffffff; border: 1px solid #e0e0e0; border-radius: 12px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05); transition: all 0.2s ease;">
+                                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #6366f1;">
+                                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                                </svg>
+                                <div style="font-weight: 600; color: #1a1a1a; font-size: 0.9rem;">Escape Room</div>
                             </button>
-                            <button class="btn study-tool-btn" data-tool="word_scramble" data-game="true" style="width: 100%; padding: 1.25rem;">
-                                <div style="font-size: 1.8em; margin-bottom: 0.5rem;">🔤</div>
-                                <div style="font-weight: 600; font-size: 0.95rem;">Word Scramble</div>
+                            <button class="btn study-tool-btn" data-tool="word_scramble" data-game="true" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.25rem; background: #ffffff; border: 1px solid #e0e0e0; border-radius: 12px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05); transition: all 0.2s ease;">
+                                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #6366f1;">
+                                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                                    <path d="M6.5 17H20v-4H6.5a2.5 2.5 0 0 0 0 5z"></path>
+                                    <path d="M6.5 2H20v4H6.5a2.5 2.5 0 0 1 0-5z"></path>
+                                </svg>
+                                <div style="font-weight: 600; color: #1a1a1a; font-size: 0.9rem;">Word Scramble</div>
                             </button>
-                            <button class="btn study-tool-btn" data-tool="jeopardy" data-game="true" style="width: 100%; padding: 1.25rem;">
-                                <div style="font-size: 1.8em; margin-bottom: 0.5rem;">🎲</div>
-                                <div style="font-weight: 600; font-size: 0.95rem;">Jeopardy</div>
+                            <button class="btn study-tool-btn" data-tool="jeopardy" data-game="true" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.25rem; background: #ffffff; border: 1px solid #e0e0e0; border-radius: 12px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05); transition: all 0.2s ease;">
+                                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #6366f1;">
+                                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                                    <line x1="9" y1="3" x2="9" y2="21"></line>
+                                    <line x1="15" y1="3" x2="15" y2="21"></line>
+                                    <line x1="3" y1="9" x2="21" y2="9"></line>
+                                    <line x1="3" y1="15" x2="21" y2="15"></line>
+                                </svg>
+                                <div style="font-weight: 600; color: #1a1a1a; font-size: 0.9rem;">Jeopardy</div>
                             </button>
-                            <button class="btn study-tool-btn" data-tool="memory" data-game="true" style="width: 100%; padding: 1.25rem;">
-                                <div style="font-size: 1.8em; margin-bottom: 0.5rem;">🧠</div>
-                                <div style="font-weight: 600; font-size: 0.95rem;">Memory Match</div>
+                            <button class="btn study-tool-btn" data-tool="memory" data-game="true" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.25rem; background: #ffffff; border: 1px solid #e0e0e0; border-radius: 12px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05); transition: all 0.2s ease;">
+                                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #6366f1;">
+                                    <path d="M9 11a3 3 0 1 0 6 0 3 3 0 1 0-6 0"></path>
+                                    <path d="M17.657 16.657L13.414 20.9a1.998 1.998 0 0 1-2.827 0l-4.244-4.243a8 8 0 1 1 11.314 0z"></path>
+                                    <path d="M15 11a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"></path>
+                                </svg>
+                                <div style="font-weight: 600; color: #1a1a1a; font-size: 0.9rem;">Memory Match</div>
                             </button>
-                            <button class="btn study-tool-btn" data-tool="story" data-game="true" style="width: 100%; padding: 1.25rem;">
-                                <div style="font-size: 1.8em; margin-bottom: 0.5rem;">📖</div>
-                                <div style="font-weight: 600; font-size: 0.95rem;">Story Adventure</div>
+                            <button class="btn study-tool-btn" data-tool="story" data-game="true" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1.25rem; background: #ffffff; border: 1px solid #e0e0e0; border-radius: 12px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05); transition: all 0.2s ease;">
+                                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #6366f1;">
+                                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                                </svg>
+                                <div style="font-weight: 600; color: #1a1a1a; font-size: 0.9rem;">Story Adventure</div>
                             </button>
                         </div>
                     </div>
