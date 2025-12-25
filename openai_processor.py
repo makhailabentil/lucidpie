@@ -2884,7 +2884,7 @@ Requirements:
 - Target Length: {target_length}
 - Document Type: {paper_description}
 
-Generate a complete, well-structured first draft that:
+Generate a complete, well-structured first draft in LaTeX format that:
 1. Addresses the assignment requirements comprehensively
 2. Includes proper introduction, body, and conclusion
 3. Demonstrates understanding of the topic
@@ -2893,7 +2893,51 @@ Generate a complete, well-structured first draft that:
 6. Has clear structure and flow
 7. Contains placeholders or notes indicating areas for student revision and personalization
 
-Write the complete draft now. Do not include meta-commentary - just write the actual document."""
+OUTPUT FORMAT - Generate ONLY a complete LaTeX document with this structure:
+
+\\documentclass[11pt,a4paper]{{article}}
+\\usepackage[utf8]{{inputenc}}
+\\usepackage[T1]{{fontenc}}
+\\usepackage{{amsmath}}
+\\usepackage{{amssymb}}
+\\usepackage{{geometry}}
+\\usepackage{{enumitem}}
+\\usepackage{{hyperref}}
+\\usepackage{{titlesec}}
+
+\\geometry{{margin=1in}}
+
+% Configure hyperref
+\\hypersetup{{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,      
+    urlcolor=cyan,
+}}
+
+\\title{{{topic}}}
+\\author{{Student Name}}
+\\date{{\\today}}
+
+\\begin{{document}}
+
+\\maketitle
+
+[GENERATE COMPLETE ACADEMIC DRAFT HERE WITH PROPER LaTeX FORMATTING:
+- Use \\section{{}} for main sections (Introduction, Body sections, Conclusion)
+- Use \\subsection{{}} for subsections
+- Use \\textbf{{}} for bold text (key terms, emphasis)
+- Use \\textit{{}} for italic text (book titles, emphasis)
+- Use proper paragraph breaks (blank lines between paragraphs)
+- Use \\begin{{itemize}} and \\item for lists
+- Use proper citations format: (Author, Year) or [Author, Year]
+- Format quotes properly with quotation marks
+- Use proper academic formatting throughout
+- Ensure all content is properly formatted LaTeX]
+
+\\end{{document}}
+
+IMPORTANT: Generate the COMPLETE LaTeX document with proper academic formatting. Return ONLY the LaTeX code, no explanations or markdown."""
 
         try:
             response = self.client.chat.completions.create(

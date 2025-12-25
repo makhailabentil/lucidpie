@@ -3710,15 +3710,28 @@ async def generate_draft(
         # Generate draft ID
         draft_id = str(uuid.uuid4())
         
-        # Store draft content in a simple file for download
-        draft_file = OUTPUT_DIR / f"draft_{draft_id}.txt"
+        # Store draft content (LaTeX) in a file for download
+        draft_file = OUTPUT_DIR / f"draft_{draft_id}.tex"
         draft_file.parent.mkdir(parents=True, exist_ok=True)
         with open(draft_file, 'w', encoding='utf-8') as f:
             f.write(draft_content)
         
+        # Also store as text for display (extract text from LaTeX)
+        import re
+        # Remove LaTeX commands for text display
+        text_content = draft_content
+        # Remove document structure
+        text_content = re.sub(r'\\documentclass.*?\\begin\{document\}', '', text_content, flags=re.DOTALL)
+        text_content = re.sub(r'\\end\{document\}.*', '', text_content, flags=re.DOTALL)
+        # Remove LaTeX commands but keep content
+        text_content = re.sub(r'\\[a-zA-Z]+\{([^}]*)\}', r'\1', text_content)
+        text_content = re.sub(r'\\[a-zA-Z]+', '', text_content)
+        text_content = re.sub(r'\{|\}', '', text_content)
+        
         return JSONResponse({
             "draft_id": draft_id,
-            "content": draft_content,
+            "content": text_content,  # Plain text for display
+            "latex_content": draft_content,  # LaTeX for download
             "paper_type": paper_type,
             "topic": topic
         })
@@ -3735,7 +3748,7 @@ async def generate_draft(
 @app.get("/api/draft/download/{draft_id}")
 async def download_draft(
     draft_id: str,
-    format: str = Query("docx", regex="^(docx|pdf|txt)$"),
+    format: str = Query("pdf", regex="^(docx|pdf|txt|latex|tex)$"),
     authorization: Optional[str] = Header(None)
 ):
     """Download a generated draft in specified format."""
@@ -3750,46 +3763,103 @@ async def download_draft(
     user_id = payload["user_id"]
     
     try:
-        # Read draft content from file
-        draft_file = OUTPUT_DIR / f"draft_{draft_id}.txt"
+        # Read draft LaTeX content from file
+        draft_file = OUTPUT_DIR / f"draft_{draft_id}.tex"
         if not draft_file.exists():
             raise HTTPException(status_code=404, detail="Draft not found")
         
         with open(draft_file, 'r', encoding='utf-8') as f:
-            draft_content = f.read()
+            latex_content = f.read()
         
-        title = f"Draft_{draft_id[:8]}"
+        # Extract title from LaTeX document
+        title_match = re.search(r'\\title\{([^}]+)\}', latex_content)
+        title = title_match.group(1) if title_match else f"Draft_{draft_id[:8]}"
+        title_safe = re.sub(r'[^\w\s-]', '', title).strip().replace(' ', '_')
         
         if format == "txt":
+            # Extract text content from LaTeX for plain text
+            import re
+            text_content = latex_content
+            # Remove document structure
+            text_content = re.sub(r'\\documentclass.*?\\begin\{document\}', '', text_content, flags=re.DOTALL)
+            text_content = re.sub(r'\\end\{document\}.*', '', text_content, flags=re.DOTALL)
+            # Remove LaTeX commands but keep content
+            text_content = re.sub(r'\\[a-zA-Z]+\{([^}]*)\}', r'\1', text_content)
+            text_content = re.sub(r'\\[a-zA-Z]+', '', text_content)
+            text_content = re.sub(r'\{|\}', '', text_content)
+            text_content = re.sub(r'\\\\', '\n', text_content)
+            
             return Response(
-                content=draft_content,
+                content=text_content,
                 media_type="text/plain",
-                headers={"Content-Disposition": f'attachment; filename="{title}.txt"'}
+                headers={"Content-Disposition": f'attachment; filename="{title_safe}.txt"'}
+            )
+        
+        elif format == "latex" or format == "tex":
+            # Return LaTeX file directly
+            return Response(
+                content=latex_content,
+                media_type="application/x-latex",
+                headers={"Content-Disposition": f'attachment; filename="{title_safe}.tex"'}
             )
         
         elif format == "docx":
             try:
                 from docx import Document
                 from docx.shared import Pt
+                import re
                 
                 doc = Document()
-                # Add title
-                doc.add_heading(title, 0)
                 
-                # Split content into paragraphs
-                paragraphs = draft_content.split('\n\n')
-                for para in paragraphs:
-                    if para.strip():
-                        # Check if it's a heading (short line, likely a section)
-                        lines = para.strip().split('\n')
-                        if len(lines) == 1 and len(lines[0]) < 100 and not lines[0].endswith('.'):
-                            doc.add_heading(lines[0], level=1)
-                        else:
-                            p = doc.add_paragraph()
-                            for line in para.split('\n'):
-                                if line.strip():
-                                    run = p.add_run(line.strip() + ' ')
-                                    run.font.size = Pt(11)
+                # Parse LaTeX and convert to DOCX
+                # Extract content between \begin{document} and \end{document}
+                doc_match = re.search(r'\\begin\{document\}(.*?)\\end\{document\}', latex_content, re.DOTALL)
+                if doc_match:
+                    content = doc_match.group(1)
+                    
+                    # Extract title
+                    title_match = re.search(r'\\title\{([^}]+)\}', latex_content)
+                    if title_match:
+                        doc.add_heading(title_match.group(1), 0)
+                    
+                    # Process sections and content
+                    lines = content.split('\n')
+                    current_para = []
+                    
+                    for line in lines:
+                        line = line.strip()
+                        if not line or line.startswith('%'):
+                            continue
+                        
+                        # Check for section
+                        section_match = re.match(r'\\section\{([^}]+)\}', line)
+                        if section_match:
+                            if current_para:
+                                doc.add_paragraph(' '.join(current_para))
+                                current_para = []
+                            doc.add_heading(section_match.group(1), level=1)
+                            continue
+                        
+                        # Check for subsection
+                        subsection_match = re.match(r'\\subsection\{([^}]+)\}', line)
+                        if subsection_match:
+                            if current_para:
+                                doc.add_paragraph(' '.join(current_para))
+                                current_para = []
+                            doc.add_heading(subsection_match.group(1), level=2)
+                            continue
+                        
+                        # Remove LaTeX commands and add text
+                        clean_line = re.sub(r'\\[a-zA-Z]+\{([^}]*)\}', r'\1', line)
+                        clean_line = re.sub(r'\\[a-zA-Z]+', '', clean_line)
+                        clean_line = re.sub(r'\{|\}', '', clean_line)
+                        clean_line = re.sub(r'\\\\', '\n', clean_line)
+                        
+                        if clean_line.strip():
+                            current_para.append(clean_line.strip())
+                    
+                    if current_para:
+                        doc.add_paragraph(' '.join(current_para))
                 
                 # Save to temp file
                 docx_file = OUTPUT_DIR / f"draft_{draft_id}.docx"
@@ -3798,7 +3868,7 @@ async def download_draft(
                 return FileResponse(
                     docx_file,
                     media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    filename=f"{title}.docx"
+                    filename=f"{title_safe}.docx"
                 )
             except ImportError:
                 raise HTTPException(status_code=500, detail="DOCX generation requires python-docx library")
@@ -3806,12 +3876,28 @@ async def download_draft(
                 raise HTTPException(status_code=500, detail=f"Error generating DOCX: {str(e)}")
         
         elif format == "pdf":
-            # For PDF, we'd need to convert to LaTeX first or use a different library
-            # For now, return error suggesting DOCX or TXT
-            raise HTTPException(
-                status_code=501,
-                detail="PDF download not yet available. Please use DOCX or TXT format, or convert the DOCX to PDF using Word or another tool."
-            )
+            # Compile LaTeX to PDF
+            try:
+                tex_file = draft_file
+                pdf_file = await compile_latex_to_pdf(tex_file)
+                if pdf_file and pdf_file.exists():
+                    return FileResponse(
+                        pdf_file,
+                        media_type="application/pdf",
+                        filename=f"{title_safe}.pdf"
+                    )
+                else:
+                    raise HTTPException(
+                        status_code=500,
+                        detail="PDF compilation failed. LaTeX distribution (pdflatex) may not be installed or there was a compilation error. Please try downloading the LaTeX (.tex) file instead and compile it locally."
+                    )
+            except HTTPException:
+                raise
+            except Exception as e:
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"Error compiling PDF: {str(e)}"
+                )
         
     except HTTPException:
         raise
