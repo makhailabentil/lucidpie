@@ -363,9 +363,6 @@
                 min-height: calc(100vh - 75px);
             }
             
-            .document-selection-section {
-                padding: 1rem 1.5rem;
-            }
             
             .right-panel {
                 border-left: none;
@@ -1038,6 +1035,34 @@
             padding: 1rem;
             background: #ffffff;
             border-top: 1px solid #e0e0e0;
+            align-items: center;
+        }
+        
+        .chat-attach-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 8px;
+            border: 1px solid #d1d5db;
+            background: #ffffff;
+            color: #6366f1;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            font-weight: 300;
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+        }
+        
+        .chat-attach-btn:hover {
+            background: #f8f9fa;
+            border-color: #6366f1;
+            transform: scale(1.05);
+        }
+        
+        .chat-attach-btn span {
+            line-height: 1;
         }
         
         .chat-input {
@@ -1146,53 +1171,6 @@
     <div class="review-workspace">
         <!-- Center Panel: Main Content -->
         <div class="center-panel">
-            <!-- Document Selection Section - Collapsible -->
-            <div class="document-selection-section">
-                <div class="document-selection-header">
-                    <h3>📄 Select Documents</h3>
-                    <button class="document-selection-toggle" id="documentToggleBtn" onclick="toggleDocumentSelection()">
-                        <span id="documentToggleIcon">+</span> <span id="documentToggleText">Show</span>
-                    </button>
-                </div>
-                <div class="document-selection-content" id="documentSelectionContent">
-                    <div class="mode-selector">
-                        <label id="lucidnotesModeLabel">
-                            <input type="radio" name="reviewMode" id="lucidnotesMode" value="lucidnotes" checked>
-                            <strong>LucidNotes</strong>
-                            <span>Select documents</span>
-                        </label>
-                        <label id="uploadModeLabel">
-                            <input type="radio" name="reviewMode" id="uploadMode" value="upload">
-                            <strong>Upload Files</strong>
-                            <span>Upload directly</span>
-                        </label>
-                    </div>
-                    
-                    <div id="lucidnotesSection">
-                        <div id="lucidnotesList" class="lucidnotes-list">
-                            <div class="empty-state">
-                                <p>Loading your LucidNotes...</p>
-                            </div>
-                        </div>
-                    </div>
-                    
-                    <div id="uploadSection" style="display: none;">
-                        <div class="file-upload-area" id="fileUploadArea">
-                            <div style="font-size: 2em; margin-bottom: 10px;">📁</div>
-                            <div style="color: #000000; margin-bottom: 5px;">
-                                <strong>Drop files or click</strong>
-                            </div>
-                            <div style="font-size: 0.85em; color: #666;">
-                                PDF, DOCX, PPTX, Images, Text, Markdown
-                            </div>
-                            <input type="file" id="reviewFiles" multiple accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg,.txt,.md" style="display: none;">
-                        </div>
-                        <div class="file-list" id="fileList" style="margin-top: 1rem;"></div>
-                    </div>
-                    
-                    <button id="generateQuestionsBtn" class="btn" disabled style="margin-top: 1.5rem;">Generate Questions</button>
-                </div>
-            </div>
             <div class="center-panel-header">
                 <div class="tab-navigation">
                     <button class="tab-button active" data-tab="questions">Questions</button>
@@ -1424,6 +1402,9 @@
                         </div>
                     </div>
                     <div class="chat-input-area">
+                        <button class="chat-attach-btn" id="chatAttachBtn" onclick="toggleDocumentModal()" title="Attach documents">
+                            <span>+</span>
+                        </button>
                         <input type="text" class="chat-input" id="chatInput" placeholder="Ask a question...">
                         <button class="chat-send-btn" id="chatSendBtn">Send</button>
                     </div>
@@ -1508,23 +1489,6 @@
             panel.classList.toggle('collapsed');
         }
         
-        function toggleDocumentSelection() {
-            const content = document.getElementById('documentSelectionContent');
-            const toggleIcon = document.getElementById('documentToggleIcon');
-            const toggleText = document.getElementById('documentToggleText');
-            
-            content.classList.toggle('expanded');
-            
-            if (content.classList.contains('expanded')) {
-                toggleIcon.textContent = '−';
-                toggleText.textContent = 'Hide';
-            } else {
-                toggleIcon.textContent = '+';
-                toggleText.textContent = 'Show';
-            }
-        }
-        
-        window.toggleDocumentSelection = toggleDocumentSelection;
         
         // Tab switching
         document.querySelectorAll('.tab-button').forEach(button => {
@@ -2095,6 +2059,9 @@
                 return;
             }
 
+            // Close document modal
+            closeDocumentModal();
+            
             // Switch to Questions tab
             document.querySelector('[data-tab="questions"]').click();
 
@@ -4159,6 +4126,81 @@
                 }
             });
         }
+        
+        // Document Modal Functions
+        function toggleDocumentModal() {
+            const modal = document.getElementById('documentModal');
+            const overlay = document.getElementById('documentModalOverlay');
+            
+            modal.classList.toggle('active');
+            overlay.classList.toggle('active');
+        }
+        
+        function closeDocumentModal() {
+            const modal = document.getElementById('documentModal');
+            const overlay = document.getElementById('documentModalOverlay');
+            
+            modal.classList.remove('active');
+            overlay.classList.remove('active');
+        }
+        
+        window.toggleDocumentModal = toggleDocumentModal;
+        window.closeDocumentModal = closeDocumentModal;
+        
+        // Close modal when clicking overlay
+        document.addEventListener('DOMContentLoaded', function() {
+            const overlay = document.getElementById('documentModalOverlay');
+            if (overlay) {
+                overlay.addEventListener('click', closeDocumentModal);
+            }
+        });
     </script>
+    
+    <!-- Document Selection Modal -->
+    <div class="document-modal-overlay" id="documentModalOverlay" onclick="closeDocumentModal()"></div>
+    <div class="document-modal" id="documentModal">
+        <div class="document-modal-header">
+            <h3>📄 Select Documents</h3>
+            <button class="document-modal-close" onclick="closeDocumentModal()">×</button>
+        </div>
+        <div class="document-modal-content">
+            <div class="mode-selector">
+                <label id="lucidnotesModeLabel">
+                    <input type="radio" name="reviewMode" id="lucidnotesMode" value="lucidnotes" checked>
+                    <strong>LucidNotes</strong>
+                    <span>Select documents</span>
+                </label>
+                <label id="uploadModeLabel">
+                    <input type="radio" name="reviewMode" id="uploadMode" value="upload">
+                    <strong>Upload Files</strong>
+                    <span>Upload directly</span>
+                </label>
+            </div>
+            
+            <div id="lucidnotesSection">
+                <div id="lucidnotesList" class="lucidnotes-list">
+                    <div class="empty-state">
+                        <p>Loading your LucidNotes...</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="uploadSection" style="display: none;">
+                <div class="file-upload-area" id="fileUploadArea">
+                    <div style="font-size: 2em; margin-bottom: 10px;">📁</div>
+                    <div style="color: #000000; margin-bottom: 5px;">
+                        <strong>Drop files or click</strong>
+                    </div>
+                    <div style="font-size: 0.85em; color: #666;">
+                        PDF, DOCX, PPTX, Images, Text, Markdown
+                    </div>
+                    <input type="file" id="reviewFiles" multiple accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg,.txt,.md" style="display: none;">
+                </div>
+                <div class="file-list" id="fileList" style="margin-top: 1rem;"></div>
+            </div>
+            
+            <button id="generateQuestionsBtn" class="btn" disabled style="margin-top: 1.5rem;">Generate Questions</button>
+        </div>
+    </div>
 </body>
 </html>
