@@ -265,6 +265,7 @@
             top: 0;
             z-index: 10;
             box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
+            min-height: calc(1.5rem + 1.1rem * 1.2 + 1.5rem);
         }
         
         .tab-navigation {
@@ -272,20 +273,26 @@
             gap: 0;
             border-bottom: none;
             padding: 0 1.25rem;
+            align-items: stretch;
+            min-height: 100%;
         }
         
         .tab-button {
-            padding: 1.5rem 1.5rem;
+            padding: 1.5rem 1.5rem calc(1.5rem - 3px) 1.5rem;
             background: transparent;
             border: none;
             border-bottom: 3px solid transparent;
             cursor: pointer;
-            font-size: 0.95rem;
-            font-weight: 600;
+            font-size: 1.1rem;
+            font-weight: 700;
             color: #6b7280;
             transition: all 0.2s ease;
             position: relative;
             letter-spacing: -0.01em;
+            line-height: 1.2;
+            box-sizing: border-box;
+            display: flex;
+            align-items: center;
         }
         
         .tab-button:hover {
@@ -332,6 +339,9 @@
             position: sticky;
             top: 0;
             z-index: 10;
+            display: flex;
+            align-items: center;
+            min-height: calc(1.5rem + 1.1rem * 1.2 + 1.5rem);
         }
         
         .right-panel-header h3 {
@@ -340,6 +350,7 @@
             font-weight: 700;
             color: #1a1a1a;
             letter-spacing: -0.01em;
+            line-height: 1.2;
         }
         
         .right-panel-content {
