@@ -3147,6 +3147,132 @@ async def explain_concept(
         raise HTTPException(status_code=500, detail=f"Error explaining concept: {str(e)}")
 
 
+@app.post("/api/review/generate-summary")
+async def generate_summary(
+    session_ids: Optional[str] = Form(None),
+    files: Optional[List[UploadFile]] = File(None),
+    max_length: str = Form("medium"),
+    authorization: Optional[str] = Header(None)
+):
+    """Generate a summary from LucidNotes or uploaded files."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user = find_user_by_email(payload["email"])
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        content = await _extract_content_for_review(session_ids, files, db_user_id, processor)
+        
+        if not content or len(content.strip()) < 50:
+            raise HTTPException(status_code=400, detail="No content found. Please select documents or upload files first.")
+        
+        summary = processor.generate_document_summary(content, max_length)
+        return JSONResponse({"summary": summary})
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error generating summary: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error generating summary: {str(e)}")
+
+
+@app.post("/api/review/generate-key-points")
+async def generate_key_points(
+    session_ids: Optional[str] = Form(None),
+    files: Optional[List[UploadFile]] = File(None),
+    num_points: int = Form(5),
+    authorization: Optional[str] = Header(None)
+):
+    """Generate key points from LucidNotes or uploaded files."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user = find_user_by_email(payload["email"])
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        content = await _extract_content_for_review(session_ids, files, db_user_id, processor)
+        
+        if not content or len(content.strip()) < 50:
+            raise HTTPException(status_code=400, detail="No content found. Please select documents or upload files first.")
+        
+        key_points = processor.generate_key_points(content, num_points)
+        return JSONResponse({"key_points": key_points})
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error generating key points: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error generating key points: {str(e)}")
+
+
+@app.post("/api/review/generate-flashcards")
+async def generate_flashcards(
+    session_ids: Optional[str] = Form(None),
+    files: Optional[List[UploadFile]] = File(None),
+    num_cards: int = Form(10),
+    authorization: Optional[str] = Header(None)
+):
+    """Generate flashcards from LucidNotes or uploaded files."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user = find_user_by_email(payload["email"])
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    db_user_id = user["user_id"]
+    
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        content = await _extract_content_for_review(session_ids, files, db_user_id, processor)
+        
+        if not content or len(content.strip()) < 50:
+            raise HTTPException(status_code=400, detail="No content found. Please select documents or upload files first.")
+        
+        flashcards = processor.generate_flashcards(content, num_cards)
+        return JSONResponse({"flashcards": flashcards})
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error generating flashcards: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error generating flashcards: {str(e)}")
+
+
 @app.post("/api/review/generate-game")
 async def generate_game(
     game_type: str = Form(...),
