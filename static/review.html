@@ -1053,12 +1053,18 @@
             font-weight: 300;
             transition: all 0.2s ease;
             flex-shrink: 0;
+            position: relative;
         }
         
         .chat-attach-btn:hover {
             background: #f8f9fa;
             border-color: #6366f1;
-            transform: scale(1.05);
+        }
+        
+        .chat-attach-btn.active {
+            background: #6366f1;
+            color: #ffffff;
+            border-color: #6366f1;
         }
         
         .chat-attach-btn span {
@@ -1402,9 +1408,32 @@
                         </div>
                     </div>
                     <div class="chat-input-area">
-                        <button class="chat-attach-btn" id="chatAttachBtn" onclick="toggleDocumentModal()" title="Attach documents">
-                            <span>+</span>
-                        </button>
+                        <div style="position: relative;">
+                            <button class="chat-attach-btn" id="chatAttachBtn" onclick="toggleDocumentDropdown(event)" title="Attach documents">
+                                <span>+</span>
+                            </button>
+                            <div class="document-dropdown" id="documentDropdown">
+                                <div class="document-dropdown-header">
+                                    <h3>Select Documents</h3>
+                                </div>
+                                <div class="document-dropdown-content">
+                                    <div class="document-dropdown-item" onclick="openDocumentModal('lucidnotes')">
+                                        <div class="document-dropdown-item-icon">📄</div>
+                                        <div class="document-dropdown-item-text">
+                                            <strong>LucidNotes</strong>
+                                            <span>Select from your documents</span>
+                                        </div>
+                                    </div>
+                                    <div class="document-dropdown-item" onclick="openDocumentModal('upload')">
+                                        <div class="document-dropdown-item-icon">📁</div>
+                                        <div class="document-dropdown-item-text">
+                                            <strong>Upload Files</strong>
+                                            <span>Upload PDF, DOCX, PPTX, etc.</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                         <input type="text" class="chat-input" id="chatInput" placeholder="Ask a question...">
                         <button class="chat-send-btn" id="chatSendBtn">Send</button>
                     </div>
@@ -4127,13 +4156,54 @@
             });
         }
         
-        // Document Modal Functions
-        function toggleDocumentModal() {
+        // Document Dropdown Functions
+        function toggleDocumentDropdown(event) {
+            event.stopPropagation();
+            const dropdown = document.getElementById('documentDropdown');
+            const btn = document.getElementById('chatAttachBtn');
+            
+            const isActive = dropdown.classList.contains('active');
+            
+            // Close all dropdowns first
+            document.querySelectorAll('.document-dropdown.active').forEach(d => {
+                d.classList.remove('active');
+            });
+            document.querySelectorAll('.chat-attach-btn.active').forEach(b => {
+                b.classList.remove('active');
+            });
+            
+            if (!isActive) {
+                dropdown.classList.add('active');
+                btn.classList.add('active');
+            }
+        }
+        
+        function openDocumentModal(mode) {
+            closeDocumentDropdown();
             const modal = document.getElementById('documentModal');
             const overlay = document.getElementById('documentModalOverlay');
             
-            modal.classList.toggle('active');
-            overlay.classList.toggle('active');
+            // Set the mode
+            if (mode === 'lucidnotes') {
+                document.getElementById('lucidnotesMode').checked = true;
+                document.getElementById('lucidnotesSection').style.display = 'block';
+                document.getElementById('uploadSection').style.display = 'none';
+            } else {
+                document.getElementById('uploadMode').checked = true;
+                document.getElementById('lucidnotesSection').style.display = 'none';
+                document.getElementById('uploadSection').style.display = 'block';
+            }
+            
+            modal.classList.add('active');
+            overlay.classList.add('active');
+        }
+        
+        function closeDocumentDropdown() {
+            const dropdown = document.getElementById('documentDropdown');
+            const btn = document.getElementById('chatAttachBtn');
+            
+            dropdown.classList.remove('active');
+            btn.classList.remove('active');
         }
         
         function closeDocumentModal() {
@@ -4144,8 +4214,20 @@
             overlay.classList.remove('active');
         }
         
-        window.toggleDocumentModal = toggleDocumentModal;
+        window.toggleDocumentDropdown = toggleDocumentDropdown;
+        window.openDocumentModal = openDocumentModal;
+        window.closeDocumentDropdown = closeDocumentDropdown;
         window.closeDocumentModal = closeDocumentModal;
+        
+        // Close dropdown when clicking outside
+        document.addEventListener('click', function(event) {
+            const dropdown = document.getElementById('documentDropdown');
+            const btn = document.getElementById('chatAttachBtn');
+            
+            if (dropdown && !dropdown.contains(event.target) && !btn.contains(event.target)) {
+                closeDocumentDropdown();
+            }
+        });
         
         // Close modal when clicking overlay
         document.addEventListener('DOMContentLoaded', function() {
