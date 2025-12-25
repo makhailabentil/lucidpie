@@ -1623,6 +1623,22 @@
             study: "All explanations visible, explore related concepts."
         };
         
+        // Existing JavaScript variables and functions - declare BEFORE use
+        let selectedSessionIds = [];
+        let allLucidNotes = [];
+        let currentQuestions = [];
+        let userAnswers = {};
+        let answersChecked = false;
+        let contentForEvaluation = null;
+        let shortAnswerEvaluations = {};
+        let selectedFiles = [];
+        let currentMode = 'lucidnotes';
+        let currentStudyMode = 'practice';
+        let testTimer = null;
+        let testTimeRemaining = 0;
+        let availableTopics = [];
+        let selectedTopics = [];
+        
         // Restore saved mode
         const savedMode = localStorage.getItem('studyMode') || 'practice';
         if (studyModeSelect) {
@@ -1654,22 +1670,6 @@
                 }
             }
         });
-        
-        // Existing JavaScript variables and functions
-        let selectedSessionIds = [];
-        let allLucidNotes = [];
-        let currentQuestions = [];
-        let userAnswers = {};
-        let answersChecked = false;
-        let contentForEvaluation = null;
-        let shortAnswerEvaluations = {};
-        let selectedFiles = [];
-        let currentMode = 'lucidnotes';
-        let currentStudyMode = 'practice';
-        let testTimer = null;
-        let testTimeRemaining = 0;
-        let availableTopics = [];
-        let selectedTopics = [];
         let allQuestions = [];
 
         async function validateTokenOnLoad() {
