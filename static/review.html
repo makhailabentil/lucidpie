@@ -2088,7 +2088,11 @@
                 }
 
                 const data = await response.json();
-                allLucidNotes = data.generations || [];
+                if (data && data.generations) {
+                    allLucidNotes = data.generations;
+                } else {
+                    allLucidNotes = [];
+                }
 
                 if (allLucidNotes.length === 0) {
                     document.getElementById('lucidnotesList').innerHTML = '<div class="empty-state"><p>No LucidNotes found. <a href="/generate">Generate your first LucidNotes</a> to get started!</p></div>';
@@ -2098,7 +2102,11 @@
                 displayLucidNotes();
             } catch (error) {
                 console.error('Error loading LucidNotes:', error);
-                document.getElementById('lucidnotesList').innerHTML = '<div class="empty-state"><p>Error loading LucidNotes. Please try again later.</p></div>';
+                // Only show error if we have a token (network/server error)
+                const token = localStorage.getItem('token');
+                if (token) {
+                    document.getElementById('lucidnotesList').innerHTML = '<div class="empty-state"><p>Error loading LucidNotes. Please try again later.</p></div>';
+                }
             }
         }
 
