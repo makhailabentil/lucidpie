@@ -1075,18 +1075,23 @@
         /* Document Selection Modal - Opens UP from button */
         .document-modal {
             display: none;
-            position: absolute;
-            bottom: calc(100% + 8px);
-            left: 0;
-            width: 90%;
-            max-width: 500px;
+            position: fixed;
+            bottom: auto;
+            top: auto;
+            left: auto;
+            right: auto;
+            width: 480px;
             background: #ffffff;
             border: 1px solid #e0e0e0;
             border-radius: 12px;
             box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
-            z-index: 1000;
-            max-height: 60vh;
+            z-index: 10000;
+            max-height: 70vh;
             overflow-y: auto;
+        }
+        
+        .document-modal.active {
+            display: block;
         }
         
         .document-modal.active {
@@ -4264,6 +4269,25 @@
             });
             
             if (!isActive) {
+                // Position modal above the button
+                const btnRect = btn.getBoundingClientRect();
+                const modalWidth = 480;
+                const spacing = 8;
+                
+                // Calculate position: above the button, centered horizontally
+                modal.style.position = 'fixed';
+                modal.style.bottom = `${window.innerHeight - btnRect.top + spacing}px`;
+                modal.style.left = `${btnRect.left}px`;
+                modal.style.width = `${modalWidth}px`;
+                
+                // Ensure modal doesn't go off screen
+                if (btnRect.left + modalWidth > window.innerWidth) {
+                    modal.style.left = `${window.innerWidth - modalWidth - 16}px`;
+                }
+                if (btnRect.left < 0) {
+                    modal.style.left = '16px';
+                }
+                
                 modal.classList.add('active');
                 btn.classList.add('active');
             }
