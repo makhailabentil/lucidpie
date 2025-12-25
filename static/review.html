@@ -321,6 +321,23 @@
             display: block;
         }
         
+        /* Chat tab specific styling - fill height and use flexbox */
+        #tab-chat {
+            display: none;
+            flex: 1;
+            padding: 0;
+            overflow: hidden;
+            max-width: 100%;
+            margin: 0;
+            width: 100%;
+            height: 100%;
+            flex-direction: column;
+        }
+        
+        #tab-chat.active {
+            display: flex;
+        }
+        
         /* Right Panel - AI Tools */
         .right-panel {
             background: #ffffff;
@@ -1007,10 +1024,9 @@
             display: flex;
             flex-direction: column;
             height: 100%;
-            max-height: calc(100vh - 350px);
             background: #ffffff;
-            border-radius: 12px;
-            border: 1px solid #e0e0e0;
+            border-radius: 0;
+            border: none;
             overflow: hidden;
         }
         
