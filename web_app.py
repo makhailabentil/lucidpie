@@ -3716,9 +3716,7 @@ async def generate_draft(
         with open(draft_file, 'w', encoding='utf-8') as f:
             f.write(draft_content)
         
-        # Also store as text for display (extract text from LaTeX)
-        import re
-        # Remove LaTeX commands for text display
+        # Extract text from LaTeX for display
         text_content = draft_content
         # Remove document structure
         text_content = re.sub(r'\\documentclass.*?\\begin\{document\}', '', text_content, flags=re.DOTALL)
@@ -3727,6 +3725,10 @@ async def generate_draft(
         text_content = re.sub(r'\\[a-zA-Z]+\{([^}]*)\}', r'\1', text_content)
         text_content = re.sub(r'\\[a-zA-Z]+', '', text_content)
         text_content = re.sub(r'\{|\}', '', text_content)
+        text_content = re.sub(r'\\\\', '\n', text_content)
+        # Clean up extra whitespace
+        text_content = re.sub(r'\n{3,}', '\n\n', text_content)
+        text_content = text_content.strip()
         
         return JSONResponse({
             "draft_id": draft_id,
