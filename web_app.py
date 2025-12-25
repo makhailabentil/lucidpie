@@ -1203,6 +1203,25 @@ async def api_login(request: LoginRequest, http_request: Request):
         raise HTTPException(status_code=500, detail=f"Login error: {str(e)}")
 
 
+@app.post("/api/auth/refresh")
+async def refresh_token(authorization: Optional[str] = Header(None)):
+    """Refresh user token to extend expiration."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    # Create a new token with extended expiration
+    user_id = payload["user_id"]
+    email = payload["email"]
+    new_token = create_token(user_id, email)
+    
+    return JSONResponse({"token": new_token})
+
+
 @app.post("/api/auth/signup")
 async def api_signup(request: SignupRequest):
     """Signup endpoint."""

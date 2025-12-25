@@ -1695,18 +1695,23 @@
                     checkAuth();
                     loadLucidNotes();
                 } else if (response.status === 401) {
-                    console.log('[Auth] Token invalid, clearing storage');
+                    // Only clear token on explicit 401 (Unauthorized) - token is actually invalid/expired
+                    console.log('[Auth] Token invalid or expired (401), logging out');
                     localStorage.removeItem('token');
                     localStorage.removeItem('user');
                     checkAuth();
                     loadLucidNotes();
                 } else {
-                    console.log('[Auth] Token check returned status:', response.status);
+                    // Other errors (500, 503, etc.) - keep token, might be temporary server issue
+                    console.log('[Auth] Token validation failed with status', response.status, '- keeping token (may be temporary server issue)');
+                    // Still try to load LucidNotes if we have a token
                     checkAuth();
                     loadLucidNotes();
                 }
             } catch (error) {
-                console.log('[Auth] Token validation error:', error);
+                // Network errors - keep the token, don't log user out due to connectivity issues
+                console.log('[Auth] Network error validating token - keeping token (connectivity issue):', error.message);
+                // Still try to load LucidNotes if we have a token
                 checkAuth();
                 loadLucidNotes();
             }
@@ -2048,12 +2053,37 @@
                 });
 
                 if (response.status === 401) {
-                    localStorage.removeItem('token');
-                    window.location.href = '/login';
-                    return;
+                    // Token expired - try to refresh it first
+                    try {
+                        const refreshResponse = await fetch('/api/auth/refresh', {
+                            method: 'POST',
+                            headers: {
+                                'Authorization': `Bearer ${token}`
+                            }
+                        });
+                        
+                        if (refreshResponse.ok) {
+                            const refreshData = await refreshResponse.json();
+                            localStorage.setItem('token', refreshData.token);
+                            // Retry loading LucidNotes with new token
+                            return loadLucidNotes();
+                        } else {
+                            // Refresh failed - token is truly invalid
+                            localStorage.removeItem('token');
+                            localStorage.removeItem('user');
+                            document.getElementById('lucidnotesList').innerHTML = '<div class="empty-state"><p>Session expired. Please <a href="/login">log in</a> again.</p></div>';
+                            return;
+                        }
+                    } catch (refreshError) {
+                        // Network error during refresh - keep token, show error
+                        console.error('Error refreshing token:', refreshError);
+                        document.getElementById('lucidnotesList').innerHTML = '<div class="empty-state"><p>Error loading LucidNotes. Please try again later.</p></div>';
+                        return;
+                    }
                 }
 
                 if (!response.ok) {
+                    // Don't redirect on other errors - just show error message
                     throw new Error('Failed to load LucidNotes');
                 }
 
