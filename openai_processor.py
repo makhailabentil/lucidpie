@@ -970,6 +970,8 @@ OUTPUT FORMAT - Generate ONLY this LaTeX structure:
 \\begin{{multicols}}{{2}}
 
 [GENERATE COMPREHENSIVE CONTENT HERE - MUST FILL {max_pages} FULL PAGES, TARGET {target_lines}-{max_lines} LINES]
+- CRITICAL: All \\section{{}}, \\subsection{{}}, and \\subsubsection{{}} commands must start at the left margin (no indentation)
+- Do NOT add spaces or tabs before section commands - they must be flush left
 
 \\end{{multicols}}
 \\end{{document}}
