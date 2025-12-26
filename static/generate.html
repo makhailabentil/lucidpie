@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
-    <title>Generate Cheatsheet - Study Notes</title>
+    <title>Generate Cheatsheet - AI-Powered Study Notes</title>
     <link rel="stylesheet" href="/static/styles.css">
     <script>
         // Disable browser's automatic scroll restoration and scroll to top immediately
@@ -1356,6 +1356,77 @@
         // Hamburger menu toggle
         const hamburgerMenu = document.getElementById('hamburgerMenu');
         const navLinks = document.getElementById('navLinks');
+        
+        // DEBUGGING: Log navbar computed styles
+        setTimeout(() => {
+            const navLogo = document.querySelector('.nav-logo');
+            const navContainer = document.querySelector('.nav-container');
+            const navbar = document.querySelector('.navbar');
+            
+            console.log('=== NAVBAR DEBUG (generate.html) ===');
+            if (navLogo) {
+                const logoStyle = window.getComputedStyle(navLogo);
+                console.log('--- Nav Logo ---');
+                console.log('  element:', navLogo);
+                console.log('  display:', logoStyle.display);
+                console.log('  margin:', logoStyle.margin);
+                console.log('  padding:', logoStyle.padding);
+                console.log('  order:', logoStyle.order);
+                console.log('  width:', logoStyle.width);
+                console.log('  height:', logoStyle.height);
+                console.log('  position:', logoStyle.position);
+                console.log('  left:', logoStyle.left);
+                console.log('  flex-shrink:', logoStyle.flexShrink);
+            } else {
+                console.log('  Nav logo element not found!');
+            }
+            
+            if (navContainer) {
+                const containerStyle = window.getComputedStyle(navContainer);
+                console.log('--- Nav Container ---');
+                console.log('  element:', navContainer);
+                console.log('  display:', containerStyle.display);
+                console.log('  flex-direction:', containerStyle.flexDirection);
+                console.log('  justify-content:', containerStyle.justifyContent);
+                console.log('  align-items:', containerStyle.alignItems);
+                console.log('  padding:', containerStyle.padding);
+                console.log('  margin:', containerStyle.margin);
+                console.log('  width:', containerStyle.width);
+                console.log('  max-width:', containerStyle.maxWidth);
+            } else {
+                console.log('  Nav container element not found!');
+            }
+            
+            if (navbar) {
+                const navbarStyle = window.getComputedStyle(navbar);
+                console.log('--- Navbar ---');
+                console.log('  element:', navbar);
+                console.log('  background:', navbarStyle.background);
+                console.log('  width:', navbarStyle.width);
+                console.log('  position:', navbarStyle.position);
+                console.log('  z-index:', navbarStyle.zIndex);
+            }
+            
+            // Check all CSS rules applied
+            const allRules = [];
+            for (let sheet of document.styleSheets) {
+                try {
+                    for (let rule of sheet.cssRules || sheet.rules || []) {
+                        if (rule.selectorText && (rule.selectorText.includes('nav-logo') || rule.selectorText.includes('nav-container') || rule.selectorText.includes('.navbar'))) {
+                            allRules.push({
+                                selector: rule.selectorText,
+                                styles: rule.style.cssText,
+                                sheet: sheet.href || 'inline'
+                            });
+                        }
+                    }
+                } catch(e) {
+                    console.log('Could not access stylesheet:', sheet.href, e);
+                }
+            }
+            console.log('All CSS rules with nav-logo/nav-container/navbar:', allRules);
+            console.log('=== END NAVBAR DEBUG ===');
+        }, 100);
         
         if (hamburgerMenu && navLinks) {
             hamburgerMenu.addEventListener('click', function() {
