@@ -490,7 +490,7 @@
                     <div class="profile-dropdown" id="profileDropdown">
                         <div class="profile-dropdown-header">Account</div>
                         <a href="/dashboard" class="profile-dropdown-item">Dashboard</a>
-                        <a href="/generate" class="profile-dropdown-item">Generate Cheatsheet</a>
+                        <a href="/generate" class="profile-dropdown-item">Generate LucidNotes</a>
                         <a href="#" class="profile-dropdown-item" id="generationHistoryLink">Generation History</a>
                         <a href="/pricing" class="profile-dropdown-item">Billing & Subscription</a>
                         <a href="/about" class="profile-dropdown-item">Help & Support</a>
@@ -526,7 +526,7 @@
 
             <div class="form-group">
                 <label for="title">Title</label>
-                <input type="text" id="title" name="title" value="Cheatsheet" required>
+                <input type="text" id="title" name="title" value="LucidNotes" required>
             </div>
 
             <div class="form-group">
@@ -558,7 +558,7 @@
                 </div>
             </div>
 
-            <button type="submit" id="generateBtn">Generate Cheatsheet</button>
+            <button type="submit" id="generateBtn">Generate LucidNotes</button>
         </form>
 
         <div class="loading" id="loading">
@@ -584,7 +584,7 @@
         <div class="success" id="success"></div>
 
         <div class="download-options" id="downloadOptions">
-            <h3>Download your cheatsheet:</h3>
+            <h3>Download your LucidNotes:</h3>
             <div class="download-buttons">
                 <button class="download-btn" id="downloadTex" onclick="downloadFile('tex', this)">
                     <span class="btn-text">LaTeX</span>
@@ -1180,7 +1180,7 @@
                     sessionStorage.setItem('returnToGenerate', 'true');
                     // Also save form state (title, page mode, etc.)
                     const formState = {
-                        title: document.getElementById('title')?.value || 'Cheatsheet',
+                        title: document.getElementById('title')?.value || 'LucidNotes',
                         pageMode: document.getElementById('optimalMode')?.checked ? 'optimal' : 'manual',
                         maxPages: document.getElementById('maxPages')?.value || '1'
                     };
@@ -1247,7 +1247,7 @@
                     'Extracting text from files...',
                     'Analyzing content structure...',
                     'Processing with AI...',
-                    'Generating cheatsheet content...',
+                    'Generating LucidNotes content...',
                     'Formatting LaTeX document...',
                     'Almost there...'
                 ];
@@ -1310,7 +1310,7 @@
                         sessionStorage.setItem('returnToGenerate', 'true');
                         // Also save form state
                         const formState = {
-                            title: document.getElementById('title')?.value || 'Cheatsheet',
+                            title: document.getElementById('title')?.value || 'LucidNotes',
                             pageMode: document.getElementById('optimalMode')?.checked ? 'optimal' : 'manual',
                             maxPages: document.getElementById('maxPages')?.value || '1'
                         };
@@ -1335,7 +1335,7 @@
 
                 if (!response.ok) {
                     const errorData = await response.json().catch(() => ({ detail: 'Failed to generate cheatsheet' }));
-                    const errorMsg = errorData.detail || 'Failed to generate cheatsheet';
+                    const errorMsg = errorData.detail || 'Failed to generate LucidNotes';
                     
                     // Check if it's a tesseract/OCR error
                     if (errorMsg.includes('Tesseract') || errorMsg.includes('OCR')) {
@@ -1355,13 +1355,13 @@
                 setTimeout(() => {
                     loading.classList.remove('active');
                     downloadOptions.classList.add('active');
-                    showSuccess('Cheatsheet generated successfully! Choose a format to download.');
+                    showSuccess('LucidNotes generated successfully! Choose a format to download.');
                     // Clear stored files after successful generation
                     clearStoredFiles().catch(err => console.error('Error clearing stored files:', err));
                 }, 500);
                 
             } catch (err) {
-                showError(err.message || 'An error occurred while generating the cheatsheet');
+                showError(err.message || 'An error occurred while generating the LucidNotes');
                 loading.classList.remove('active');
             } finally {
                 generateBtn.disabled = false;
