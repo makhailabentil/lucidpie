@@ -58,8 +58,45 @@
             display: none !important;
         }
         .hamburger-menu span {
-            background: #000000 !important;
+            position: absolute;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: #000000;
+            border-radius: 2px;
+            transition: all 0.3s ease;
+            transform-origin: center;
         }
+        
+        .hamburger-menu span:nth-child(1) {
+            top: 0;
+        }
+        
+        .hamburger-menu span:nth-child(2) {
+            top: 50%;
+            transform: translateY(-50%);
+        }
+        
+        .hamburger-menu span:nth-child(3) {
+            bottom: 0;
+        }
+        
+        .hamburger-menu.active span:nth-child(1) {
+            top: 50%;
+            transform: translateY(-50%) rotate(45deg);
+        }
+        
+        .hamburger-menu.active span:nth-child(2) {
+            opacity: 0;
+            transform: translateY(-50%) scaleX(0);
+        }
+        
+        .hamburger-menu.active span:nth-child(3) {
+            bottom: auto;
+            top: 50%;
+            transform: translateY(-50%) rotate(-45deg);
+        }
+        
         @media (max-width: 768px) {
             .profile-container {
                 display: none !important;
@@ -77,9 +114,6 @@
                 order: 2 !important;
                 margin-right: 0.1rem !important;
                 margin-left: auto !important;
-            }
-            .hamburger-menu span {
-                background: #000000 !important;
             }
         }
         @media (min-width: 769px) {
