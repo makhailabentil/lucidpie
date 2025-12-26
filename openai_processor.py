@@ -488,6 +488,14 @@ EXAMPLE OF EXACT TEMPLATE FORMAT (follow this pattern exactly):
 \\titlespacing*{{\\section}}{{0pt}}{{0.1em}}{{0.1em}}
 \\titlespacing*{{\\subsection}}{{0pt}}{{0.1em}}{{0.08em}}
 \\titlespacing*{{\\subsubsection}}{{0pt}}{{0.08em}}{{0.05em}}
+% Ensure sections start at left margin with no indentation
+\\titleformat{{\\section}}{{\\normalfont\\Large\\bfseries}}{{}}{{0pt}}{{\\leftskip=0pt\\rightskip=0pt}}
+\\titleformat{{\\subsection}}{{\\normalfont\\large\\bfseries}}{{}}{{0pt}}{{\\leftskip=0pt\\rightskip=0pt}}
+\\titleformat{{\\subsubsection}}{{\\normalfont\\normalsize\\bfseries}}{{}}{{0pt}}{{\\leftskip=0pt\\rightskip=0pt}}
+\\setlength{{\\parindent}}{{0pt}}
+\\setlength{{\\leftmargini}}{{0pt}}
+\\setlength{{\\leftmarginii}}{{0pt}}
+\\setlength{{\\leftmarginiii}}{{0pt}}
 \\begin{{document}}
 \\begin{{multicols}}{{2}}
 
@@ -626,6 +634,14 @@ CRITICAL REQUIREMENTS:
      \\titlespacing*{{\\section}}{{0pt}}{{0.1em}}{{0.1em}}
      \\titlespacing*{{\\subsection}}{{0pt}}{{0.1em}}{{0.08em}}
      \\titlespacing*{{\\subsubsection}}{{0pt}}{{0.08em}}{{0.05em}}
+     % Ensure sections start at left margin with no indentation
+     \\titleformat{{\\section}}{{\\normalfont\\Large\\bfseries}}{{}}{{0pt}}{{\\leftskip=0pt\\rightskip=0pt}}
+     \\titleformat{{\\subsection}}{{\\normalfont\\large\\bfseries}}{{}}{{0pt}}{{\\leftskip=0pt\\rightskip=0pt}}
+     \\titleformat{{\\subsubsection}}{{\\normalfont\\normalsize\\bfseries}}{{}}{{0pt}}{{\\leftskip=0pt\\rightskip=0pt}}
+     \\setlength{{\\parindent}}{{0pt}}
+     \\setlength{{\\leftmargini}}{{0pt}}
+     \\setlength{{\\leftmarginii}}{{0pt}}
+     \\setlength{{\\leftmarginiii}}{{0pt}}
      \\begin{{document}}
      \\begin{{multicols}}{{2}}
      [CONTENT GOES HERE - NO \\maketitle, NO \\title, NO \\author]
@@ -816,7 +832,15 @@ Generate detailed content with subsections, examples, and bullet lists. Output O
 \\titlespacing*{{\\section}}{{0pt}}{{0.3em}}{{0.2em}}
 \\titlespacing*{{\\subsection}}{{0pt}}{{0.2em}}{{0.1em}}
 \\titlespacing*{{\\subsubsection}}{{0pt}}{{0.1em}}{{0.05em}}
-\\begin{{document}}
+% Ensure sections start at left margin with no indentation
+\\titleformat{{\\section}}{{\\normalfont\\Large\\bfseries}}{{}}{{0pt}}{{\\leftskip=0pt\\rightskip=0pt}}
+\\titleformat{{\\subsection}}{{\\normalfont\\large\\bfseries}}{{}}{{0pt}}{{\\leftskip=0pt\\rightskip=0pt}}
+\\titleformat{{\\subsubsection}}{{\\normalfont\\normalsize\\bfseries}}{{}}{{0pt}}{{\\leftskip=0pt\\rightskip=0pt}}
+\\setlength{{\\parindent}}{{0pt}}
+\\setlength{{\\leftmargini}}{{0pt}}
+\\setlength{{\\leftmarginii}}{{0pt}}
+\\setlength{{\\leftmarginiii}}{{0pt}}
+\\begin{document}
 \\begin{{multicols}}{{2}}
 """
         
@@ -934,6 +958,13 @@ OUTPUT FORMAT - Generate ONLY this LaTeX structure:
 \\setlength{{\\parskip}}{{0.1em}}
 \\titlespacing*{{\\section}}{{0pt}}{{0.3em}}{{0.2em}}
 \\titlespacing*{{\\subsection}}{{0pt}}{{0.2em}}{{0.1em}}
+% Ensure sections start at left margin with no indentation
+\\titleformat{{\\section}}{{\\normalfont\\Large\\bfseries}}{{}}{{0pt}}{{\\leftskip=0pt\\rightskip=0pt}}
+\\titleformat{{\\subsection}}{{\\normalfont\\large\\bfseries}}{{}}{{0pt}}{{\\leftskip=0pt\\rightskip=0pt}}
+\\setlength{{\\parindent}}{{0pt}}
+\\setlength{{\\leftmargini}}{{0pt}}
+\\setlength{{\\leftmarginii}}{{0pt}}
+\\setlength{{\\leftmarginiii}}{{0pt}}
 \\begin{{document}}
 \\begin{{multicols}}{{2}}
 
