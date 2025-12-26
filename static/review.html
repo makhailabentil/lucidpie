@@ -55,8 +55,24 @@
             background: #ffffff !important;
         }
         .hamburger-menu {
-            display: none !important;
+            display: none;
+            width: 24px;
+            height: 18px;
+            background: transparent !important;
+            border: none;
+            cursor: pointer;
+            padding: 0;
+            z-index: 1001;
+            position: relative;
         }
+        
+        .hamburger-menu:hover,
+        .hamburger-menu:focus,
+        .hamburger-menu.active {
+            background: transparent !important;
+            outline: none;
+        }
+        
         .hamburger-menu span {
             position: absolute;
             left: 0;

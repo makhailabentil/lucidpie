@@ -33,7 +33,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "https://fonts.googleapis.com https://www.paypal.com https://www.paypalobjects.com "
             "https://cdn.jsdelivr.net; "
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; "
-            "font-src 'self' https://fonts.gstatic.com data:; "
+            "font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net data:; "
             "img-src 'self' data: https: http:; "
             "connect-src 'self' https://www.lucidpie.com https://api.openai.com "
             "https://api.anthropic.com https://api.resend.com https://www.googleapis.com "
