@@ -4232,6 +4232,67 @@
         const hamburgerMenu = document.getElementById('hamburgerMenu');
         const navLinks = document.getElementById('navLinks');
         
+        // DEBUGGING: Log computed styles and compare with homepage
+        if (hamburgerMenu) {
+            setTimeout(() => {
+                const computedStyle = window.getComputedStyle(hamburgerMenu);
+                console.log('=== HAMBURGER MENU DEBUG (review.html) ===');
+                console.log('Button element:', hamburgerMenu);
+                console.log('Button classes:', hamburgerMenu.className);
+                console.log('Button inline style:', hamburgerMenu.getAttribute('style'));
+                console.log('Button display:', computedStyle.display);
+                console.log('Button width:', computedStyle.width);
+                console.log('Button height:', computedStyle.height);
+                console.log('Button position:', computedStyle.position);
+                console.log('Button padding:', computedStyle.padding);
+                console.log('Button margin:', computedStyle.margin);
+                console.log('Button flex-shrink:', computedStyle.flexShrink);
+                console.log('Button box-sizing:', computedStyle.boxSizing);
+                console.log('Button border:', computedStyle.border);
+                console.log('Button background:', computedStyle.background);
+                
+                const spans = hamburgerMenu.querySelectorAll('span');
+                console.log('Number of spans:', spans.length);
+                spans.forEach((span, index) => {
+                    const spanStyle = window.getComputedStyle(span);
+                    console.log(`--- Span ${index + 1} ---`);
+                    console.log('  element:', span);
+                    console.log('  inline style:', span.getAttribute('style'));
+                    console.log('  position:', spanStyle.position);
+                    console.log('  top:', spanStyle.top);
+                    console.log('  bottom:', spanStyle.bottom);
+                    console.log('  left:', spanStyle.left);
+                    console.log('  width:', spanStyle.width);
+                    console.log('  height:', spanStyle.height);
+                    console.log('  transform:', spanStyle.transform);
+                    console.log('  background:', spanStyle.background);
+                    console.log('  margin:', spanStyle.margin);
+                    console.log('  padding:', spanStyle.padding);
+                    console.log('  box-sizing:', spanStyle.boxSizing);
+                });
+                
+                // Check all CSS rules applied
+                const allRules = [];
+                for (let sheet of document.styleSheets) {
+                    try {
+                        for (let rule of sheet.cssRules || sheet.rules || []) {
+                            if (rule.selectorText && rule.selectorText.includes('hamburger-menu')) {
+                                allRules.push({
+                                    selector: rule.selectorText,
+                                    styles: rule.style.cssText,
+                                    sheet: sheet.href || 'inline'
+                                });
+                            }
+                        }
+                    } catch(e) {
+                        console.log('Could not access stylesheet:', sheet.href, e);
+                    }
+                }
+                console.log('All CSS rules with hamburger-menu:', allRules);
+                console.log('=== END DEBUG ===');
+            }, 100);
+        }
+        
         if (hamburgerMenu && navLinks) {
             hamburgerMenu.addEventListener('click', function() {
                 hamburgerMenu.classList.toggle('active');
