@@ -124,6 +124,7 @@
             /* Default: hamburger on right when logged out */
             .hamburger-menu {
                 display: flex !important;
+                flex-shrink: 0 !important;
                 order: 999 !important;
                 margin-left: auto !important;
                 margin-right: 0 !important;
@@ -131,6 +132,7 @@
             /* When logged in: hamburger on left, profile on right */
             .nav-container.logged-in .hamburger-menu {
                 order: 2 !important;
+                flex-shrink: 0 !important;
                 margin-right: 0.1rem !important;
                 margin-left: auto !important;
             }
