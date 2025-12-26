@@ -3,12 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="icon" type="image/png" href="/static/favicon2.png">
-    <link rel="apple-touch-icon" href="/static/favicon2.png">
+    <link rel="icon" type="image/png" href="/static/navbar-logo.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
-    <title>LucidNotes - AI-Powered Study Notes</title>
+    <title>Generate Cheatsheet - Study Notes</title>
     <link rel="stylesheet" href="/static/styles.css">
     <script>
         // Disable browser's automatic scroll restoration and scroll to top immediately
@@ -32,6 +31,7 @@
             background-image: none !important;
             min-height: 100vh;
             color: #000000 !important;
+            padding-bottom: 2rem !important;
             scrollbar-gutter: stable;
         }
         
@@ -41,7 +41,7 @@
             color: #000000 !important;
         }
         
-        body *:not(.download-btn):not(.download-btn *):not(.progress-bar):not(#progressBar):not(#generateBtn):not(button[type="submit"]):not(.profile-circle):not(#profileCircle):not(#signupLink):not(#loginLink):not(a#loginLink:hover) {
+        body *:not(.download-btn):not(.download-btn *):not(.progress-bar):not(#progressBar):not(#generateBtn):not(button[type="submit"]):not(.profile-circle):not(#profileCircle):not(#signupLink) {
             color: #000000 !important;
         }
         
@@ -65,85 +65,19 @@
             background: #000000 !important;
         }
         @media (max-width: 768px) {
-            .profile-container {
-                display: none !important;
-            }
-            .profile-container-mobile {
-                display: none !important;
-            }
-            /* Default: hamburger on right when logged out */
             .hamburger-menu {
-                display: flex !important;
-                order: 999 !important;
-                margin-left: auto !important;
-                margin-right: 0 !important;
-            }
-            /* When logged in: hamburger on left, profile on right */
-            .nav-container.logged-in .hamburger-menu {
-                order: 2 !important;
-                margin-right: 0.1rem !important;
-                margin-left: auto !important;
-            }
-            .nav-container.logged-in .profile-container-mobile {
-                display: flex !important;
-                order: 3 !important;
-                margin-left: 0.5rem !important;
-                margin-right: 0 !important;
+                display: block !important;
+                width: 24px !important;
+                height: 18px !important;
+                position: relative !important;
+                z-index: 1001 !important;
             }
             .hamburger-menu span {
                 background: #000000 !important;
             }
         }
-        @media (min-width: 769px) {
-            .profile-container-mobile {
-                display: none !important;
-                visibility: hidden !important;
-            }
-            /* Ensure mobile profile circle is hidden on desktop */
-            #profileContainerMobile {
-                display: none !important;
-                visibility: hidden !important;
-            }
-            #profileCircleMobile {
-                display: none !important;
-                visibility: hidden !important;
-            }
-            /* Consistent navbar positioning across all pages */
-            .navbar .nav-container {
-                max-width: 2000px;
-                padding: 0 3rem !important;
-            }
-        }
-        
-        /* Large desktop screens */
-        @media (min-width: 1200px) {
-            .navbar .nav-container {
-                max-width: 2200px;
-                padding: 0 3.5rem !important;
-            }
-        }
-        
-        /* Extra large screens */
-        @media (min-width: 1600px) {
-            .navbar .nav-container {
-                max-width: 2600px;
-                padding: 0 4.5rem !important;
-            }
-        }
-        
-        /* Ultra wide screens */
-        @media (min-width: 1920px) {
-            .navbar .nav-container {
-                max-width: 2800px;
-                padding: 0 5rem !important;
-            }
-        }
-        .navbar .nav-links a:not(#loginLink):not(#signupLink):not(.profile-circle) {
+        .navbar .nav-links a:not(#loginLink):not(#signupLink) {
             color: #000000 !important;
-        }
-        .navbar .nav-links a.profile-circle,
-        .navbar .nav-links .profile-container a.profile-circle {
-            color: #ffffff !important;
         }
         .navbar .nav-links a:not(#loginLink):not(#signupLink).active {
             color: #000000 !important;
@@ -162,9 +96,6 @@
             background: #000000 !important;
             color: #ffffff !important;
             border-color: #000000 !important;
-        }
-        .navbar .nav-links a#loginLink:hover * {
-            color: #ffffff !important;
         }
         .navbar .nav-links a#signupLink {
             background: #000000 !important;
@@ -511,17 +442,21 @@
                 <a href="/">Home</a>
                 <a href="/about">About</a>
                 <a href="/pricing">Pricing</a>
-                <a href="/generate" class="active">LucidNotes</a>
-                <a href="/review">LucidReview</a>
-                <a href="/draft">LucidDraft</a>
+                <a href="/generate" class="active">Generate</a>
                 <a href="/login" id="loginLink">Login</a>
                 <a href="/signup" id="signupLink">Sign Up</a>
                 <div class="profile-container" id="profileContainer" style="display: none;">
-                    <a href="/dashboard" class="profile-circle" id="profileCircle" tabindex="0" role="link" aria-label="Dashboard" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">U</a>
+                    <div class="profile-circle" id="profileCircle" onclick="toggleProfileDropdown(event)" tabindex="0" role="button" aria-label="User menu" aria-haspopup="true" aria-expanded="false">U</div>
+                    <div class="profile-dropdown" id="profileDropdown">
+                        <div class="profile-dropdown-header">Account</div>
+                        <a href="/dashboard" class="profile-dropdown-item">Dashboard</a>
+                        <a href="/generate" class="profile-dropdown-item">Generate Cheatsheet</a>
+                        <a href="#" class="profile-dropdown-item" id="generationHistoryLink">Generation History</a>
+                        <a href="/pricing" class="profile-dropdown-item">Billing & Subscription</a>
+                        <a href="/about" class="profile-dropdown-item">Help & Support</a>
+                        <a href="#" class="profile-dropdown-item logout" onclick="logout(); return false;">Logout</a>
+                    </div>
                 </div>
-            </div>
-            <div class="profile-container-mobile" id="profileContainerMobile" style="display: none;">
-                <a href="/dashboard" class="profile-circle" id="profileCircleMobile" tabindex="0" role="link" aria-label="Dashboard" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">U</a>
             </div>
         </div>
     </nav>
@@ -551,7 +486,7 @@
 
             <div class="form-group">
                 <label for="title">Title</label>
-                <input type="text" id="title" name="title" value="LucidNotes" required>
+                <input type="text" id="title" name="title" value="Cheatsheet" required>
             </div>
 
             <div class="form-group">
@@ -583,7 +518,7 @@
                 </div>
             </div>
 
-            <button type="submit" id="generateBtn">Generate LucidNotes</button>
+            <button type="submit" id="generateBtn">Generate Cheatsheet</button>
         </form>
 
         <div class="loading" id="loading">
@@ -609,7 +544,7 @@
         <div class="success" id="success"></div>
 
         <div class="download-options" id="downloadOptions">
-            <h3>Download your LucidNotes:</h3>
+            <h3>Download your cheatsheet:</h3>
             <div class="download-buttons">
                 <button class="download-btn" id="downloadTex" onclick="downloadFile('tex', this)">
                     <span class="btn-text">LaTeX</span>
@@ -685,7 +620,6 @@
         
         // Check authentication status (with token validation)
         validateTokenOnLoad();
-        
         
         // Restore files if user just logged in
         // Check both sessionStorage flag and URL parameter
@@ -1141,15 +1075,7 @@
 
         async function downloadFile(format, buttonElement) {
             if (!sessionId) {
-                showError('No LucidNotes available. Please generate one first.');
-                return;
-            }
-
-            // Get authentication token
-            const token = localStorage.getItem('token');
-            if (!token) {
-                showError('Please log in to download files.');
-                window.location.href = '/login';
+                showError('No cheatsheet available. Please generate one first.');
                 return;
             }
 
@@ -1165,11 +1091,7 @@
             buttonElement.style.opacity = '0.7';
             
             try {
-                const response = await fetch(url, {
-                    headers: {
-                        'Authorization': `Bearer ${token}`
-                    }
-                });
+                const response = await fetch(url);
                 
                 if (!response.ok) {
                     const errorData = await response.json().catch(() => ({ detail: 'Download failed' }));
@@ -1218,7 +1140,7 @@
                     sessionStorage.setItem('returnToGenerate', 'true');
                     // Also save form state (title, page mode, etc.)
                     const formState = {
-                        title: document.getElementById('title')?.value || 'LucidNotes',
+                        title: document.getElementById('title')?.value || 'Cheatsheet',
                         pageMode: document.getElementById('optimalMode')?.checked ? 'optimal' : 'manual',
                         maxPages: document.getElementById('maxPages')?.value || '1'
                     };
@@ -1234,11 +1156,8 @@
             
             // User is logged in - proceed with generation without prompting for login
             
-            // Validate that user has files
-            const hasFiles = selectedFiles && selectedFiles.length > 0;
-            
-            if (!hasFiles) {
-                showError('Please upload files to generate LucidNotes.');
+            if (selectedFiles.length === 0) {
+                showError('Please upload at least one file');
                 return;
             }
 
@@ -1254,12 +1173,10 @@
 
                 const formData = new FormData();
                 
-                // Add files (if any)
-                if (hasFiles) {
-                    selectedFiles.forEach(file => {
-                        formData.append('files', file);
-                    });
-                }
+                // Add files
+                selectedFiles.forEach(file => {
+                    formData.append('files', file);
+                });
 
                 // Add form fields (title, max_pages, and optimal_pages)
                 formData.append('title', document.getElementById('title').value);
@@ -1281,76 +1198,31 @@
 
                 // Start simulated progress animation for long-running operations
                 let progressInterval;
-                let currentProgress = 15;
+                let currentProgress = 30;
                 const numFiles = selectedFiles.length;
                 const isLargeBatch = numFiles > 20;
-                let responseReceived = false;
                 
-                // Show incremental progress for all batches - messages matched to progress ranges
+                // Show incremental progress for all batches
                 const progressMessages = [
-                    // 15-25%: Initial processing
-                    { range: [15, 25], message: 'Extracting text from files...' },
-                    { range: [25, 35], message: 'Analyzing content structure...' },
-                    { range: [35, 50], message: 'Processing with AI...' },
-                    { range: [50, 65], message: 'Generating LucidNotes content...' },
-                    { range: [65, 75], message: 'Formatting LaTeX document...' },
-                    { range: [75, 85], message: 'Optimizing layout and structure...' },
-                    { range: [85, 92], message: 'Finalizing document formatting...' },
-                    { range: [92, 97], message: 'Applying final touches...' },
-                    { range: [97, 99], message: 'Almost complete...' }
+                    'Extracting text from files...',
+                    'Analyzing content structure...',
+                    'Processing with AI...',
+                    'Generating cheatsheet content...',
+                    'Formatting LaTeX document...',
+                    'Almost there...'
                 ];
-                
-                const startTime = Date.now();
-                
-                // Calculate interval based on batch size - slower for more realistic progress
-                const baseInterval = isLargeBatch ? 3000 : 2000; // 2-3 seconds per update
-                
-                // Function to get message based on current progress
-                function getMessageForProgress(progress) {
-                    for (let i = progressMessages.length - 1; i >= 0; i--) {
-                        if (progress >= progressMessages[i].range[0]) {
-                            return progressMessages[i].message;
-                        }
-                    }
-                    return progressMessages[0].message;
-                }
+                let messageIndex = 0;
                 
                 progressInterval = setInterval(() => {
-                    if (!responseReceived) {
-                        const elapsed = (Date.now() - startTime) / 1000; // seconds
-                        
-                        // Continue updating progress until response is received
-                        if (currentProgress < 95) {
-                            // Very slow increments to match actual processing time
-                            let increment;
-                            if (currentProgress < 40) {
-                                // Early stage: faster (15-40%)
-                                increment = isLargeBatch ? 0.3 : 0.5;
-                            } else if (currentProgress < 70) {
-                                // Middle stage: moderate (40-70%)
-                                increment = isLargeBatch ? 0.2 : 0.3;
-                            } else if (currentProgress < 90) {
-                                // Late stage: slow (70-90%)
-                                increment = isLargeBatch ? 0.15 : 0.2;
-                            } else {
-                                // Final stage: very slow (90-95%)
-                                increment = isLargeBatch ? 0.1 : 0.15;
-                            }
-                            
-                            currentProgress += increment;
-                            
-                            // Get message based on current progress percentage
-                            const message = getMessageForProgress(currentProgress);
-                            updateProgress(Math.min(Math.round(currentProgress), 95), message);
-                        } else if (currentProgress < 99) {
-                            // Very slow crawl from 95% to 99% to show it's still working
-                            currentProgress += 0.05;
-                            const message = getMessageForProgress(currentProgress);
-                            updateProgress(Math.min(Math.round(currentProgress), 99), message);
+                    if (currentProgress < 65) {
+                        currentProgress += isLargeBatch ? 0.5 : 1;
+                        const message = progressMessages[Math.min(messageIndex, progressMessages.length - 1)];
+                        updateProgress(Math.round(currentProgress), message);
+                        if (currentProgress % 10 === 0 && messageIndex < progressMessages.length - 1) {
+                            messageIndex++;
                         }
-                        // Don't go above 99% until response is received
                     }
-                }, baseInterval);
+                }, isLargeBatch ? 3000 : 1500);
 
                 // Get token for authorization
                 const authToken = localStorage.getItem('token');
@@ -1368,9 +1240,7 @@
                         body: formData,
                         signal: controller.signal
                     });
-                    // Don't set responseReceived yet - let progress continue until response is fully processed
                 } catch (err) {
-                    responseReceived = true;
                     if (progressInterval) clearInterval(progressInterval);
                     clearTimeout(timeoutId);
                     if (err.name === 'AbortError') {
@@ -1378,11 +1248,10 @@
                     }
                     throw err;
                 }
+                if (progressInterval) clearInterval(progressInterval);
                 clearTimeout(timeoutId);
-                // Don't clear interval yet - let it continue until response is fully processed
 
-                // Don't update progress here - let the interval continue
-                // updateProgress(85, 'Compiling document...');
+                updateProgress(75, 'Compiling document...');
 
                 // Check for authentication errors
                 if (response.status === 401) {
@@ -1401,7 +1270,7 @@
                         sessionStorage.setItem('returnToGenerate', 'true');
                         // Also save form state
                         const formState = {
-                            title: document.getElementById('title')?.value || 'LucidNotes',
+                            title: document.getElementById('title')?.value || 'Cheatsheet',
                             pageMode: document.getElementById('optimalMode')?.checked ? 'optimal' : 'manual',
                             maxPages: document.getElementById('maxPages')?.value || '1'
                         };
@@ -1426,7 +1295,7 @@
 
                 if (!response.ok) {
                     const errorData = await response.json().catch(() => ({ detail: 'Failed to generate cheatsheet' }));
-                    const errorMsg = errorData.detail || 'Failed to generate LucidNotes';
+                    const errorMsg = errorData.detail || 'Failed to generate cheatsheet';
                     
                     // Check if it's a tesseract/OCR error
                     if (errorMsg.includes('Tesseract') || errorMsg.includes('OCR')) {
@@ -1436,27 +1305,23 @@
                     throw new Error(errorMsg);
                 }
 
-                // Don't update progress here - let the interval continue
-                // updateProgress(90, 'Preparing download options...');
+                updateProgress(90, 'Preparing download options...');
 
                 const result = await response.json();
                 sessionId = result.session_id;
 
-                // Clear progress interval and show completion
-                responseReceived = true;
-                if (progressInterval) clearInterval(progressInterval);
                 updateProgress(100, 'Generation complete!');
                 
                 setTimeout(() => {
                     loading.classList.remove('active');
                     downloadOptions.classList.add('active');
-                    showSuccess('LucidNotes generated successfully! Choose a format to download.');
+                    showSuccess('Cheatsheet generated successfully! Choose a format to download.');
                     // Clear stored files after successful generation
                     clearStoredFiles().catch(err => console.error('Error clearing stored files:', err));
                 }, 500);
                 
             } catch (err) {
-                showError(err.message || 'An error occurred while generating LucidNotes');
+                showError(err.message || 'An error occurred while generating the cheatsheet');
                 loading.classList.remove('active');
             } finally {
                 generateBtn.disabled = false;
@@ -1511,33 +1376,7 @@
             });
         }
     </script>
-    <footer style="text-align: center; padding: 2rem 1rem; margin-top: 3rem; color: #666; font-size: 0.9rem; border-top: 1px solid rgba(0,0,0,0.1);">
-        <div style="display: flex; justify-content: center; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 1rem;">
-            <a href="mailto:contact@lucidpie.com" style="color: #666; text-decoration: none; transition: color 0.3s;">Contact Us</a>
-            <a href="/privacy" style="color: #666; text-decoration: none; transition: color 0.3s;">Privacy Policy</a>
-            <a href="/terms" style="color: #666; text-decoration: none; transition: color 0.3s;">Terms of Service</a>
-        </div>
-        <p style="margin: 0; white-space: nowrap;">© 2025 Bentil Intelligent Systems LLC. All rights reserved.</p>
-    </footer>
-    <style>
-        footer a:hover {
-            color: #000 !important;
-        }
-        @media (max-width: 768px) {
-            footer p {
-                font-size: 0.75rem !important;
-            }
-        }
-        @media (max-width: 480px) {
-            footer p {
-                font-size: 0.65rem !important;
-            }
-            footer div {
-                gap: 1rem !important;
-                font-size: 0.85rem !important;
-            }
-        }
-    </style>
+    <div class="page-bottom" style="background: #f5f2ef !important; background-image: none !important;"></div>
 </body>
 </html>
 
