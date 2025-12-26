@@ -55,65 +55,11 @@
             background: #ffffff !important;
         }
         .hamburger-menu {
-            display: none;
-            width: 24px;
-            height: 18px;
-            background: transparent !important;
-            border: none;
-            cursor: pointer;
-            padding: 0;
-            z-index: 1001;
-            position: relative;
+            display: none !important;
         }
-        
-        .hamburger-menu:hover,
-        .hamburger-menu:focus,
-        .hamburger-menu.active {
-            background: transparent !important;
-            outline: none;
-        }
-        
         .hamburger-menu span {
-            position: absolute;
-            left: 0;
-            width: 100%;
-            height: 2px;
-            background: #000000;
-            border-radius: 2px;
-            transition: all 0.3s ease;
-            transform-origin: center;
+            background: #000000 !important;
         }
-        
-        .hamburger-menu span:nth-child(1) {
-            top: 0;
-        }
-        
-        .hamburger-menu span:nth-child(2) {
-            top: 50%;
-            transform: translateY(-50%);
-        }
-        
-        .hamburger-menu span:nth-child(3) {
-            bottom: 0;
-        }
-        
-        .hamburger-menu.active span:nth-child(1) {
-            top: 50%;
-            transform: translateY(-50%) rotate(45deg);
-        }
-        
-        .hamburger-menu.active span:nth-child(2) {
-            opacity: 0;
-            transform: translateY(-50%) scaleX(0);
-        }
-        
-        .hamburger-menu.active span:nth-child(3) {
-            bottom: auto;
-            top: 50%;
-            transform: translateY(-50%) rotate(-45deg);
-        }
-        
-        /* Mobile Navigation */
         @media (max-width: 768px) {
             .profile-container {
                 display: none !important;
@@ -121,34 +67,19 @@
             .profile-container-mobile {
                 display: none !important;
             }
-            /* Default: hamburger on right when logged out */
             .hamburger-menu {
                 display: flex !important;
                 order: 999 !important;
                 margin-left: auto !important;
                 margin-right: 0 !important;
             }
-            /* When logged in: hamburger on left, profile on right */
             .nav-container.logged-in .hamburger-menu {
                 order: 2 !important;
                 margin-right: 0.1rem !important;
                 margin-left: auto !important;
             }
-            .nav-container.logged-in .profile-container-mobile {
-                display: flex !important;
-                visibility: visible !important;
-                order: 3 !important;
-                margin-left: 0.5rem !important;
-                margin-right: 0 !important;
-            }
-            /* Ensure profile circle is visible when logged in */
-            .nav-container.logged-in #profileContainerMobile {
-                display: flex !important;
-                visibility: visible !important;
-            }
-            .nav-container.logged-in #profileCircleMobile {
-                display: flex !important;
-                visibility: visible !important;
+            .hamburger-menu span {
+                background: #000000 !important;
             }
         }
         @media (min-width: 769px) {
