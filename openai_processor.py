@@ -656,6 +656,7 @@ CRITICAL REQUIREMENTS:
    - Use smaller margins (0.75in) and column separation (0.3in) to maximize space
    - Start content directly with \\section{{}} after \\begin{{multicols}}{{2}}
    - Sections will automatically span both columns - use \\subsection{{}} and \\subsubsection{{}} for column-specific content
+   - CRITICAL INDENTATION: Sections must start at the left margin - do NOT add any spaces or indentation before \\section{{}}, \\subsection{{}}, or \\subsubsection{{}} commands
    - CRITICAL COLUMN WIDTH ENFORCEMENT:
      * NO content should exceed \\columnwidth
      * NEVER allow columns to overlap - all content must respect column boundaries
