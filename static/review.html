@@ -113,6 +113,7 @@
             transform: translateY(-50%) rotate(-45deg);
         }
         
+        /* Mobile Navigation */
         @media (max-width: 768px) {
             .profile-container {
                 display: none !important;
@@ -120,12 +121,14 @@
             .profile-container-mobile {
                 display: none !important;
             }
+            /* Default: hamburger on right when logged out */
             .hamburger-menu {
                 display: flex !important;
                 order: 999 !important;
                 margin-left: auto !important;
                 margin-right: 0 !important;
             }
+            /* When logged in: hamburger on left, profile on right */
             .nav-container.logged-in .hamburger-menu {
                 order: 2 !important;
                 margin-right: 0.1rem !important;
@@ -146,6 +149,10 @@
             .nav-container.logged-in #profileCircleMobile {
                 display: flex !important;
                 visibility: visible !important;
+            }
+            
+            .nav-container {
+                justify-content: space-between;
             }
         }
         @media (min-width: 769px) {
