@@ -43,7 +43,7 @@
             font-family: 'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         }
         
-        body *:not(.btn):not(.btn *):not(.profile-circle):not(#profileCircle):not(#signupLink):not(#loginLink):not(a#loginLink:hover) {
+        body *:not(.btn):not(.btn *):not(.chat-send-btn):not(#chatSendBtn):not(.profile-circle):not(#profileCircle):not(#signupLink):not(#loginLink):not(a#loginLink:hover) {
             color: #000000 !important;
         }
         
@@ -1226,7 +1226,13 @@
             transition: all 0.2s ease;
         }
         
-        .chat-send-btn:hover {
+        .chat-send-btn,
+        #chatSendBtn {
+            color: #ffffff !important;
+        }
+        
+        .chat-send-btn:hover,
+        #chatSendBtn:hover {
             background: #C2410C;
             color: #ffffff !important;
             transform: translateY(-1px);
@@ -1335,7 +1341,7 @@
                                 <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem;" id="topicChips"></div>
                                 <div style="display: flex; gap: 0.5rem;">
                                     <button class="btn btn-small" onclick="selectAllTopics()" style="width: auto; padding: 0.4rem 0.8rem; font-size: 0.85rem;">Select All</button>
-                                    <button class="btn btn-small" onclick="clearAllTopics()" style="width: auto; padding: 0.4rem 0.8rem; font-size: 0.85rem; background: #666666 !important; border-color: #666666 !important;">Clear All</button>
+                                    <button class="btn btn-small" onclick="clearAllTopics()" style="width: auto; padding: 0.4rem 0.8rem; font-size: 0.85rem; background: #000000 !important; border-color: #000000 !important; color: #ffffff !important;">Clear All</button>
                                 </div>
                             </div>
                         </div>
