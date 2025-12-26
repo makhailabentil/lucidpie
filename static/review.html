@@ -43,7 +43,7 @@
             font-family: 'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         }
         
-        body *:not(.btn):not(.btn *):not(.chat-send-btn):not(#chatSendBtn):not(.hamburger-menu):not(.hamburger-menu *):not(.profile-circle):not(#profileCircle):not(#signupLink):not(#loginLink):not(a#loginLink:hover) {
+        body *:not(.btn):not(.btn *):not(.chat-send-btn):not(#chatSendBtn):not(.profile-circle):not(#profileCircle):not(#signupLink):not(#loginLink):not(a#loginLink:hover) {
             color: #000000 !important;
         }
         
@@ -53,24 +53,6 @@
         
         .navbar, .navbar * {
             background: #ffffff !important;
-        }
-        .hamburger-menu {
-            display: none !important;
-        }
-        .hamburger-menu span {
-            background: #000000 !important;
-        }
-        @media (max-width: 768px) {
-            .hamburger-menu {
-                display: block !important;
-                width: 24px !important;
-                height: 18px !important;
-                position: relative !important;
-                z-index: 1001 !important;
-            }
-            .hamburger-menu span {
-                background: #000000 !important;
-            }
         }
         @media (min-width: 769px) {
             .profile-container-mobile {
@@ -1264,11 +1246,6 @@
             <a href="/" class="nav-logo" style="display: flex; align-items: center;">
                 <span style="font-size: 2rem; font-weight: 700; color: #000000 !important; font-family: 'Lato', sans-serif; letter-spacing: -0.02em;">LucidPie</span>
             </a>
-            <button class="hamburger-menu" id="hamburgerMenu" aria-label="Toggle menu" aria-expanded="false">
-                <span></span>
-                <span></span>
-                <span></span>
-            </button>
             <div class="nav-links" id="navLinks">
                 <a href="/">Home</a>
                 <a href="/about">About</a>
@@ -4140,37 +4117,6 @@
             alert('Review all functionality coming soon!');
         });
 
-        // Hamburger menu toggle
-        const hamburgerMenu = document.getElementById('hamburgerMenu');
-        const navLinks = document.getElementById('navLinks');
-        
-        if (hamburgerMenu && navLinks) {
-            hamburgerMenu.addEventListener('click', function() {
-                hamburgerMenu.classList.toggle('active');
-                navLinks.classList.toggle('active');
-                const isExpanded = hamburgerMenu.classList.contains('active');
-                hamburgerMenu.setAttribute('aria-expanded', isExpanded);
-            });
-            
-            const navLinksItems = navLinks.querySelectorAll('a');
-            navLinksItems.forEach(link => {
-                link.addEventListener('click', function() {
-                    hamburgerMenu.classList.remove('active');
-                    navLinks.classList.remove('active');
-                    hamburgerMenu.setAttribute('aria-expanded', 'false');
-                });
-            });
-            
-            document.addEventListener('click', function(event) {
-                const isClickInsideNav = navLinks.contains(event.target) || hamburgerMenu.contains(event.target);
-                if (!isClickInsideNav && navLinks.classList.contains('active')) {
-                    hamburgerMenu.classList.remove('active');
-                    navLinks.classList.remove('active');
-                    hamburgerMenu.setAttribute('aria-expanded', 'false');
-                }
-            });
-        }
-        
         // Document Modal Functions - Define early and assign to window immediately
         window.toggleDocumentModal = function(event) {
             if (event) {
