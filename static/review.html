@@ -57,9 +57,6 @@
         .hamburger-menu {
             display: none !important;
         }
-        .hamburger-menu span {
-            background: #000000 !important;
-        }
         @media (max-width: 768px) {
             .profile-container {
                 display: none !important;
@@ -68,24 +65,32 @@
                 display: none !important;
             }
             .hamburger-menu {
-                display: flex !important;
+                display: block !important;
+                width: 24px !important;
+                height: 18px !important;
+                position: relative !important;
+                z-index: 1001 !important;
+                flex-shrink: 0 !important;
+            }
+            /* When logged out, hamburger menu goes to the right */
+            .nav-container.logged-out .hamburger-menu,
+            .nav-container:not(.logged-in) .hamburger-menu {
                 order: 999 !important;
                 margin-left: auto !important;
                 margin-right: 0 !important;
             }
+            /* When logged in on mobile: hamburger on left (order 2), profile on right (order 3) */
             .nav-container.logged-in .hamburger-menu {
                 order: 2 !important;
                 margin-right: 0.1rem !important;
                 margin-left: auto !important;
+                flex-shrink: 0 !important;
             }
             .nav-container.logged-in .profile-container-mobile {
                 display: flex !important;
                 order: 3 !important;
                 margin-left: 0.5rem !important;
                 margin-right: 0 !important;
-            }
-            .hamburger-menu span {
-                background: #000000 !important;
             }
         }
         @media (min-width: 769px) {
