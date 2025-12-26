@@ -141,6 +141,15 @@
                 margin-left: 0.5rem !important;
                 margin-right: 0 !important;
             }
+            /* Ensure profile circle is visible when logged in */
+            .nav-container.logged-in #profileContainerMobile {
+                display: flex !important;
+                visibility: visible !important;
+            }
+            .nav-container.logged-in #profileCircleMobile {
+                display: flex !important;
+                visibility: visible !important;
+            }
         }
         @media (min-width: 769px) {
             .profile-container-mobile {
