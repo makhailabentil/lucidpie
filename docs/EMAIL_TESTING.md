@@ -11,7 +11,7 @@ curl -X GET "https://www.lucidpie.com/api/admin/test-emails?test_email=your-emai
   -H "Authorization: Bearer YOUR_ADMIN_TOKEN"
 ```
 
-This will send all 9 email types:
+This will send 9 email types (Login Notification Email is not included as it requires an actual login):
 1. Welcome Email
 2. Password Reset Email
 3. Email Verification Email
@@ -21,6 +21,8 @@ This will send all 9 email types:
 7. Upgrade Confirmation Email
 8. Subscription Cancelled Email
 9. Inactive User Reminder Email
+
+**Note:** Login Notification Email (10th email type) must be tested manually by logging in, as it requires an actual authentication event.
 
 ## Individual Email Testing
 
@@ -149,6 +151,23 @@ curl -X POST "https://www.lucidpie.com/api/admin/send-inactive-reminders?days_th
 
 ---
 
+### 10. Login Notification Email
+**Trigger:** User logs into their account (sent automatically on login)
+
+**Test:**
+1. Log in to your account at https://www.lucidpie.com/login
+2. Check email inbox for login notification
+
+**Expected:** Security notification email with login details including:
+- Login time (formatted)
+- Location (if IP geolocation is available)
+- Security notice with instructions if login wasn't authorized
+- Link to dashboard
+
+**Note:** This email is sent automatically on every login to help users monitor account security. It includes IP-based location detection when available.
+
+---
+
 ## Testing Checklist
 
 - [ ] Welcome email sent on signup
@@ -160,6 +179,7 @@ curl -X POST "https://www.lucidpie.com/api/admin/send-inactive-reminders?days_th
 - [ ] Upgrade confirmation email sent after payment
 - [ ] Subscription cancelled email sent after cancellation
 - [ ] Inactive user reminder email (test via admin endpoint)
+- [ ] Login notification email sent on login
 - [ ] All emails render correctly on mobile
 - [ ] All links in emails work correctly
 - [ ] Plain text versions are readable
