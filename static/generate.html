@@ -1334,7 +1334,7 @@
                 }
 
                 if (!response.ok) {
-                    const errorData = await response.json().catch(() => ({ detail: 'Failed to generate cheatsheet' }));
+                    const errorData = await response.json().catch(() => ({ detail: 'Failed to generate LucidNotes' }));
                     const errorMsg = errorData.detail || 'Failed to generate LucidNotes';
                     
                     // Check if it's a tesseract/OCR error
