@@ -1375,12 +1375,59 @@
             }
         }
         
+        // Sidebar resize functionality
+        function initializeSidebarResize() {
+            const sidebar = document.getElementById('sidebar');
+            const resizeHandle = document.getElementById('sidebarResizeHandle');
+            
+            if (!sidebar || !resizeHandle) return;
+            
+            let isResizing = false;
+            let startX = 0;
+            let startWidth = 0;
+            
+            resizeHandle.addEventListener('mousedown', (e) => {
+                isResizing = true;
+                startX = e.clientX;
+                startWidth = sidebar.offsetWidth;
+                resizeHandle.classList.add('resizing');
+                document.body.style.cursor = 'col-resize';
+                document.body.style.userSelect = 'none';
+                e.preventDefault();
+            });
+            
+            document.addEventListener('mousemove', (e) => {
+                if (!isResizing) return;
+                
+                const diff = e.clientX - startX;
+                const newWidth = startWidth + diff;
+                const minWidth = 200;
+                const maxWidth = 600;
+                
+                if (newWidth >= minWidth && newWidth <= maxWidth) {
+                    sidebar.style.width = newWidth + 'px';
+                }
+            });
+            
+            document.addEventListener('mouseup', () => {
+                if (isResizing) {
+                    isResizing = false;
+                    resizeHandle.classList.remove('resizing');
+                    document.body.style.cursor = '';
+                    document.body.style.userSelect = '';
+                }
+            });
+        }
+        
         // Initialize on load
         window.addEventListener('DOMContentLoaded', function() {
             checkAuth();
             
             // Initialize file upload handlers
             initializeFileUpload();
+            
+            // Initialize sidebar resize
+            initializeSidebarResize();
             
             const urlParams = new URLSearchParams(window.location.search);
             const sessionParam = urlParams.get('session');
