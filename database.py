@@ -207,6 +207,25 @@ def get_generation_by_session_id(user_id: str, session_id: str) -> Optional[Dict
     
     return None
 
+def update_generation(user_id: str, session_id: str, updates: Dict) -> bool:
+    """Update a generation record."""
+    with _generations_lock:
+        generations = load_generations()
+        
+        if user_id not in generations:
+            return False
+        
+        user_generations = generations[user_id]
+        for i, gen in enumerate(user_generations):
+            if gen.get("session_id") == session_id:
+                # Update the generation
+                user_generations[i].update(updates)
+                user_generations[i]["updated_at"] = datetime.utcnow().isoformat()
+                save_generations(generations)
+                return True
+        
+        return False
+
 
 def delete_generation(user_id: str, generation_id: str) -> bool:
     """Delete a generation."""
@@ -1122,5 +1141,4 @@ def award_coins_for_activity(user_id: str, activity_type: str, performance: Opti
         update_user_coins(user_id, amount, f"Activity: {activity_type}")
     
     return amount
-
 

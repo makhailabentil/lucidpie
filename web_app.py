@@ -19,7 +19,7 @@ import uvicorn
 
 from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Query, Depends, Header, Request
 from fastapi.requests import Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -45,7 +45,7 @@ mark_reset_token_used = auth.mark_reset_token_used
 update_user_password = auth.update_user_password
 get_user_subscription_tier = auth.get_user_subscription_tier
 has_feature_access = auth.has_feature_access
-from lucidpie.database import create_generation, get_user_generations, get_generation_by_session_id
+from lucidpie.database import create_generation, get_user_generations, get_generation_by_session_id, update_generation
 from lucidpie.payments import get_pricing_plans, create_paypal_order, process_payment
 # Import academic_resources_service - try multiple methods for compatibility
 # If import fails, create a dummy class so the app can still start
@@ -398,6 +398,24 @@ async def review_page():
         html_content = html_path.read_text(encoding="utf-8")
     else:
         html_content = "<html><body><h1>Error: review.html not found</h1></body></html>"
+    return HTMLResponse(
+        content=html_content,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0"
+        }
+    )
+
+@app.get("/editor")
+async def editor_page():
+    """Serve the editor page."""
+    # ALWAYS read file directly - never use cache
+    html_path = _static_dir / "editor.html"
+    if html_path.exists():
+        html_content = html_path.read_text(encoding="utf-8")
+    else:
+        html_content = "<html><body><h1>Error: editor.html not found</h1></body></html>"
     return HTMLResponse(
         content=html_content,
         headers={
@@ -3315,6 +3333,307 @@ async def generate_game(
         print(f"Error generating game: {str(e)}")
         print(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"Error generating game: {str(e)}")
+
+
+@app.post("/api/editor/generate-stream")
+async def start_editor_generation(
+    request: Request,
+    authorization: Optional[str] = Header(None)
+):
+    """Start streaming generation for the editor."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    # Check and use credit
+    if not use_credit(user_id):
+        raise HTTPException(
+            status_code=402,
+            detail="Insufficient credits. Please purchase more credits."
+        )
+    
+    try:
+        body = await request.json()
+        file_ids = body.get("file_ids", [])
+        title = body.get("title", "LucidNotes")
+        
+        # Create session ID
+        session_id = str(uuid.uuid4())
+        
+        # Store generation metadata (will be updated as content streams)
+        create_generation(
+            user_id=user_id,
+            title=title,
+            files=file_ids,
+            max_pages=10,  # Default for editor
+            output_file="",  # Will be set when complete
+            session_id=session_id,
+            is_optimal=True,
+            latex_content="",  # Will be streamed
+            file_metadata=[]
+        )
+        
+        return JSONResponse({
+            "session_id": session_id,
+            "status": "started"
+        })
+        
+    except Exception as e:
+        import traceback
+        print(f"Error starting editor generation: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
+
+
+@app.get("/api/editor/stream/{session_id}")
+async def stream_editor_generation(
+    session_id: str,
+    token: Optional[str] = Query(None),
+    authorization: Optional[str] = Header(None)
+):
+    """Stream AI-generated content for the editor using Server-Sent Events."""
+    # Get token from query param or header
+    auth_token = token or (authorization.replace("Bearer ", "") if authorization and authorization.startswith("Bearer ") else None)
+    
+    if not auth_token:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    payload = verify_token(auth_token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    # Verify session belongs to user
+    generation = get_generation_by_session_id(user_id, session_id)
+    if not generation:
+        raise HTTPException(status_code=404, detail="Session not found")
+    
+    async def generate_stream():
+        try:
+            from lucidpie.openai_processor import OpenAIProcessor
+            processor = OpenAIProcessor()
+            
+            # Get file paths from generation
+            files = generation.get("files", [])
+            if not files:
+                yield f"data: {json.dumps({'type': 'error', 'message': 'No files found'})}\n\n"
+                return
+            
+            # Convert relative paths to absolute
+            absolute_file_paths = []
+            for file_path in files:
+                if Path(file_path).is_absolute():
+                    absolute_file_paths.append(file_path)
+                else:
+                    absolute_path = DB_DIR / file_path
+                    if absolute_path.exists():
+                        absolute_file_paths.append(str(absolute_path))
+            
+            if not absolute_file_paths:
+                yield f"data: {json.dumps({'type': 'error', 'message': 'Files not found'})}\n\n"
+                return
+            
+            # Parse files
+            parsed_contents = []
+            for file_path in absolute_file_paths:
+                try:
+                    parsed = processor.parse_file(file_path)
+                    if parsed.get('text') or parsed.get('sections'):
+                        parsed_contents.append(parsed)
+                except Exception as e:
+                    print(f"Error parsing {file_path}: {e}")
+                    continue
+            
+            if not parsed_contents:
+                yield f"data: {json.dumps({'type': 'error', 'message': 'No content extracted from files'})}\n\n"
+                return
+            
+            # Generate content with streaming
+            title = generation.get("title", "LucidNotes")
+            max_pages = generation.get("max_pages", 10)
+            
+            # Use OpenAI to generate with streaming
+            if processor.client:
+                # For now, generate in chunks and stream
+                # In a real implementation, you'd use OpenAI's streaming API
+                latex_doc = processor.process_and_generate_cheatsheet(
+                    parsed_contents,
+                    title,
+                    max_pages,
+                    include_toc=False
+                )
+                
+                # Stream content in chunks
+                chunk_size = 100  # Characters per chunk
+                accumulated = ""
+                
+                for i in range(0, len(latex_doc), chunk_size):
+                    chunk = latex_doc[i:i + chunk_size]
+                    accumulated += chunk
+                    
+                    # Convert LaTeX to plain text for editor (simplified)
+                    # Remove LaTeX commands for display
+                    text_chunk = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', chunk)
+                    text_chunk = re.sub(r'\{|\}', '', text_chunk)
+                    
+                    if text_chunk.strip():
+                        yield f"data: {json.dumps({'type': 'chunk', 'content': text_chunk})}\n\n"
+                        await asyncio.sleep(0.05)  # Small delay for streaming effect
+                
+                # Send completion
+                # Convert full LaTeX to HTML for editor
+                final_text = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', latex_doc)
+                final_text = re.sub(r'\\begin\{[^\}]+\}.*?\\end\{[^\}]+\}', '', final_text, flags=re.DOTALL)
+                final_text = re.sub(r'\{|\}', '', final_text)
+                final_text = re.sub(r'\s+', ' ', final_text).strip()
+                
+                # Convert to HTML paragraphs
+                paragraphs = [p.strip() for p in final_text.split('\n\n') if p.strip()]
+                html_content = '\n'.join([f'<p>{p}</p>' for p in paragraphs])
+                
+                yield f"data: {json.dumps({'type': 'complete', 'content': html_content, 'latex': latex_doc})}\n\n"
+                
+                # Update generation record
+                output_file = OUTPUT_DIR / f"{session_id}.tex"
+                output_file.parent.mkdir(parents=True, exist_ok=True)
+                with open(output_file, 'w', encoding='utf-8') as f:
+                    f.write(latex_doc)
+                
+                # Update database
+                update_generation(user_id, session_id, {
+                    "latex_content": latex_doc,
+                    "output_file": str(output_file)
+                })
+            else:
+                yield f"data: {json.dumps({'type': 'error', 'message': 'AI processor not available'})}\n\n"
+                
+        except Exception as e:
+            import traceback
+            print(f"Error in stream: {str(e)}")
+            print(traceback.format_exc())
+            yield f"data: {json.dumps({'type': 'error', 'message': str(e)})}\n\n"
+    
+    return StreamingResponse(
+        generate_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no"
+        }
+    )
+
+
+@app.post("/api/editor/save")
+async def save_editor_content(
+    request: Request,
+    authorization: Optional[str] = Header(None)
+):
+    """Save editor content."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    try:
+        body = await request.json()
+        session_id = body.get("session_id")
+        content = body.get("content", "")
+        text = body.get("text", "")
+        
+        if not session_id:
+            # Create new session
+            session_id = str(uuid.uuid4())
+            create_generation(
+                user_id=user_id,
+                title="LucidNotes",
+                files=[],
+                max_pages=1,
+                output_file="",
+                session_id=session_id,
+                is_optimal=False,
+                latex_content=content,
+                file_metadata=[]
+            )
+        else:
+            # Update existing session
+            update_generation(user_id, session_id, {
+                "latex_content": content
+            })
+        
+        return JSONResponse({
+            "session_id": session_id,
+            "status": "saved"
+        })
+        
+    except Exception as e:
+        import traceback
+        print(f"Error saving editor content: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
+
+
+@app.get("/api/editor/load/{session_id}")
+async def load_editor_session(
+    session_id: str,
+    authorization: Optional[str] = Header(None)
+):
+    """Load editor session content."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    try:
+        generation = get_generation_by_session_id(user_id, session_id)
+        if not generation:
+            raise HTTPException(status_code=404, detail="Session not found")
+        
+        content = generation.get("latex_content", "")
+        
+        # If content is LaTeX, convert to HTML for editor
+        if content and content.startswith("\\"):
+            # Simple LaTeX to HTML conversion
+            html_content = re.sub(r'\\section\{([^\}]+)\}', r'<h1>\1</h1>', content)
+            html_content = re.sub(r'\\subsection\{([^\}]+)\}', r'<h2>\1</h2>', html_content)
+            html_content = re.sub(r'\\textbf\{([^\}]+)\}', r'<strong>\1</strong>', html_content)
+            html_content = re.sub(r'\\textit\{([^\}]+)\}', r'<em>\1</em>', html_content)
+            html_content = re.sub(r'\\begin\{itemize\}.*?\\end\{itemize\}', '', html_content, flags=re.DOTALL)
+            html_content = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', html_content)
+            html_content = re.sub(r'\{|\}', '', html_content)
+            paragraphs = [p.strip() for p in html_content.split('\n\n') if p.strip()]
+            content = '\n'.join([f'<p>{p}</p>' for p in paragraphs])
+        
+        return JSONResponse({
+            "session_id": session_id,
+            "content": content,
+            "title": generation.get("title", "LucidNotes")
+        })
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error loading editor session: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
 
 
 @app.post("/api/review/enhance-flashcards")
