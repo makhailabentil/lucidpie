@@ -267,7 +267,16 @@
             border-top: 1px solid #e0e0e0;
             padding: 1rem;
             background: #ffffff;
-            margin-top: -1px; /* Align with editor-header border */
+            position: relative;
+        }
+        
+        /* Align chat border with editor header border */
+        .chat-panel {
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            min-height: 0;
+            margin-top: calc(1rem * 2 + 1.5rem + 0.5rem - 1rem); /* Match editor-header height minus sidebar-content padding-top */
         }
         
         .chat-input-wrapper {
