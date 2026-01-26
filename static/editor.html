@@ -9,8 +9,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
     <title>LucidNotes Editor - Live AI Writing</title>
     <link rel="stylesheet" href="/static/styles.css">
-    <!-- Quill Rich Text Editor -->
-    <link href="https://cdn.jsdelivr.net/npm/quill@1.3.6/dist/quill.snow.css" rel="stylesheet">
+    <!-- Marked.js for Markdown rendering -->
+    <script src="https://cdn.jsdelivr.net/npm/marked@9.1.6/marked.min.js"></script>
     <style>
         body {
             margin: 0;
@@ -519,6 +519,9 @@
             max-width: 900px;
             margin: 0 auto;
             padding: 3rem 2rem;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', sans-serif;
+            line-height: 1.6;
+            color: #333;
         }
         
         #editor {
@@ -528,16 +531,96 @@
             color: #000000;
         }
         
-        .ql-editor {
-            min-height: 500px;
-            font-family: 'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-            padding: 0;
+        .editor-content h1 {
+            font-size: 2rem;
+            font-weight: 700;
+            margin: 1.5rem 0 1rem 0;
+            color: #000;
+            border-bottom: 2px solid #e0e0e0;
+            padding-bottom: 0.5rem;
         }
         
-        .ql-editor.ql-blank::before {
-            color: #999;
-            font-style: normal;
+        .editor-content h2 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin: 1.25rem 0 0.75rem 0;
+            color: #000;
         }
+        
+        .editor-content h3 {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin: 1rem 0 0.5rem 0;
+            color: #000;
+        }
+        
+        .editor-content p {
+            margin: 0.75rem 0;
+            line-height: 1.7;
+        }
+        
+        .editor-content ul, .editor-content ol {
+            margin: 0.75rem 0;
+            padding-left: 2rem;
+        }
+        
+        .editor-content li {
+            margin: 0.5rem 0;
+        }
+        
+        .editor-content code {
+            background: #f5f5f5;
+            padding: 0.2rem 0.4rem;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+        }
+        
+        .editor-content pre {
+            background: #f5f5f5;
+            padding: 1rem;
+            border-radius: 6px;
+            overflow-x: auto;
+            margin: 1rem 0;
+        }
+        
+        .editor-content blockquote {
+            border-left: 4px solid #000;
+            padding-left: 1rem;
+            margin: 1rem 0;
+            color: #666;
+            font-style: italic;
+        }
+        
+        .editor-content strong {
+            font-weight: 700;
+            color: #000;
+        }
+        
+        .editor-content em {
+            font-style: italic;
+        }
+        
+        .placeholder-text {
+            color: #999;
+            font-style: italic;
+        }
+        
+        /* Typing indicator */
+        .typing-indicator {
+            display: inline-block;
+            width: 8px;
+            height: 1.2em;
+            background: #000;
+            margin-left: 2px;
+            animation: blink 1s infinite;
+        }
+        
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0; }
+        }
+        
         
         /* Responsive */
         @media (max-width: 1024px) {
@@ -715,23 +798,64 @@
         </div>
     </div>
     
-    <script src="https://cdn.jsdelivr.net/npm/quill@1.3.6/dist/quill.js"></script>
     <script src="/static/auth.js"></script>
     <script src="/static/app.js"></script>
     <script>
-        // Initialize Quill editor
-        const quill = new Quill('#editor', {
-            theme: 'snow',
-            modules: {
-                toolbar: false
-            },
-            placeholder: 'Start typing or upload documents to generate notes with AI...'
-        });
-        
+        // Markdown content state
+        let markdownContent = '';
+        let isStreaming = false;
+        let streamingTimeout = null;
         let sessionId = null;
         let isGenerating = false;
         let uploadedFiles = [];
         let eventSource = null;
+        
+        // Initialize markdown renderer
+        if (typeof marked !== 'undefined') {
+            marked.setOptions({
+                breaks: true,
+                gfm: true
+            });
+        }
+        
+        // Update markdown preview
+        function updateMarkdownPreview() {
+            const editorContent = document.getElementById('editor');
+            if (typeof marked !== 'undefined' && markdownContent) {
+                editorContent.innerHTML = marked.parse(markdownContent);
+            } else {
+                editorContent.innerHTML = markdownContent || '<p class="placeholder-text">Start typing or upload documents to generate notes with AI...</p>';
+            }
+            
+            // Auto-scroll to bottom
+            editorContent.scrollTop = editorContent.scrollHeight;
+        }
+        
+        // Real-time typing effect for AI streaming
+        function appendMarkdownChunk(chunk) {
+            markdownContent += chunk;
+            
+            // Clear any pending update
+            if (streamingTimeout) {
+                clearTimeout(streamingTimeout);
+            }
+            
+            // Debounce updates for smooth typing effect
+            streamingTimeout = setTimeout(() => {
+                updateMarkdownPreview();
+            }, 50); // Update every 50ms for smooth typing
+        }
+        
+        // Start real-time streaming with typing effect
+        function streamMarkdownChunk(chunk) {
+            if (!isStreaming) {
+                isStreaming = true;
+                markdownContent = '';
+            }
+            
+            // Add chunk with typing effect
+            appendMarkdownChunk(chunk);
+        }
         
         // Attach menu toggle
         function toggleAttachMenu() {
@@ -952,9 +1076,13 @@
                 // Update empty state
                 updateChatEmptyState();
                 
-                // Start generating/updating notes
-                if (data.update_notes) {
-                    updateNotesFromDocument(data.content);
+                // Start generating/updating notes with real-time streaming
+                if (data.update_notes && data.content) {
+                    // Stream the content with typing effect
+                    streamMarkdownContent(data.content);
+                } else if (sessionId) {
+                    // Start streaming generation
+                    startStreamingGeneration(sessionId);
                 }
                 
             } catch (error) {
@@ -967,11 +1095,11 @@
         }
         
         function updateNotesFromDocument(content) {
-            // Append new content to editor
-            const currentContent = quill.getText();
-            const newContent = '\n\n' + content;
-            quill.insertText(quill.getLength() - 1, newContent);
-            updateWordCount();
+            // Append new content to markdown with streaming effect
+            if (content) {
+                const newContent = '\n\n' + content;
+                streamMarkdownContent(markdownContent + newContent);
+            }
         }
         
         // Chat functionality
@@ -1031,7 +1159,7 @@
                 
                 // If AI suggests updating notes
                 if (data.update_notes && data.content) {
-                    updateNotesFromDocument(data.content);
+                    streamMarkdownContent(data.content);
                 }
                 
             } catch (error) {
@@ -1073,37 +1201,111 @@
             statusText.textContent = text;
         }
         
-        function updateWordCount() {
-            const text = quill.getText();
-            const words = text.trim().split(/\s+/).filter(word => word.length > 0);
-            // Word count can be displayed in status if needed
+        // Stream markdown content with typing effect
+        function streamMarkdownContent(content) {
+            if (!content) return;
+            
+            isStreaming = true;
+            markdownContent = '';
+            updateStatus('generating', 'AI is writing notes...');
+            
+            // Clear editor
+            const editor = document.getElementById('editor');
+            editor.innerHTML = '<span class="typing-indicator"></span>';
+            
+            // Stream character by character for typing effect
+            let index = 0;
+            const streamInterval = setInterval(() => {
+                if (index < content.length) {
+                    const chunk = content[index];
+                    markdownContent += chunk;
+                    
+                    // Update preview every few characters for performance
+                    if (index % 10 === 0 || index === content.length - 1) {
+                        updateMarkdownPreview();
+                    }
+                    
+                    index++;
+                } else {
+                    clearInterval(streamInterval);
+                    isStreaming = false;
+                    updateMarkdownPreview();
+                    updateStatus('idle', 'Ready');
+                    showProcessing(false);
+                }
+            }, 20); // 20ms per character = ~50 chars/sec typing speed
         }
         
-        function formatText(format) {
-            const range = quill.getSelection();
-            if (range) {
-                quill.formatText(range.index, range.length, format, true);
-            }
-        }
-        
-        function insertHeading(level) {
-            const range = quill.getSelection();
-            if (range) {
-                quill.formatLine(range.index, range.length, 'header', level);
-            }
-        }
-        
-        function insertList(type) {
-            const range = quill.getSelection();
-            if (range) {
-                quill.formatLine(range.index, range.length, 'list', type === 'bullet' ? 'bullet' : 'ordered');
-            }
+        // Start streaming generation from server
+        function startStreamingGeneration(sessionId) {
+            const token = localStorage.getItem('token');
+            if (!token || !sessionId) return;
+            
+            isStreaming = true;
+            isGenerating = true;
+            markdownContent = '';
+            updateStatus('generating', 'AI is writing notes...');
+            showProcessing(true);
+            
+            // Clear editor and show typing indicator
+            const editor = document.getElementById('editor');
+            editor.innerHTML = '<span class="typing-indicator"></span>';
+            
+            // Connect to SSE stream
+            const streamUrl = `/api/editor/stream/${sessionId}?token=${encodeURIComponent(token)}`;
+            eventSource = new EventSource(streamUrl);
+            
+            eventSource.onmessage = function(event) {
+                try {
+                    const data = JSON.parse(event.data);
+                    
+                    if (data.type === 'chunk') {
+                        // Append chunk with typing effect
+                        streamMarkdownChunk(data.content);
+                    } else if (data.type === 'complete') {
+                        // Final content
+                        markdownContent = data.content || markdownContent;
+                        updateMarkdownPreview();
+                        isStreaming = false;
+                        isGenerating = false;
+                        updateStatus('idle', 'Ready');
+                        showProcessing(false);
+                        if (eventSource) {
+                            eventSource.close();
+                            eventSource = null;
+                        }
+                    } else if (data.type === 'error') {
+                        console.error('Streaming error:', data.message);
+                        isStreaming = false;
+                        isGenerating = false;
+                        updateStatus('idle', 'Error');
+                        showProcessing(false);
+                        if (eventSource) {
+                            eventSource.close();
+                            eventSource = null;
+                        }
+                    }
+                } catch (error) {
+                    console.error('Error parsing stream data:', error);
+                }
+            };
+            
+            eventSource.onerror = function(error) {
+                console.error('SSE error:', error);
+                isStreaming = false;
+                isGenerating = false;
+                updateStatus('idle', 'Connection error');
+                showProcessing(false);
+                if (eventSource) {
+                    eventSource.close();
+                    eventSource = null;
+                }
+            };
         }
         
         async function saveNotes() {
-            const content = quill.root.innerHTML;
-            const text = quill.getText();
             const title = document.getElementById('editorTitle').value;
+            const content = markdownContent;
             
             if (!text.trim()) {
                 alert('No content to save');
@@ -1126,8 +1328,8 @@
                     },
                     body: JSON.stringify({
                         session_id: sessionId,
-                        content: content,
-                        text: text,
+                        content: markdownContent,
+                        text: markdownContent,
                         title: title
                     })
                 });
@@ -1176,11 +1378,13 @@
                 
                 if (response.ok) {
                     const data = await response.json();
-                    quill.root.innerHTML = data.content || '';
+                    // Convert HTML to markdown if needed, or use as-is
+                    markdownContent = data.content || '';
+                    updateMarkdownPreview();
                     if (data.title) {
                         document.getElementById('editorTitle').value = data.title;
                     }
-                    updateWordCount();
+                    sessionId = sessionId;
                 }
             } catch (error) {
                 console.error('Error loading session:', error);
