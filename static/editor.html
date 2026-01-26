@@ -242,6 +242,27 @@
             border-top: 1px solid #e0e0e0;
             padding: 1rem;
             background: #ffffff;
+            position: relative;
+        }
+        
+        /* Resize handle for chat window */
+        .chat-resize-handle {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            cursor: row-resize;
+            background: transparent;
+            z-index: 10;
+        }
+        
+        .chat-resize-handle:hover {
+            background: #000000;
+        }
+        
+        .chat-resize-handle.dragging {
+            background: #000000;
         }
         
         .chat-input-wrapper {
