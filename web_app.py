@@ -3567,21 +3567,31 @@ async def process_document(
         session_dir.mkdir(exist_ok=True)
         
         file_path = session_dir / file.filename
+        print(f"[DEBUG] Processing file: {file.filename}, size: {file.size}")
+        
         with open(file_path, "wb") as f:
             shutil.copyfileobj(file.file, f)
+        
+        print(f"[DEBUG] File saved to: {file_path}")
         
         # Process file with AI
         from lucidpie.openai_processor import OpenAIProcessor
         processor = OpenAIProcessor()
         
+        print(f"[DEBUG] Starting file parsing...")
         parsed = processor.parse_file(str(file_path))
         extracted_text = parsed.get('text', '')
         
+        print(f"[DEBUG] Extracted text length: {len(extracted_text) if extracted_text else 0}")
+        
         if not extracted_text:
-            raise HTTPException(status_code=400, detail="Could not extract content from file")
+            error_msg = f"Could not extract content from file. File type: {file.content_type}, Size: {file.size} bytes"
+            print(f"[ERROR] {error_msg}")
+            raise HTTPException(status_code=400, detail=error_msg)
         
         # Generate summary/notes from document
         if processor.client:
+            print(f"[DEBUG] Generating notes with AI...")
             response = processor.client.chat.completions.create(
                 model=processor.model,
                 messages=[

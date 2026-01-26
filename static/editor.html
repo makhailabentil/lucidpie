@@ -1090,6 +1090,8 @@
                 formData.append('file', file);
                 formData.append('session_id', sessionId || '');
                 
+                console.log('[DEBUG] Sending file to process:', file.name, file.size, 'bytes');
+                
                 const response = await fetch('/api/editor/process-document', {
                     method: 'POST',
                     headers: {
@@ -1098,11 +1100,16 @@
                     body: formData
                 });
                 
+                console.log('[DEBUG] Response status:', response.status, response.statusText);
+                
                 if (!response.ok) {
-                    throw new Error('Failed to process document');
+                    const errorData = await response.json().catch(() => ({ detail: 'Unknown error' }));
+                    console.error('[ERROR] Server error:', errorData);
+                    throw new Error(errorData.detail || `Failed to process document: ${response.status} ${response.statusText}`);
                 }
                 
                 const data = await response.json();
+                console.log('[DEBUG] Processing result:', data);
                 sessionId = data.session_id || sessionId;
                 
                 // Add AI message about the document
@@ -1121,8 +1128,11 @@
                 }
                 
             } catch (error) {
-                console.error('Error processing document:', error);
-                addChatMessage('AI', `Sorry, I encountered an error processing "${file.name}". Please try again.`);
+                console.error('[ERROR] Error processing document:', error);
+                console.error('[ERROR] Error details:', error.message, error.stack);
+                const errorMessage = error.message || 'Unknown error occurred';
+                addChatMessage('AI', `Sorry, I encountered an error processing "${file.name}": ${errorMessage}. Please try again.`);
+                alert(`Error processing document: ${errorMessage}`);
             } finally {
                 showProcessing(false);
                 updateStatus('idle', 'Ready');
