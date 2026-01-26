@@ -28,7 +28,7 @@
             margin-top: 0;
         }
         
-        /* Left Sidebar - Documents & Chat */
+        /* Left Sidebar - Documents & Chat Combined */
         .sidebar {
             width: 320px;
             background: #f8f9fa;
@@ -38,48 +38,26 @@
             overflow: hidden;
         }
         
-        .sidebar-tabs {
-            display: flex;
+        .sidebar-header {
+            padding: 1rem;
             border-bottom: 1px solid #e0e0e0;
             background: #ffffff;
-        }
-        
-        .sidebar-tab {
-            flex: 1;
-            padding: 0.75rem 1rem;
-            background: transparent;
-            border: none;
-            border-bottom: 2px solid transparent;
-            cursor: pointer;
-            font-size: 0.9rem;
-            font-weight: 500;
-            color: #666;
-            transition: all 0.2s;
-        }
-        
-        .sidebar-tab.active {
+            font-weight: 600;
+            font-size: 0.95rem;
             color: #000000;
-            border-bottom-color: #000000;
-            background: #f8f9fa;
-        }
-        
-        .sidebar-tab:hover {
-            background: #f5f5f5;
         }
         
         .sidebar-content {
             flex: 1;
             overflow-y: auto;
-            display: none;
-        }
-        
-        .sidebar-content.active {
-            display: block;
+            display: flex;
+            flex-direction: column;
         }
         
         /* Documents Panel */
         .documents-panel {
             padding: 1rem;
+            border-bottom: 1px solid #e0e0e0;
         }
         
         .upload-zone {
@@ -179,13 +157,15 @@
         .chat-panel {
             display: flex;
             flex-direction: column;
-            height: 100%;
+            flex: 1;
+            min-height: 0;
         }
         
         .chat-messages {
             flex: 1;
             overflow-y: auto;
             padding: 1rem;
+            min-height: 200px;
         }
         
         .chat-message {
@@ -549,13 +529,10 @@
     <div class="editor-wrapper">
         <!-- Left Sidebar -->
         <div class="sidebar" id="sidebar">
-            <div class="sidebar-tabs">
-                <button class="sidebar-tab active" onclick="switchTab('documents')">📁 Documents</button>
-                <button class="sidebar-tab" onclick="switchTab('chat')">💬 AI Chat</button>
-            </div>
+            <div class="sidebar-header">📁 Documents & AI Chat</div>
             
-            <!-- Documents Tab -->
-            <div class="sidebar-content active" id="documentsTab">
+            <div class="sidebar-content">
+                <!-- Documents Panel -->
                 <div class="documents-panel">
                     <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
                         <div class="upload-zone-icon">📄</div>
@@ -565,10 +542,8 @@
                     <input type="file" id="fileInput" multiple accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg,.txt,.md" style="display: none;">
                     <div class="documents-list" id="documentsList"></div>
                 </div>
-            </div>
-            
-            <!-- Chat Tab -->
-            <div class="sidebar-content" id="chatTab">
+                
+                <!-- Chat Panel -->
                 <div class="chat-panel">
                     <div class="chat-messages" id="chatMessages">
                         <div class="chat-message">
@@ -651,38 +626,71 @@
         let uploadedFiles = [];
         let eventSource = null;
         
-        // Tab switching
-        function switchTab(tab) {
-            document.querySelectorAll('.sidebar-tab').forEach(t => t.classList.remove('active'));
-            document.querySelectorAll('.sidebar-content').forEach(c => c.classList.remove('active'));
+        // File upload handling - Initialize after DOM is ready
+        function initializeFileUpload() {
+            const uploadZone = document.getElementById('uploadZone');
+            const fileInput = document.getElementById('fileInput');
             
-            event.target.classList.add('active');
-            document.getElementById(tab + 'Tab').classList.add('active');
+            if (!uploadZone || !fileInput) {
+                console.error('Upload elements not found');
+                return;
+            }
+            
+            // Prevent default drag behaviors on the document
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                document.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }, false);
+            });
+            
+            // Highlight drop zone when item is dragged over it
+            uploadZone.addEventListener('dragenter', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                uploadZone.classList.add('dragover');
+            });
+            
+            uploadZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                uploadZone.classList.add('dragover');
+            });
+            
+            uploadZone.addEventListener('dragleave', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                // Only remove dragover if we're leaving the upload zone itself
+                if (!uploadZone.contains(e.relatedTarget)) {
+                    uploadZone.classList.remove('dragover');
+                }
+            });
+            
+            uploadZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                uploadZone.classList.remove('dragover');
+                
+                const files = e.dataTransfer.files;
+                if (files && files.length > 0) {
+                    handleFiles(Array.from(files));
+                }
+            });
+            
+            // Click to upload
+            uploadZone.addEventListener('click', () => {
+                fileInput.click();
+            });
+            
+            // File input change
+            fileInput.addEventListener('change', (e) => {
+                const files = e.target.files;
+                if (files && files.length > 0) {
+                    handleFiles(Array.from(files));
+                }
+                e.target.value = ''; // Reset input
+            });
         }
-        
-        // File upload handling
-        const uploadZone = document.getElementById('uploadZone');
-        const fileInput = document.getElementById('fileInput');
-        
-        uploadZone.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            uploadZone.classList.add('dragover');
-        });
-        
-        uploadZone.addEventListener('dragleave', () => {
-            uploadZone.classList.remove('dragover');
-        });
-        
-        uploadZone.addEventListener('drop', (e) => {
-            e.preventDefault();
-            uploadZone.classList.remove('dragover');
-            handleFiles(Array.from(e.dataTransfer.files));
-        });
-        
-        fileInput.addEventListener('change', (e) => {
-            handleFiles(Array.from(e.target.files));
-            e.target.value = '';
-        });
         
         function handleFiles(files) {
             files.forEach(file => {
@@ -975,6 +983,9 @@
         // Initialize on load
         window.addEventListener('DOMContentLoaded', function() {
             checkAuth();
+            
+            // Initialize file upload handlers
+            initializeFileUpload();
             
             const urlParams = new URLSearchParams(window.location.search);
             const sessionParam = urlParams.get('session');
