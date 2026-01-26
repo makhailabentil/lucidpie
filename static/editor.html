@@ -116,7 +116,7 @@
         /* Documents Panel */
         .documents-panel {
             padding: 1rem;
-            border-bottom: 1px solid #e0e0e0;
+            border-bottom: 3px solid yellow !important; /* DEBUG: Yellow border - this is the line to align */
         }
         
         .documents-list {
@@ -264,19 +264,23 @@
         }
         
         .chat-input-area {
-            border-top: 3px solid red !important; /* DEBUG: Red border - this is the chat input area border */
+            border-top: 1px solid #e0e0e0;
             padding: 1rem;
             background: #ffffff;
             position: relative;
         }
         
-        /* Align chat border with editor header border */
+        /* Align documents-panel border with editor header border */
+        .documents-panel {
+            margin-top: calc(1rem * 2 + 1.5rem + 0.5rem - 1rem - 1rem); /* Align border with editor-header border-bottom */
+        }
+        
+        /* Chat Panel */
         .chat-panel {
             display: flex;
             flex-direction: column;
             flex: 1;
             min-height: 0;
-            margin-top: calc(1rem * 2 + 1.5rem + 0.5rem - 1rem); /* Match editor-header height minus sidebar-content padding-top */
         }
         
         .chat-input-wrapper {
