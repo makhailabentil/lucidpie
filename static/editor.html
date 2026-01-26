@@ -85,13 +85,14 @@
             overflow-y: auto;
             display: flex;
             flex-direction: column;
-            padding-top: 1rem; /* Align with editor-header top padding */
+            padding-top: 0; /* Remove padding to align with editor-header */
         }
         
-        /* Documents Panel */
+        /* Documents Panel - add top border to align with editor-header border */
         .documents-panel {
             padding: 1rem;
             border-bottom: 1px solid #e0e0e0;
+            border-top: 1px solid #e0e0e0; /* Match editor-header border */
         }
         
         .documents-list {
@@ -159,8 +160,23 @@
             display: flex;
             flex-direction: column;
             flex: 1;
-            min-height: 0;
+            min-height: 200px;
+            max-height: 80vh;
             position: relative;
+            transition: max-height 0.3s ease;
+        }
+        
+        .chat-panel.collapsed {
+            max-height: 60px;
+            min-height: 60px;
+        }
+        
+        .chat-panel.collapsed .chat-messages {
+            display: none;
+        }
+        
+        .chat-panel.collapsed .chat-resize-handle {
+            cursor: row-resize;
         }
         
         .chat-messages {
@@ -740,7 +756,8 @@
                 </div>
                 
                 <!-- Chat Panel -->
-                <div class="chat-panel">
+                <div class="chat-panel" id="chatPanel">
+                    <div class="chat-resize-handle" id="chatResizeHandle"></div>
                     <div class="chat-messages empty" id="chatMessages">
                         <div class="chat-drop-hint" id="chatDropHint">
                             Drop files here or click to upload<br>
@@ -1370,12 +1387,65 @@
             }
         }
         
+        // Chat window resize functionality
+        function initializeChatResize() {
+            const resizeHandle = document.getElementById('chatResizeHandle');
+            const chatPanel = document.getElementById('chatPanel');
+            
+            if (!resizeHandle || !chatPanel) return;
+            
+            let isResizing = false;
+            let startY = 0;
+            let startHeight = 0;
+            
+            resizeHandle.addEventListener('mousedown', (e) => {
+                isResizing = true;
+                startY = e.clientY;
+                startHeight = chatPanel.offsetHeight;
+                chatPanel.classList.add('resizing');
+                document.body.style.cursor = 'row-resize';
+                document.body.style.userSelect = 'none';
+                e.preventDefault();
+            });
+            
+            document.addEventListener('mousemove', (e) => {
+                if (!isResizing) return;
+                
+                const deltaY = startY - e.clientY; // Inverted because we're resizing from top
+                const newHeight = startHeight + deltaY;
+                const minHeight = 60; // Minimum height (just input area)
+                const maxHeight = window.innerHeight * 0.8; // Max 80% of viewport
+                
+                if (newHeight >= minHeight && newHeight <= maxHeight) {
+                    chatPanel.style.maxHeight = newHeight + 'px';
+                    chatPanel.style.minHeight = newHeight + 'px';
+                }
+            });
+            
+            document.addEventListener('mouseup', () => {
+                if (isResizing) {
+                    isResizing = false;
+                    chatPanel.classList.remove('resizing');
+                    document.body.style.cursor = '';
+                    document.body.style.userSelect = '';
+                }
+            });
+            
+            // Double-click to collapse/expand
+            resizeHandle.addEventListener('dblclick', () => {
+                chatPanel.classList.toggle('collapsed');
+            });
+        }
+        
         // Initialize on load
         window.addEventListener('DOMContentLoaded', function() {
             checkAuth();
             
             // Initialize file upload handlers
             initializeFileUpload();
+            
+            // Initialize chat resize
+            initializeChatResize();
             
             const urlParams = new URLSearchParams(window.location.search);
             const sessionParam = urlParams.get('session');
