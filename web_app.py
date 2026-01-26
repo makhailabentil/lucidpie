@@ -3470,31 +3470,37 @@ async def stream_editor_generation(
                     include_toc=False
                 )
                 
-                # Stream content in chunks
-                chunk_size = 100  # Characters per chunk
+                # Convert LaTeX to Markdown for editor
+                # Simple conversion: sections to headers, textbf to bold, etc.
+                markdown_doc = latex_doc
+                # Convert LaTeX sections to markdown headers
+                markdown_doc = re.sub(r'\\section\{([^\}]+)\}', r'# \1\n\n', markdown_doc)
+                markdown_doc = re.sub(r'\\subsection\{([^\}]+)\}', r'## \1\n\n', markdown_doc)
+                markdown_doc = re.sub(r'\\subsubsection\{([^\}]+)\}', r'### \1\n\n', markdown_doc)
+                # Convert textbf to bold
+                markdown_doc = re.sub(r'\\textbf\{([^\}]+)\}', r'**\1**', markdown_doc)
+                # Convert textit to italic
+                markdown_doc = re.sub(r'\\textit\{([^\}]+)\}', r'*\1*', markdown_doc)
+                # Remove other LaTeX commands
+                markdown_doc = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', markdown_doc)
+                markdown_doc = re.sub(r'\\begin\{[^\}]+\}.*?\\end\{[^\}]+\}', '', markdown_doc, flags=re.DOTALL)
+                markdown_doc = re.sub(r'\{|\}', '', markdown_doc)
+                markdown_doc = re.sub(r'\n{3,}', '\n\n', markdown_doc)  # Clean up multiple newlines
+                markdown_doc = markdown_doc.strip()
+                
+                # Stream content in chunks for real-time typing effect
+                chunk_size = 50  # Characters per chunk for smoother typing
                 accumulated = ""
                 
-                for i in range(0, len(latex_doc), chunk_size):
-                    chunk = latex_doc[i:i + chunk_size]
+                for i in range(0, len(markdown_doc), chunk_size):
+                    chunk = markdown_doc[i:i + chunk_size]
                     accumulated += chunk
                     
-                    # Convert LaTeX to plain text for editor (simplified)
-                    # Remove LaTeX commands for display
-                    text_chunk = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', chunk)
-                    text_chunk = re.sub(r'\{|\}', '', text_chunk)
-                    
-                    if text_chunk.strip():
-                        yield f"data: {json.dumps({'type': 'chunk', 'content': text_chunk})}\n\n"
-                        await asyncio.sleep(0.05)  # Small delay for streaming effect
+                    if chunk.strip():
+                        yield f"data: {json.dumps({'type': 'chunk', 'content': chunk})}\n\n"
+                        await asyncio.sleep(0.03)  # Small delay for streaming effect (30ms per chunk)
                 
-                # Send completion
-                # Convert full LaTeX to HTML for editor
-                final_text = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', latex_doc)
-                final_text = re.sub(r'\\begin\{[^\}]+\}.*?\\end\{[^\}]+\}', '', final_text, flags=re.DOTALL)
-                final_text = re.sub(r'\{|\}', '', final_text)
-                final_text = re.sub(r'\s+', ' ', final_text).strip()
-                
-                # Convert to HTML paragraphs
+                # Send completion with full markdown
                 paragraphs = [p.strip() for p in final_text.split('\n\n') if p.strip()]
                 html_content = '\n'.join([f'<p>{p}</p>' for p in paragraphs])
                 
