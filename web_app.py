@@ -3647,11 +3647,15 @@ async def process_document(
             "status": "processed"
         })
         
+    except HTTPException:
+        raise
     except Exception as e:
         import traceback
-        print(f"Error processing document: {str(e)}")
-        print(traceback.format_exc())
-        raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
+        error_details = traceback.format_exc()
+        error_msg = f"Error processing document: {str(e)}"
+        print(f"[ERROR] {error_msg}")
+        print(f"[ERROR] Traceback:\n{error_details}")
+        raise HTTPException(status_code=500, detail=f"Error processing document: {str(e)}")
 
 
 @app.post("/api/editor/chat")
