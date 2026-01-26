@@ -3501,10 +3501,7 @@ async def stream_editor_generation(
                         await asyncio.sleep(0.03)  # Small delay for streaming effect (30ms per chunk)
                 
                 # Send completion with full markdown
-                paragraphs = [p.strip() for p in final_text.split('\n\n') if p.strip()]
-                html_content = '\n'.join([f'<p>{p}</p>' for p in paragraphs])
-                
-                yield f"data: {json.dumps({'type': 'complete', 'content': html_content, 'latex': latex_doc})}\n\n"
+                yield f"data: {json.dumps({'type': 'complete', 'content': markdown_doc})}\n\n"
                 
                 # Update generation record
                 output_file = OUTPUT_DIR / f"{session_id}.tex"
