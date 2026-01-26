@@ -758,32 +758,30 @@
                 return;
             }
             
-            // Prevent default drag behaviors on the document
-            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
-                document.addEventListener(eventName, (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                }, false);
-            });
+            let dragCounter = 0;
             
-            // Highlight chat area when item is dragged over it
+            // Prevent default drag behaviors only on the chat area
             chatMessages.addEventListener('dragenter', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                dragCounter++;
                 chatMessages.classList.add('dragover');
             });
             
             chatMessages.addEventListener('dragover', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                // Set dropEffect to show it's a valid drop target
+                e.dataTransfer.dropEffect = 'copy';
                 chatMessages.classList.add('dragover');
             });
             
             chatMessages.addEventListener('dragleave', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                // Only remove dragover if we're leaving the chat messages area
-                if (!chatMessages.contains(e.relatedTarget)) {
+                dragCounter--;
+                // Only remove dragover when we've actually left the element
+                if (dragCounter === 0) {
                     chatMessages.classList.remove('dragover');
                 }
             });
@@ -791,18 +789,38 @@
             chatMessages.addEventListener('drop', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                dragCounter = 0;
                 chatMessages.classList.remove('dragover');
                 
                 const files = e.dataTransfer.files;
                 if (files && files.length > 0) {
+                    console.log('Files dropped:', files.length);
                     handleFiles(Array.from(files));
                 }
             });
+            
+            // Also handle drag events on the entire sidebar for better UX
+            const sidebar = document.getElementById('sidebar');
+            if (sidebar) {
+                sidebar.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                });
+                
+                sidebar.addEventListener('drop', (e) => {
+                    // Only handle if not already handled by chatMessages
+                    if (!chatMessages.contains(e.target)) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                    }
+                });
+            }
             
             // File input change
             fileInput.addEventListener('change', (e) => {
                 const files = e.target.files;
                 if (files && files.length > 0) {
+                    console.log('Files selected:', files.length);
                     handleFiles(Array.from(files));
                 }
                 e.target.value = ''; // Reset input
