@@ -839,11 +839,23 @@
         }
         
         function handleFiles(files) {
+            console.log('handleFiles called with', files.length, 'files');
+            
+            if (!files || files.length === 0) {
+                console.warn('No files provided to handleFiles');
+                return;
+            }
+            
             files.forEach(file => {
-                if (!uploadedFiles.find(f => f.name === file.name && f.size === file.size)) {
+                // Check if file already exists
+                const exists = uploadedFiles.find(f => f.name === file.name && f.size === file.size);
+                if (!exists) {
+                    console.log('Adding file:', file.name, file.size);
                     uploadedFiles.push(file);
                     addDocumentToList(file);
                     processDocument(file);
+                } else {
+                    console.log('File already exists:', file.name);
                 }
             });
         }
