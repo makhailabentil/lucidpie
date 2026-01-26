@@ -264,19 +264,10 @@
         }
         
         .chat-input-area {
-            border-top: 1px solid #e0e0e0;
+            border-top: 3px solid red !important; /* DEBUG: Red border - this is the chat input area border */
             padding: 1rem;
             background: #ffffff;
             position: relative;
-        }
-        
-        /* Position chat input area border to align with editor header border */
-        .chat-panel {
-            display: flex;
-            flex-direction: column;
-            flex: 1;
-            min-height: 0;
-            padding-top: calc(1rem * 2 + 1.5rem + 0.5rem - 1rem); /* Push chat panel down to align borders */
         }
         
         /* Align chat border with editor header border */
@@ -414,7 +405,7 @@
         
         .editor-header {
             padding: 1rem 2rem;
-            border-bottom: 1px solid #e0e0e0;
+            border-bottom: 3px solid blue !important; /* DEBUG: Blue border - this is the editor header border */
             display: flex;
             justify-content: space-between;
             align-items: center;
