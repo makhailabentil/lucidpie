@@ -537,16 +537,7 @@
                 <a href="/login" id="loginLink">Login</a>
                 <a href="/signup" id="signupLink">Sign Up</a>
                 <div class="profile-container" id="profileContainer" style="display: none;">
-                    <div class="profile-circle" id="profileCircle" onclick="toggleProfileDropdown(event)" tabindex="0" role="button" aria-label="User menu" aria-haspopup="true" aria-expanded="false">U</div>
-                    <div class="profile-dropdown" id="profileDropdown">
-                        <div class="profile-dropdown-header">Account</div>
-                        <a href="/dashboard" class="profile-dropdown-item">Dashboard</a>
-                        <a href="/generate" class="profile-dropdown-item">Generate LucidNotes</a>
-                        <a href="#" class="profile-dropdown-item" id="generationHistoryLink">Generation History</a>
-                        <a href="/pricing" class="profile-dropdown-item">Billing & Subscription</a>
-                        <a href="/about" class="profile-dropdown-item">Help & Support</a>
-                        <a href="#" class="profile-dropdown-item logout" onclick="logout(); return false;">Logout</a>
-                    </div>
+                    <a href="/dashboard" class="profile-circle" id="profileCircle" tabindex="0" role="link" aria-label="Dashboard" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">U</a>
                 </div>
             </div>
             <div class="profile-container-mobile" id="profileContainerMobile" style="display: none;">
