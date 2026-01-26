@@ -104,3 +104,8 @@ Upgrade to paid plans for higher limits.
 - [Resend API Reference](https://resend.com/docs/api-reference/emails)
 - [Resend Dashboard](https://resend.com/emails)
 
+
+
+
+
+

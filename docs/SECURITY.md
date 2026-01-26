@@ -137,3 +137,8 @@ The security middleware uses these environment variables:
 - Some inline scripts are allowed (`unsafe-inline`) for compatibility - consider migrating to nonces in the future
 - `unsafe-eval` is allowed for certain JavaScript frameworks - review if this can be removed
 
+
+
+
+
+

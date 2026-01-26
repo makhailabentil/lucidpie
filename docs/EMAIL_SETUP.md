@@ -147,3 +147,8 @@ The password reset email includes:
 
 You can customize the email template in `lucidpie/email_service.py`.
 
+
+
+
+
+
