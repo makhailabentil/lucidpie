@@ -3531,6 +3531,205 @@ async def stream_editor_generation(
     )
 
 
+@app.post("/api/editor/process-document")
+async def process_document(
+    file: UploadFile = File(...),
+    session_id: Optional[str] = Form(None),
+    authorization: Optional[str] = Header(None)
+):
+    """Process a document and update notes."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    # Check and use credit
+    if not use_credit(user_id):
+        raise HTTPException(
+            status_code=402,
+            detail="Insufficient credits. Please purchase more credits."
+        )
+    
+    try:
+        # Save uploaded file
+        if not session_id:
+            session_id = str(uuid.uuid4())
+        
+        session_dir = UPLOAD_DIR / session_id
+        session_dir.mkdir(exist_ok=True)
+        
+        file_path = session_dir / file.filename
+        with open(file_path, "wb") as f:
+            shutil.copyfileobj(file.file, f)
+        
+        # Process file with AI
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        
+        parsed = processor.parse_file(str(file_path))
+        extracted_text = parsed.get('text', '')
+        
+        if not extracted_text:
+            raise HTTPException(status_code=400, detail="Could not extract content from file")
+        
+        # Generate summary/notes from document
+        if processor.client:
+            response = processor.client.chat.completions.create(
+                model=processor.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are an expert at creating comprehensive study notes. Extract key information from documents and format it as clear, well-structured notes."
+                    },
+                    {
+                        "role": "user",
+                        "content": f"Create comprehensive study notes from this document content:\n\n{extracted_text[:8000]}"
+                    }
+                ],
+                max_tokens=2000,
+                temperature=0.3
+            )
+            
+            notes_content = response.choices[0].message.content.strip()
+        else:
+            # Fallback: use extracted text
+            notes_content = extracted_text[:2000]
+        
+        # Update or create generation
+        generation = get_generation_by_session_id(user_id, session_id)
+        if generation:
+            # Update existing
+            files = generation.get("files", [])
+            relative_path = file_path.relative_to(DB_DIR) if file_path.is_relative_to(DB_DIR) else str(file_path)
+            if str(relative_path) not in files:
+                files.append(str(relative_path))
+            
+            update_generation(user_id, session_id, {
+                "files": files
+            })
+        else:
+            # Create new
+            relative_path = file_path.relative_to(DB_DIR) if file_path.is_relative_to(DB_DIR) else str(file_path)
+            create_generation(
+                user_id=user_id,
+                title="LucidNotes",
+                files=[str(relative_path)],
+                max_pages=10,
+                output_file="",
+                session_id=session_id,
+                is_optimal=True,
+                latex_content="",
+                file_metadata=[]
+            )
+        
+        return JSONResponse({
+            "session_id": session_id,
+            "content": notes_content,
+            "update_notes": True,
+            "status": "processed"
+        })
+        
+    except Exception as e:
+        import traceback
+        print(f"Error processing document: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
+
+
+@app.post("/api/editor/chat")
+async def editor_chat(
+    request: Request,
+    authorization: Optional[str] = Header(None)
+):
+    """Chat with AI about documents and notes."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    try:
+        body = await request.json()
+        message = body.get("message", "")
+        session_id = body.get("session_id")
+        
+        if not message:
+            raise HTTPException(status_code=400, detail="Message is required")
+        
+        # Get existing notes if session exists
+        existing_content = ""
+        if session_id:
+            generation = get_generation_by_session_id(user_id, session_id)
+            if generation:
+                existing_content = generation.get("latex_content", "")
+                # Extract text from LaTeX
+                if existing_content:
+                    existing_content = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', existing_content)
+                    existing_content = re.sub(r'\{|\}', '', existing_content)
+                    existing_content = existing_content[:2000]  # Limit context
+        
+        # Process with AI
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        
+        if processor.client:
+            system_prompt = """You are a helpful AI assistant for a note-taking application. Users can ask you questions about their documents or request updates to their notes. Be concise, helpful, and focus on educational content."""
+            
+            user_prompt = f"""User message: {message}
+            
+            {f"Current notes context: {existing_content}" if existing_content else "No existing notes yet."}
+            
+            Please respond helpfully. If the user asks to update or add to notes, provide the new content in a clear, structured format."""
+            
+            response = processor.client.chat.completions.create(
+                model=processor.model,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt}
+                ],
+                max_tokens=1000,
+                temperature=0.7
+            )
+            
+            ai_response = response.choices[0].message.content.strip()
+            
+            # Check if user wants to update notes
+            update_notes = any(keyword in message.lower() for keyword in ['update', 'add', 'include', 'insert', 'modify', 'change'])
+            notes_content = None
+            
+            if update_notes:
+                # Extract structured content for notes
+                notes_content = ai_response  # Simplified - could be enhanced
+            else:
+                notes_content = None
+            
+            return JSONResponse({
+                "response": ai_response,
+                "update_notes": update_notes,
+                "content": notes_content
+            })
+        else:
+            return JSONResponse({
+                "response": "I'm sorry, AI processing is not available at the moment.",
+                "update_notes": False
+            })
+        
+    except Exception as e:
+        import traceback
+        print(f"Error in chat: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
+
+
 @app.post("/api/editor/save")
 async def save_editor_content(
     request: Request,
@@ -3552,13 +3751,14 @@ async def save_editor_content(
         session_id = body.get("session_id")
         content = body.get("content", "")
         text = body.get("text", "")
+        title = body.get("title", "LucidNotes")
         
         if not session_id:
             # Create new session
             session_id = str(uuid.uuid4())
             create_generation(
                 user_id=user_id,
-                title="LucidNotes",
+                title=title,
                 files=[],
                 max_pages=1,
                 output_file="",
@@ -3570,7 +3770,8 @@ async def save_editor_content(
         else:
             # Update existing session
             update_generation(user_id, session_id, {
-                "latex_content": content
+                "latex_content": content,
+                "title": title
             })
         
         return JSONResponse({

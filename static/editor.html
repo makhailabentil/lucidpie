@@ -12,90 +12,354 @@
     <!-- Quill Rich Text Editor -->
     <link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
     <style>
-        * {
-            box-sizing: border-box;
-        }
-        
         body {
             margin: 0;
             padding: 0;
-            font-family: 'Lato', sans-serif;
-            background: #f5f2ef;
+            font-family: 'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #ffffff;
+            overflow: hidden;
+            padding-top: 75px;
+        }
+        
+        /* Editor Layout - Industry Standard (Notion/Google Docs style) */
+        .editor-wrapper {
+            display: flex;
+            height: calc(100vh - 75px);
+            margin-top: 75px;
+        }
+        
+        /* Left Sidebar - Documents & Chat */
+        .sidebar {
+            width: 320px;
+            background: #f8f9fa;
+            border-right: 1px solid #e0e0e0;
+            display: flex;
+            flex-direction: column;
             overflow: hidden;
         }
         
-        .navbar {
-            background: #ffffff;
+        .sidebar-tabs {
+            display: flex;
             border-bottom: 1px solid #e0e0e0;
-            padding: 0.75rem 0;
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            z-index: 1000;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            background: #ffffff;
         }
         
-        .nav-container {
-            max-width: 100%;
-            margin: 0 auto;
-            padding: 0 2rem;
+        .sidebar-tab {
+            flex: 1;
+            padding: 0.75rem 1rem;
+            background: transparent;
+            border: none;
+            border-bottom: 2px solid transparent;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 500;
+            color: #666;
+            transition: all 0.2s;
+        }
+        
+        .sidebar-tab.active {
+            color: #000000;
+            border-bottom-color: #000000;
+            background: #f8f9fa;
+        }
+        
+        .sidebar-tab:hover {
+            background: #f5f5f5;
+        }
+        
+        .sidebar-content {
+            flex: 1;
+            overflow-y: auto;
+            display: none;
+        }
+        
+        .sidebar-content.active {
+            display: block;
+        }
+        
+        /* Documents Panel */
+        .documents-panel {
+            padding: 1rem;
+        }
+        
+        .upload-zone {
+            border: 2px dashed #d0d0d0;
+            border-radius: 8px;
+            padding: 2rem;
+            text-align: center;
+            background: #ffffff;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-bottom: 1rem;
+        }
+        
+        .upload-zone:hover,
+        .upload-zone.dragover {
+            border-color: #000000;
+            background: #f8f9fa;
+        }
+        
+        .upload-zone-icon {
+            font-size: 2.5rem;
+            margin-bottom: 0.5rem;
+        }
+        
+        .upload-zone-text {
+            font-size: 0.9rem;
+            color: #666;
+            margin-bottom: 0.25rem;
+        }
+        
+        .upload-zone-hint {
+            font-size: 0.75rem;
+            color: #999;
+        }
+        
+        .documents-list {
+            margin-top: 1rem;
+        }
+        
+        .document-item {
+            background: #ffffff;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            padding: 0.75rem;
+            margin-bottom: 0.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .document-item:hover {
+            border-color: #000000;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .document-icon {
+            font-size: 1.5rem;
+            flex-shrink: 0;
+        }
+        
+        .document-info {
+            flex: 1;
+            min-width: 0;
+        }
+        
+        .document-name {
+            font-size: 0.85rem;
+            font-weight: 500;
+            color: #000;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        
+        .document-size {
+            font-size: 0.75rem;
+            color: #666;
+        }
+        
+        .document-remove {
+            background: transparent;
+            border: none;
+            color: #999;
+            cursor: pointer;
+            padding: 0.25rem;
+            font-size: 1rem;
+            transition: color 0.2s;
+        }
+        
+        .document-remove:hover {
+            color: #ef4444;
+        }
+        
+        /* Chat Panel */
+        .chat-panel {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+        
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 1rem;
+        }
+        
+        .chat-message {
+            margin-bottom: 1rem;
+            display: flex;
+            gap: 0.75rem;
+        }
+        
+        .chat-message.user {
+            flex-direction: row-reverse;
+        }
+        
+        .chat-avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: #000000;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 600;
+            font-size: 0.85rem;
+            flex-shrink: 0;
+        }
+        
+        .chat-message.user .chat-avatar {
+            background: #3b82f6;
+        }
+        
+        .chat-content {
+            flex: 1;
+            background: #ffffff;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 0.75rem 1rem;
+            font-size: 0.9rem;
+            line-height: 1.5;
+        }
+        
+        .chat-message.user .chat-content {
+            background: #3b82f6;
+            color: #ffffff;
+            border-color: #3b82f6;
+        }
+        
+        .chat-input-area {
+            border-top: 1px solid #e0e0e0;
+            padding: 1rem;
+            background: #ffffff;
+        }
+        
+        .chat-input-wrapper {
+            display: flex;
+            gap: 0.5rem;
+            align-items: flex-end;
+        }
+        
+        .chat-input {
+            flex: 1;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 0.75rem;
+            font-size: 0.9rem;
+            font-family: inherit;
+            resize: none;
+            min-height: 40px;
+            max-height: 120px;
+        }
+        
+        .chat-input:focus {
+            outline: none;
+            border-color: #000000;
+        }
+        
+        .chat-send-btn {
+            background: #000000;
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
+            padding: 0.75rem 1.5rem;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background 0.2s;
+        }
+        
+        .chat-send-btn:hover {
+            background: #333333;
+        }
+        
+        .chat-send-btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        
+        /* Main Editor Area */
+        .main-editor {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: #ffffff;
+            overflow: hidden;
+        }
+        
+        .editor-header {
+            padding: 1rem 2rem;
+            border-bottom: 1px solid #e0e0e0;
             display: flex;
             justify-content: space-between;
             align-items: center;
+            background: #ffffff;
         }
         
-        .nav-logo {
+        .editor-title {
             font-size: 1.5rem;
             font-weight: 700;
             color: #000000;
-            text-decoration: none;
+            border: none;
+            background: transparent;
+            padding: 0.25rem 0.5rem;
+            margin: -0.25rem -0.5rem;
+            width: 100%;
+            max-width: 600px;
         }
         
-        .editor-container {
-            display: flex;
-            height: calc(100vh - 60px);
-            margin-top: 60px;
-            gap: 0;
+        .editor-title:focus {
+            outline: none;
+            background: #f8f9fa;
+            border-radius: 4px;
         }
         
-        .editor-panel {
-            flex: 1;
+        .editor-actions {
             display: flex;
-            flex-direction: column;
-            background: #ffffff;
-            border-right: 1px solid #e0e0e0;
-        }
-        
-        .preview-panel {
-            flex: 1;
-            display: flex;
-            flex-direction: column;
-            background: #fafafa;
-            overflow-y: auto;
-        }
-        
-        .panel-header {
-            padding: 1rem 1.5rem;
-            background: #f8f8f8;
-            border-bottom: 1px solid #e0e0e0;
-            display: flex;
-            justify-content: space-between;
+            gap: 0.5rem;
             align-items: center;
         }
         
-        .panel-title {
-            font-weight: 600;
-            color: #333;
-            font-size: 0.95rem;
+        .action-btn {
+            padding: 0.5rem 1rem;
+            background: #ffffff;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
         }
         
-        .status-indicator {
+        .action-btn:hover {
+            background: #f8f9fa;
+            border-color: #000000;
+        }
+        
+        .action-btn.primary {
+            background: #000000;
+            color: #ffffff;
+            border-color: #000000;
+        }
+        
+        .action-btn.primary:hover {
+            background: #333333;
+        }
+        
+        .status-badge {
             display: flex;
             align-items: center;
             gap: 0.5rem;
             font-size: 0.85rem;
             color: #666;
+            padding: 0.5rem 1rem;
+            background: #f8f9fa;
+            border-radius: 6px;
         }
         
         .status-dot {
@@ -121,324 +385,531 @@
         }
         
         .editor-toolbar {
-            padding: 0.75rem 1rem;
-            background: #ffffff;
+            padding: 0.5rem 2rem;
             border-bottom: 1px solid #e0e0e0;
+            background: #ffffff;
             display: flex;
-            gap: 0.5rem;
+            gap: 0.25rem;
             flex-wrap: wrap;
         }
         
+        .toolbar-group {
+            display: flex;
+            gap: 0.25rem;
+            padding: 0 0.5rem;
+            border-right: 1px solid #e0e0e0;
+        }
+        
+        .toolbar-group:last-child {
+            border-right: none;
+        }
+        
         .toolbar-btn {
-            padding: 0.5rem 1rem;
-            background: #ffffff;
-            border: 1px solid #e0e0e0;
-            border-radius: 6px;
+            padding: 0.5rem;
+            background: transparent;
+            border: none;
+            border-radius: 4px;
             cursor: pointer;
             font-size: 0.9rem;
+            color: #666;
             transition: all 0.2s;
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
         }
         
         .toolbar-btn:hover {
             background: #f5f5f5;
-            border-color: #000000;
+            color: #000000;
         }
         
-        .toolbar-btn.primary {
-            background: #000000;
-            color: #ffffff;
-            border-color: #000000;
+        .toolbar-btn.active {
+            background: #e0e0e0;
+            color: #000000;
         }
         
-        .toolbar-btn.primary:hover {
-            background: #333333;
+        .editor-content-wrapper {
+            flex: 1;
+            overflow-y: auto;
+            position: relative;
         }
         
         .editor-content {
-            flex: 1;
-            overflow-y: auto;
-            padding: 2rem;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 3rem 2rem;
         }
         
         #editor {
             min-height: 100%;
             font-size: 1rem;
-            line-height: 1.6;
-            color: #333;
+            line-height: 1.75;
+            color: #000000;
         }
         
         .ql-editor {
             min-height: 500px;
-            font-family: 'Lato', sans-serif;
+            font-family: 'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            padding: 0;
         }
         
-        .preview-content {
-            flex: 1;
-            padding: 2rem;
-            overflow-y: auto;
+        .ql-editor.ql-blank::before {
+            color: #999;
+            font-style: normal;
         }
         
-        .preview-content h1,
-        .preview-content h2,
-        .preview-content h3 {
-            margin-top: 1.5rem;
-            margin-bottom: 1rem;
-            color: #000000;
-        }
-        
-        .preview-content p {
-            margin-bottom: 1rem;
-            line-height: 1.6;
-        }
-        
-        .preview-content ul,
-        .preview-content ol {
-            margin-bottom: 1rem;
-            padding-left: 2rem;
-        }
-        
-        .ai-streaming {
-            position: relative;
-        }
-        
-        .ai-streaming::after {
-            content: '▊';
-            animation: blink 1s infinite;
-            color: #3b82f6;
-            margin-left: 2px;
-        }
-        
-        @keyframes blink {
-            0%, 50% { opacity: 1; }
-            51%, 100% { opacity: 0; }
-        }
-        
-        .upload-section {
-            padding: 2rem;
-            text-align: center;
-        }
-        
-        .upload-area {
-            border: 3px dashed #e0e0e0;
-            border-radius: 12px;
-            padding: 3rem;
-            background: #fafafa;
-            cursor: pointer;
-            transition: all 0.3s;
-        }
-        
-        .upload-area:hover {
-            border-color: #000000;
-            background: #f5f5f5;
-        }
-        
-        .upload-area.dragover {
-            border-color: #000000;
-            background: #e8e8e8;
-        }
-        
-        .splitter {
-            width: 4px;
-            background: #e0e0e0;
-            cursor: col-resize;
-            position: relative;
-        }
-        
-        .splitter:hover {
-            background: #000000;
-        }
-        
-        .splitter::before {
-            content: '';
-            position: absolute;
-            left: -2px;
-            right: -2px;
-            top: 0;
-            bottom: 0;
-        }
-        
-        .empty-state {
-            text-align: center;
-            padding: 4rem 2rem;
-            color: #666;
-        }
-        
-        .empty-state h2 {
-            margin-bottom: 1rem;
-            color: #333;
-        }
-        
-        .file-list {
-            margin-top: 1rem;
-            text-align: left;
-        }
-        
-        .file-item {
-            background: #f5f5f5;
-            padding: 0.75rem 1rem;
-            border-radius: 6px;
-            margin-bottom: 0.5rem;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-        
-        .file-item .remove-btn {
-            background: #ef4444;
-            color: white;
-            border: none;
-            padding: 0.25rem 0.75rem;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 0.85rem;
-        }
-        
-        .file-item .remove-btn:hover {
-            background: #dc2626;
+        /* Responsive */
+        @media (max-width: 1024px) {
+            .sidebar {
+                width: 280px;
+            }
         }
         
         @media (max-width: 768px) {
-            .editor-container {
-                flex-direction: column;
+            .sidebar {
+                position: absolute;
+                left: -320px;
+                height: 100%;
+                z-index: 100;
+                transition: left 0.3s;
+                box-shadow: 2px 0 8px rgba(0,0,0,0.1);
             }
             
-            .editor-panel,
-            .preview-panel {
-                flex: 1;
-                min-height: 50vh;
+            .sidebar.open {
+                left: 0;
             }
             
-            .splitter {
-                display: none;
+            .editor-content {
+                padding: 2rem 1rem;
             }
+        }
+        
+        .processing-indicator {
+            display: none;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem 1rem;
+            background: #f0f9ff;
+            border: 1px solid #3b82f6;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            color: #1e40af;
+        }
+        
+        .processing-indicator.active {
+            display: flex;
+        }
+        
+        .spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid #3b82f6;
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
         }
     </style>
 </head>
 <body>
+    <!-- Standard Navbar matching other pages -->
     <nav class="navbar">
         <div class="nav-container">
-            <a href="/" class="nav-logo">LucidPie</a>
-            <div style="display: flex; gap: 1rem; align-items: center;">
-                <div class="status-indicator">
-                    <span class="status-dot idle" id="statusDot"></span>
-                    <span id="statusText">Ready</span>
+            <a href="/" class="nav-logo" style="display: flex; align-items: center;">
+                <span style="font-size: 2rem; font-weight: 700; color: #000000 !important; font-family: 'Lato', sans-serif; letter-spacing: -0.02em;">LucidPie</span>
+            </a>
+            <button class="hamburger-menu" id="hamburgerMenu" aria-label="Toggle menu" aria-expanded="false">
+                <span></span>
+                <span></span>
+                <span></span>
+            </button>
+            <div class="nav-links" id="navLinks">
+                <a href="/">Home</a>
+                <a href="/about">About</a>
+                <a href="/pricing">Pricing</a>
+                <a href="/generate">LucidNotes</a>
+                <a href="/editor" class="active">Live Editor</a>
+                <a href="/login" id="loginLink">Login</a>
+                <a href="/signup" id="signupLink">Sign Up</a>
+                <div class="profile-container" id="profileContainer" style="display: none;">
+                    <div class="profile-circle" id="profileCircle" onclick="toggleProfileDropdown(event)" tabindex="0" role="button" aria-label="User menu" aria-haspopup="true" aria-expanded="false">U</div>
+                    <div class="profile-dropdown" id="profileDropdown">
+                        <div class="profile-dropdown-header">Account</div>
+                        <a href="/dashboard" class="profile-dropdown-item">Dashboard</a>
+                        <a href="/generate" class="profile-dropdown-item">Generate LucidNotes</a>
+                        <a href="#" class="profile-dropdown-item" id="generationHistoryLink">Generation History</a>
+                        <a href="/pricing" class="profile-dropdown-item">Billing & Subscription</a>
+                        <a href="/about" class="profile-dropdown-item">Help & Support</a>
+                        <a href="#" class="profile-dropdown-item logout" onclick="logout(); return false;">Logout</a>
+                    </div>
                 </div>
-                <button class="toolbar-btn primary" onclick="saveNotes()">Save</button>
-                <a href="/generate" class="toolbar-btn">Back to Generate</a>
+            </div>
+            <div class="profile-container-mobile" id="profileContainerMobile" style="display: none;">
+                <a href="/dashboard" class="profile-circle" id="profileCircleMobile" tabindex="0" role="link" aria-label="Dashboard" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">U</a>
             </div>
         </div>
     </nav>
     
-    <div class="editor-container">
-        <div class="editor-panel">
-            <div class="panel-header">
-                <div class="panel-title">Editor</div>
-                <div style="font-size: 0.85rem; color: #666;">
-                    <span id="wordCount">0 words</span>
+    <div class="editor-wrapper">
+        <!-- Left Sidebar -->
+        <div class="sidebar" id="sidebar">
+            <div class="sidebar-tabs">
+                <button class="sidebar-tab active" onclick="switchTab('documents')">📁 Documents</button>
+                <button class="sidebar-tab" onclick="switchTab('chat')">💬 AI Chat</button>
+            </div>
+            
+            <!-- Documents Tab -->
+            <div class="sidebar-content active" id="documentsTab">
+                <div class="documents-panel">
+                    <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+                        <div class="upload-zone-icon">📄</div>
+                        <div class="upload-zone-text">Drop files here or click to upload</div>
+                        <div class="upload-zone-hint">PDF, DOCX, PPTX, Images, Text</div>
+                    </div>
+                    <input type="file" id="fileInput" multiple accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg,.txt,.md" style="display: none;">
+                    <div class="documents-list" id="documentsList"></div>
                 </div>
             </div>
-            <div class="editor-toolbar">
-                <button class="toolbar-btn" onclick="formatText('bold')">Bold</button>
-                <button class="toolbar-btn" onclick="formatText('italic')">Italic</button>
-                <button class="toolbar-btn" onclick="formatText('underline')">Underline</button>
-                <div style="width: 1px; background: #e0e0e0; margin: 0 0.5rem;"></div>
-                <button class="toolbar-btn" onclick="insertHeading(1)">H1</button>
-                <button class="toolbar-btn" onclick="insertHeading(2)">H2</button>
-                <button class="toolbar-btn" onclick="insertHeading(3)">H3</button>
-                <div style="width: 1px; background: #e0e0e0; margin: 0 0.5rem;"></div>
-                <button class="toolbar-btn" onclick="insertList('bullet')">• List</button>
-                <button class="toolbar-btn" onclick="insertList('ordered')">1. List</button>
-            </div>
-            <div class="editor-content">
-                <div id="editor"></div>
+            
+            <!-- Chat Tab -->
+            <div class="sidebar-content" id="chatTab">
+                <div class="chat-panel">
+                    <div class="chat-messages" id="chatMessages">
+                        <div class="chat-message">
+                            <div class="chat-avatar">AI</div>
+                            <div class="chat-content">
+                                Hi! I'm your AI assistant. Upload documents and I'll help you create comprehensive notes. You can also ask me questions about your documents or request updates to your notes.
+                            </div>
+                        </div>
+                    </div>
+                    <div class="chat-input-area">
+                        <div class="chat-input-wrapper">
+                            <textarea class="chat-input" id="chatInput" placeholder="Ask me anything about your documents..." rows="1"></textarea>
+                            <button class="chat-send-btn" id="chatSendBtn" onclick="sendChatMessage()">Send</button>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
         
-        <div class="splitter" id="splitter"></div>
-        
-        <div class="preview-panel">
-            <div class="panel-header">
-                <div class="panel-title">Live Preview</div>
+        <!-- Main Editor -->
+        <div class="main-editor">
+            <div class="editor-header">
+                <input type="text" class="editor-title" id="editorTitle" placeholder="Untitled Document" value="LucidNotes">
+                <div class="editor-actions">
+                    <div class="status-badge">
+                        <span class="status-dot idle" id="statusDot"></span>
+                        <span id="statusText">Ready</span>
+                    </div>
+                    <div class="processing-indicator" id="processingIndicator">
+                        <div class="spinner"></div>
+                        <span>Processing document...</span>
+                    </div>
+                    <button class="action-btn primary" onclick="saveNotes()">
+                        <span>💾</span>
+                        <span>Save</span>
+                    </button>
+                </div>
             </div>
-            <div class="preview-content" id="preview">
-                <div class="empty-state">
-                    <h2>Start Writing or Generate Notes</h2>
-                    <p>Upload files to generate notes with AI, or start typing in the editor.</p>
+            
+            <div class="editor-toolbar">
+                <div class="toolbar-group">
+                    <button class="toolbar-btn" onclick="formatText('bold')" title="Bold">B</button>
+                    <button class="toolbar-btn" onclick="formatText('italic')" title="Italic">I</button>
+                    <button class="toolbar-btn" onclick="formatText('underline')" title="Underline">U</button>
+                </div>
+                <div class="toolbar-group">
+                    <button class="toolbar-btn" onclick="insertHeading(1)" title="Heading 1">H1</button>
+                    <button class="toolbar-btn" onclick="insertHeading(2)" title="Heading 2">H2</button>
+                    <button class="toolbar-btn" onclick="insertHeading(3)" title="Heading 3">H3</button>
+                </div>
+                <div class="toolbar-group">
+                    <button class="toolbar-btn" onclick="insertList('bullet')" title="Bullet List">•</button>
+                    <button class="toolbar-btn" onclick="insertList('ordered')" title="Numbered List">1.</button>
+                </div>
+            </div>
+            
+            <div class="editor-content-wrapper">
+                <div class="editor-content">
+                    <div id="editor"></div>
                 </div>
             </div>
         </div>
     </div>
     
-    <!-- Hidden file input -->
-    <input type="file" id="fileInput" multiple accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg,.txt,.md" style="display: none;">
-    
     <script src="https://cdn.quilljs.com/1.3.6/quill.js"></script>
     <script src="/static/auth.js"></script>
+    <script src="/static/app.js"></script>
     <script>
         // Initialize Quill editor
         const quill = new Quill('#editor', {
             theme: 'snow',
             modules: {
-                toolbar: false // We'll use custom toolbar
+                toolbar: false
             },
-            placeholder: 'Start typing or upload files to generate notes with AI...'
+            placeholder: 'Start typing or upload documents to generate notes with AI...'
         });
         
         let sessionId = null;
         let isGenerating = false;
-        let currentContent = '';
+        let uploadedFiles = [];
         let eventSource = null;
         
-        // Update preview in real-time
-        quill.on('text-change', function() {
-            updatePreview();
-            updateWordCount();
+        // Tab switching
+        function switchTab(tab) {
+            document.querySelectorAll('.sidebar-tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.sidebar-content').forEach(c => c.classList.remove('active'));
+            
+            event.target.classList.add('active');
+            document.getElementById(tab + 'Tab').classList.add('active');
+        }
+        
+        // File upload handling
+        const uploadZone = document.getElementById('uploadZone');
+        const fileInput = document.getElementById('fileInput');
+        
+        uploadZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadZone.classList.add('dragover');
         });
         
-        function updatePreview() {
-            const content = quill.root.innerHTML;
-            const preview = document.getElementById('preview');
-            
-            // Convert Quill HTML to readable format
-            const tempDiv = document.createElement('div');
-            tempDiv.innerHTML = content;
-            
-            // Clean and format for preview
-            let previewHTML = '';
-            const nodes = tempDiv.childNodes;
-            
-            nodes.forEach(node => {
-                if (node.nodeType === 1) { // Element node
-                    const tag = node.tagName.toLowerCase();
-                    if (tag === 'h1' || tag === 'h2' || tag === 'h3') {
-                        previewHTML += node.outerHTML;
-                    } else if (tag === 'p') {
-                        previewHTML += node.outerHTML;
-                    } else if (tag === 'ul' || tag === 'ol') {
-                        previewHTML += node.outerHTML;
-                    } else if (tag === 'li') {
-                        previewHTML += node.outerHTML;
-                    } else {
-                        previewHTML += node.outerHTML;
-                    }
-                } else if (node.nodeType === 3) { // Text node
-                    if (node.textContent.trim()) {
-                        previewHTML += `<p>${node.textContent}</p>`;
-                    }
+        uploadZone.addEventListener('dragleave', () => {
+            uploadZone.classList.remove('dragover');
+        });
+        
+        uploadZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadZone.classList.remove('dragover');
+            handleFiles(Array.from(e.dataTransfer.files));
+        });
+        
+        fileInput.addEventListener('change', (e) => {
+            handleFiles(Array.from(e.target.files));
+            e.target.value = '';
+        });
+        
+        function handleFiles(files) {
+            files.forEach(file => {
+                if (!uploadedFiles.find(f => f.name === file.name && f.size === file.size)) {
+                    uploadedFiles.push(file);
+                    addDocumentToList(file);
+                    processDocument(file);
                 }
             });
-            
-            if (!previewHTML.trim()) {
-                previewHTML = '<div class="empty-state"><h2>Start Writing or Generate Notes</h2><p>Upload files to generate notes with AI, or start typing in the editor.</p></div>';
+        }
+        
+        function addDocumentToList(file) {
+            const list = document.getElementById('documentsList');
+            const item = document.createElement('div');
+            item.className = 'document-item';
+            item.innerHTML = `
+                <div class="document-icon">${getFileIcon(file.name)}</div>
+                <div class="document-info">
+                    <div class="document-name">${file.name}</div>
+                    <div class="document-size">${formatFileSize(file.size)}</div>
+                </div>
+                <button class="document-remove" onclick="removeDocument('${file.name}')">×</button>
+            `;
+            list.appendChild(item);
+        }
+        
+        function getFileIcon(filename) {
+            const ext = filename.split('.').pop().toLowerCase();
+            const icons = {
+                'pdf': '📕',
+                'docx': '📘',
+                'pptx': '📊',
+                'png': '🖼️',
+                'jpg': '🖼️',
+                'jpeg': '🖼️',
+                'txt': '📄',
+                'md': '📝'
+            };
+            return icons[ext] || '📄';
+        }
+        
+        function formatFileSize(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+        }
+        
+        function removeDocument(filename) {
+            uploadedFiles = uploadedFiles.filter(f => f.name !== filename);
+            updateDocumentsList();
+        }
+        
+        function updateDocumentsList() {
+            const list = document.getElementById('documentsList');
+            list.innerHTML = '';
+            uploadedFiles.forEach(file => addDocumentToList(file));
+        }
+        
+        async function processDocument(file) {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                alert('Please login to process documents');
+                window.location.href = '/login?return=' + encodeURIComponent('/editor');
+                return;
             }
             
-            preview.innerHTML = previewHTML;
+            showProcessing(true);
+            updateStatus('generating', 'Processing ' + file.name + '...');
+            
+            try {
+                const formData = new FormData();
+                formData.append('file', file);
+                formData.append('session_id', sessionId || '');
+                
+                const response = await fetch('/api/editor/process-document', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formData
+                });
+                
+                if (!response.ok) {
+                    throw new Error('Failed to process document');
+                }
+                
+                const data = await response.json();
+                sessionId = data.session_id || sessionId;
+                
+                // Add AI message about the document
+                addChatMessage('AI', `I've processed "${file.name}". I'll update your notes with the key information from this document.`);
+                
+                // Start generating/updating notes
+                if (data.update_notes) {
+                    updateNotesFromDocument(data.content);
+                }
+                
+            } catch (error) {
+                console.error('Error processing document:', error);
+                addChatMessage('AI', `Sorry, I encountered an error processing "${file.name}". Please try again.`);
+            } finally {
+                showProcessing(false);
+                updateStatus('idle', 'Ready');
+            }
+        }
+        
+        function updateNotesFromDocument(content) {
+            // Append new content to editor
+            const currentContent = quill.getText();
+            const newContent = '\n\n' + content;
+            quill.insertText(quill.getLength() - 1, newContent);
+            updateWordCount();
+        }
+        
+        // Chat functionality
+        const chatInput = document.getElementById('chatInput');
+        const chatSendBtn = document.getElementById('chatSendBtn');
+        
+        chatInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendChatMessage();
+            }
+        });
+        
+        chatInput.addEventListener('input', function() {
+            this.style.height = 'auto';
+            this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+        });
+        
+        async function sendChatMessage() {
+            const message = chatInput.value.trim();
+            if (!message) return;
+            
+            addChatMessage('User', message);
+            chatInput.value = '';
+            chatInput.style.height = 'auto';
+            chatSendBtn.disabled = true;
+            
+            const token = localStorage.getItem('token');
+            if (!token) {
+                alert('Please login to use chat');
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/editor/chat', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        message: message,
+                        session_id: sessionId
+                    })
+                });
+                
+                if (!response.ok) {
+                    throw new Error('Failed to send message');
+                }
+                
+                const data = await response.json();
+                
+                // Stream AI response
+                if (data.response) {
+                    addChatMessage('AI', data.response);
+                }
+                
+                // If AI suggests updating notes
+                if (data.update_notes && data.content) {
+                    updateNotesFromDocument(data.content);
+                }
+                
+            } catch (error) {
+                console.error('Error sending chat message:', error);
+                addChatMessage('AI', 'Sorry, I encountered an error. Please try again.');
+            } finally {
+                chatSendBtn.disabled = false;
+            }
+        }
+        
+        function addChatMessage(sender, message) {
+            const messages = document.getElementById('chatMessages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'chat-message ' + (sender === 'User' ? 'user' : '');
+            messageDiv.innerHTML = `
+                <div class="chat-avatar">${sender === 'User' ? 'U' : 'AI'}</div>
+                <div class="chat-content">${escapeHtml(message)}</div>
+            `;
+            messages.appendChild(messageDiv);
+            messages.scrollTop = messages.scrollHeight;
+        }
+        
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        function showProcessing(show) {
+            document.getElementById('processingIndicator').classList.toggle('active', show);
+        }
+        
+        function updateStatus(status, text) {
+            const statusDot = document.getElementById('statusDot');
+            const statusText = document.getElementById('statusText');
+            
+            statusDot.className = 'status-dot ' + status;
+            statusText.textContent = text;
         }
         
         function updateWordCount() {
             const text = quill.getText();
             const words = text.trim().split(/\s+/).filter(word => word.length > 0);
-            document.getElementById('wordCount').textContent = `${words.length} words`;
+            // Word count can be displayed in status if needed
         }
         
         function formatText(format) {
@@ -462,149 +933,10 @@
             }
         }
         
-        // Check for files in URL or session storage
-        window.addEventListener('DOMContentLoaded', function() {
-            checkAuth();
-            
-            // Check if we have files to process
-            const urlParams = new URLSearchParams(window.location.search);
-            const filesParam = urlParams.get('files');
-            const sessionParam = urlParams.get('session');
-            
-            if (sessionParam) {
-                // Load existing session
-                loadSession(sessionParam);
-            } else if (filesParam) {
-                // Start generation with files
-                const fileIds = filesParam.split(',');
-                startGeneration(fileIds);
-            }
-        });
-        
-        async function startGeneration(fileIds) {
-            if (isGenerating) return;
-            
-            isGenerating = true;
-            updateStatus('generating', 'AI is generating notes...');
-            
-            const token = localStorage.getItem('token');
-            if (!token) {
-                alert('Please login to generate notes');
-                window.location.href = '/login?return=' + encodeURIComponent('/editor');
-                return;
-            }
-            
-            try {
-                // Start streaming generation
-                const response = await fetch('/api/editor/generate-stream', {
-                    method: 'POST',
-                    headers: {
-                        'Authorization': `Bearer ${token}`,
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify({
-                        file_ids: fileIds,
-                        title: 'LucidNotes'
-                    })
-                });
-                
-                if (!response.ok) {
-                    throw new Error('Failed to start generation');
-                }
-                
-                const data = await response.json();
-                sessionId = data.session_id;
-                
-                // Start Server-Sent Events stream
-                startStreaming(sessionId);
-                
-            } catch (error) {
-                console.error('Error starting generation:', error);
-                updateStatus('idle', 'Error: ' + error.message);
-                isGenerating = false;
-            }
-        }
-        
-        function startStreaming(sessionId) {
-            const token = localStorage.getItem('token');
-            
-            // Close existing connection
-            if (eventSource) {
-                eventSource.close();
-            }
-            
-            // Create new EventSource for streaming
-            eventSource = new EventSource(`/api/editor/stream/${sessionId}?token=${encodeURIComponent(token)}`);
-            
-            let accumulatedContent = '';
-            
-            eventSource.onmessage = function(event) {
-                const data = JSON.parse(event.data);
-                
-                if (data.type === 'chunk') {
-                    // Append new content
-                    accumulatedContent += data.content;
-                    
-                    // Update editor with streaming effect
-                    const currentLength = quill.getLength();
-                    quill.deleteText(0, currentLength - 1);
-                    quill.insertText(0, accumulatedContent);
-                    
-                    // Add streaming cursor effect
-                    const preview = document.getElementById('preview');
-                    const previewContent = preview.innerHTML;
-                    if (!previewContent.includes('ai-streaming')) {
-                        preview.innerHTML = previewContent.replace(/([^<]*)$/, '<span class="ai-streaming">$1</span>');
-                    }
-                    
-                    updatePreview();
-                    updateWordCount();
-                } else if (data.type === 'complete') {
-                    // Generation complete
-                    accumulatedContent = data.content || accumulatedContent;
-                    quill.deleteText(0, quill.getLength() - 1);
-                    quill.insertText(0, accumulatedContent);
-                    
-                    updateStatus('idle', 'Generation complete');
-                    isGenerating = false;
-                    
-                    if (eventSource) {
-                        eventSource.close();
-                    }
-                    
-                    // Remove streaming cursor
-                    const preview = document.getElementById('preview');
-                    preview.innerHTML = preview.innerHTML.replace(/<span class="ai-streaming">([^<]*)<\/span>/, '$1');
-                } else if (data.type === 'error') {
-                    updateStatus('idle', 'Error: ' + data.message);
-                    isGenerating = false;
-                    if (eventSource) {
-                        eventSource.close();
-                    }
-                }
-            };
-            
-            eventSource.onerror = function(error) {
-                console.error('Streaming error:', error);
-                updateStatus('idle', 'Connection error');
-                isGenerating = false;
-                if (eventSource) {
-                    eventSource.close();
-                }
-            };
-        }
-        
-        function updateStatus(status, text) {
-            const statusDot = document.getElementById('statusDot');
-            const statusText = document.getElementById('statusText');
-            
-            statusDot.className = 'status-dot ' + status;
-            statusText.textContent = text;
-        }
-        
         async function saveNotes() {
             const content = quill.root.innerHTML;
             const text = quill.getText();
+            const title = document.getElementById('editorTitle').value;
             
             if (!text.trim()) {
                 alert('No content to save');
@@ -628,7 +960,8 @@
                     body: JSON.stringify({
                         session_id: sessionId,
                         content: content,
-                        text: text
+                        text: text,
+                        title: title
                     })
                 });
                 
@@ -639,10 +972,8 @@
                 const data = await response.json();
                 sessionId = data.session_id;
                 
-                updateStatus('idle', 'Saved successfully');
-                setTimeout(() => {
-                    updateStatus('idle', 'Ready');
-                }, 2000);
+                updateStatus('idle', 'Saved');
+                setTimeout(() => updateStatus('idle', 'Ready'), 2000);
                 
             } catch (error) {
                 console.error('Error saving:', error);
@@ -650,13 +981,21 @@
             }
         }
         
+        // Initialize on load
+        window.addEventListener('DOMContentLoaded', function() {
+            checkAuth();
+            
+            const urlParams = new URLSearchParams(window.location.search);
+            const sessionParam = urlParams.get('session');
+            
+            if (sessionParam) {
+                loadSession(sessionParam);
+            }
+        });
+        
         async function loadSession(sessionId) {
             const token = localStorage.getItem('token');
-            if (!token) {
-                alert('Please login to load notes');
-                window.location.href = '/login?return=' + encodeURIComponent('/editor');
-                return;
-            }
+            if (!token) return;
             
             try {
                 const response = await fetch(`/api/editor/load/${sessionId}`, {
@@ -665,49 +1004,28 @@
                     }
                 });
                 
-                if (!response.ok) {
-                    throw new Error('Failed to load session');
+                if (response.ok) {
+                    const data = await response.json();
+                    quill.root.innerHTML = data.content || '';
+                    if (data.title) {
+                        document.getElementById('editorTitle').value = data.title;
+                    }
+                    updateWordCount();
                 }
-                
-                const data = await response.json();
-                quill.root.innerHTML = data.content || '';
-                updatePreview();
-                updateWordCount();
-                
             } catch (error) {
                 console.error('Error loading session:', error);
-                alert('Failed to load notes: ' + error.message);
             }
         }
         
-        // Panel resizing
-        let isResizing = false;
-        const splitter = document.getElementById('splitter');
-        const editorPanel = document.querySelector('.editor-panel');
-        const previewPanel = document.querySelector('.preview-panel');
+        // Hamburger menu toggle for mobile
+        const hamburgerMenu = document.getElementById('hamburgerMenu');
+        const navLinks = document.getElementById('navLinks');
         
-        splitter.addEventListener('mousedown', function(e) {
-            isResizing = true;
-            document.addEventListener('mousemove', handleResize);
-            document.addEventListener('mouseup', stopResize);
-        });
-        
-        function handleResize(e) {
-            if (!isResizing) return;
-            
-            const containerWidth = document.querySelector('.editor-container').offsetWidth;
-            const newLeftWidth = (e.clientX / containerWidth) * 100;
-            
-            if (newLeftWidth > 20 && newLeftWidth < 80) {
-                editorPanel.style.flex = `0 0 ${newLeftWidth}%`;
-                previewPanel.style.flex = `0 0 ${100 - newLeftWidth}%`;
-            }
-        }
-        
-        function stopResize() {
-            isResizing = false;
-            document.removeEventListener('mousemove', handleResize);
-            document.removeEventListener('mouseup', stopResize);
+        if (hamburgerMenu && navLinks) {
+            hamburgerMenu.addEventListener('click', function() {
+                hamburgerMenu.classList.toggle('active');
+                navLinks.classList.toggle('active');
+            });
         }
     </script>
 </body>
