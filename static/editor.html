@@ -2173,6 +2173,10 @@
                             // Backend sends the complete concatenated content
                             markdownContent = data.content;
                         }
+                        // Update sessionId if provided in complete event
+                        if (data.session_id) {
+                            sessionId = data.session_id;
+                        }
                         updateMarkdownPreview();
                         // Clear timeout since we completed successfully
                         if (eventSource && eventSource._timeout) {
@@ -2180,7 +2184,15 @@
                             eventSource._timeout = null;
                         }
                         stopStreaming();
+                        // Force update status to ready with green glow
                         updateStatus('ready', 'Ready');
+                        // Ensure the status dot gets the ready class
+                        setTimeout(() => {
+                            const statusDot = document.getElementById('statusDot');
+                            if (statusDot) {
+                                statusDot.className = 'status-dot ready';
+                            }
+                        }, 100);
                     } else if (data.type === 'error') {
                         console.error('Streaming error:', data.message);
                         updateStatus('idle', 'Error: ' + (data.message || 'Unknown error'));
@@ -2252,6 +2264,11 @@
                 return;
             }
             
+            // Check if sessionId exists, if not, we need to create one
+            if (!sessionId) {
+                console.warn('No sessionId found, will create new session on save');
+            }
+            
             try {
                 const response = await fetch('/api/editor/save', {
                     method: 'POST',
@@ -2276,14 +2293,25 @@
                         window.location.href = '/login?return=' + encodeURIComponent(window.location.pathname);
                         return;
                     }
-                    throw new Error('Failed to save');
+                    const errorText = await response.text();
+                    console.error('Save failed:', response.status, errorText);
+                    alert(`Failed to save: ${response.status} ${errorText}`);
+                    throw new Error(`Failed to save: ${response.status}`);
                 }
                 
                 const data = await response.json();
-                sessionId = data.session_id;
+                sessionId = data.session_id || sessionId;
+                console.log('Notes saved successfully, sessionId:', sessionId);
                 
                 updateStatus('idle', 'Saved');
-                setTimeout(() => updateStatus('ready', 'Ready'), 2000);
+                setTimeout(() => {
+                    updateStatus('ready', 'Ready');
+                    // Ensure the status dot gets the ready class
+                    const statusDot = document.getElementById('statusDot');
+                    if (statusDot) {
+                        statusDot.className = 'status-dot ready';
+                    }
+                }, 2000);
                 
             } catch (error) {
                 console.error('Error saving:', error);

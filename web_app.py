@@ -3721,8 +3721,8 @@ REQUIREMENTS:
                 
                 updated_processed_files = list(set((processed_files or []) + current_file_names))
                 
-                # Send completion with full markdown (including existing if any)
-                yield f"data: {json.dumps({'type': 'complete', 'content': final_markdown})}\n\n"
+                # Send completion with full markdown (including existing if any) and session_id
+                yield f"data: {json.dumps({'type': 'complete', 'content': final_markdown, 'session_id': session_id})}\n\n"
                 
                 # Update generation record (async file write)
                 output_file = OUTPUT_DIR / f"{session_id}.tex"
