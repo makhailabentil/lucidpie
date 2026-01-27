@@ -5774,16 +5774,23 @@ async def start_tutor_lecture(
         lambda: _safe_openai_chat(
             processor,
             [
-                {"role": "system", "content": (
-                    "You are an expert tutor. Produce clear, concise STUDY NOTES in Markdown. "
-                    "Use headings, bullets, short paragraphs. Include brief explanations and examples. "
-                    "Use LaTeX math notation inside $...$ or $$...$$ when equations are needed, "
-                    "but DO NOT output full LaTeX documents."
-                )},
-                {"role": "user", "content": f\"\"\"Create a lecture in Markdown on: {topic}
-Difficulty: {difficulty}
-
-Use sections, bullets, and occasional equations in $...$ form where helpful.\"\"\"}
+                {
+                    "role": "system",
+                    "content": (
+                        "You are an expert tutor. Produce clear, concise STUDY NOTES in Markdown. "
+                        "Use headings, bullets, short paragraphs. Include brief explanations and examples. "
+                        "Use LaTeX math notation inside $...$ or $$...$$ when equations are needed, "
+                        "but DO NOT output full LaTeX documents."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": (
+                        f"Create a lecture in Markdown on: {topic}\n"
+                        f"Difficulty: {difficulty}\n\n"
+                        "Use sections, bullets, and occasional equations in $...$ form where helpful."
+                    ),
+                },
             ],
             max_tokens=900,
             temperature=0.35,
