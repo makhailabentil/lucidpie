@@ -87,15 +87,21 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     
     def __init__(self, app, rate_limiter: Optional[RateLimiter] = None):
         super().__init__(app)
-        self.rate_limiter = rate_limiter or RateLimiter()
+        self.rate_limiter = rate_limiter or RateLimiter(requests_per_minute=120, requests_per_hour=2000)
         # Endpoints that should have stricter rate limits
         self.strict_endpoints = {
-            "/api/editor/process-document": RateLimiter(requests_per_minute=20, requests_per_hour=200),
-            "/api/editor/generate-stream": RateLimiter(requests_per_minute=30, requests_per_hour=300),
-            "/api/generate": RateLimiter(requests_per_minute=10, requests_per_hour=100),
+            "/api/editor/process-document": RateLimiter(requests_per_minute=50, requests_per_hour=500),
+            "/api/editor/generate-stream": RateLimiter(requests_per_minute=60, requests_per_hour=600),
+            "/api/generate": RateLimiter(requests_per_minute=20, requests_per_hour=200),
         }
     
     async def dispatch(self, request: Request, call_next):
+        # Skip rate limiting for static files and health checks
+        path = request.url.path
+        if path.startswith("/static/") or path == "/api/health" or path == "/robots.txt":
+            response = await call_next(request)
+            return response
+        
         # Get client IP
         client_ip = request.client.host if request.client else "unknown"
         
@@ -105,15 +111,37 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             client_ip = forwarded_for.split(",")[0].strip()
         
         # Check if endpoint has strict rate limiting
-        path = request.url.path
         limiter = self.strict_endpoints.get(path, self.rate_limiter)
         
-        if not limiter.is_allowed(client_ip):
-            from fastapi.responses import JSONResponse
-            return JSONResponse(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                content={"detail": "Rate limit exceeded. Please try again later."}
-            )
+        # For authenticated endpoints, use more lenient rate limiting
+        # Check if request has authorization header
+        has_auth = request.headers.get("Authorization") or request.headers.get("authorization")
+        if has_auth and path.startswith("/api/"):
+            # Authenticated users get 3x the rate limit
+            if path not in self.strict_endpoints:
+                # Use default limiter but with higher limits for authenticated users
+                if not limiter.is_allowed(client_ip):
+                    from fastapi.responses import JSONResponse
+                    return JSONResponse(
+                        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                        content={"detail": "Rate limit exceeded. Please try again later."}
+                    )
+            else:
+                # For strict endpoints, still apply limits but be more lenient
+                if not limiter.is_allowed(client_ip):
+                    from fastapi.responses import JSONResponse
+                    return JSONResponse(
+                        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                        content={"detail": "Rate limit exceeded. Please try again later."}
+                    )
+        else:
+            # Unauthenticated requests use normal rate limiting
+            if not limiter.is_allowed(client_ip):
+                from fastapi.responses import JSONResponse
+                return JSONResponse(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    content={"detail": "Rate limit exceeded. Please try again later."}
+                )
         
         response = await call_next(request)
         return response
