@@ -3567,8 +3567,9 @@ async def stream_editor_generation(
                 yield f"data: {json.dumps({'type': 'chunk', 'content': ''})}\n\n"  # Empty chunk to trigger UI update
                 
                 # Use OpenAI streaming API for real-time generation
+                # For the Live Editor, we want **Markdown notes**, not LaTeX.
                 import re
-                accumulated_latex = ""
+                accumulated_output = ""
                 accumulated_markdown = ""
                 
                 # Build the prompt (same as process_and_generate_cheatsheet)
@@ -3604,19 +3605,29 @@ async def stream_editor_generation(
                     messages=[
                         {
                             "role": "system",
-                            "content": """You are an expert LaTeX document generator specializing in creating comprehensive, high-quality study cheatsheets."""
+                            "content": (
+                                "You are an expert note-taker. Produce clean, well-structured STUDY NOTES in MARKDOWN. "
+                                "Use headings, subheadings, bullet lists, numbered lists, and short paragraphs. "
+                                "Do NOT output LaTeX. Do NOT wrap output in triple-backtick code fences."
+                            )
                         },
                         {
                             "role": "user",
-                            "content": f"""Generate a comprehensive LaTeX study cheatsheet.
+                            "content": f"""Create comprehensive study notes in Markdown.
 
 TITLE: {title}
-TARGET: {max_pages} page(s)
+TARGET DEPTH: {max_pages} page(s) worth of dense, readable notes (use headings + bullets, not huge paragraphs).
 
 SOURCE CONTENT:
 {combined_text_limited}
 
-Generate the complete LaTeX document. Output ONLY the LaTeX code starting with \\documentclass{{article}} and ending with \\end{{document}}."""
+REQUIREMENTS:
+- Output MARKDOWN ONLY (no LaTeX).
+- Start with a top-level title heading like: # {title}
+- Use ## / ### for structure, and bullet/numbered lists for details.
+- Use **bold** for key terms, and inline code for variable names or symbols where helpful.
+- For math, use simple Markdown (e.g., use `O_w`), avoid LaTeX delimiters like \\( \\) or $$ $$.
+- Do NOT use triple backticks at all."""
                         }
                     ],
                     max_tokens=max_tokens_for_generation,
@@ -3628,55 +3639,15 @@ Generate the complete LaTeX document. Output ONLY the LaTeX code starting with \
                 for chunk in response_stream:
                     if chunk.choices and chunk.choices[0].delta.content:
                         content_chunk = chunk.choices[0].delta.content
-                        accumulated_latex += content_chunk
-                        
-                        # Convert LaTeX chunk to markdown incrementally
-                        markdown_chunk = content_chunk
+                        accumulated_output += content_chunk
 
-                        # Strip markdown code fences that make everything look like code
-                        # Models often wrap LaTeX in ```latex ... ```; remove these so we render as normal text
-                        markdown_chunk = markdown_chunk.replace("```latex", "").replace("```", "")
-                        
-                        # Remove LaTeX document structure commands first
-                        markdown_chunk = re.sub(r'\\documentclass\{[^\}]+\}', '', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\usepackage\{[^\}]+\}', '', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\begin\{document\}', '', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\end\{document\}', '', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\begin\{multicols\}.*?\{.*?\}', '', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\end\{multicols\}', '', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\geometry\{[^\}]+\}', '', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\pagestyle\{[^\}]+\}', '', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\lhead\{[^\}]*\}', '', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\rhead\{[^\}]*\}', '', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\chead\{[^\}]*\}', '', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\cfoot\{[^\}]*\}', '', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\setlength\{[^\}]+\}\{[^\}]+\}', '', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\titleformat\{[^\}]+\}\{[^\}]+\}\{[^\}]+\}\{[^\}]+\}\{[^\}]+\}\{[^\}]+\}', '', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\titlespacing\*?\{[^\}]+\}\{[^\}]+\}\{[^\}]+\}\{[^\}]+\}', '', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\renewcommand\{[^\}]+\}\{[^\}]+\}', '', markdown_chunk)
-                        
-                        # Convert LaTeX sections to markdown headers
-                        markdown_chunk = re.sub(r'\\section\{([^\}]+)\}', r'# \1\n\n', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\subsection\{([^\}]+)\}', r'## \1\n\n', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\subsubsection\{([^\}]+)\}', r'### \1\n\n', markdown_chunk)
-                        
-                        # Convert LaTeX formatting to markdown
-                        markdown_chunk = re.sub(r'\\textbf\{([^\}]+)\}', r'**\1**', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\textit\{([^\}]+)\}', r'*\1*', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\texttt\{([^\}]+)\}', r'`\1`', markdown_chunk)
-                        
-                        # Remove itemize/enumerate environments but keep content
-                        markdown_chunk = re.sub(r'\\begin\{itemize\}', '', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\end\{itemize\}', '', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\begin\{enumerate\}', '', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\end\{enumerate\}', '', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\item\s+', '- ', markdown_chunk)
-                        
-                        # Remove other common LaTeX commands
-                        markdown_chunk = re.sub(r'\\newpage', '\n\n', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\vspace\{[^\}]+\}', '', markdown_chunk)
-                        markdown_chunk = re.sub(r'\\hspace\{[^\}]+\}', '', markdown_chunk)
-                        
+                        # We asked for Markdown, but models sometimes still wrap output in fences.
+                        markdown_chunk = content_chunk.replace("```markdown", "").replace("```md", "").replace("```", "")
+
+                        # If stray LaTeX delimiters appear, strip the wrappers (keep the inner content).
+                        markdown_chunk = markdown_chunk.replace("\\(", "").replace("\\)", "")
+                        markdown_chunk = markdown_chunk.replace("$$", "")
+
                         accumulated_markdown += markdown_chunk
                         
                         # Stream immediately to frontend
@@ -3684,14 +3655,10 @@ Generate the complete LaTeX document. Output ONLY the LaTeX code starting with \
                             yield f"data: {json.dumps({'type': 'chunk', 'content': markdown_chunk})}\n\n"
                 
                 # Final cleanup of accumulated markdown
-                latex_doc = accumulated_latex
                 markdown_doc = accumulated_markdown
-                # Final cleanup passes
-                markdown_doc = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', markdown_doc)
-                markdown_doc = re.sub(r'\\begin\{[^\}]+\}.*?\\end\{[^\}]+\}', '', markdown_doc, flags=re.DOTALL)
-                markdown_doc = re.sub(r'\{|\}', '', markdown_doc)
-                markdown_doc = re.sub(r'\n{3,}', '\n\n', markdown_doc)
-                markdown_doc = markdown_doc.strip()
+                markdown_doc = markdown_doc.replace("```markdown", "").replace("```md", "").replace("```", "")
+                markdown_doc = markdown_doc.replace("\\(", "").replace("\\)", "").replace("$$", "")
+                markdown_doc = re.sub(r'\n{3,}', '\n\n', markdown_doc).strip()
                 
                 # Send completion with full markdown
                 yield f"data: {json.dumps({'type': 'complete', 'content': markdown_doc})}\n\n"
@@ -3701,7 +3668,7 @@ Generate the complete LaTeX document. Output ONLY the LaTeX code starting with \
                 output_file.parent.mkdir(parents=True, exist_ok=True)
                 await stream_loop.run_in_executor(
                     None,
-                    lambda: output_file.write_text(latex_doc, encoding='utf-8')
+                    lambda: output_file.write_text(markdown_doc, encoding='utf-8')
                 )
                 
                 # Update database (runs in executor to avoid blocking)
@@ -3711,7 +3678,8 @@ Generate the complete LaTeX document. Output ONLY the LaTeX code starting with \
                     user_id,
                     session_id,
                     {
-                        "latex_content": latex_doc,
+                        # Store markdown in latex_content field for now (backwards-compatible storage slot)
+                        "latex_content": markdown_doc,
                         "output_file": str(output_file)
                     }
                 )
