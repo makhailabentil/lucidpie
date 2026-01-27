@@ -2166,6 +2166,8 @@
         function stopStreaming() {
             isStreaming = false;
             isGenerating = false;
+            window.isStreaming = false;
+            window.isGenerating = false;
             showProcessing(false);
             if (eventSource) {
                 if (eventSource._timeout) {
@@ -2173,6 +2175,7 @@
                 }
                 eventSource.close();
                 eventSource = null;
+                window.eventSource = null;
             }
         }
         
@@ -2226,6 +2229,8 @@
             
             isStreaming = true;
             isGenerating = true;
+            window.isStreaming = true;
+            window.isGenerating = true;
             // Don't reset markdownContent - append to existing content instead
             // Only reset if this is the first file (markdownContent is empty)
             if (!markdownContent || markdownContent.trim() === '') {
@@ -2255,6 +2260,7 @@
             // Connect to SSE stream
             const streamUrl = `/api/editor/stream/${sessionId}?token=${encodeURIComponent(token)}`;
             eventSource = new EventSource(streamUrl);
+            window.eventSource = eventSource;
             
             // Store timeout ID for cleanup
             eventSource._timeout = streamTimeout;
