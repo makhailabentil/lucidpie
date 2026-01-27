@@ -1557,7 +1557,16 @@
                     // PDF, DOCX, PPTX - show parsed text
                     let content = data.content || '';
                     if (data.sections && data.sections.length > 0) {
-                        content = data.sections.map(s => s.get('text', '') || s.text || '').join('\n\n');
+                        content = data.sections.map(s => {
+                            // Handle both dict and object formats
+                            if (typeof s === 'object') {
+                                return s.text || s.get?.('text') || JSON.stringify(s);
+                            }
+                            return String(s);
+                        }).filter(t => t && t.trim()).join('\n\n');
+                    }
+                    if (!content.trim()) {
+                        content = 'No text content extracted from this document.';
                     }
                     viewerContent.innerHTML = `<pre style="white-space: pre-wrap; font-family: inherit;">${content}</pre>`;
                 }

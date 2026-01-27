@@ -3962,15 +3962,45 @@ async def get_document_content(
         raise HTTPException(status_code=404, detail="Session not found")
     
     try:
-        file_path = UPLOAD_DIR / session_id / filename
-        if not file_path.exists():
-            raise HTTPException(status_code=404, detail="File not found")
-        
-        # Check if file is in the generation's file list
+        # Find the file in the generation's files list by matching filename
         files = generation.get("files", [])
-        relative_path = file_path.relative_to(DB_DIR) if file_path.is_relative_to(DB_DIR) else str(file_path)
-        if str(relative_path) not in files and str(file_path) not in files:
-            raise HTTPException(status_code=403, detail="File not associated with this session")
+        file_path = None
+        
+        # First try direct path
+        direct_path = UPLOAD_DIR / session_id / filename
+        if direct_path.exists():
+            file_path = direct_path
+        else:
+            # Look for file in the files list that matches the filename
+            for file_entry in files:
+                # file_entry could be relative path or full path
+                if isinstance(file_entry, str):
+                    # Check if it ends with the filename
+                    if file_entry.endswith(filename) or file_entry.endswith(f"/{filename}"):
+                        # Try to resolve the path
+                        if Path(file_entry).is_absolute():
+                            test_path = Path(file_entry)
+                        else:
+                            # Try relative to DB_DIR
+                            test_path = DB_DIR / file_entry
+                            if not test_path.exists():
+                                # Try relative to UPLOAD_DIR
+                                test_path = UPLOAD_DIR / file_entry
+                        if test_path.exists():
+                            file_path = test_path
+                            break
+        
+        if not file_path or not file_path.exists():
+            # Last attempt: check session directory for any file matching the name
+            session_dir = UPLOAD_DIR / session_id
+            if session_dir.exists():
+                for f in session_dir.iterdir():
+                    if f.name == filename or f.name.endswith(filename):
+                        file_path = f
+                        break
+            
+            if not file_path or not file_path.exists():
+                raise HTTPException(status_code=404, detail=f"File not found: {filename}")
         
         # Parse file based on extension
         ext = file_path.suffix.lower()
