@@ -884,24 +884,55 @@
         let eventSource = null;
         
         // Initialize markdown renderer
-        if (typeof marked !== 'undefined') {
-            marked.setOptions({
-                breaks: true,
-                gfm: true
-            });
+        function initializeMarkdownRenderer() {
+            if (typeof marked !== 'undefined') {
+                marked.setOptions({
+                    breaks: true,
+                    gfm: true,
+                    headerIds: false,
+                    mangle: false
+                });
+                console.log('Marked.js initialized successfully');
+                return true;
+            } else {
+                console.error('Marked.js library not loaded!');
+                return false;
+            }
         }
         
         // Update markdown preview
         function updateMarkdownPreview() {
             const editorContent = document.getElementById('editor');
-            if (typeof marked !== 'undefined' && markdownContent) {
-                editorContent.innerHTML = marked.parse(markdownContent);
+            if (!editorContent) return;
+            
+            if (markdownContent && markdownContent.trim()) {
+                // Check if marked is available
+                if (typeof marked !== 'undefined' && typeof marked.parse === 'function') {
+                    try {
+                        // Parse markdown to HTML
+                        const html = marked.parse(markdownContent);
+                        // Ensure we're setting HTML, not text
+                        editorContent.innerHTML = html;
+                    } catch (error) {
+                        console.error('Error parsing markdown:', error, markdownContent.substring(0, 100));
+                        // Fallback: display as plain text if parsing fails
+                        editorContent.textContent = markdownContent;
+                    }
+                } else {
+                    // Marked library not loaded or wrong version
+                    console.error('Marked library not available. typeof marked:', typeof marked);
+                    // Try to display as HTML anyway (might work for simple markdown)
+                    editorContent.innerHTML = markdownContent.replace(/\n/g, '<br>');
+                }
             } else {
-                editorContent.innerHTML = markdownContent || '<p class="placeholder-text">Start typing or upload documents to generate notes with AI...</p>';
+                editorContent.innerHTML = '<p class="placeholder-text">Start typing or upload documents to generate notes with AI...</p>';
             }
             
             // Auto-scroll to bottom
-            editorContent.scrollTop = editorContent.scrollHeight;
+            const wrapper = editorContent.closest('.editor-content-wrapper');
+            if (wrapper) {
+                wrapper.scrollTop = wrapper.scrollHeight;
+            }
         }
         
         // Real-time typing effect for AI streaming
@@ -1479,6 +1510,29 @@
         
         // Initialize on load
         window.addEventListener('DOMContentLoaded', function() {
+            // Verify marked library is loaded
+            if (typeof marked !== 'undefined') {
+                console.log('Marked.js is loaded and ready');
+                initializeMarkdownRenderer();
+            } else {
+                console.error('Marked.js is NOT loaded! Markdown preview will not work.');
+                // Try to load it manually as fallback
+                const script = document.createElement('script');
+                script.src = 'https://cdn.jsdelivr.net/npm/marked@9.1.6/marked.min.js';
+                script.onload = function() {
+                    console.log('Marked.js loaded via fallback');
+                    initializeMarkdownRenderer();
+                    // Re-render if we have content
+                    if (markdownContent) {
+                        updateMarkdownPreview();
+                    }
+                };
+                script.onerror = function() {
+                    console.error('Failed to load marked.js from CDN');
+                };
+                document.head.appendChild(script);
+            }
+            
             checkAuth();
             
             // Initialize file upload handlers
