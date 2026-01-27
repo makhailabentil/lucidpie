@@ -1508,6 +1508,110 @@
             });
         }
         
+        // Debug function to measure UI dimensions
+        // Can be called from console: measureUIDimensions()
+        window.measureUIDimensions = function measureUIDimensions() {
+            const sidebar = document.getElementById('sidebar');
+            const documentsPanel = document.querySelector('.documents-panel');
+            const chatPanel = document.querySelector('.chat-panel');
+            const chatMessages = document.getElementById('chatMessages');
+            const chatInputArea = document.querySelector('.chat-input-area');
+            const editorWrapper = document.querySelector('.editor-wrapper');
+            const mainEditor = document.querySelector('.main-editor');
+            const editorHeader = document.querySelector('.editor-header');
+            const editorToolbar = document.querySelector('.editor-toolbar');
+            
+            const dimensions = {
+                window: {
+                    width: window.innerWidth,
+                    height: window.innerHeight
+                },
+                editorWrapper: editorWrapper ? {
+                    width: editorWrapper.offsetWidth,
+                    height: editorWrapper.offsetHeight,
+                    computed: window.getComputedStyle(editorWrapper)
+                } : null,
+                sidebar: sidebar ? {
+                    width: sidebar.offsetWidth,
+                    height: sidebar.offsetHeight,
+                    computed: {
+                        width: window.getComputedStyle(sidebar).width,
+                        height: window.getComputedStyle(sidebar).height
+                    }
+                } : null,
+                documentsPanel: documentsPanel ? {
+                    width: documentsPanel.offsetWidth,
+                    height: documentsPanel.offsetHeight,
+                    paddingTop: window.getComputedStyle(documentsPanel).paddingTop,
+                    paddingBottom: window.getComputedStyle(documentsPanel).paddingBottom,
+                    marginTop: window.getComputedStyle(documentsPanel).marginTop,
+                    marginBottom: window.getComputedStyle(documentsPanel).marginBottom,
+                    borderBottom: window.getComputedStyle(documentsPanel).borderBottom
+                } : null,
+                chatPanel: chatPanel ? {
+                    width: chatPanel.offsetWidth,
+                    height: chatPanel.offsetHeight,
+                    flex: window.getComputedStyle(chatPanel).flex,
+                    minHeight: window.getComputedStyle(chatPanel).minHeight,
+                    maxHeight: window.getComputedStyle(chatPanel).maxHeight
+                } : null,
+                chatMessages: chatMessages ? {
+                    width: chatMessages.offsetWidth,
+                    height: chatMessages.offsetHeight,
+                    minHeight: window.getComputedStyle(chatMessages).minHeight,
+                    padding: window.getComputedStyle(chatMessages).padding
+                } : null,
+                chatInputArea: chatInputArea ? {
+                    width: chatInputArea.offsetWidth,
+                    height: chatInputArea.offsetHeight,
+                    padding: window.getComputedStyle(chatInputArea).padding
+                } : null,
+                mainEditor: mainEditor ? {
+                    width: mainEditor.offsetWidth,
+                    height: mainEditor.offsetHeight
+                } : null,
+                editorHeader: editorHeader ? {
+                    width: editorHeader.offsetWidth,
+                    height: editorHeader.offsetHeight,
+                    padding: window.getComputedStyle(editorHeader).padding
+                } : null,
+                editorToolbar: editorToolbar ? {
+                    width: editorToolbar.offsetWidth,
+                    height: editorToolbar.offsetHeight,
+                    padding: window.getComputedStyle(editorToolbar).padding
+                } : null
+            };
+            
+            console.log('=== UI DIMENSIONS DEBUG ===');
+            console.log('Window:', dimensions.window);
+            console.log('Editor Wrapper:', dimensions.editorWrapper);
+            console.log('Sidebar:', dimensions.sidebar);
+            console.log('Documents Panel:', dimensions.documentsPanel);
+            console.log('Chat Panel:', dimensions.chatPanel);
+            console.log('Chat Messages:', dimensions.chatMessages);
+            console.log('Chat Input Area:', dimensions.chatInputArea);
+            console.log('Main Editor:', dimensions.mainEditor);
+            console.log('Editor Header:', dimensions.editorHeader);
+            console.log('Editor Toolbar:', dimensions.editorToolbar);
+            console.log('==========================');
+            
+            // Also log as a formatted table for easier reading
+            console.table({
+                'Window Width': dimensions.window.width + 'px',
+                'Window Height': dimensions.window.height + 'px',
+                'Sidebar Width': dimensions.sidebar ? dimensions.sidebar.width + 'px' : 'N/A',
+                'Sidebar Height': dimensions.sidebar ? dimensions.sidebar.height + 'px' : 'N/A',
+                'Documents Panel Height': dimensions.documentsPanel ? dimensions.documentsPanel.height + 'px' : 'N/A',
+                'Chat Panel Height': dimensions.chatPanel ? dimensions.chatPanel.height + 'px' : 'N/A',
+                'Chat Messages Height': dimensions.chatMessages ? dimensions.chatMessages.height + 'px' : 'N/A',
+                'Chat Input Area Height': dimensions.chatInputArea ? dimensions.chatInputArea.height + 'px' : 'N/A',
+                'Main Editor Width': dimensions.mainEditor ? dimensions.mainEditor.width + 'px' : 'N/A',
+                'Main Editor Height': dimensions.mainEditor ? dimensions.mainEditor.height + 'px' : 'N/A'
+            });
+            
+            return dimensions;
+        }
+        
         // Initialize on load
         window.addEventListener('DOMContentLoaded', function() {
             // Verify marked library is loaded
@@ -1540,6 +1644,21 @@
             
             // Initialize sidebar resize
             initializeSidebarResize();
+            
+            // Measure UI dimensions after a short delay to ensure layout is complete
+            setTimeout(() => {
+                measureUIDimensions();
+            }, 100);
+            
+            // Also measure on window resize
+            let resizeTimeout;
+            window.addEventListener('resize', function() {
+                clearTimeout(resizeTimeout);
+                resizeTimeout = setTimeout(() => {
+                    console.log('--- Dimensions after resize ---');
+                    measureUIDimensions();
+                }, 250);
+            });
             
             const urlParams = new URLSearchParams(window.location.search);
             const sessionParam = urlParams.get('session');
