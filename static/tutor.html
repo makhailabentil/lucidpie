@@ -1378,27 +1378,43 @@
                         // Support multiple delimiter formats: $, $$, \(, \[
                         function renderMath() {
                             if (typeof renderMathInElement === 'function') {
-                                renderMathInElement(editorContent, {
-                                    delimiters: [
-                                        { left: "$$", right: "$$", display: true },
-                                        { left: "\\[", right: "\\]", display: true },
-                                        { left: "$", right: "$", display: false },
-                                        { left: "\\(", right: "\\)", display: false }
-                                    ],
-                                    throwOnError: false,
-                                    strict: false
-                                });
+                                try {
+                                    renderMathInElement(editorContent, {
+                                        delimiters: [
+                                            { left: "$$", right: "$$", display: true },
+                                            { left: "\\[", right: "\\]", display: true },
+                                            { left: "$", right: "$", display: false },
+                                            { left: "\\(", right: "\\)", display: false }
+                                        ],
+                                        throwOnError: false,
+                                        strict: false
+                                    });
+                                    console.log('[DEBUG] KaTeX rendering completed');
+                                } catch (error) {
+                                    console.error('[DEBUG] KaTeX rendering error:', error);
+                                }
+                            } else {
+                                console.warn('[DEBUG] renderMathInElement not available yet');
                             }
                         }
                         
                         // Try rendering immediately
                         renderMath();
                         
-                        // If KaTeX isn't loaded yet, try again after a short delay
+                        // If KaTeX isn't loaded yet, retry multiple times
                         if (typeof renderMathInElement !== 'function') {
-                            setTimeout(() => {
-                                renderMath();
-                            }, 500);
+                            let retries = 0;
+                            const maxRetries = 10;
+                            const retryInterval = setInterval(() => {
+                                retries++;
+                                if (typeof renderMathInElement === 'function') {
+                                    clearInterval(retryInterval);
+                                    renderMath();
+                                } else if (retries >= maxRetries) {
+                                    clearInterval(retryInterval);
+                                    console.error('[DEBUG] KaTeX failed to load after', maxRetries, 'retries');
+                                }
+                            }, 200);
                         }
                         
                         // Speak new content in Tutor Mode
