@@ -3435,12 +3435,13 @@ async def stream_editor_generation(
         raise HTTPException(status_code=404, detail="Session not found")
     
     async def generate_stream():
+        nonlocal generation  # Allow modification of outer scope variable
         try:
             from lucidpie.openai_processor import OpenAIProcessor
             processor = OpenAIProcessor()
             
             # Get file paths from generation
-            files = generation.get("files", [])
+            files = generation.get("files", []) if generation else []
             if not files:
                 # Wait a moment for files to be saved (in case upload just completed)
                 await asyncio.sleep(0.5)
