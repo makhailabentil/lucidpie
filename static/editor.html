@@ -298,6 +298,10 @@
             gap: 1rem;
         }
         
+        .chat-messages.has-documents .chat-drop-hint {
+            display: none;
+        }
+        
         .drop-hint-image {
             max-width: 200px;
             max-height: 200px;
@@ -817,6 +821,28 @@
                 display: none !important;
             }
             
+            /* Hide mobile profile container by default */
+            .profile-container-mobile {
+                display: none !important;
+            }
+            
+            /* Show mobile profile container when logged in */
+            .nav-container.logged-in .profile-container-mobile {
+                display: flex !important;
+                visibility: visible !important;
+                order: 3 !important;
+                margin-left: 0.5rem !important;
+                margin-right: 0 !important;
+            }
+            .nav-container.logged-in #profileContainerMobile {
+                display: flex !important;
+                visibility: visible !important;
+            }
+            .nav-container.logged-in #profileCircleMobile {
+                display: flex !important;
+                visibility: visible !important;
+            }
+            
             .sidebar {
                 position: absolute;
                 left: -320px;
@@ -1209,6 +1235,7 @@
         function addDocumentToList(file) {
             const list = document.getElementById('documentsList');
             const chatInputArea = document.querySelector('.chat-input-area');
+            const chatMessages = document.getElementById('chatMessages');
             const item = document.createElement('div');
             item.className = 'document-item';
             item.innerHTML = `
@@ -1223,6 +1250,10 @@
             // Remove no-documents class when documents exist
             if (chatInputArea) {
                 chatInputArea.classList.remove('no-documents');
+            }
+            // Hide drop hint when documents are uploaded
+            if (chatMessages && uploadedFiles.length > 0) {
+                chatMessages.classList.add('has-documents');
             }
         }
         
@@ -1257,6 +1288,7 @@
         function updateDocumentsList() {
             const list = document.getElementById('documentsList');
             const chatInputArea = document.querySelector('.chat-input-area');
+            const chatMessages = document.getElementById('chatMessages');
             list.innerHTML = '';
             uploadedFiles.forEach(file => addDocumentToList(file));
             // Add no-documents class if no documents
@@ -1265,6 +1297,14 @@
                     chatInputArea.classList.add('no-documents');
                 } else {
                     chatInputArea.classList.remove('no-documents');
+                }
+            }
+            // Hide/show drop hint based on uploaded files
+            if (chatMessages) {
+                if (uploadedFiles.length > 0) {
+                    chatMessages.classList.add('has-documents');
+                } else {
+                    chatMessages.classList.remove('has-documents');
                 }
             }
         }
