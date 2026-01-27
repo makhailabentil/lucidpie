@@ -3939,6 +3939,104 @@ async def process_document(
         raise HTTPException(status_code=500, detail=f"Error processing document: {str(e)}")
 
 
+@app.get("/api/editor/document/{session_id}/{filename}")
+async def get_document_content(
+    session_id: str,
+    filename: str,
+    authorization: Optional[str] = Header(None)
+):
+    """Get document content for viewing."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    # Verify user owns this session
+    generation = get_generation_by_session_id(user_id, session_id)
+    if not generation:
+        raise HTTPException(status_code=404, detail="Session not found")
+    
+    try:
+        file_path = UPLOAD_DIR / session_id / filename
+        if not file_path.exists():
+            raise HTTPException(status_code=404, detail="File not found")
+        
+        # Check if file is in the generation's file list
+        files = generation.get("files", [])
+        relative_path = file_path.relative_to(DB_DIR) if file_path.is_relative_to(DB_DIR) else str(file_path)
+        if str(relative_path) not in files and str(file_path) not in files:
+            raise HTTPException(status_code=403, detail="File not associated with this session")
+        
+        # Parse file based on extension
+        ext = file_path.suffix.lower()
+        
+        if ext == '.pdf':
+            from lucidpie.parsers import PDFParser
+            parser = PDFParser()
+            parsed = parser.parse(str(file_path))
+            return JSONResponse({
+                "type": "pdf",
+                "content": parsed.get("text", ""),
+                "sections": parsed.get("sections", []),
+                "metadata": parsed.get("metadata", {})
+            })
+        elif ext == '.docx':
+            from lucidpie.parsers import DOCXParser
+            parser = DOCXParser()
+            parsed = parser.parse(str(file_path))
+            return JSONResponse({
+                "type": "docx",
+                "content": parsed.get("text", ""),
+                "sections": parsed.get("sections", []),
+                "metadata": parsed.get("metadata", {})
+            })
+        elif ext == '.pptx':
+            from lucidpie.parsers import PPTXParser
+            parser = PPTXParser()
+            parsed = parser.parse(str(file_path))
+            return JSONResponse({
+                "type": "pptx",
+                "content": parsed.get("text", ""),
+                "sections": parsed.get("sections", []),
+                "metadata": parsed.get("metadata", {})
+            })
+        elif ext in ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.tiff', '.tif']:
+            # Return image as base64
+            import base64
+            with open(file_path, 'rb') as f:
+                image_data = f.read()
+                image_base64 = base64.b64encode(image_data).decode('utf-8')
+            return JSONResponse({
+                "type": "image",
+                "content": f"data:image/{ext[1:]};base64,{image_base64}",
+                "filename": filename
+            })
+        elif ext in ['.txt', '.md', '.markdown']:
+            with open(file_path, 'r', encoding='utf-8') as f:
+                text = f.read()
+            return JSONResponse({
+                "type": "text",
+                "content": text,
+                "filename": filename
+            })
+        else:
+            raise HTTPException(status_code=400, detail=f"Unsupported file type: {ext}")
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        error_details = traceback.format_exc()
+        print(f"[ERROR] Error fetching document: {str(e)}")
+        print(f"[ERROR] Traceback:\n{error_details}")
+        raise HTTPException(status_code=500, detail=f"Error fetching document: {str(e)}")
+
+
 @app.post("/api/editor/chat")
 async def editor_chat(
     request: Request,
