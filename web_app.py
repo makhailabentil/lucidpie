@@ -3423,8 +3423,14 @@ async def stream_editor_generation(
     
     user_id = payload["user_id"]
     
-    # Verify session belongs to user
-    generation = get_generation_by_session_id(user_id, session_id)
+    # Verify session belongs to user (run in executor to avoid blocking)
+    loop = asyncio.get_event_loop()
+    generation = await loop.run_in_executor(
+        None,
+        get_generation_by_session_id,
+        user_id,
+        session_id
+    )
     if not generation:
         raise HTTPException(status_code=404, detail="Session not found")
     
@@ -3438,8 +3444,13 @@ async def stream_editor_generation(
             if not files:
                 # Wait a moment for files to be saved (in case upload just completed)
                 await asyncio.sleep(0.5)
-                generation = get_generation_by_session_id(user_id, session_id)
-                files = generation.get("files", [])
+                generation = await loop.run_in_executor(
+                    None,
+                    get_generation_by_session_id,
+                    user_id,
+                    session_id
+                )
+                files = generation.get("files", []) if generation else []
                 if not files:
                     yield f"data: {json.dumps({'type': 'error', 'message': 'No files found'})}\n\n"
                     return
@@ -3458,9 +3469,14 @@ async def stream_editor_generation(
             # If no files found, wait briefly and retry once
             if not absolute_file_paths:
                 await asyncio.sleep(1.0)
-                # Refresh generation and retry
-                generation = get_generation_by_session_id(user_id, session_id)
-                files = generation.get("files", [])
+                # Refresh generation and retry (run in executor)
+                generation = await loop.run_in_executor(
+                    None,
+                    get_generation_by_session_id,
+                    user_id,
+                    session_id
+                )
+                files = generation.get("files", []) if generation else []
                 for file_path in files:
                     if Path(file_path).is_absolute():
                         if Path(file_path).exists():
@@ -3593,13 +3609,21 @@ async def stream_editor_generation(
 
 
 async def _process_document_background(user_id: str, session_id: str, file_path: Path, file_name: str):
-    """Background task to process document and update notes."""
+    """Background task to process document and update notes - fully async to avoid blocking."""
     try:
         from lucidpie.openai_processor import OpenAIProcessor
         processor = OpenAIProcessor()
         
         print(f"[DEBUG] Background: Starting file parsing for {file_name}...")
-        parsed = processor.parse_file(str(file_path))
+        
+        # Run file parsing in executor to avoid blocking event loop
+        loop = asyncio.get_event_loop()
+        parsed = await loop.run_in_executor(
+            None,  # Use default thread pool executor
+            processor.parse_file,
+            str(file_path)
+        )
+        
         extracted_text = parsed.get('text', '')
         
         print(f"[DEBUG] Background: Extracted text length: {len(extracted_text) if extracted_text else 0}")
@@ -3612,20 +3636,24 @@ async def _process_document_background(user_id: str, session_id: str, file_path:
         notes_content = ""
         if processor.client:
             print(f"[DEBUG] Background: Generating notes with AI...")
-            response = processor.client.chat.completions.create(
-                model=processor.model,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": "You are an expert at creating comprehensive study notes. Extract key information from documents and format it as clear, well-structured notes."
-                    },
-                    {
-                        "role": "user",
-                        "content": f"Create comprehensive study notes from this document content:\n\n{extracted_text[:8000]}"
-                    }
-                ],
-                max_tokens=2000,
-                temperature=0.3
+            # OpenAI API calls are already async-compatible, but run in executor to be safe
+            response = await loop.run_in_executor(
+                None,
+                lambda: processor.client.chat.completions.create(
+                    model=processor.model,
+                    messages=[
+                        {
+                            "role": "system",
+                            "content": "You are an expert at creating comprehensive study notes. Extract key information from documents and format it as clear, well-structured notes."
+                        },
+                        {
+                            "role": "user",
+                            "content": f"Create comprehensive study notes from this document content:\n\n{extracted_text[:8000]}"
+                        }
+                    ],
+                    max_tokens=2000,
+                    temperature=0.3
+                )
             )
             
             notes_content = response.choices[0].message.content.strip()
@@ -3633,8 +3661,14 @@ async def _process_document_background(user_id: str, session_id: str, file_path:
             # Fallback: use extracted text
             notes_content = extracted_text[:2000]
         
-        # Update generation with notes content
-        generation = get_generation_by_session_id(user_id, session_id)
+        # Update generation with notes content (run in executor to avoid blocking)
+        generation = await loop.run_in_executor(
+            None,
+            get_generation_by_session_id,
+            user_id,
+            session_id
+        )
+        
         if generation and notes_content:
             # Append notes to existing content
             existing_content = generation.get("latex_content", "")
@@ -3643,9 +3677,16 @@ async def _process_document_background(user_id: str, session_id: str, file_path:
             else:
                 updated_content = notes_content
             
-            update_generation(user_id, session_id, {
-                "latex_content": updated_content
-            })
+            # Run database update in executor
+            await loop.run_in_executor(
+                None,
+                update_generation,
+                user_id,
+                session_id,
+                {
+                    "latex_content": updated_content
+                }
+            )
             print(f"[DEBUG] Background: Updated notes for session {session_id}")
         
     except Exception as e:
@@ -3672,8 +3713,16 @@ async def process_document(
     
     user_id = payload["user_id"]
     
-    # Check and use credit
-    if not use_credit(user_id):
+    # Get event loop for async operations
+    loop = asyncio.get_event_loop()
+    
+    # Check and use credit (run in executor to avoid blocking)
+    credit_used = await loop.run_in_executor(
+        None,
+        use_credit,
+        user_id
+    )
+    if not credit_used:
         raise HTTPException(
             status_code=402,
             detail="Insufficient credits. Please purchase more credits."
@@ -3692,7 +3741,6 @@ async def process_document(
         
         # Use async file write to avoid blocking
         file_content = await file.read()
-        loop = asyncio.get_event_loop()
         await loop.run_in_executor(
             None,
             lambda: file_path.write_bytes(file_content)
@@ -3700,8 +3748,13 @@ async def process_document(
         
         print(f"[DEBUG] File saved to: {file_path}")
         
-        # Update or create generation immediately
-        generation = get_generation_by_session_id(user_id, session_id)
+        # Update or create generation immediately (run in executor to avoid blocking)
+        generation = await loop.run_in_executor(
+            None,
+            get_generation_by_session_id,
+            user_id,
+            session_id
+        )
         relative_path = file_path.relative_to(DB_DIR) if file_path.is_relative_to(DB_DIR) else str(file_path)
         
         if generation:
@@ -3709,21 +3762,29 @@ async def process_document(
             files = generation.get("files", [])
             if str(relative_path) not in files:
                 files.append(str(relative_path))
-                update_generation(user_id, session_id, {
-                    "files": files
-                })
+                await loop.run_in_executor(
+                    None,
+                    update_generation,
+                    user_id,
+                    session_id,
+                    {
+                        "files": files
+                    }
+                )
         else:
             # Create new generation record
-            create_generation(
-                user_id=user_id,
-                title="LucidNotes",
-                files=[str(relative_path)],
-                max_pages=10,
-                output_file="",
-                session_id=session_id,
-                is_optimal=True,
-                latex_content="",
-                file_metadata=[]
+            await loop.run_in_executor(
+                None,
+                create_generation,
+                user_id,
+                "LucidNotes",
+                [str(relative_path)],
+                10,
+                "",
+                session_id,
+                True,
+                "",
+                []
             )
         
         # Start background processing using task queue
