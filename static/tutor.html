@@ -2058,7 +2058,6 @@
                 formData.append('file', file);
                 formData.append('session_id', sessionId || '');
                 
-                console.log('[DEBUG] Sending file to process:', file.name, file.size, 'bytes');
                 
                 const response = await fetch('/api/editor/process-document', {
                 method: 'POST',
@@ -2068,7 +2067,6 @@
                     body: formData
                 });
                 
-                console.log('[DEBUG] Response status:', response.status, response.statusText);
                 
                 let data;
                 if (!response.ok) {
@@ -2112,7 +2110,6 @@
                 } else {
                     data = await response.json();
                 }
-                console.log('[DEBUG] Processing result:', data);
             sessionId = data.session_id || sessionId;
 
                 // Add AI message about the document
@@ -2408,6 +2405,11 @@
                             markdownContent = data.content;
                         }
                         updateMarkdownPreview();
+                        // Clear timeout since we completed successfully
+                        if (eventSource && eventSource._timeout) {
+                            clearTimeout(eventSource._timeout);
+                            eventSource._timeout = null;
+                        }
                         stopStreaming();
                         updateStatus('idle', 'Ready');
                     } else if (data.type === 'error') {
