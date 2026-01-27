@@ -3546,6 +3546,10 @@ async def stream_editor_generation(
                 for result in results:
                     if result and not isinstance(result, Exception):
                         parsed_contents.append(result)
+                    elif isinstance(result, Exception):
+                        print(f"Exception parsing file: {result}")
+                        import traceback
+                        traceback.print_exc()
             
             if not parsed_contents:
                 yield f"data: {json.dumps({'type': 'error', 'message': 'No content extracted from files. Please ensure files are valid and readable.'})}\n\n"
