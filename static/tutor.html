@@ -1414,8 +1414,6 @@
             }
             
             if (markdownContent && markdownContent.trim()) {
-                console.log('[DEBUG] Updating markdown preview, content length:', markdownContent.length);
-                console.log('[DEBUG] First 200 chars:', markdownContent.substring(0, 200));
                 
                 // Check if marked is available
                 if (typeof marked !== 'undefined' && typeof marked.parse === 'function') {
@@ -1453,8 +1451,6 @@
                         
                         // Parse markdown to HTML
                         const html = marked.parse(processedMarkdown);
-                        console.log('[DEBUG] Marked.parse successful, HTML length:', html.length);
-                        console.log('[DEBUG] First 200 chars of HTML:', html.substring(0, 200));
                         
                         // Ensure we're setting HTML, not text
                         editorContent.innerHTML = html;
@@ -1474,7 +1470,6 @@
                                         throwOnError: false,
                                         strict: false
                                     });
-                                    console.log('[DEBUG] KaTeX rendering completed');
                                 } catch (error) {
                                     console.error('[DEBUG] KaTeX rendering error:', error);
                                 }
@@ -1511,14 +1506,6 @@
                             }
                         }
                         
-                        // Verify it was set
-                        if (editorContent.innerHTML.substring(0, 100) === html.substring(0, 100)) {
-                            console.log('[DEBUG] HTML successfully set to editor element');
-                        } else {
-                            console.error('[DEBUG] HTML was NOT set correctly!');
-                            console.error('[DEBUG] Expected (first 100):', html.substring(0, 100));
-                            console.error('[DEBUG] Actual (first 100):', editorContent.innerHTML.substring(0, 100));
-                        }
                     } catch (error) {
                         console.error('[DEBUG] Error parsing markdown:', error);
                         console.error('[DEBUG] Error stack:', error.stack);
@@ -2378,13 +2365,13 @@
                 editor.innerHTML = '<span class="typing-indicator"></span>';
             }
             
-            // Add timeout for streaming (5 minutes max)
+            // Add timeout for streaming (10 minutes max for large documents)
             const streamTimeout = setTimeout(() => {
-                console.error('Stream timeout after 5 minutes');
+                console.error('Stream timeout after 10 minutes');
                 stopStreaming();
-                updateStatus('idle', 'Timeout - operation took too long');
-                addChatMessage('AI', 'Generation timed out. Please try again or refresh the page.');
-            }, 5 * 60 * 1000);
+                updateStatus('idle', 'Generation taking longer than expected...');
+                addChatMessage('AI', 'Generation is taking longer than expected. The notes may still be generating in the background. You can refresh the page to check progress.');
+            }, 10 * 60 * 1000);
             
             // Connect to SSE stream
             const streamUrl = `/api/editor/stream/${sessionId}?token=${encodeURIComponent(token)}`;
@@ -2397,7 +2384,7 @@
             eventSource.onmessage = function(event) {
                 try {
                     const data = JSON.parse(event.data);
-                    console.log('[DEBUG] Stream message:', data.type, data.message || data.content?.substring(0, 50));
+                    // Stream message received
                     
                     // Clear timeout on any message
                     if (eventSource && eventSource._timeout) {
@@ -2408,7 +2395,6 @@
                     if (data.type === 'status') {
                         // Status update message
                         updateStatus('generating', data.message || 'Processing...');
-                        console.log('[DEBUG] Status:', data.message);
                     } else if (data.type === 'chunk') {
                         // Append chunk with typing effect (even if empty, it triggers UI update)
                         if (data.content || data.content === '') {
@@ -2436,13 +2422,22 @@
             };
             
             eventSource.onerror = function(error) {
-                console.error('SSE error:', error);
+                // Check if eventSource still exists before accessing properties
+                if (!eventSource) {
+                    return;
+                }
+                
                 // Only stop if connection is actually closed (readyState 2)
                 if (eventSource.readyState === EventSource.CLOSED) {
+                    console.error('SSE connection closed');
                     stopStreaming();
                     updateStatus('idle', 'Connection closed');
                     addChatMessage('AI', 'Connection lost. You can refresh the page or try again.');
+                } else if (eventSource.readyState === EventSource.CONNECTING) {
+                    // Still connecting, don't do anything yet
+                    console.log('SSE still connecting...');
                 }
+                // If readyState is OPEN (1), connection is fine, just a transient error
             };
         }
 
