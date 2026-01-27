@@ -1625,6 +1625,114 @@
                 navLinks.classList.toggle('active');
             });
         }
+        
+        // Function to record and output all chat window element styles
+        function recordChatWindowStyles() {
+            const elements = {
+                'chat-panel': document.querySelector('.chat-panel'),
+                'chat-messages': document.querySelector('.chat-messages'),
+                'chat-drop-hint': document.querySelector('.chat-drop-hint'),
+                'chat-input-area': document.querySelector('.chat-input-area'),
+                'chat-input-wrapper': document.querySelector('.chat-input-wrapper'),
+                'chat-attach-btn': document.querySelector('.chat-attach-btn'),
+                'chat-input': document.querySelector('.chat-input'),
+                'chat-send-btn': document.querySelector('.chat-send-btn'),
+                'attach-menu': document.querySelector('.attach-menu')
+            };
+            
+            const styles = {};
+            const importantProps = [
+                'display', 'flex-direction', 'flex', 'flex-grow', 'flex-shrink', 'flex-basis',
+                'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height',
+                'padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+                'margin', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
+                'border', 'border-top', 'border-right', 'border-bottom', 'border-left',
+                'border-radius', 'border-width', 'border-color', 'border-style',
+                'background', 'background-color',
+                'position', 'top', 'right', 'bottom', 'left',
+                'overflow', 'overflow-x', 'overflow-y',
+                'align-items', 'justify-content', 'gap',
+                'font-size', 'font-weight', 'color', 'line-height',
+                'z-index', 'box-sizing'
+            ];
+            
+            for (const [name, element] of Object.entries(elements)) {
+                if (!element) {
+                    styles[name] = { error: 'Element not found' };
+                    continue;
+                }
+                
+                const computed = window.getComputedStyle(element);
+                const elementStyles = {};
+                
+                importantProps.forEach(prop => {
+                    const value = computed.getPropertyValue(prop);
+                    if (value && value !== 'none' && value !== 'normal' && value !== 'auto') {
+                        elementStyles[prop] = value;
+                    }
+                });
+                
+                // Also get box model dimensions
+                const rect = element.getBoundingClientRect();
+                elementStyles['_boxModel'] = {
+                    width: rect.width + 'px',
+                    height: rect.height + 'px',
+                    top: rect.top + 'px',
+                    left: rect.left + 'px'
+                };
+                
+                // Get classes
+                elementStyles['_classes'] = element.className;
+                
+                styles[name] = elementStyles;
+            }
+            
+            // Output to console
+            console.log('=== CHAT WINDOW ELEMENTS STYLES ===');
+            console.log(JSON.stringify(styles, null, 2));
+            
+            // Also create a formatted text output
+            let output = '\n=== CHAT WINDOW ELEMENTS STYLES ===\n\n';
+            for (const [name, elementStyles] of Object.entries(styles)) {
+                output += `\n--- ${name.toUpperCase()} ---\n`;
+                if (elementStyles.error) {
+                    output += `ERROR: ${elementStyles.error}\n`;
+                } else {
+                    output += `Classes: ${elementStyles._classes || 'none'}\n`;
+                    output += `Box Model: ${JSON.stringify(elementStyles._boxModel, null, 2)}\n`;
+                    output += 'Styles:\n';
+                    Object.keys(elementStyles).forEach(key => {
+                        if (!key.startsWith('_')) {
+                            output += `  ${key}: ${elementStyles[key]}\n`;
+                        }
+                    });
+                }
+            }
+            
+            console.log(output);
+            
+            // Copy to clipboard if possible
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(output).then(() => {
+                    console.log('✓ Styles copied to clipboard!');
+                    alert('Chat window styles recorded and copied to clipboard! Check console for details.');
+                }).catch(err => {
+                    console.log('Could not copy to clipboard:', err);
+                    alert('Chat window styles recorded! Check console for details.');
+                });
+            } else {
+                alert('Chat window styles recorded! Check console for details.');
+            }
+            
+            return styles;
+        }
+        
+        // Make function available globally
+        window.recordChatWindowStyles = recordChatWindowStyles;
+        
+        // Log instructions
+        console.log('%cChat Window Style Recorder', 'font-size: 16px; font-weight: bold; color: #000;');
+        console.log('Call recordChatWindowStyles() in the console to record all chat window element styles.');
     </script>
 </body>
 </html>
