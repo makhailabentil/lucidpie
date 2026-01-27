@@ -150,9 +150,9 @@
             display: none;
         }
         
-        /* When documents exist, remove border-top from chat-input-area */
-        .chat-input-area:has(.documents-list-above-input:not(:empty)) {
-            padding-top: 0;
+        /* When documents exist, reduce top padding */
+        .chat-input-area:not(.no-documents) {
+            padding-top: 0.5rem;
         }
         
         .documents-list {
@@ -333,14 +333,14 @@
         }
         
         .chat-input-area {
-            padding: 16px; /* Reduced top padding since documents are above */
+            padding: 16px;
             background: #ffffff;
             position: relative;
             box-sizing: border-box;
         }
         
-        /* Add border-top only when no documents above */
-        .chat-input-area:has(.documents-list-above-input:empty) {
+        /* Show border-top when no documents */
+        .chat-input-area.no-documents {
             border-top: 1px solid #e0e0e0;
         }
         
@@ -1164,6 +1164,7 @@
         
         function addDocumentToList(file) {
             const list = document.getElementById('documentsList');
+            const chatInputArea = document.querySelector('.chat-input-area');
             const item = document.createElement('div');
             item.className = 'document-item';
             item.innerHTML = `
@@ -1175,6 +1176,10 @@
                 <button class="document-remove" onclick="removeDocument('${file.name}')">×</button>
             `;
             list.appendChild(item);
+            // Remove no-documents class when documents exist
+            if (chatInputArea) {
+                chatInputArea.classList.remove('no-documents');
+            }
         }
         
         function getFileIcon(filename) {
@@ -1207,8 +1212,17 @@
         
         function updateDocumentsList() {
             const list = document.getElementById('documentsList');
+            const chatInputArea = document.querySelector('.chat-input-area');
             list.innerHTML = '';
             uploadedFiles.forEach(file => addDocumentToList(file));
+            // Add no-documents class if no documents
+            if (chatInputArea) {
+                if (uploadedFiles.length === 0) {
+                    chatInputArea.classList.add('no-documents');
+                } else {
+                    chatInputArea.classList.remove('no-documents');
+                }
+            }
         }
         
         async function processDocument(file) {
@@ -1609,6 +1623,12 @@
         
         // Initialize on load
         window.addEventListener('DOMContentLoaded', function() {
+            // Set initial state for chat input area border
+            const chatInputArea = document.querySelector('.chat-input-area');
+            const documentsList = document.getElementById('documentsList');
+            if (chatInputArea && documentsList && documentsList.children.length === 0) {
+                chatInputArea.classList.add('no-documents');
+            }
             // Verify marked library is loaded
             if (typeof marked !== 'undefined') {
                 console.log('Marked.js is loaded and ready');
