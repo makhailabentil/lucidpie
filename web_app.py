@@ -3589,6 +3589,16 @@ async def stream_editor_generation(
                 toc_instruction = "DO NOT include table of contents"
                 
                 # Use OpenAI streaming API
+                # Limit max_tokens to model's maximum (16384 for most models)
+                # Calculate based on max_pages: roughly 2000 tokens per page
+                max_tokens_for_generation = min(16384, max_pages * 2000)
+                
+                # Limit combined_text to fit within context window
+                # Reserve ~2000 tokens for prompt, rest for content
+                max_content_tokens = 12000  # Conservative limit
+                max_content_chars = max_content_tokens * 4  # Rough estimate: 4 chars per token
+                combined_text_limited = combined_text[:max_content_chars]
+                
                 response_stream = processor.client.chat.completions.create(
                     model=processor.model,
                     messages=[
@@ -3604,12 +3614,12 @@ TITLE: {title}
 TARGET: {max_pages} page(s)
 
 SOURCE CONTENT:
-{combined_text[:15000]}
+{combined_text_limited}
 
 Generate the complete LaTeX document. Output ONLY the LaTeX code starting with \\documentclass{{article}} and ending with \\end{{document}}."""
                         }
                     ],
-                    max_tokens=32768,
+                    max_tokens=max_tokens_for_generation,
                     temperature=0.1,
                     stream=True  # Enable streaming!
                 )
