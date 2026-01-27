@@ -275,6 +275,8 @@
             padding: 1rem;
             min-height: 200px;
             position: relative;
+            border: 2px solid transparent;
+            transition: border-color 0.2s, background-color 0.2s;
         }
         
         /* Empty chat state with drag and drop hint */
@@ -309,6 +311,11 @@
             object-fit: contain;
             opacity: 0.8;
             transition: all 0.3s;
+        }
+        
+        .chat-messages.dragover {
+            border: 2px dashed #000000;
+            background-color: #f8f9fa;
         }
         
         .chat-messages.dragover .chat-drop-hint {
