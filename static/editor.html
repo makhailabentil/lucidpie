@@ -782,6 +782,8 @@
             border-radius: 6px;
             font-size: 0.85rem;
             color: #1e40af;
+            margin-left: auto;
+            flex-shrink: 0;
         }
         
         .processing-indicator.active {
@@ -885,10 +887,6 @@
                         <span class="status-dot idle" id="statusDot"></span>
                         <span id="statusText">Ready</span>
                     </div>
-                    <div class="processing-indicator" id="processingIndicator">
-                        <div class="spinner"></div>
-                        <span>Processing document...</span>
-                    </div>
                     <button class="action-btn primary" onclick="saveNotes()">
                         <span>Save</span>
                     </button>
@@ -909,6 +907,10 @@
                 <div class="toolbar-group">
                     <button class="toolbar-btn" onclick="insertList('bullet')" title="Bullet List">•</button>
                     <button class="toolbar-btn" onclick="insertList('ordered')" title="Numbered List">1.</button>
+                </div>
+                <div class="processing-indicator" id="processingIndicator" style="margin-left: auto;">
+                    <div class="spinner"></div>
+                    <span id="processingText">Processing document...</span>
                 </div>
             </div>
             
@@ -1200,7 +1202,7 @@
                 return;
             }
             
-            showProcessing(true);
+            showProcessing(true, 'Processing ' + file.name + '...');
             updateStatus('generating', 'Processing ' + file.name + '...');
             
             try {
@@ -1378,8 +1380,13 @@
             return div.innerHTML;
         }
         
-        function showProcessing(show) {
-            document.getElementById('processingIndicator').classList.toggle('active', show);
+        function showProcessing(show, text = 'Processing document...') {
+            const indicator = document.getElementById('processingIndicator');
+            const textElement = document.getElementById('processingText');
+            indicator.classList.toggle('active', show);
+            if (textElement) {
+                textElement.textContent = text;
+            }
         }
         
         function updateStatus(status, text) {
