@@ -3522,6 +3522,7 @@ async def stream_editor_generation(
                 yield f"data: {json.dumps({'type': 'status', 'message': f'Found {len(absolute_file_paths)} file(s). Starting analysis...'})}\n\n"
             
             # Parse files in parallel using executor to avoid blocking
+            yield f"data: {json.dumps({'type': 'status', 'message': f'Parsing {len(absolute_file_paths)} file(s)...'})}\n\n"
             import concurrent.futures
             parsed_contents = []
             
@@ -3533,6 +3534,8 @@ async def stream_editor_generation(
                         return parsed
                 except Exception as e:
                     print(f"Error parsing {file_path}: {e}")
+                    import traceback
+                    traceback.print_exc()
                     return None
                 return None
             
