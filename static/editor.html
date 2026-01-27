@@ -1091,7 +1091,7 @@
         function streamMarkdownChunk(chunk) {
             if (!isStreaming) {
                 isStreaming = true;
-                markdownContent = '';
+                // Don't reset markdownContent - preserve existing content
             }
             
             // Add chunk with typing effect
