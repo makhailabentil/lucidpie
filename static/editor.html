@@ -139,9 +139,9 @@
             /* Height adjusted to align border with editor-header border
                - Moving border down more to align with blue line
             */
-            height: calc(1rem * 2 + 1.5rem + 0.5rem + 1.75rem + 2rem); /* Added 2rem to move border down significantly */
-            min-height: calc(1rem * 2 + 1.5rem + 0.5rem + 1.75rem + 2rem);
-            max-height: calc(1rem * 2 + 1.5rem + 0.5rem + 1.75rem + 2rem);
+            height: calc(1rem * 2 + 1.5rem + 0.5rem + 1.75rem + 2rem + 0.3rem); /* Added 2.3rem total to move border down */
+            min-height: calc(1rem * 2 + 1.5rem + 0.5rem + 1.75rem + 2rem + 0.3rem);
+            max-height: calc(1rem * 2 + 1.5rem + 0.5rem + 1.75rem + 2rem + 0.3rem);
             display: flex;
             flex-direction: column;
             overflow: hidden;
@@ -890,7 +890,6 @@
                         <span>Processing document...</span>
                     </div>
                     <button class="action-btn primary" onclick="saveNotes()">
-                        <span>💾</span>
                         <span>Save</span>
                     </button>
                 </div>
