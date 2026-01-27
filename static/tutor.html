@@ -9,6 +9,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
     <title>LucidTutor - Interactive Lecture + Notes</title>
     <link rel="stylesheet" href="/static/styles.css">
+    <!-- Marked.js for Markdown rendering -->
     <script src="https://cdn.jsdelivr.net/npm/marked@9.1.6/marked.min.js"></script>
     <!-- KaTeX for LaTeX-style math in notes -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.css">
@@ -31,6 +32,7 @@
             --shadow: rgba(0, 0, 0, 0.08);
             --shadow-lg: rgba(0, 0, 0, 0.15);
         }
+        
         body {
             margin: 0;
             padding: 0;
@@ -39,230 +41,669 @@
             overflow: hidden;
             padding-top: 75px;
         }
-
-        /* Layout copied from editor (isolated page) */
-        .tutor-wrapper {
+        
+        /* Navbar responsive spacing - matching homepage */
+        @media (min-width: 769px) {
+            .navbar .nav-container {
+                max-width: 2000px;
+                padding: 0 3rem !important;
+            }
+            /* Hide mobile profile container on desktop */
+            .profile-container-mobile {
+                display: none !important;
+                visibility: hidden !important;
+            }
+            #profileContainerMobile {
+                display: none !important;
+                visibility: hidden !important;
+            }
+            #profileCircleMobile {
+                display: none !important;
+                visibility: hidden !important;
+            }
+        }
+        
+        @media (min-width: 1200px) {
+            .navbar .nav-container {
+                max-width: 2200px;
+                padding: 0 3.5rem !important;
+            }
+        }
+        
+        @media (min-width: 1600px) {
+            .navbar .nav-container {
+                max-width: 2600px;
+                padding: 0 4.5rem !important;
+            }
+        }
+        
+        @media (min-width: 1920px) {
+            .navbar .nav-container {
+                max-width: 2800px;
+                padding: 0 5rem !important;
+            }
+        }
+        
+        /* Editor Layout - Industry Standard (Notion/Google Docs style) */
+        .editor-wrapper {
             display: flex;
             height: calc(100vh - 75px);
-            width: 100%;
-            background: #ffffff;
+            margin-top: 0;
         }
+        
+        /* Left Sidebar - Tutor Controls */
         .sidebar {
-            width: 460px;
-            min-width: 360px;
-            max-width: 720px;
-            border-right: 1px solid var(--border);
-            background: #ffffff;
-            position: relative;
+            width: 450px;
+            min-width: 200px;
+            max-width: 600px;
+            background: #f8f9fa;
+            border-right: 1px solid #e0e0e0;
             display: flex;
             flex-direction: column;
+            overflow: hidden;
+            position: relative;
+            transition: width 0.1s ease;
         }
+        
+        /* Resize handle */
         .sidebar-resize-handle {
             position: absolute;
-            right: -3px;
+            right: 0;
             top: 0;
-            width: 6px;
-            height: 100%;
+            bottom: 0;
+            width: 4px;
             cursor: col-resize;
-            z-index: 5;
+            background: transparent;
+            z-index: 10;
+            transition: background 0.2s;
         }
+        
+        .sidebar-resize-handle:hover {
+            background: #000000;
+        }
+        
+        .sidebar-resize-handle.resizing {
+            background: #000000;
+        }
+        
         .sidebar-content {
+            flex: 1;
+            overflow: hidden;
             display: flex;
             flex-direction: column;
-            height: 100%;
         }
+        
+        /* Chat Panel */
         .chat-panel {
             display: flex;
             flex-direction: column;
-            height: 100%;
+            flex: 1;
+            min-height: 0;
+            position: relative;
         }
+        
         .chat-messages {
             flex: 1;
             overflow-y: auto;
-            padding: 16px;
-            background: #ffffff;
+            padding: 1rem;
+            min-height: 200px;
+            position: relative;
         }
+        
         .chat-message {
+            margin-bottom: 1rem;
             display: flex;
-            gap: 12px;
-            margin-bottom: 14px;
-            align-items: flex-start;
+            gap: 0.75rem;
         }
+        
+        .chat-message.user {
+            flex-direction: row-reverse;
+        }
+        
         .chat-avatar {
             width: 32px;
             height: 32px;
             border-radius: 50%;
-            background: #f3f4f6;
+            background: #000000;
+            color: #ffffff;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-weight: 800;
+            font-weight: 600;
             font-size: 0.85rem;
             flex-shrink: 0;
         }
-        .chat-message.user .chat-avatar { background: #111827; color: #fff; }
+        
+        .chat-message.user .chat-avatar {
+            background: #3b82f6;
+        }
+        
         .chat-content {
-            background: #f8fafc;
-            border: 1px solid #eef2f7;
-            border-radius: 12px;
-            padding: 12px 12px;
-            max-width: 100%;
-            white-space: pre-wrap;
-            overflow-wrap: anywhere;
-            line-height: 1.4;
-            font-size: 0.95rem;
-        }
-        .chat-input-area {
-            border-top: 1px solid var(--border);
-            padding: 12px;
+            flex: 1;
             background: #ffffff;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 0.75rem 1rem;
+            font-size: 0.9rem;
+            line-height: 1.5;
         }
+        
+        .chat-message.user .chat-content {
+            background: #3b82f6;
+            color: #ffffff;
+            border-color: #3b82f6;
+        }
+        
+        .chat-input-area {
+            padding: 16px;
+            background: #ffffff;
+            position: relative;
+            box-sizing: border-box;
+            border-top: 1px solid #e0e0e0;
+        }
+        
+        /* Tutor Controls */
         .tutor-controls {
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 10px;
             margin-bottom: 10px;
         }
+        
         .tutor-controls input, .tutor-controls select {
             width: 100%;
-            padding: 10px 10px;
-            border: 1px solid #e5e7eb;
-            border-radius: 10px;
+            padding: 10px;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
             font-size: 0.9rem;
+            font-family: inherit;
         }
+        
+        .tutor-controls input:focus, .tutor-controls select:focus {
+            outline: none;
+            border-color: #000000;
+        }
+        
+        .tutor-controls label.pill {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            background: #ffffff;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+        
+        .tutor-controls label.pill input[type="checkbox"] {
+            margin: 0;
+            width: auto;
+            padding: 0;
+        }
+        
         .tutor-actions {
             display: flex;
             gap: 8px;
             margin-bottom: 8px;
         }
+        
         .btn {
-            border: 1px solid #e5e7eb;
-            border-radius: 10px;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
             padding: 10px 12px;
             background: #ffffff;
             cursor: pointer;
-            font-weight: 700;
+            font-weight: 600;
             font-size: 0.9rem;
+            font-family: inherit;
+            transition: all 0.2s;
         }
+        
+        .btn:hover:not(:disabled) {
+            background: #f8f9fa;
+            border-color: #000000;
+        }
+        
         .btn.primary {
-            background: #111827;
-            color: #fff;
-            border-color: #111827;
+            background: #000000;
+            color: #ffffff;
+            border-color: #000000;
         }
-        .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+        
+        .btn.primary:hover:not(:disabled) {
+            background: #333333;
+        }
+        
+        .btn:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+        
+        .pill {
+            padding: 8px 12px;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            background: #f8f9fa;
+            color: #666;
+        }
+        
         .chat-input-wrapper {
             display: flex;
-            gap: 8px;
+            gap: 0.5rem;
             align-items: flex-end;
+            position: relative;
+            width: 100%;
+            box-sizing: border-box;
         }
+        
         .chat-input {
             flex: 1;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 12px;
+            font-size: 0.9rem;
+            font-family: inherit;
             resize: none;
-            padding: 10px 10px;
-            border: 1px solid #e5e7eb;
-            border-radius: 12px;
-            font-size: 0.95rem;
-            min-height: 44px;
+            min-height: 40px;
             max-height: 120px;
-            outline: none;
+            box-sizing: border-box;
         }
-
+        
+        .chat-input:focus {
+            outline: none;
+            border-color: #000000;
+        }
+        
+        .chat-input::placeholder {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        
+        /* Quiz Card */
         .quiz-card {
-            border: 1px solid #e5e7eb;
-            border-radius: 14px;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
             background: #fff;
             padding: 12px;
             margin: 10px 0 18px 0;
-            box-shadow: 0 8px 20px rgba(0,0,0,0.06);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
         }
+        
         .quiz-title {
-            font-weight: 900;
+            font-weight: 700;
             margin-bottom: 6px;
+            font-size: 1rem;
         }
-        .quiz-prompt { margin-bottom: 10px; color: #111827; }
+        
+        .quiz-prompt {
+            margin-bottom: 10px;
+            color: #000;
+        }
+        
         .quiz-row {
             display: flex;
             gap: 8px;
         }
+        
         .quiz-input {
             flex: 1;
             padding: 10px;
-            border: 1px solid #e5e7eb;
-            border-radius: 10px;
-            font-size: 0.95rem;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            font-family: inherit;
         }
+        
+        .quiz-input:focus {
+            outline: none;
+            border-color: #000000;
+        }
+        
         .quiz-feedback {
             margin-top: 10px;
             padding: 10px;
-            border-radius: 10px;
-            background: #f8fafc;
-            border: 1px solid #eef2f7;
+            border-radius: 8px;
+            background: #f8f9fa;
+            border: 1px solid #e0e0e0;
         }
-
-        /* Notes panel */
-        .main-notes {
+        
+        /* Main Editor Area */
+        .main-editor {
             flex: 1;
             display: flex;
             flex-direction: column;
-            min-width: 0;
+            background: #ffffff;
+            overflow: hidden;
         }
-        .notes-header {
+        
+        .editor-header {
+            padding: 1rem 2rem;
+            border-bottom: 1px solid #e0e0e0;
             display: flex;
-            gap: 10px;
+            justify-content: space-between;
             align-items: center;
-            padding: 14px 16px;
-            border-bottom: 1px solid var(--border);
+            background: #ffffff;
+            min-height: calc(1rem * 2 + 1.5rem + 0.5rem);
         }
-        .notes-title {
-            flex: 1;
-            font-size: 1.1rem;
-            font-weight: 900;
-            border: 1px solid #e5e7eb;
-            border-radius: 10px;
-            padding: 10px 12px;
+        
+        .editor-title {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #000000;
+            border: none;
+            background: transparent;
+            padding: 0;
+            margin: 0;
+            width: 100%;
+            max-width: 600px;
+            line-height: 1.5rem;
         }
-        .notes-body {
-            flex: 1;
-            overflow: auto;
-            padding: 18px 20px;
+        
+        .editor-title:focus {
+            outline: none;
+            background: #f8f9fa;
+            border-radius: 4px;
         }
-        #notes {
-            max-width: 980px;
-            margin: 0 auto;
+        
+        .editor-actions {
+            display: flex;
+            gap: 0.5rem;
+            align-items: center;
         }
-        #notes h1, #notes h2, #notes h3 { margin-top: 18px; }
-        #notes pre { overflow: auto; padding: 12px; background: #0b1020; color: #e5e7eb; border-radius: 10px; }
-        #notes code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; }
-
-        .pill {
-            padding: 8px 10px;
-            border: 1px solid #e5e7eb;
-            border-radius: 999px;
+        
+        .action-btn {
+            padding: 0.5rem 1rem;
+            background: #ffffff;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .action-btn:hover {
+            background: #f8f9fa;
+            border-color: #000000;
+        }
+        
+        .action-btn.primary {
+            background: #000000;
+            color: #ffffff;
+            border-color: #000000;
+        }
+        
+        .action-btn.primary:hover {
+            background: #333333;
+        }
+        
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
             font-size: 0.85rem;
-            font-weight: 800;
-            background: #fff;
+            color: #666;
+            padding: 0.5rem 1rem;
+            background: #f8f9fa;
+            border-radius: 6px;
         }
-
+        
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #22c55e;
+            animation: pulse 2s infinite;
+        }
+        
+        .status-dot.generating {
+            background: #3b82f6;
+        }
+        
+        .status-dot.idle {
+            background: #94a3b8;
+            animation: none;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .editor-toolbar {
+            padding: 0.5rem 2rem;
+            border-bottom: 1px solid #e0e0e0;
+            background: #ffffff;
+            display: flex;
+            gap: 0.25rem;
+            flex-wrap: wrap;
+        }
+        
+        .toolbar-group {
+            display: flex;
+            gap: 0.25rem;
+            padding: 0 0.5rem;
+            border-right: 1px solid #e0e0e0;
+        }
+        
+        .toolbar-group:last-child {
+            border-right: none;
+        }
+        
+        .toolbar-btn {
+            padding: 0.5rem;
+            background: transparent;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            color: #666;
+            transition: all 0.2s;
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .toolbar-btn:hover {
+            background: #f5f5f5;
+            color: #000000;
+        }
+        
+        .toolbar-btn.active {
+            background: #e0e0e0;
+            color: #000000;
+        }
+        
+        .editor-content-wrapper {
+            flex: 1;
+            overflow-y: auto;
+            position: relative;
+        }
+        
+        .editor-content {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 3rem 2rem;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', sans-serif;
+            line-height: 1.6;
+            color: #333;
+        }
+        
+        #editor {
+            min-height: 100%;
+            font-size: 1rem;
+            line-height: 1.75;
+            color: #000000;
+            white-space: normal;
+            word-wrap: break-word;
+        }
+        
+        /* Ensure markdown renders as HTML, not raw text */
+        #editor * {
+            white-space: normal;
+        }
+        
+        #editor h1, #editor h2, #editor h3, #editor h4, #editor h5, #editor h6 {
+            font-weight: 600;
+            margin-top: 1.5rem;
+            margin-bottom: 0.75rem;
+            color: #000;
+        }
+        
+        #editor h1 {
+            font-size: 2rem;
+            border-bottom: 2px solid #e0e0e0;
+            padding-bottom: 0.5rem;
+        }
+        
+        #editor h2 {
+            font-size: 1.5rem;
+        }
+        
+        #editor h3 {
+            font-size: 1.25rem;
+        }
+        
+        #editor p {
+            margin: 0.75rem 0;
+            line-height: 1.7;
+        }
+        
+        #editor ul, #editor ol {
+            margin: 0.75rem 0;
+            padding-left: 2rem;
+        }
+        
+        #editor li {
+            margin: 0.5rem 0;
+        }
+        
+        #editor strong {
+            font-weight: 700;
+        }
+        
+        #editor em {
+            font-style: italic;
+        }
+        
+        #editor code {
+            background: #f5f5f5;
+            padding: 0.2rem 0.4rem;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+        }
+        
+        #editor pre {
+            background: #f5f5f5;
+            padding: 1rem;
+            border-radius: 6px;
+            overflow-x: auto;
+            margin: 1rem 0;
+        }
+        
+        #editor blockquote {
+            border-left: 4px solid #000;
+            padding-left: 1rem;
+            margin: 1rem 0;
+            color: #666;
+            font-style: italic;
+        }
+        
+        .placeholder-text {
+            color: #999;
+            font-style: italic;
+        }
+        
         /* Allow collapsing chat like an industry-standard editor */
-        .tutor-wrapper.chat-collapsed .sidebar {
+        .editor-wrapper.chat-collapsed .sidebar {
             display: none;
         }
-        .tutor-wrapper.chat-collapsed .main-notes {
+        .editor-wrapper.chat-collapsed .main-editor {
             flex: 1;
         }
-        .tutor-wrapper.chat-collapsed .notes-header {
-            border-left: none;
+        
+        /* Responsive */
+        @media (max-width: 1024px) {
+            .sidebar {
+                width: 280px;
+            }
+        }
+        
+        @media (max-width: 768px) {
+            /* Hide desktop profile container on mobile */
+            .profile-container {
+                display: none !important;
+            }
+            #profileContainer {
+                display: none !important;
+            }
+            #profileCircle {
+                display: none !important;
+            }
+            
+            /* Hide mobile profile container by default */
+            .profile-container-mobile {
+                display: none !important;
+            }
+            
+            /* Show mobile profile container when logged in */
+            .nav-container.logged-in .profile-container-mobile {
+                display: flex !important;
+                visibility: visible !important;
+                order: 3 !important;
+                margin-left: 0.5rem !important;
+                margin-right: 0 !important;
+            }
+            .nav-container.logged-in #profileContainerMobile {
+                display: flex !important;
+                visibility: visible !important;
+            }
+            .nav-container.logged-in #profileCircleMobile {
+                display: flex !important;
+                visibility: visible !important;
+            }
+            
+            .sidebar {
+                position: absolute;
+                left: -320px;
+                height: 100%;
+                z-index: 100;
+                transition: left 0.3s;
+                box-shadow: 2px 0 8px rgba(0,0,0,0.1);
+            }
+            
+            .sidebar.open {
+                left: 0;
+            }
+            
+            .editor-content {
+                padding: 2rem 1rem;
+            }
         }
     </style>
 </head>
 <body>
+    <!-- Standard Navbar matching other pages -->
     <nav class="navbar">
         <div class="nav-container">
             <a href="/" class="nav-logo" style="display: flex; align-items: center;">
                 <span style="font-size: 2rem; font-weight: 700; color: #000000 !important; font-family: 'Lato', sans-serif; letter-spacing: -0.02em;">LucidPie</span>
             </a>
             <button class="hamburger-menu" id="hamburgerMenu" aria-label="Toggle menu" aria-expanded="false">
-                <span></span><span></span><span></span>
+                <span></span>
+                <span></span>
+                <span></span>
             </button>
             <div class="nav-links" id="navLinks">
                 <a href="/">Home</a>
@@ -282,11 +723,13 @@
             </div>
         </div>
     </nav>
-
-    <div class="tutor-wrapper">
+    
+    <div class="editor-wrapper" id="editorWrapper">
+        <!-- Left Sidebar -->
         <div class="sidebar" id="sidebar">
             <div class="sidebar-resize-handle" id="sidebarResizeHandle"></div>
             <div class="sidebar-content">
+                <!-- Chat Panel -->
                 <div class="chat-panel">
                     <div class="chat-messages" id="chatMessages"></div>
                     <div class="chat-input-area">
@@ -321,19 +764,48 @@
                 </div>
             </div>
         </div>
-
-        <div class="main-notes">
-            <div class="notes-header">
-                <input type="text" class="notes-title" id="notesTitle" placeholder="Notes title" value="Tutor Notes">
-                <button class="btn" id="toggleChatBtn">Hide Chat</button>
-                <button class="btn" id="saveBtn">Save</button>
+        
+        <!-- Main Editor -->
+        <div class="main-editor">
+            <div class="editor-header">
+                <input type="text" class="editor-title" id="editorTitle" placeholder="Untitled Document" value="Tutor Notes">
+                <div class="editor-actions">
+                    <div class="status-badge">
+                        <span class="status-dot idle" id="statusDot"></span>
+                        <span id="statusText">Ready</span>
+                    </div>
+                    <button class="action-btn" id="toggleChatBtn">Hide Chat</button>
+                    <button class="action-btn primary" onclick="saveNotes()">
+                        <span>Save</span>
+                    </button>
+                </div>
             </div>
-            <div class="notes-body">
-                <div id="notes"></div>
+            
+            <div class="editor-toolbar">
+                <div class="toolbar-group">
+                    <button class="toolbar-btn" onclick="formatText('bold')" title="Bold">B</button>
+                    <button class="toolbar-btn" onclick="formatText('italic')" title="Italic">I</button>
+                    <button class="toolbar-btn" onclick="formatText('underline')" title="Underline">U</button>
+                </div>
+                <div class="toolbar-group">
+                    <button class="toolbar-btn" onclick="insertHeading(1)" title="Heading 1">H1</button>
+                    <button class="toolbar-btn" onclick="insertHeading(2)" title="Heading 2">H2</button>
+                    <button class="toolbar-btn" onclick="insertHeading(3)" title="Heading 3">H3</button>
+                </div>
+                <div class="toolbar-group">
+                    <button class="toolbar-btn" onclick="insertList('bullet')" title="Bullet List">•</button>
+                    <button class="toolbar-btn" onclick="insertList('ordered')" title="Numbered List">1.</button>
+                </div>
+            </div>
+            
+            <div class="editor-content-wrapper">
+                <div class="editor-content">
+                    <div id="editor"></div>
+                </div>
             </div>
         </div>
     </div>
-
+    
     <script src="/static/auth.js"></script>
     <script src="/static/app.js"></script>
     <script>
@@ -353,6 +825,7 @@
 
         function setStatus(text) {
             document.getElementById('statusPill').textContent = text;
+            document.getElementById('statusText').textContent = text;
         }
 
         function initializeMarkdownRenderer() {
@@ -364,9 +837,9 @@
         }
 
         function updateNotes() {
-            const el = document.getElementById('notes');
+            const el = document.getElementById('editor');
             if (!markdownContent || !markdownContent.trim()) {
-                el.innerHTML = '<p style="color:#6b7280">Notes will appear here. You can also paste/edit manually later.</p>';
+                el.innerHTML = '<p class="placeholder-text">Start typing or upload documents to generate notes with AI...</p>';
                 return;
             }
             try {
@@ -568,7 +1041,7 @@
             sessionId = data.session_id || sessionId;
 
             setStatus('Live');
-            addMessage('AI', `Starting an interactive lecture on: ${topic}\n\nI’ll pause for quick quizzes, and you can interrupt anytime.`);
+            addMessage('AI', `Starting an interactive lecture on: ${topic}\n\nI'll pause for quick quizzes, and you can interrupt anytime.`);
 
             closeLectureStream();
             const streamUrl = `/api/tutor/lecture/stream/${encodeURIComponent(lectureId)}?token=${encodeURIComponent(token)}`;
@@ -613,7 +1086,7 @@
                 return;
             }
             if (activeQuiz) {
-                addMessage('AI', 'Let’s finish the quiz first—then I’ll answer questions.');
+                addMessage('AI', 'Let's finish the quiz first—then I'll answer questions.');
                 return;
             }
 
@@ -651,7 +1124,7 @@
                 alert('No notes to save yet.');
                 return;
             }
-            const title = document.getElementById('notesTitle').value || 'Tutor Notes';
+            const title = document.getElementById('editorTitle').value || 'Tutor Notes';
             const response = await fetch('/api/editor/save', {
                 method: 'POST',
                 headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -663,29 +1136,53 @@
             setTimeout(() => setStatus(lectureId ? 'Live' : 'Idle'), 1200);
         }
 
-        // Sidebar resize (copied conceptually)
+        // Formatting functions (same as editor)
+        function formatText(format) {
+            // For Tutor, these could insert markdown formatting at cursor
+            // For now, just placeholder
+            console.log('Format:', format);
+        }
+
+        function insertHeading(level) {
+            // Insert heading markdown
+            console.log('Heading:', level);
+        }
+
+        function insertList(type) {
+            // Insert list markdown
+            console.log('List:', type);
+        }
+
+        // Sidebar resize (copied from editor)
         function initializeSidebarResize() {
             const sidebar = document.getElementById('sidebar');
             const handle = document.getElementById('sidebarResizeHandle');
             let startX = 0;
             let startW = 0;
             let resizing = false;
+            
             handle.addEventListener('mousedown', (e) => {
                 resizing = true;
                 startX = e.clientX;
                 startW = sidebar.getBoundingClientRect().width;
+                handle.classList.add('resizing');
                 document.body.style.userSelect = 'none';
+                document.body.style.cursor = 'col-resize';
             });
+            
             window.addEventListener('mousemove', (e) => {
                 if (!resizing) return;
                 const dx = e.clientX - startX;
-                const w = Math.min(720, Math.max(360, startW + dx));
-                sidebar.style.width = w + 'px';
+                const newWidth = Math.min(600, Math.max(200, startW + dx));
+                sidebar.style.width = newWidth + 'px';
             });
+            
             window.addEventListener('mouseup', () => {
                 if (!resizing) return;
                 resizing = false;
+                handle.classList.remove('resizing');
                 document.body.style.userSelect = '';
+                document.body.style.cursor = '';
             });
         }
 
@@ -697,10 +1194,9 @@
             document.getElementById('startBtn').onclick = startLecture;
             document.getElementById('stopBtn').onclick = stopLecture;
             document.getElementById('askBtn').onclick = interruptProfessor;
-            document.getElementById('saveBtn').onclick = saveNotes;
 
             // Toggle chat visibility (collapse/expand sidebar)
-            const wrapper = document.querySelector('.tutor-wrapper');
+            const wrapper = document.getElementById('editorWrapper');
             const toggleChatBtn = document.getElementById('toggleChatBtn');
             if (toggleChatBtn && wrapper) {
                 toggleChatBtn.onclick = () => {
@@ -769,4 +1265,3 @@
     </script>
 </body>
 </html>
-
