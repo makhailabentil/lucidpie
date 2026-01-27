@@ -479,10 +479,16 @@
             overflow: hidden;
         }
         
+        .chat-avatar:has(img) {
+            background: transparent;
+            padding: 0;
+        }
+        
         .chat-avatar img {
             width: 100%;
             height: 100%;
             object-fit: cover;
+            border-radius: 50%;
         }
         
         .chat-message.user .chat-avatar {
@@ -1370,8 +1376,40 @@
                         console.log('[DEBUG] Marked.parse successful, HTML length:', html.length);
                         console.log('[DEBUG] First 200 chars of HTML:', html.substring(0, 200));
                         
+                        // Preprocess HTML to wrap unescaped LaTeX commands in delimiters
+                        // This handles cases where AI generates \mathbf{y} without $ delimiters
+                        let processedHtml = html;
+                        
+                        // Function to wrap LaTeX commands in $ delimiters if not already wrapped
+                        function wrapLatexInHtml(htmlText) {
+                            // Match LaTeX commands like \mathbf{y}, \sim, \text{Multinomial}, etc.
+                            // But exclude those already in math delimiters or HTML tags
+                            return htmlText.replace(/(?<![\$\\])(\\[a-zA-Z]+\{[^}]*\}|\\[a-zA-Z]+|\\[^a-zA-Z\s<>])/g, (match, offset, string) => {
+                                // Check if we're inside an HTML tag
+                                const before = string.substring(0, offset);
+                                const tagMatch = before.match(/<[^>]*$/);
+                                if (tagMatch) return match; // Inside HTML tag, don't modify
+                                
+                                // Check if already in math delimiters
+                                const beforeMath = before.replace(/<[^>]*>/g, ''); // Remove HTML tags for checking
+                                const after = string.substring(offset + match.length).replace(/<[^>]*>/g, '');
+                                
+                                // Count unclosed $ delimiters
+                                const openDollars = (beforeMath.match(/\$/g) || []).length;
+                                const closeDollars = (after.match(/\$/g) || []).length;
+                                const inMath = (openDollars - closeDollars) % 2 !== 0;
+                                
+                                if (!inMath && !match.startsWith('\\$') && !match.startsWith('\\(') && !match.startsWith('\\[')) {
+                                    return `$${match}$`;
+                                }
+                                return match;
+                            });
+                        }
+                        
+                        processedHtml = wrapLatexInHtml(processedHtml);
+                        
                         // Ensure we're setting HTML, not text
-                        editorContent.innerHTML = html;
+                        editorContent.innerHTML = processedHtml;
                         
                         // Render LaTeX-style math using KaTeX if available
                         // Support multiple delimiter formats: $, $$, \(, \[
