@@ -1220,29 +1220,55 @@
                 
                 console.log('[DEBUG] Response status:', response.status, response.statusText);
                 
+                let data;
                 if (!response.ok) {
-                    const errorData = await response.json().catch(() => ({ detail: 'Unknown error' }));
+                    let errorData = { detail: 'Unknown error' };
+                    try {
+                        const responseText = await response.text();
+                        if (responseText) {
+                            try {
+                                errorData = JSON.parse(responseText);
+                            } catch (e) {
+                                // Not JSON, use text as detail
+                                errorData = { detail: responseText || `Server error: ${response.status}` };
+                            }
+                        } else {
+                            // Empty response
+                            if (response.status === 502) {
+                                errorData = { detail: 'Server timeout. Please try again or refresh the page.' };
+                            } else {
+                                errorData = { detail: `Server error: ${response.status} ${response.statusText}` };
+                            }
+                        }
+                    } catch (e) {
+                        // Failed to read response
+                        if (response.status === 502) {
+                            errorData = { detail: 'Server timeout. Please try again or refresh the page.' };
+                        } else {
+                            errorData = { detail: `Server error: ${response.status} ${response.statusText}` };
+                        }
+                    }
                     console.error('[ERROR] Server error:', errorData);
                     throw new Error(errorData.detail || `Failed to process document: ${response.status} ${response.statusText}`);
+                } else {
+                    data = await response.json();
                 }
-                
-                const data = await response.json();
                 console.log('[DEBUG] Processing result:', data);
                 sessionId = data.session_id || sessionId;
                 
                 // Add AI message about the document
-                addChatMessage('AI', `I've processed "${file.name}". I'll update your notes with the key information from this document.`);
+                addChatMessage('AI', `I've received "${file.name}". I'm analyzing it and will start taking notes right away!`);
                 
                 // Update empty state
                 updateChatEmptyState();
                 
-                // Start generating/updating notes with real-time streaming
-                if (data.update_notes && data.content) {
-                    // Stream the content with typing effect
-                    streamMarkdownContent(data.content);
-                } else if (sessionId) {
-                    // Start streaming generation
+                // Start streaming generation immediately - document processing happens in parallel
+                if (sessionId) {
+                    // Start streaming generation right away
                     startStreamingGeneration(sessionId);
+                } else {
+                    console.error('[ERROR] No session_id returned from server');
+                    throw new Error('Failed to create session');
                 }
                 
             } catch (error) {

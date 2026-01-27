@@ -3423,22 +3423,43 @@ async def stream_editor_generation(
             # Get file paths from generation
             files = generation.get("files", [])
             if not files:
-                yield f"data: {json.dumps({'type': 'error', 'message': 'No files found'})}\n\n"
-                return
+                # Wait a moment for files to be saved (in case upload just completed)
+                await asyncio.sleep(0.5)
+                generation = get_generation_by_session_id(user_id, session_id)
+                files = generation.get("files", [])
+                if not files:
+                    yield f"data: {json.dumps({'type': 'error', 'message': 'No files found'})}\n\n"
+                    return
             
             # Convert relative paths to absolute
             absolute_file_paths = []
             for file_path in files:
                 if Path(file_path).is_absolute():
-                    absolute_file_paths.append(file_path)
+                    if Path(file_path).exists():
+                        absolute_file_paths.append(file_path)
                 else:
                     absolute_path = DB_DIR / file_path
                     if absolute_path.exists():
                         absolute_file_paths.append(str(absolute_path))
             
+            # If no files found, wait briefly and retry once
             if not absolute_file_paths:
-                yield f"data: {json.dumps({'type': 'error', 'message': 'Files not found'})}\n\n"
-                return
+                await asyncio.sleep(1.0)
+                # Refresh generation and retry
+                generation = get_generation_by_session_id(user_id, session_id)
+                files = generation.get("files", [])
+                for file_path in files:
+                    if Path(file_path).is_absolute():
+                        if Path(file_path).exists():
+                            absolute_file_paths.append(file_path)
+                    else:
+                        absolute_path = DB_DIR / file_path
+                        if absolute_path.exists():
+                            absolute_file_paths.append(str(absolute_path))
+                
+                if not absolute_file_paths:
+                    yield f"data: {json.dumps({'type': 'error', 'message': 'Files not found. Please try uploading again.'})}\n\n"
+                    return
             
             # Parse files
             parsed_contents = []
@@ -3534,13 +3555,76 @@ async def stream_editor_generation(
     )
 
 
+async def _process_document_background(user_id: str, session_id: str, file_path: Path, file_name: str):
+    """Background task to process document and update notes."""
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+        
+        print(f"[DEBUG] Background: Starting file parsing for {file_name}...")
+        parsed = processor.parse_file(str(file_path))
+        extracted_text = parsed.get('text', '')
+        
+        print(f"[DEBUG] Background: Extracted text length: {len(extracted_text) if extracted_text else 0}")
+        
+        if not extracted_text:
+            print(f"[ERROR] Background: Could not extract content from {file_name}")
+            return
+        
+        # Generate summary/notes from document
+        notes_content = ""
+        if processor.client:
+            print(f"[DEBUG] Background: Generating notes with AI...")
+            response = processor.client.chat.completions.create(
+                model=processor.model,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "You are an expert at creating comprehensive study notes. Extract key information from documents and format it as clear, well-structured notes."
+                    },
+                    {
+                        "role": "user",
+                        "content": f"Create comprehensive study notes from this document content:\n\n{extracted_text[:8000]}"
+                    }
+                ],
+                max_tokens=2000,
+                temperature=0.3
+            )
+            
+            notes_content = response.choices[0].message.content.strip()
+        else:
+            # Fallback: use extracted text
+            notes_content = extracted_text[:2000]
+        
+        # Update generation with notes content
+        generation = get_generation_by_session_id(user_id, session_id)
+        if generation and notes_content:
+            # Append notes to existing content
+            existing_content = generation.get("latex_content", "")
+            if existing_content:
+                updated_content = existing_content + "\n\n" + notes_content
+            else:
+                updated_content = notes_content
+            
+            update_generation(user_id, session_id, {
+                "latex_content": updated_content
+            })
+            print(f"[DEBUG] Background: Updated notes for session {session_id}")
+        
+    except Exception as e:
+        import traceback
+        error_details = traceback.format_exc()
+        print(f"[ERROR] Background processing error: {str(e)}")
+        print(f"[ERROR] Traceback:\n{error_details}")
+
+
 @app.post("/api/editor/process-document")
 async def process_document(
     file: UploadFile = File(...),
     session_id: Optional[str] = Form(None),
     authorization: Optional[str] = Header(None)
 ):
-    """Process a document and update notes."""
+    """Process a document - returns immediately, processes in background."""
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Authentication required")
     
@@ -3567,67 +3651,27 @@ async def process_document(
         session_dir.mkdir(exist_ok=True)
         
         file_path = session_dir / file.filename
-        print(f"[DEBUG] Processing file: {file.filename}, size: {file.size}")
+        print(f"[DEBUG] Saving file: {file.filename}, size: {file.size}")
         
         with open(file_path, "wb") as f:
             shutil.copyfileobj(file.file, f)
         
         print(f"[DEBUG] File saved to: {file_path}")
         
-        # Process file with AI
-        from lucidpie.openai_processor import OpenAIProcessor
-        processor = OpenAIProcessor()
-        
-        print(f"[DEBUG] Starting file parsing...")
-        parsed = processor.parse_file(str(file_path))
-        extracted_text = parsed.get('text', '')
-        
-        print(f"[DEBUG] Extracted text length: {len(extracted_text) if extracted_text else 0}")
-        
-        if not extracted_text:
-            error_msg = f"Could not extract content from file. File type: {file.content_type}, Size: {file.size} bytes"
-            print(f"[ERROR] {error_msg}")
-            raise HTTPException(status_code=400, detail=error_msg)
-        
-        # Generate summary/notes from document
-        if processor.client:
-            print(f"[DEBUG] Generating notes with AI...")
-            response = processor.client.chat.completions.create(
-                model=processor.model,
-                messages=[
-                    {
-                        "role": "system",
-                        "content": "You are an expert at creating comprehensive study notes. Extract key information from documents and format it as clear, well-structured notes."
-                    },
-                    {
-                        "role": "user",
-                        "content": f"Create comprehensive study notes from this document content:\n\n{extracted_text[:8000]}"
-                    }
-                ],
-                max_tokens=2000,
-                temperature=0.3
-            )
-            
-            notes_content = response.choices[0].message.content.strip()
-        else:
-            # Fallback: use extracted text
-            notes_content = extracted_text[:2000]
-        
-        # Update or create generation
+        # Update or create generation immediately
         generation = get_generation_by_session_id(user_id, session_id)
+        relative_path = file_path.relative_to(DB_DIR) if file_path.is_relative_to(DB_DIR) else str(file_path)
+        
         if generation:
-            # Update existing
+            # Update existing - add file to list
             files = generation.get("files", [])
-            relative_path = file_path.relative_to(DB_DIR) if file_path.is_relative_to(DB_DIR) else str(file_path)
             if str(relative_path) not in files:
                 files.append(str(relative_path))
-            
-            update_generation(user_id, session_id, {
-                "files": files
-            })
+                update_generation(user_id, session_id, {
+                    "files": files
+                })
         else:
-            # Create new
-            relative_path = file_path.relative_to(DB_DIR) if file_path.is_relative_to(DB_DIR) else str(file_path)
+            # Create new generation record
             create_generation(
                 user_id=user_id,
                 title="LucidNotes",
@@ -3640,11 +3684,14 @@ async def process_document(
                 file_metadata=[]
             )
         
+        # Start background processing
+        asyncio.create_task(_process_document_background(user_id, session_id, file_path, file.filename))
+        
+        # Return immediately - frontend will start streaming generation
         return JSONResponse({
             "session_id": session_id,
-            "content": notes_content,
-            "update_notes": True,
-            "status": "processed"
+            "status": "accepted",
+            "message": "File uploaded successfully. Processing in background..."
         })
         
     except HTTPException:
