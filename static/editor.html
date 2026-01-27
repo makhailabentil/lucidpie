@@ -1582,8 +1582,10 @@
                         updateStatus('generating', data.message || 'Processing...');
                         console.log('[DEBUG] Status:', data.message);
                     } else if (data.type === 'chunk') {
-                        // Append chunk with typing effect
-                        streamMarkdownChunk(data.content);
+                        // Append chunk with typing effect (even if empty, it triggers UI update)
+                        if (data.content || data.content === '') {
+                            streamMarkdownChunk(data.content || '');
+                        }
                     } else if (data.type === 'complete') {
                         // Final content
                         markdownContent = data.content || markdownContent;
