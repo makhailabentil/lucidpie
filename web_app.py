@@ -3700,15 +3700,36 @@ REQUIREMENTS:
                 markdown_doc = markdown_doc.replace("\\(", "").replace("\\)", "").replace("$$", "")
                 markdown_doc = re.sub(r'\n{3,}', '\n\n', markdown_doc).strip()
                 
-                # Send completion with full markdown
-                yield f"data: {json.dumps({'type': 'complete', 'content': markdown_doc})}\n\n"
+                # If there are existing notes, append new notes to them
+                # Frontend already adds separator, but we ensure proper concatenation here too
+                final_markdown = markdown_doc
+                if existing_notes and existing_notes.strip():
+                    # Check if separator already exists
+                    if not existing_notes.rstrip().endswith('---') and not markdown_doc.startswith('---'):
+                        final_markdown = existing_notes + "\n\n---\n\n" + markdown_doc
+                    else:
+                        final_markdown = existing_notes + "\n\n" + markdown_doc
+                
+                # Track which files have been processed
+                current_file_names = []
+                for f in files:
+                    if isinstance(f, dict):
+                        current_file_names.append(f.get('name', ''))
+                    else:
+                        # Extract filename from path
+                        current_file_names.append(Path(f).name)
+                
+                updated_processed_files = list(set((processed_files or []) + current_file_names))
+                
+                # Send completion with full markdown (including existing if any)
+                yield f"data: {json.dumps({'type': 'complete', 'content': final_markdown})}\n\n"
                 
                 # Update generation record (async file write)
                 output_file = OUTPUT_DIR / f"{session_id}.tex"
                 output_file.parent.mkdir(parents=True, exist_ok=True)
                 await stream_loop.run_in_executor(
                     None,
-                    lambda: output_file.write_text(markdown_doc, encoding='utf-8')
+                    lambda: output_file.write_text(final_markdown, encoding='utf-8')
                 )
                 
                 # Update database (runs in executor to avoid blocking)
@@ -3719,8 +3740,9 @@ REQUIREMENTS:
                     session_id,
                     {
                         # Store markdown in latex_content field for now (backwards-compatible storage slot)
-                        "latex_content": markdown_doc,
-                        "output_file": str(output_file)
+                        "latex_content": final_markdown,
+                        "output_file": str(output_file),
+                        "processed_files": updated_processed_files
                     }
                 )
             else:
