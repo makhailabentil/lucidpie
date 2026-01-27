@@ -3521,9 +3521,8 @@ async def stream_editor_generation(
                 return None
             
             # Use thread pool executor for I/O-bound file parsing
-            loop = asyncio.get_event_loop()
             with concurrent.futures.ThreadPoolExecutor(max_workers=min(len(absolute_file_paths), 5)) as executor:
-                futures = [loop.run_in_executor(executor, parse_single_file, fp) for fp in absolute_file_paths]
+                futures = [stream_loop.run_in_executor(executor, parse_single_file, fp) for fp in absolute_file_paths]
                 results = await asyncio.gather(*futures, return_exceptions=True)
                 for result in results:
                     if result and not isinstance(result, Exception):
@@ -3540,8 +3539,7 @@ async def stream_editor_generation(
             # Use OpenAI to generate with streaming
             if processor.client:
                 # Run generation in executor to avoid blocking event loop
-                loop = asyncio.get_event_loop()
-                latex_doc = await loop.run_in_executor(
+                latex_doc = await stream_loop.run_in_executor(
                     None,  # Use default executor
                     processor.process_and_generate_cheatsheet,
                     parsed_contents,
