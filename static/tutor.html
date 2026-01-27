@@ -3,7 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="icon" type="image/png" href="/static/favicon2.png">
+    <link rel="icon" type="image/png" href="/static/favicon.png">
+    <link rel="apple-touch-icon" href="/static/favicon.png">
+    <meta name="msapplication-TileImage" content="/static/favicon.png">
+    <meta name="theme-color" content="#000000">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
@@ -473,6 +476,13 @@
             font-weight: 600;
             font-size: 0.85rem;
             flex-shrink: 0;
+            overflow: hidden;
+        }
+        
+        .chat-avatar img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
         }
         
         .chat-message.user .chat-avatar {
@@ -550,6 +560,36 @@
         }
         
         .chat-attach-btn:active {
+            transform: scale(0.95);
+        }
+        
+        .chat-tutor-btn {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 1.25rem;
+            transition: all 0.2s;
+            flex-shrink: 0;
+        }
+        
+        .chat-tutor-btn:hover {
+            background: #f5f5f5;
+            border-color: #000000;
+        }
+        
+        .chat-tutor-btn.tutor-mode {
+            background: #000000;
+            color: #ffffff;
+            border-color: #000000;
+        }
+        
+        .chat-tutor-btn:active {
             transform: scale(0.95);
         }
         
@@ -1246,6 +1286,7 @@
                             </div>
                             <input type="file" id="fileInput" multiple accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg,.txt,.md" style="display: none;">
                             <textarea class="chat-input" id="chatInput" placeholder="Chat to update and refine your notes..." rows="1"></textarea>
+                            <button class="chat-tutor-btn" id="tutorModeBtn" onclick="toggleTutorMode()" title="Tutor Mode - AI speaks as it writes">🎓</button>
                             <button class="chat-send-btn" id="chatSendBtn" onclick="sendChatMessage()">Send</button>
                         </div>
                     </div>
@@ -1285,9 +1326,6 @@
                 <div class="toolbar-group">
                     <button class="toolbar-btn" onclick="insertList('bullet')" title="Bullet List">•</button>
                     <button class="toolbar-btn" onclick="insertList('ordered')" title="Numbered List">1.</button>
-                </div>
-                <div class="toolbar-group">
-                    <button class="toolbar-btn" id="tutorModeBtn" onclick="toggleTutorMode()" title="Tutor Mode - AI speaks as it writes">🎓</button>
                 </div>
                 <div class="processing-indicator" id="processingIndicator">
                     <div class="spinner"></div>
@@ -1867,7 +1905,7 @@
                         throw new Error(`Document not found. It may still be processing. Please try again in a moment.`);
                     } else if (response.status === 403) {
                         throw new Error(`You don't have permission to view this document.`);
-                    } else {
+                } else {
                         throw new Error(`Failed to load document: ${response.status}`);
                     }
                 }
@@ -2158,8 +2196,11 @@
             const messages = document.getElementById('chatMessages');
             const messageDiv = document.createElement('div');
             messageDiv.className = 'chat-message ' + (sender === 'User' ? 'user' : '');
+            const avatarContent = sender === 'User' 
+                ? 'U' 
+                : '<img src="/static/favicon.png" alt="AI" />';
             messageDiv.innerHTML = `
-                <div class="chat-avatar">${sender === 'User' ? 'U' : 'AI'}</div>
+                <div class="chat-avatar">${avatarContent}</div>
                 <div class="chat-content">${escapeHtml(message)}</div>
             `;
             messages.appendChild(messageDiv);
