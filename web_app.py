@@ -3632,6 +3632,10 @@ Generate the complete LaTeX document. Output ONLY the LaTeX code starting with \
                         
                         # Convert LaTeX chunk to markdown incrementally
                         markdown_chunk = content_chunk
+
+                        # Strip markdown code fences that make everything look like code
+                        # Models often wrap LaTeX in ```latex ... ```; remove these so we render as normal text
+                        markdown_chunk = markdown_chunk.replace("```latex", "").replace("```", "")
                         
                         # Remove LaTeX document structure commands first
                         markdown_chunk = re.sub(r'\\documentclass\{[^\}]+\}', '', markdown_chunk)
