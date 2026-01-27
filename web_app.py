@@ -3630,9 +3630,12 @@ async def stream_editor_generation(
                 
         except Exception as e:
             import traceback
-            print(f"Error in stream: {str(e)}")
-            print(traceback.format_exc())
-            yield f"data: {json.dumps({'type': 'error', 'message': str(e)})}\n\n"
+            error_msg = str(e)
+            error_trace = traceback.format_exc()
+            print(f"Error in stream: {error_msg}")
+            print(error_trace)
+            # Send user-friendly error message (don't expose full traceback to frontend)
+            yield f"data: {json.dumps({'type': 'error', 'message': f'Error generating notes: {error_msg}'})}\n\n"
     
     return StreamingResponse(
         generate_stream(),

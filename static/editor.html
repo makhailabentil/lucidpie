@@ -1630,7 +1630,7 @@
             const title = document.getElementById('editorTitle').value;
             const content = markdownContent;
             
-            if (!text.trim()) {
+            if (!content || !content.trim()) {
                 alert('No content to save');
                 return;
             }
