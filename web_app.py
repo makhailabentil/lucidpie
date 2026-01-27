@@ -3632,12 +3632,46 @@ Generate the complete LaTeX document. Output ONLY the LaTeX code starting with \
                         
                         # Convert LaTeX chunk to markdown incrementally
                         markdown_chunk = content_chunk
-                        # Simple conversions
+                        
+                        # Remove LaTeX document structure commands first
+                        markdown_chunk = re.sub(r'\\documentclass\{[^\}]+\}', '', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\usepackage\{[^\}]+\}', '', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\begin\{document\}', '', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\end\{document\}', '', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\begin\{multicols\}.*?\{.*?\}', '', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\end\{multicols\}', '', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\geometry\{[^\}]+\}', '', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\pagestyle\{[^\}]+\}', '', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\lhead\{[^\}]*\}', '', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\rhead\{[^\}]*\}', '', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\chead\{[^\}]*\}', '', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\cfoot\{[^\}]*\}', '', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\setlength\{[^\}]+\}\{[^\}]+\}', '', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\titleformat\{[^\}]+\}\{[^\}]+\}\{[^\}]+\}\{[^\}]+\}\{[^\}]+\}\{[^\}]+\}', '', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\titlespacing\*?\{[^\}]+\}\{[^\}]+\}\{[^\}]+\}\{[^\}]+\}', '', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\renewcommand\{[^\}]+\}\{[^\}]+\}', '', markdown_chunk)
+                        
+                        # Convert LaTeX sections to markdown headers
                         markdown_chunk = re.sub(r'\\section\{([^\}]+)\}', r'# \1\n\n', markdown_chunk)
                         markdown_chunk = re.sub(r'\\subsection\{([^\}]+)\}', r'## \1\n\n', markdown_chunk)
                         markdown_chunk = re.sub(r'\\subsubsection\{([^\}]+)\}', r'### \1\n\n', markdown_chunk)
+                        
+                        # Convert LaTeX formatting to markdown
                         markdown_chunk = re.sub(r'\\textbf\{([^\}]+)\}', r'**\1**', markdown_chunk)
                         markdown_chunk = re.sub(r'\\textit\{([^\}]+)\}', r'*\1*', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\texttt\{([^\}]+)\}', r'`\1`', markdown_chunk)
+                        
+                        # Remove itemize/enumerate environments but keep content
+                        markdown_chunk = re.sub(r'\\begin\{itemize\}', '', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\end\{itemize\}', '', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\begin\{enumerate\}', '', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\end\{enumerate\}', '', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\item\s+', '- ', markdown_chunk)
+                        
+                        # Remove other common LaTeX commands
+                        markdown_chunk = re.sub(r'\\newpage', '\n\n', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\vspace\{[^\}]+\}', '', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\hspace\{[^\}]+\}', '', markdown_chunk)
                         
                         accumulated_markdown += markdown_chunk
                         
