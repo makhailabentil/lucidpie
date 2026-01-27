@@ -91,9 +91,9 @@
             margin-top: 0;
         }
         
-        /* Left Sidebar - Tutor Controls */
+        /* Left Sidebar - Documents & Chat Combined */
         .sidebar {
-            width: 450px;
+            width: 450px; /* Increased from 320px to make AI chat section wider */
             min-width: 200px;
             max-width: 600px;
             background: #f8f9fa;
@@ -126,11 +126,142 @@
             background: #000000;
         }
         
+        .sidebar-header {
+            padding: 1rem 2rem;
+            border-bottom: 1px solid #e0e0e0;
+            background: #ffffff;
+            font-weight: 600;
+            font-size: 1.5rem;
+            color: #000000;
+            display: flex;
+            align-items: center;
+            line-height: 1.5rem;
+            height: calc(1rem * 2 + 1.5rem + 0.5rem);
+        }
+        
         .sidebar-content {
             flex: 1;
             overflow: hidden;
             display: flex;
             flex-direction: column;
+        }
+        
+        /* Documents Panel - Removed, documents now shown above input */
+        .documents-panel {
+            display: none;
+        }
+        
+        /* Documents list above input (ChatGPT style) */
+        .documents-list-above-input {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            padding: 0.75rem 1rem;
+            max-height: 150px;
+            overflow-y: auto;
+            background: #ffffff;
+        }
+        
+        .documents-list-above-input:empty {
+            display: none;
+        }
+        
+        /* When documents exist, reduce top padding */
+        .chat-input-area:not(.no-documents) {
+            padding-top: 0.5rem;
+        }
+        
+        .documents-list {
+            display: none; /* Old location, now hidden */
+        }
+        
+        /* Custom scrollbar styling for documents list */
+        .documents-list::-webkit-scrollbar {
+            width: 6px;
+        }
+        
+        .documents-list::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        
+        .documents-list::-webkit-scrollbar-thumb {
+            background: #ccc;
+            border-radius: 3px;
+        }
+        
+        .documents-list::-webkit-scrollbar-thumb:hover {
+            background: #999;
+        }
+        
+        .document-item {
+            background: #f5f5f5;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 0.5rem 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            max-width: 200px;
+            flex-shrink: 0;
+        }
+        
+        .document-item:hover {
+            background: #eeeeee;
+            border-color: #000000;
+        }
+        
+        .document-icon {
+            font-size: 1.25rem;
+            flex-shrink: 0;
+        }
+        
+        .document-info {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 0.125rem;
+        }
+        
+        .document-name {
+            font-size: 0.8rem;
+            font-weight: 500;
+            color: #000;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            line-height: 1.2;
+        }
+        
+        .document-size {
+            font-size: 0.7rem;
+            color: #666;
+            line-height: 1;
+        }
+        
+        .document-remove {
+            background: transparent;
+            border: none;
+            color: #999;
+            cursor: pointer;
+            padding: 0.125rem 0.25rem;
+            font-size: 1.1rem;
+            line-height: 1;
+            transition: color 0.2s;
+            flex-shrink: 0;
+            width: 20px;
+            height: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 4px;
+        }
+        
+        .document-remove:hover {
+            color: #ef4444;
+            background: #fee;
         }
         
         /* Chat Panel */
@@ -148,6 +279,59 @@
             padding: 1rem;
             min-height: 200px;
             position: relative;
+            border: 2px solid transparent;
+            transition: border-color 0.2s, background-color 0.2s;
+        }
+        
+        /* Empty chat state with drag and drop hint */
+        .chat-messages.empty {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .chat-drop-hint {
+            text-align: center;
+            color: #999;
+            font-size: 0.9rem;
+            padding: 2rem;
+            transition: all 0.3s;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1rem;
+        }
+        
+        .chat-messages.has-documents .chat-drop-hint {
+            display: none;
+        }
+        
+        .drop-hint-image {
+            max-width: 200px;
+            max-height: 200px;
+            width: auto;
+            height: auto;
+            object-fit: contain;
+            opacity: 0.8;
+            transition: all 0.3s;
+        }
+        
+        .chat-messages.dragover {
+            border: 2px dashed #000000;
+            background-color: #f8f9fa;
+        }
+        
+        .chat-messages.dragover .chat-drop-hint {
+            color: #000000;
+            font-weight: 700;
+            font-size: 1rem;
+            transform: scale(1.05);
+        }
+        
+        .chat-messages.dragover .drop-hint-image {
+            opacity: 1;
+            transform: scale(1.1);
         }
         
         .chat-message {
@@ -199,97 +383,19 @@
             background: #ffffff;
             position: relative;
             box-sizing: border-box;
+        }
+        
+        /* Show border-top when no documents */
+        .chat-input-area.no-documents {
             border-top: 1px solid #e0e0e0;
         }
         
-        /* Tutor Controls */
-        .tutor-controls {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 10px;
-            margin-bottom: 10px;
-        }
-        
-        .tutor-controls input, .tutor-controls select {
-            width: 100%;
-            padding: 10px;
-            border: 1px solid #e0e0e0;
-            border-radius: 8px;
-            font-size: 0.9rem;
-            font-family: inherit;
-        }
-        
-        .tutor-controls input:focus, .tutor-controls select:focus {
-            outline: none;
-            border-color: #000000;
-        }
-        
-        .tutor-controls label.pill {
+        /* Chat Panel */
+        .chat-panel {
             display: flex;
-            gap: 8px;
-            align-items: center;
-            justify-content: center;
-            padding: 10px;
-            border: 1px solid #e0e0e0;
-            border-radius: 8px;
-            background: #ffffff;
-            cursor: pointer;
-            font-size: 0.9rem;
-            font-weight: 600;
-        }
-        
-        .tutor-controls label.pill input[type="checkbox"] {
-            margin: 0;
-            width: auto;
-            padding: 0;
-        }
-        
-        .tutor-actions {
-            display: flex;
-            gap: 8px;
-            margin-bottom: 8px;
-        }
-        
-        .btn {
-            border: 1px solid #e0e0e0;
-            border-radius: 8px;
-            padding: 10px 12px;
-            background: #ffffff;
-            cursor: pointer;
-            font-weight: 600;
-            font-size: 0.9rem;
-            font-family: inherit;
-            transition: all 0.2s;
-        }
-        
-        .btn:hover:not(:disabled) {
-            background: #f8f9fa;
-            border-color: #000000;
-        }
-        
-        .btn.primary {
-            background: #000000;
-            color: #ffffff;
-            border-color: #000000;
-        }
-        
-        .btn.primary:hover:not(:disabled) {
-            background: #333333;
-        }
-        
-        .btn:disabled {
-            opacity: 0.55;
-            cursor: not-allowed;
-        }
-        
-        .pill {
-            padding: 8px 12px;
-            border: 1px solid #e0e0e0;
-            border-radius: 6px;
-            font-size: 0.85rem;
-            font-weight: 600;
-            background: #f8f9fa;
-            color: #666;
+            flex-direction: column;
+            flex: 1;
+            min-height: 0;
         }
         
         .chat-input-wrapper {
@@ -301,11 +407,105 @@
             box-sizing: border-box;
         }
         
+        .chat-attach-btn {
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 1.25rem;
+            font-weight: 300;
+            color: var(--secondary);
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+            line-height: 1;
+        }
+        
+        .chat-attach-btn:hover {
+            background: #f5f5f5;
+            border-color: var(--primary);
+            color: var(--primary);
+            transform: scale(1.05);
+        }
+        
+        .chat-attach-btn:active {
+            transform: scale(0.95);
+        }
+        
+        .attach-menu {
+            position: absolute;
+            bottom: 80px; /* Increased from 60px to accommodate larger input area */
+            left: 0;
+            background: var(--card-bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            box-shadow: 0 4px 12px var(--shadow-lg);
+            padding: 0.5rem;
+            min-width: 220px;
+            display: none;
+            z-index: 100;
+            animation: slideUp 0.2s ease-out;
+        }
+        
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .attach-menu.show {
+            display: block;
+        }
+        
+        .attach-menu-item {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.75rem 1rem;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-size: 0.9rem;
+            color: var(--text);
+            font-family: inherit;
+        }
+        
+        .attach-menu-item:hover:not(.disabled) {
+            background: #f5f5f5;
+            color: var(--primary);
+        }
+        
+        .attach-menu-item-icon {
+            font-size: 1.25rem;
+            width: 24px;
+            text-align: center;
+            line-height: 1;
+        }
+        
+        .attach-menu-item.disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            color: var(--text-light);
+        }
+        
+        .attach-menu-item.disabled:hover {
+            background: transparent;
+        }
+        
         .chat-input {
             flex: 1;
             border: 1px solid #e0e0e0;
             border-radius: 8px;
-            padding: 12px;
+            padding: 12px; /* Initial: 12px all around (matches DevTools) */
             font-size: 0.9rem;
             font-family: inherit;
             resize: none;
@@ -314,63 +514,38 @@
             box-sizing: border-box;
         }
         
-        .chat-input:focus {
-            outline: none;
-            border-color: #000000;
-        }
-        
         .chat-input::placeholder {
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
         
-        /* Quiz Card */
-        .quiz-card {
-            border: 1px solid #e0e0e0;
-            border-radius: 8px;
-            background: #fff;
-            padding: 12px;
-            margin: 10px 0 18px 0;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-        }
-        
-        .quiz-title {
-            font-weight: 700;
-            margin-bottom: 6px;
-            font-size: 1rem;
-        }
-        
-        .quiz-prompt {
-            margin-bottom: 10px;
-            color: #000;
-        }
-        
-        .quiz-row {
-            display: flex;
-            gap: 8px;
-        }
-        
-        .quiz-input {
-            flex: 1;
-            padding: 10px;
-            border: 1px solid #e0e0e0;
-            border-radius: 8px;
-            font-size: 0.9rem;
-            font-family: inherit;
-        }
-        
-        .quiz-input:focus {
+        .chat-input:focus {
             outline: none;
             border-color: #000000;
         }
         
-        .quiz-feedback {
-            margin-top: 10px;
-            padding: 10px;
+        .chat-send-btn {
+            background: #000000;
+            color: #ffffff;
+            border: none;
             border-radius: 8px;
-            background: #f8f9fa;
-            border: 1px solid #e0e0e0;
+            padding: 12px 24px; /* Initial: 12px top/bottom, 24px left/right (matches DevTools) */
+            cursor: pointer;
+            font-weight: 600;
+            transition: background 0.2s;
+            box-sizing: border-box;
+            height: 40px; /* Initial height matches DevTools */
+            flex-shrink: 0;
+        }
+        
+        .chat-send-btn:hover {
+            background: #333333;
+        }
+        
+        .chat-send-btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
         }
         
         /* Main Editor Area */
@@ -389,7 +564,7 @@
             justify-content: space-between;
             align-items: center;
             background: #ffffff;
-            min-height: calc(1rem * 2 + 1.5rem + 0.5rem);
+            min-height: calc(1rem * 2 + 1.5rem + 0.5rem); /* Match sidebar-header height */
         }
         
         .editor-title {
@@ -524,6 +699,15 @@
             color: #000000;
         }
         
+        .toolbar-btn.tutor-mode {
+            background: #000000;
+            color: #ffffff;
+        }
+        
+        .toolbar-btn.tutor-mode:hover {
+            background: #333333;
+        }
+        
         .editor-content-wrapper {
             flex: 1;
             overflow-y: auto;
@@ -620,18 +804,96 @@
             font-style: italic;
         }
         
+        .editor-content h1 {
+            font-size: 2rem;
+            font-weight: 700;
+            margin: 1.5rem 0 1rem 0;
+            color: #000;
+            border-bottom: 2px solid #e0e0e0;
+            padding-bottom: 0.5rem;
+        }
+        
+        .editor-content h2 {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin: 1.25rem 0 0.75rem 0;
+            color: #000;
+        }
+        
+        .editor-content h3 {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin: 1rem 0 0.5rem 0;
+            color: #000;
+        }
+        
+        .editor-content p {
+            margin: 0.75rem 0;
+            line-height: 1.7;
+        }
+        
+        .editor-content ul, .editor-content ol {
+            margin: 0.75rem 0;
+            padding-left: 2rem;
+        }
+        
+        .editor-content li {
+            margin: 0.5rem 0;
+        }
+        
+        .editor-content code {
+            background: #f5f5f5;
+            padding: 0.2rem 0.4rem;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+        }
+        
+        .editor-content pre {
+            background: #f5f5f5;
+            padding: 1rem;
+            border-radius: 6px;
+            overflow-x: auto;
+            margin: 1rem 0;
+        }
+        
+        .editor-content blockquote {
+            border-left: 4px solid #000;
+            padding-left: 1rem;
+            margin: 1rem 0;
+            color: #666;
+            font-style: italic;
+        }
+        
+        .editor-content strong {
+            font-weight: 700;
+            color: #000;
+        }
+        
+        .editor-content em {
+            font-style: italic;
+        }
+        
         .placeholder-text {
             color: #999;
             font-style: italic;
         }
         
-        /* Allow collapsing chat like an industry-standard editor */
-        .editor-wrapper.chat-collapsed .sidebar {
-            display: none;
+        /* Typing indicator */
+        .typing-indicator {
+            display: inline-block;
+            width: 8px;
+            height: 1.2em;
+            background: #000;
+            margin-left: 2px;
+            animation: blink 1s infinite;
         }
-        .editor-wrapper.chat-collapsed .main-editor {
-            flex: 1;
+        
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0; }
         }
+        
         
         /* Responsive */
         @media (max-width: 1024px) {
@@ -691,6 +953,37 @@
                 padding: 2rem 1rem;
             }
         }
+        
+        .processing-indicator {
+            display: none;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem 1rem;
+            background: #f0f9ff;
+            border: 1px solid #3b82f6;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            color: #1e40af;
+            margin-left: auto;
+            flex-shrink: 0;
+        }
+        
+        .processing-indicator.active {
+            display: flex;
+        }
+        
+        .spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid #3b82f6;
+            border-top-color: transparent;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
     </style>
 </head>
 <body>
@@ -724,41 +1017,42 @@
         </div>
     </nav>
     
-    <div class="editor-wrapper" id="editorWrapper">
+    <div class="editor-wrapper">
         <!-- Left Sidebar -->
         <div class="sidebar" id="sidebar">
             <div class="sidebar-resize-handle" id="sidebarResizeHandle"></div>
             <div class="sidebar-content">
                 <!-- Chat Panel -->
                 <div class="chat-panel">
-                    <div class="chat-messages" id="chatMessages"></div>
+                    <div class="chat-messages empty" id="chatMessages">
+                        <div class="chat-drop-hint" id="chatDropHint">
+                            <img src="/static/lucidpie (4).png" alt="LucidPie" class="drop-hint-image">
+                            Drop files here or click to upload<br>
+                            <span style="font-size: 0.8rem; color: #999;">PDF, DOCX, PPTX, Images, Text</span>
+                        </div>
+                    </div>
                     <div class="chat-input-area">
-                        <div class="tutor-controls">
-                            <input id="topicInput" placeholder="Topic (e.g., IaaS vs PaaS)" />
-                            <select id="difficultySelect">
-                                <option value="intro">Intro</option>
-                                <option value="exam" selected>Exam</option>
-                                <option value="advanced">Advanced</option>
-                            </select>
-                            <select id="quizFreqSelect">
-                                <option value="2">Quiz every 2 chunks</option>
-                                <option value="3" selected>Quiz every 3 chunks</option>
-                                <option value="5">Quiz every 5 chunks</option>
-                            </select>
-                            <label class="pill" style="display:flex; gap:8px; align-items:center; justify-content:center;">
-                                <input type="checkbox" id="ttsToggle" />
-                                Talk
-                            </label>
-                        </div>
-                        <div class="tutor-actions">
-                            <button class="btn primary" id="startBtn">Start Lecture</button>
-                            <button class="btn" id="stopBtn" disabled>Stop</button>
-                            <span class="pill" id="statusPill">Idle</span>
-                        </div>
+                        <!-- Documents list above input (like ChatGPT) -->
+                        <div class="documents-list-above-input" id="documentsList"></div>
                         <div class="chat-input-wrapper">
-                            <textarea class="chat-input" id="chatInput" placeholder="Interrupt the professor… ask a question" rows="1"></textarea>
-                            <button class="btn" id="micBtn" title="Speak your question">🎤</button>
-                            <button class="btn primary" id="askBtn">Ask</button>
+                            <button class="chat-attach-btn" id="attachBtn" onclick="toggleAttachMenu()" title="Attach files or add content">+</button>
+                            <div class="attach-menu" id="attachMenu">
+                                <div class="attach-menu-item" onclick="document.getElementById('fileInput').click(); closeAttachMenu();">
+                                    <span class="attach-menu-item-icon">📄</span>
+                                    <span>Upload Files</span>
+                                </div>
+                                <div class="attach-menu-item disabled" onclick="closeAttachMenu();">
+                                    <span class="attach-menu-item-icon">🌐</span>
+                                    <span>Web Search (Coming Soon)</span>
+                                </div>
+                                <div class="attach-menu-item disabled" onclick="closeAttachMenu();">
+                                    <span class="attach-menu-item-icon">▶️</span>
+                                    <span>YouTube Video (Coming Soon)</span>
+                                </div>
+                            </div>
+                            <input type="file" id="fileInput" multiple accept=".pdf,.docx,.pptx,.png,.jpg,.jpeg,.txt,.md" style="display: none;">
+                            <textarea class="chat-input" id="chatInput" placeholder="Chat to update and refine your notes..." rows="1"></textarea>
+                            <button class="chat-send-btn" id="chatSendBtn" onclick="sendChatMessage()">Send</button>
                         </div>
                     </div>
                 </div>
@@ -768,13 +1062,12 @@
         <!-- Main Editor -->
         <div class="main-editor">
             <div class="editor-header">
-                <input type="text" class="editor-title" id="editorTitle" placeholder="Untitled Document" value="Tutor Notes">
+                <input type="text" class="editor-title" id="editorTitle" placeholder="Untitled Document" value="LucidNotes">
                 <div class="editor-actions">
                     <div class="status-badge">
                         <span class="status-dot idle" id="statusDot"></span>
                         <span id="statusText">Ready</span>
                     </div>
-                    <button class="action-btn" id="toggleChatBtn">Hide Chat</button>
                     <button class="action-btn primary" onclick="saveNotes()">
                         <span>Save</span>
                     </button>
@@ -796,6 +1089,13 @@
                     <button class="toolbar-btn" onclick="insertList('bullet')" title="Bullet List">•</button>
                     <button class="toolbar-btn" onclick="insertList('ordered')" title="Numbered List">1.</button>
                 </div>
+                <div class="toolbar-group">
+                    <button class="toolbar-btn" id="tutorModeBtn" onclick="toggleTutorMode()" title="Tutor Mode - AI speaks as it writes">🎓</button>
+                </div>
+                <div class="processing-indicator" id="processingIndicator">
+                    <div class="spinner"></div>
+                    <span id="processingText">Processing document...</span>
+                </div>
             </div>
             
             <div class="editor-content-wrapper">
@@ -809,93 +1109,201 @@
     <script src="/static/auth.js"></script>
     <script src="/static/app.js"></script>
     <script>
-        // Notes state (markdown)
+        // Markdown content state
         let markdownContent = '';
+        let isStreaming = false;
+        let streamingTimeout = null;
         let sessionId = null;
-
-        // Lecture state
-        let lectureId = null;
-        let lectureSource = null; // EventSource
-        let activeQuiz = null;
-
-        // Optional speech (client-only, safe fallback)
+        let isGenerating = false;
+        let uploadedFiles = [];
+        let eventSource = null;
+        
+        // Tutor Mode state
+        let tutorModeEnabled = false;
         let ttsEnabled = false;
         let ttsQueue = [];
         let ttsSpeaking = false;
-
-        function setStatus(text) {
-            document.getElementById('statusPill').textContent = text;
-            document.getElementById('statusText').textContent = text;
-        }
-
+        let recognition = null;
+        let micActive = false;
+        let lastSpokenContent = '';
+        
+        // Initialize markdown renderer
         function initializeMarkdownRenderer() {
             if (typeof marked !== 'undefined') {
-                marked.setOptions({ breaks: true, gfm: true, headerIds: false, mangle: false });
+                marked.setOptions({
+                    breaks: true,
+                    gfm: true,
+                    headerIds: false,
+                    mangle: false
+                });
+                console.log('Marked.js initialized successfully');
                 return true;
+            } else {
+                console.error('Marked.js library not loaded!');
+                return false;
             }
-            return false;
         }
-
-        function updateNotes() {
-            const el = document.getElementById('editor');
-            if (!markdownContent || !markdownContent.trim()) {
-                el.innerHTML = '<p class="placeholder-text">Start typing or upload documents to generate notes with AI...</p>';
+        
+        // Track if user has manually scrolled up
+        let userScrolledUp = false;
+        
+        // Update markdown preview
+        function updateMarkdownPreview() {
+            const editorContent = document.getElementById('editor');
+            if (!editorContent) {
+                console.error('[DEBUG] Editor element not found!');
                 return;
             }
-            try {
-                const html = marked.parse(markdownContent);
-                el.innerHTML = html;
-
-                // Render LaTeX-style math using KaTeX if available
-                if (typeof renderMathInElement === 'function') {
-                    renderMathInElement(el, {
-                        delimiters: [
-                            { left: "$$", right: "$$", display: true },
-                            { left: "$", right: "$", display: false }
-                        ],
-                        throwOnError: false
-                    });
+            
+            const wrapper = editorContent.closest('.editor-content-wrapper');
+            if (wrapper) {
+                // Check if user has scrolled up (not at bottom)
+                const isAtBottom = wrapper.scrollHeight - wrapper.scrollTop - wrapper.clientHeight < 100;
+                userScrolledUp = !isAtBottom;
+            }
+            
+            if (markdownContent && markdownContent.trim()) {
+                console.log('[DEBUG] Updating markdown preview, content length:', markdownContent.length);
+                console.log('[DEBUG] First 200 chars:', markdownContent.substring(0, 200));
+                
+                // Check if marked is available
+                if (typeof marked !== 'undefined' && typeof marked.parse === 'function') {
+                    try {
+                        // Parse markdown to HTML
+                        const html = marked.parse(markdownContent);
+                        console.log('[DEBUG] Marked.parse successful, HTML length:', html.length);
+                        console.log('[DEBUG] First 200 chars of HTML:', html.substring(0, 200));
+                        
+                        // Ensure we're setting HTML, not text
+                        editorContent.innerHTML = html;
+                        
+                        // Render LaTeX-style math using KaTeX if available
+                        if (typeof renderMathInElement === 'function') {
+                            renderMathInElement(editorContent, {
+                                delimiters: [
+                                    { left: "$$", right: "$$", display: true },
+                                    { left: "$", right: "$", display: false }
+                                ],
+                                throwOnError: false
+                            });
+                        }
+                        
+                        // Speak new content in Tutor Mode
+                        if (tutorModeEnabled && ttsEnabled) {
+                            const newContent = markdownContent.substring(lastSpokenContent.length);
+                            if (newContent.trim()) {
+                                enqueueSpeech(newContent.replace(/\s+/g, ' ').trim());
+                                lastSpokenContent = markdownContent;
+                            }
+                        }
+                        
+                        // Verify it was set
+                        if (editorContent.innerHTML.substring(0, 100) === html.substring(0, 100)) {
+                            console.log('[DEBUG] HTML successfully set to editor element');
+                        } else {
+                            console.error('[DEBUG] HTML was NOT set correctly!');
+                            console.error('[DEBUG] Expected (first 100):', html.substring(0, 100));
+                            console.error('[DEBUG] Actual (first 100):', editorContent.innerHTML.substring(0, 100));
+                        }
+                    } catch (error) {
+                        console.error('[DEBUG] Error parsing markdown:', error);
+                        console.error('[DEBUG] Error stack:', error.stack);
+                        console.error('[DEBUG] Markdown content (first 500 chars):', markdownContent.substring(0, 500));
+                        // Fallback: display as plain text if parsing fails
+                        editorContent.textContent = markdownContent;
+                    }
+                } else {
+                    // Marked library not loaded or wrong version
+                    console.error('[DEBUG] Marked library not available!');
+                    console.error('[DEBUG] typeof marked:', typeof marked);
+                    console.error('[DEBUG] marked.parse:', typeof marked !== 'undefined' ? typeof marked.parse : 'N/A');
+                    // Try to display as HTML anyway (might work for simple markdown)
+                    editorContent.innerHTML = markdownContent.replace(/\n/g, '<br>');
                 }
-            } catch (e) {
-                console.error('[Tutor] Error rendering notes markdown:', e);
-                el.textContent = markdownContent;
+            } else {
+                editorContent.innerHTML = '<p class="placeholder-text">Start typing or upload documents to generate notes with AI...</p>';
+            }
+            
+            // Auto-scroll to bottom only if user hasn't scrolled up
+            if (wrapper && !userScrolledUp) {
+                wrapper.scrollTop = wrapper.scrollHeight;
             }
         }
-
-        function addMessage(role, content, isHtml=false) {
-            const wrap = document.getElementById('chatMessages');
-            const row = document.createElement('div');
-            row.className = 'chat-message ' + (role === 'User' ? 'user' : 'ai');
-            const avatar = document.createElement('div');
-            avatar.className = 'chat-avatar';
-            avatar.textContent = role === 'User' ? 'U' : 'AI';
-            const bubble = document.createElement('div');
-            bubble.className = 'chat-content';
-            if (isHtml) bubble.innerHTML = content;
-            else bubble.textContent = content;
-            row.appendChild(avatar);
-            row.appendChild(bubble);
-            wrap.appendChild(row);
-            wrap.scrollTop = wrap.scrollHeight;
+        
+        // Track scroll position to detect manual scrolling
+        document.addEventListener('DOMContentLoaded', function() {
+            const wrapper = document.querySelector('.editor-content-wrapper');
+            if (wrapper) {
+                wrapper.addEventListener('scroll', function() {
+                    const isAtBottom = wrapper.scrollHeight - wrapper.scrollTop - wrapper.clientHeight < 100;
+                    userScrolledUp = !isAtBottom;
+                });
+            }
+        });
+        
+        // Real-time typing effect for AI streaming
+        function appendMarkdownChunk(chunk) {
+            markdownContent += chunk;
+            
+            // Update preview immediately for real-time rendering
+            updateMarkdownPreview();
         }
-
+        
+        // Start real-time streaming with typing effect
+        function streamMarkdownChunk(chunk) {
+            if (!isStreaming) {
+                isStreaming = true;
+                // Don't reset markdownContent - preserve existing content
+            }
+            
+            // Add chunk with typing effect
+            appendMarkdownChunk(chunk);
+        }
+        
+        // Tutor Mode Functions
+        function toggleTutorMode() {
+            tutorModeEnabled = !tutorModeEnabled;
+            const btn = document.getElementById('tutorModeBtn');
+            if (btn) {
+                if (tutorModeEnabled) {
+                    btn.classList.add('tutor-mode');
+                    btn.title = 'Tutor Mode ON - AI speaks as it writes';
+                    ttsEnabled = true;
+                    initializeMic();
+                    lastSpokenContent = markdownContent; // Reset spoken content tracking
+                } else {
+                    btn.classList.remove('tutor-mode');
+                    btn.title = 'Tutor Mode - AI speaks as it writes';
+                    ttsEnabled = false;
+                    stopSpeech();
+                    if (recognition && micActive) {
+                        recognition.stop();
+                        micActive = false;
+                    }
+                    // Remove mic button
+                    const micBtn = document.getElementById('micBtn');
+                    if (micBtn) micBtn.remove();
+                }
+                initializeMic();
+            }
+        }
+        
         function enqueueSpeech(text) {
-            if (!ttsEnabled) return;
+            if (!ttsEnabled || !tutorModeEnabled) return;
             if (!text || !text.trim()) return;
             ttsQueue.push(text);
             pumpSpeech();
         }
-
+        
         function stopSpeech() {
             try { window.speechSynthesis.cancel(); } catch (e) {}
             ttsQueue = [];
             ttsSpeaking = false;
         }
-
+        
         function pumpSpeech() {
-            if (!ttsEnabled) return;
+            if (!ttsEnabled || !tutorModeEnabled) return;
             if (ttsSpeaking) return;
-            if (activeQuiz) return; // pause during quiz
             const next = ttsQueue.shift();
             if (!next) return;
             if (!('speechSynthesis' in window)) return;
@@ -907,11 +1315,7 @@
             ttsSpeaking = true;
             window.speechSynthesis.speak(utter);
         }
-
-        // Simple speech-to-text for mic button (best effort, browser-dependent)
-        let recognition = null;
-        let micActive = false;
-
+        
         function initRecognition() {
             const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
             if (!SR) return null;
@@ -921,347 +1325,814 @@
             rec.maxAlternatives = 1;
             return rec;
         }
-
-        function renderQuiz(quiz) {
-            activeQuiz = quiz;
-            stopSpeech();
-            const wrap = document.getElementById('chatMessages');
-            const card = document.createElement('div');
-            card.className = 'quiz-card';
-            card.id = 'quiz_' + quiz.quiz_id;
-            const promptHtml = (typeof marked !== 'undefined') ? marked.parse(quiz.prompt_markdown || '') : (quiz.prompt_markdown || '');
-            card.innerHTML = `
-                <div class="quiz-title">Checkpoint Quiz</div>
-                <div class="quiz-prompt">${promptHtml}</div>
-                <div class="quiz-row">
-                    <input class="quiz-input" id="quizInput" placeholder="Type your answer…" />
-                    <button class="btn primary" id="quizSubmitBtn">Submit</button>
-                </div>
-                <div class="quiz-feedback" id="quizFeedback" style="display:none;"></div>
-            `;
-            wrap.appendChild(card);
-            wrap.scrollTop = wrap.scrollHeight;
-
-            document.getElementById('askBtn').disabled = true;
-            document.getElementById('chatInput').disabled = true;
-
-            document.getElementById('quizSubmitBtn').onclick = async () => {
-                const ans = document.getElementById('quizInput').value || '';
-                await submitQuizAnswer(quiz.quiz_id, ans);
+        
+        function initializeMic() {
+            if (!tutorModeEnabled) {
+                // Remove mic button if Tutor Mode is disabled
+                const micBtn = document.getElementById('micBtn');
+                if (micBtn) micBtn.remove();
+                return;
+            }
+            const chatInput = document.getElementById('chatInput');
+            const chatSendBtn = document.getElementById('chatSendBtn');
+            if (!chatInput || !chatSendBtn) return;
+            
+            // Add mic button if it doesn't exist
+            let micBtn = document.getElementById('micBtn');
+            if (!micBtn) {
+                const chatInputWrapper = chatInput.parentElement;
+                if (!chatInputWrapper) return;
+                micBtn = document.createElement('button');
+                micBtn.id = 'micBtn';
+                micBtn.className = 'chat-attach-btn';
+                micBtn.innerHTML = '🎤';
+                micBtn.title = 'Speak your question';
+                micBtn.type = 'button';
+                // Insert before Send button
+                chatInputWrapper.insertBefore(micBtn, chatSendBtn);
+            }
+            
+            recognition = initRecognition();
+            if (!recognition) {
+                micBtn.disabled = true;
+                micBtn.title = 'Speech recognition not supported';
+                return;
+            }
+            
+            recognition.onresult = (event) => {
+                const transcript = event.results[0][0].transcript;
+                chatInput.value = transcript;
+                micActive = false;
+                micBtn.innerHTML = '🎤';
+                // Auto-send if Tutor Mode is on
+                if (tutorModeEnabled && transcript.trim()) {
+                    setTimeout(() => {
+                        const sendBtn = document.getElementById('chatSendBtn');
+                        if (sendBtn) sendBtn.click();
+                    }, 100);
+                }
+            };
+            
+            recognition.onend = () => {
+                micActive = false;
+                micBtn.innerHTML = '🎤';
+            };
+            
+            recognition.onerror = () => {
+                micActive = false;
+                micBtn.innerHTML = '🎤';
+            };
+            
+            micBtn.onclick = () => {
+                try {
+                    if (micActive) {
+                        recognition.stop();
+                        micActive = false;
+                        micBtn.innerHTML = '🎤';
+                    } else {
+                        recognition.start();
+                        micActive = true;
+                        micBtn.innerHTML = '■';
+                    }
+                } catch (e) {
+                    console.error('[Tutor] Speech recognition error:', e);
+                }
             };
         }
-
-        async function submitQuizAnswer(quizId, answer) {
-            const token = localStorage.getItem('token');
-            const fb = document.getElementById('quizFeedback');
-            const btn = document.getElementById('quizSubmitBtn');
-            btn.disabled = true;
-            try {
-                const res = await fetch('/api/tutor/lecture/answer', {
-                    method: 'POST',
-                    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ lecture_id: lectureId, quiz_id: quizId, answer })
+        
+        // Attach menu toggle
+        function toggleAttachMenu() {
+            const menu = document.getElementById('attachMenu');
+            menu.classList.toggle('show');
+        }
+        
+        function closeAttachMenu() {
+            const menu = document.getElementById('attachMenu');
+            menu.classList.remove('show');
+        }
+        
+        // Close attach menu when clicking outside
+        document.addEventListener('click', function(event) {
+            const attachBtn = document.getElementById('attachBtn');
+            const attachMenu = document.getElementById('attachMenu');
+            if (attachMenu && attachBtn && !attachMenu.contains(event.target) && !attachBtn.contains(event.target)) {
+                closeAttachMenu();
+            }
+        });
+        
+        // File upload handling - Initialize after DOM is ready
+        function initializeFileUpload() {
+            const chatMessages = document.getElementById('chatMessages');
+            const chatDropHint = document.getElementById('chatDropHint');
+            const fileInput = document.getElementById('fileInput');
+            
+            if (!chatMessages || !fileInput) {
+                console.error('Upload elements not found');
+                return;
+            }
+            
+            let dragCounter = 0;
+            
+            // Prevent default drag behaviors only on the chat area
+            chatMessages.addEventListener('dragenter', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dragCounter++;
+                chatMessages.classList.add('dragover');
+            });
+            
+            chatMessages.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                // Set dropEffect to show it's a valid drop target
+                e.dataTransfer.dropEffect = 'copy';
+                chatMessages.classList.add('dragover');
+            });
+            
+            chatMessages.addEventListener('dragleave', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dragCounter--;
+                // Only remove dragover when we've actually left the element
+                if (dragCounter === 0) {
+                    chatMessages.classList.remove('dragover');
+                }
+            });
+            
+            chatMessages.addEventListener('drop', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dragCounter = 0;
+                chatMessages.classList.remove('dragover');
+                
+                const files = e.dataTransfer.files;
+                if (files && files.length > 0) {
+                    console.log('Files dropped:', files.length);
+                    handleFiles(Array.from(files));
+                }
+            });
+            
+            // Also handle drag events on the entire sidebar for better UX
+            const sidebar = document.getElementById('sidebar');
+            if (sidebar) {
+                sidebar.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
                 });
-                const data = await res.json();
-                fb.style.display = 'block';
-                fb.innerHTML = (typeof marked !== 'undefined') ? marked.parse(data.feedback_markdown || '') : (data.feedback_markdown || '');
-                // Render math inside quiz feedback too
-                if (typeof renderMathInElement === 'function') {
-                    renderMathInElement(fb, {
-                        delimiters: [
-                            { left: "$$", right: "$$", display: true },
-                            { left: "$", right: "$", display: false }
-                        ],
-                        throwOnError: false
-                    });
+                
+                sidebar.addEventListener('drop', (e) => {
+                    // Only handle if not already handled by chatMessages
+                    if (!chatMessages.contains(e.target)) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                    }
+                });
+            }
+            
+            // File input change
+            fileInput.addEventListener('change', (e) => {
+                const files = e.target.files;
+                if (files && files.length > 0) {
+                    console.log('Files selected:', files.length);
+                    handleFiles(Array.from(files));
                 }
-                if (data.correct) {
-                    activeQuiz = null;
-                    document.getElementById('askBtn').disabled = false;
-                    document.getElementById('chatInput').disabled = false;
-                    setTimeout(() => {
-                        const card = document.getElementById('quiz_' + quizId);
-                        if (card) card.remove();
-                        pumpSpeech();
-                    }, 650);
+                e.target.value = ''; // Reset input
+            });
+        }
+        
+        function updateChatEmptyState() {
+            const chatMessages = document.getElementById('chatMessages');
+            const hasMessages = chatMessages.querySelectorAll('.chat-message').length > 0;
+            
+            if (hasMessages) {
+                chatMessages.classList.remove('empty');
+            } else {
+                chatMessages.classList.add('empty');
+            }
+        }
+        
+        function handleFiles(files) {
+            console.log('handleFiles called with', files.length, 'files');
+            
+            if (!files || files.length === 0) {
+                console.warn('No files provided to handleFiles');
+                return;
+            }
+            
+            files.forEach(file => {
+                // Check if file already exists
+                const exists = uploadedFiles.find(f => f.name === file.name && f.size === file.size);
+                if (!exists) {
+                    console.log('Adding file:', file.name, file.size);
+                    uploadedFiles.push(file);
+                    addDocumentToList(file);
+                    processDocument(file);
                 } else {
-                    btn.disabled = false;
+                    console.log('File already exists:', file.name);
                 }
-            } catch (e) {
-                fb.style.display = 'block';
-                fb.textContent = 'Error submitting answer. Please try again.';
-                btn.disabled = false;
+            });
+        }
+        
+        function addDocumentToList(file) {
+            const list = document.getElementById('documentsList');
+            const chatInputArea = document.querySelector('.chat-input-area');
+            const chatMessages = document.getElementById('chatMessages');
+            const item = document.createElement('div');
+            item.className = 'document-item';
+            item.innerHTML = `
+                <div class="document-icon">${getFileIcon(file.name)}</div>
+                <div class="document-info">
+                    <div class="document-name">${file.name}</div>
+                    <div class="document-size">${formatFileSize(file.size)}</div>
+                </div>
+                <button class="document-remove" onclick="removeDocument('${file.name}')">×</button>
+            `;
+            list.appendChild(item);
+            // Remove no-documents class when documents exist
+            if (chatInputArea) {
+                chatInputArea.classList.remove('no-documents');
+            }
+            // Hide drop hint when documents are uploaded
+            if (chatMessages && uploadedFiles.length > 0) {
+                chatMessages.classList.add('has-documents');
             }
         }
-
-        function appendLectureChunk(markdown) {
-            const cleaned = (markdown || '').trim();
-            if (!cleaned) return;
-            addMessage('AI', cleaned);
-            markdownContent += (markdownContent.trim() ? '\n\n' : '') + cleaned;
-            updateNotes();
-            enqueueSpeech(cleaned.replace(/\s+/g, ' ').trim());
+        
+        function getFileIcon(filename) {
+            const ext = filename.split('.').pop().toLowerCase();
+            const icons = {
+                'pdf': '📕',
+                'docx': '📘',
+                'pptx': '📊',
+                'png': '🖼️',
+                'jpg': '🖼️',
+                'jpeg': '🖼️',
+                'txt': '📄',
+                'md': '📝'
+            };
+            return icons[ext] || '📄';
         }
-
-        function closeLectureStream() {
-            if (lectureSource) {
-                lectureSource.close();
-                lectureSource = null;
+        
+        function formatFileSize(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+        }
+        
+        function removeDocument(filename) {
+            uploadedFiles = uploadedFiles.filter(f => f.name !== filename);
+            updateDocumentsList();
+        }
+        
+        function updateDocumentsList() {
+            const list = document.getElementById('documentsList');
+            const chatInputArea = document.querySelector('.chat-input-area');
+            const chatMessages = document.getElementById('chatMessages');
+            list.innerHTML = '';
+            uploadedFiles.forEach(file => addDocumentToList(file));
+            // Add no-documents class if no documents
+            if (chatInputArea) {
+                if (uploadedFiles.length === 0) {
+                    chatInputArea.classList.add('no-documents');
+                } else {
+                    chatInputArea.classList.remove('no-documents');
+                }
+            }
+            // Hide/show drop hint based on uploaded files
+            if (chatMessages) {
+                if (uploadedFiles.length > 0) {
+                    chatMessages.classList.add('has-documents');
+                } else {
+                    chatMessages.classList.remove('has-documents');
+                }
             }
         }
-
-        async function startLecture() {
+        
+        async function processDocument(file) {
             const token = localStorage.getItem('token');
             if (!token) {
-                alert('Please login to use Tutor mode.');
-                window.location.href = '/login?return=' + encodeURIComponent('/tutor');
+                alert('Please login to process documents');
+                window.location.href = '/login?return=' + encodeURIComponent('/editor');
                 return;
             }
-
-            const topic = document.getElementById('topicInput').value.trim();
-            if (!topic) {
-                alert('Please enter a topic.');
+            
+            showProcessing(true, 'Processing ' + file.name + '...');
+            updateStatus('generating', 'Processing ' + file.name + '...');
+            
+            try {
+                const formData = new FormData();
+                formData.append('file', file);
+                formData.append('session_id', sessionId || '');
+                
+                console.log('[DEBUG] Sending file to process:', file.name, file.size, 'bytes');
+                
+                const response = await fetch('/api/editor/process-document', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formData
+                });
+                
+                console.log('[DEBUG] Response status:', response.status, response.statusText);
+                
+                let data;
+                if (!response.ok) {
+                    let errorData = { detail: 'Unknown error' };
+                    try {
+                        const responseText = await response.text();
+                        if (responseText) {
+                            try {
+                                errorData = JSON.parse(responseText);
+                            } catch (e) {
+                                // Not JSON, use text as detail
+                                errorData = { detail: responseText || `Server error: ${response.status}` };
+                            }
+                        } else {
+                            // Empty response
+                            if (response.status === 502) {
+                                errorData = { detail: 'Server timeout. Please try again or refresh the page.' };
+                            } else {
+                                errorData = { detail: `Server error: ${response.status} ${response.statusText}` };
+                            }
+                        }
+                    } catch (e) {
+                        // Failed to read response
+                        if (response.status === 502) {
+                            errorData = { detail: 'Server timeout. Please try again or refresh the page.' };
+                        } else {
+                            errorData = { detail: `Server error: ${response.status} ${response.statusText}` };
+                        }
+                    }
+                    console.error('[ERROR] Server error:', errorData);
+                    throw new Error(errorData.detail || `Failed to process document: ${response.status} ${response.statusText}`);
+                } else {
+                    data = await response.json();
+                }
+                console.log('[DEBUG] Processing result:', data);
+                sessionId = data.session_id || sessionId;
+                
+                // Add AI message about the document
+                addChatMessage('AI', `I've received "${file.name}". I'm analyzing it and will start taking notes right away!`);
+                
+                // Update empty state
+                updateChatEmptyState();
+                
+                // Start streaming generation immediately - document processing happens in parallel
+                if (sessionId) {
+                    // Start streaming generation right away
+                    startStreamingGeneration(sessionId);
+                } else {
+                    console.error('[ERROR] No session_id returned from server');
+                    throw new Error('Failed to create session');
+                }
+                
+            } catch (error) {
+                console.error('[ERROR] Error processing document:', error);
+                console.error('[ERROR] Error details:', error.message, error.stack);
+                const errorMessage = error.message || 'Unknown error occurred';
+                addChatMessage('AI', `Sorry, I encountered an error processing "${file.name}": ${errorMessage}. Please try again.`);
+                alert(`Error processing document: ${errorMessage}`);
+            } finally {
+                showProcessing(false);
+                updateStatus('idle', 'Ready');
+            }
+        }
+        
+        function updateNotesFromDocument(content) {
+            // Append new content to markdown with streaming effect
+            if (content) {
+                const newContent = '\n\n' + content;
+                streamMarkdownContent(markdownContent + newContent);
+            }
+        }
+        
+        // Chat functionality
+        const chatInput = document.getElementById('chatInput');
+        const chatSendBtn = document.getElementById('chatSendBtn');
+        
+        chatInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendChatMessage();
+            }
+        });
+        
+        chatInput.addEventListener('input', function() {
+            this.style.height = 'auto';
+            this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+        });
+        
+        async function sendChatMessage() {
+            const message = chatInput.value.trim();
+            if (!message) return;
+            
+            addChatMessage('User', message);
+            chatInput.value = '';
+            chatInput.style.height = 'auto';
+            chatSendBtn.disabled = true;
+            
+            const token = localStorage.getItem('token');
+            if (!token) {
+                alert('Please login to use chat');
                 return;
             }
-
-            const difficulty = document.getElementById('difficultySelect').value;
-            const quiz_every = parseInt(document.getElementById('quizFreqSelect').value, 10);
-
-            setStatus('Starting…');
-            document.getElementById('startBtn').disabled = true;
-            document.getElementById('stopBtn').disabled = false;
-
-            const res = await fetch('/api/tutor/lecture/start', {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ topic, difficulty, quiz_every, session_id: sessionId })
-            });
-            const data = await res.json();
-            lectureId = data.lecture_id;
-            sessionId = data.session_id || sessionId;
-
-            setStatus('Live');
-            addMessage('AI', `Starting an interactive lecture on: ${topic}\n\nI'll pause for quick quizzes, and you can interrupt anytime.`);
-
-            closeLectureStream();
-            const streamUrl = `/api/tutor/lecture/stream/${encodeURIComponent(lectureId)}?token=${encodeURIComponent(token)}`;
-            lectureSource = new EventSource(streamUrl);
-            lectureSource.onmessage = (event) => {
-                const payload = JSON.parse(event.data);
-                if (payload.type === 'lecture_chunk') appendLectureChunk(payload.content_markdown || '');
-                if (payload.type === 'quiz') renderQuiz(payload);
-                if (payload.type === 'status') setStatus(payload.message || 'Live');
-                if (payload.type === 'error') {
-                    addMessage('AI', payload.message || 'Tutor error.');
-                    setStatus('Error');
-                    stopLecture();
+            
+            try {
+                const response = await fetch('/api/editor/chat', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        message: message,
+                        session_id: sessionId
+                    })
+                });
+                
+                if (!response.ok) {
+                    throw new Error('Failed to send message');
+                }
+                
+                const data = await response.json();
+                
+                // Stream AI response
+                if (data.response) {
+                    addChatMessage('AI', data.response);
+                }
+                
+                // If AI suggests updating notes
+                if (data.update_notes && data.content) {
+                    streamMarkdownContent(data.content);
+                }
+                
+            } catch (error) {
+                console.error('Error sending chat message:', error);
+                addChatMessage('AI', 'Sorry, I encountered an error. Please try again.');
+            } finally {
+                chatSendBtn.disabled = false;
+            }
+        }
+        
+        function addChatMessage(sender, message) {
+            const messages = document.getElementById('chatMessages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'chat-message ' + (sender === 'User' ? 'user' : '');
+            messageDiv.innerHTML = `
+                <div class="chat-avatar">${sender === 'User' ? 'U' : 'AI'}</div>
+                <div class="chat-content">${escapeHtml(message)}</div>
+            `;
+            messages.appendChild(messageDiv);
+            messages.scrollTop = messages.scrollHeight;
+            updateChatEmptyState();
+        }
+        
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        function showProcessing(show, text = 'Processing document...') {
+            const indicator = document.getElementById('processingIndicator');
+            const textElement = document.getElementById('processingText');
+            indicator.classList.toggle('active', show);
+            if (textElement) {
+                textElement.textContent = text;
+            }
+        }
+        
+        function updateStatus(status, text) {
+            const statusDot = document.getElementById('statusDot');
+            const statusText = document.getElementById('statusText');
+            
+            statusDot.className = 'status-dot ' + status;
+            statusText.textContent = text;
+        }
+        
+        // Stream markdown content with typing effect
+        function streamMarkdownContent(content) {
+            if (!content) return;
+            
+            isStreaming = true;
+            markdownContent = '';
+            updateStatus('generating', 'AI is writing notes...');
+            
+            // Clear editor
+            const editor = document.getElementById('editor');
+            editor.innerHTML = '<span class="typing-indicator"></span>';
+            
+            // Stream character by character for typing effect
+            let index = 0;
+            const streamInterval = setInterval(() => {
+                if (index < content.length) {
+                    const chunk = content[index];
+                    markdownContent += chunk;
+                    
+                    // Update preview every few characters for performance
+                    if (index % 10 === 0 || index === content.length - 1) {
+                        updateMarkdownPreview();
+                    }
+                    
+                    index++;
+                } else {
+                    clearInterval(streamInterval);
+                    isStreaming = false;
+                    updateMarkdownPreview();
+                    updateStatus('idle', 'Ready');
+                    showProcessing(false);
+                }
+            }, 20); // 20ms per character = ~50 chars/sec typing speed
+        }
+        
+        // Start streaming generation from server
+        function startStreamingGeneration(sessionId) {
+            const token = localStorage.getItem('token');
+            if (!token || !sessionId) return;
+            
+            isStreaming = true;
+            isGenerating = true;
+            // Don't reset markdownContent - append to existing content instead
+            // Only reset if this is the first file (markdownContent is empty)
+            if (!markdownContent || markdownContent.trim() === '') {
+                markdownContent = '';
+            } else {
+                // Add separator between documents
+                markdownContent += '\n\n---\n\n';
+            }
+            updateStatus('generating', 'AI is writing notes...');
+            showProcessing(true);
+            
+            // Don't clear editor - keep existing content visible
+            // Just show typing indicator if content is empty
+            const editor = document.getElementById('editor');
+            if (!markdownContent || markdownContent.trim() === '') {
+                editor.innerHTML = '<span class="typing-indicator"></span>';
+            }
+            
+            // Connect to SSE stream
+            const streamUrl = `/api/editor/stream/${sessionId}?token=${encodeURIComponent(token)}`;
+            eventSource = new EventSource(streamUrl);
+            
+            eventSource.onmessage = function(event) {
+                try {
+                    const data = JSON.parse(event.data);
+                    console.log('[DEBUG] Stream message:', data.type, data.message || data.content?.substring(0, 50));
+                    
+                    if (data.type === 'status') {
+                        // Status update message
+                        updateStatus('generating', data.message || 'Processing...');
+                        console.log('[DEBUG] Status:', data.message);
+                    } else if (data.type === 'chunk') {
+                        // Append chunk with typing effect (even if empty, it triggers UI update)
+                        if (data.content || data.content === '') {
+                            streamMarkdownChunk(data.content || '');
+                        }
+                    } else if (data.type === 'complete') {
+                        // Final content
+                        markdownContent = data.content || markdownContent;
+                        updateMarkdownPreview();
+                        isStreaming = false;
+                        isGenerating = false;
+                        updateStatus('idle', 'Ready');
+                        showProcessing(false);
+                        if (eventSource) {
+                            eventSource.close();
+                            eventSource = null;
+                        }
+                    } else if (data.type === 'error') {
+                        console.error('Streaming error:', data.message);
+                        updateStatus('idle', 'Error: ' + (data.message || 'Unknown error'));
+                        addChatMessage('AI', 'Error: ' + (data.message || 'Failed to generate notes'));
+                        isStreaming = false;
+                        isGenerating = false;
+                        showProcessing(false);
+                        if (eventSource) {
+                            eventSource.close();
+                            eventSource = null;
+                        }
+                    }
+                } catch (error) {
+                    console.error('Error parsing stream data:', error, event.data);
                 }
             };
-            lectureSource.onerror = () => {
-                setStatus('Disconnected');
+            
+            eventSource.onerror = function(error) {
+                console.error('SSE error:', error);
+                isStreaming = false;
+                isGenerating = false;
+                updateStatus('idle', 'Connection error');
+                showProcessing(false);
+                if (eventSource) {
+                    eventSource.close();
+                    eventSource = null;
+                }
             };
         }
-
-        async function stopLecture() {
-            closeLectureStream();
-            stopSpeech();
-            activeQuiz = null;
-            setStatus('Idle');
-            document.getElementById('startBtn').disabled = false;
-            document.getElementById('stopBtn').disabled = true;
-            document.getElementById('askBtn').disabled = false;
-            document.getElementById('chatInput').disabled = false;
-        }
-
-        async function interruptProfessor() {
-            const token = localStorage.getItem('token');
-            const input = document.getElementById('chatInput');
-            const question = input.value.trim();
-            if (!question) return;
-            input.value = '';
-
-            addMessage('User', question);
-            if (!lectureId) {
-                addMessage('AI', 'Start a lecture first, then interrupt me with questions.');
-                return;
-            }
-            if (activeQuiz) {
-                addMessage('AI', 'Let's finish the quiz first—then I'll answer questions.');
-                return;
-            }
-
-            stopSpeech();
-            setStatus('Answering…');
-            try {
-                const res = await fetch('/api/tutor/lecture/interrupt', {
-                    method: 'POST',
-                    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ lecture_id: lectureId, question })
-                });
-                const data = await res.json();
-                const answerText = data.answer || 'Sorry—I had trouble answering that.';
-                addMessage('AI', answerText);
-                // Append Q&A into notes so the live notes stay in sync with chat
-                const qnaBlock = `### Q&A\n\n**Question:** ${question}\n\n**Answer:** ${answerText}`;
-                markdownContent += (markdownContent.trim() ? '\n\n' : '') + qnaBlock;
-                updateNotes();
-                enqueueSpeech(answerText.replace(/\s+/g, ' ').trim());
-                setStatus('Live');
-            } catch (e) {
-                addMessage('AI', 'Error answering. Please try again.');
-                setStatus('Live');
-            }
-        }
-
+        
         async function saveNotes() {
+            const title = document.getElementById('editorTitle').value;
+            const content = markdownContent;
+            
+            if (!content || !content.trim()) {
+                alert('No content to save');
+                return;
+            }
+            
             const token = localStorage.getItem('token');
             if (!token) {
                 alert('Please login to save notes');
-                window.location.href = '/login?return=' + encodeURIComponent('/tutor');
+                window.location.href = '/login?return=' + encodeURIComponent('/editor');
                 return;
             }
-            if (!markdownContent || !markdownContent.trim()) {
-                alert('No notes to save yet.');
-                return;
+            
+            try {
+                const response = await fetch('/api/editor/save', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        session_id: sessionId,
+                        content: markdownContent,
+                        text: markdownContent,
+                        title: title
+                    })
+                });
+                
+                if (!response.ok) {
+                    throw new Error('Failed to save');
+                }
+                
+                const data = await response.json();
+                sessionId = data.session_id;
+                
+                updateStatus('idle', 'Saved');
+                setTimeout(() => updateStatus('idle', 'Ready'), 2000);
+                
+            } catch (error) {
+                console.error('Error saving:', error);
+                alert('Failed to save notes: ' + error.message);
             }
-            const title = document.getElementById('editorTitle').value || 'Tutor Notes';
-            const response = await fetch('/api/editor/save', {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ session_id: sessionId, content: markdownContent, text: markdownContent, title })
-            });
-            const data = await response.json();
-            sessionId = data.session_id || sessionId;
-            setStatus('Saved');
-            setTimeout(() => setStatus(lectureId ? 'Live' : 'Idle'), 1200);
         }
-
-        // Formatting functions (same as editor)
-        function formatText(format) {
-            // For Tutor, these could insert markdown formatting at cursor
-            // For now, just placeholder
-            console.log('Format:', format);
-        }
-
-        function insertHeading(level) {
-            // Insert heading markdown
-            console.log('Heading:', level);
-        }
-
-        function insertList(type) {
-            // Insert list markdown
-            console.log('List:', type);
-        }
-
-        // Sidebar resize (copied from editor)
+        
+        // Sidebar resize functionality
         function initializeSidebarResize() {
             const sidebar = document.getElementById('sidebar');
-            const handle = document.getElementById('sidebarResizeHandle');
+            const resizeHandle = document.getElementById('sidebarResizeHandle');
+            
+            if (!sidebar || !resizeHandle) return;
+            
+            let isResizing = false;
             let startX = 0;
-            let startW = 0;
-            let resizing = false;
+            let startWidth = 0;
             
-            handle.addEventListener('mousedown', (e) => {
-                resizing = true;
+            resizeHandle.addEventListener('mousedown', (e) => {
+                isResizing = true;
                 startX = e.clientX;
-                startW = sidebar.getBoundingClientRect().width;
-                handle.classList.add('resizing');
-                document.body.style.userSelect = 'none';
+                startWidth = sidebar.offsetWidth;
+                resizeHandle.classList.add('resizing');
                 document.body.style.cursor = 'col-resize';
+                document.body.style.userSelect = 'none';
+                e.preventDefault();
             });
             
-            window.addEventListener('mousemove', (e) => {
-                if (!resizing) return;
-                const dx = e.clientX - startX;
-                const newWidth = Math.min(600, Math.max(200, startW + dx));
-                sidebar.style.width = newWidth + 'px';
+            document.addEventListener('mousemove', (e) => {
+                if (!isResizing) return;
+                
+                const diff = e.clientX - startX;
+                const newWidth = startWidth + diff;
+                const minWidth = 200;
+                const maxWidth = 600;
+                
+                if (newWidth >= minWidth && newWidth <= maxWidth) {
+                    sidebar.style.width = newWidth + 'px';
+                }
             });
             
-            window.addEventListener('mouseup', () => {
-                if (!resizing) return;
-                resizing = false;
-                handle.classList.remove('resizing');
-                document.body.style.userSelect = '';
-                document.body.style.cursor = '';
+            document.addEventListener('mouseup', () => {
+                if (isResizing) {
+                    isResizing = false;
+                    resizeHandle.classList.remove('resizing');
+                    document.body.style.cursor = '';
+                    document.body.style.userSelect = '';
+                }
             });
         }
-
-        document.addEventListener('DOMContentLoaded', () => {
-            initializeMarkdownRenderer();
-            updateNotes();
-            initializeSidebarResize();
-
-            document.getElementById('startBtn').onclick = startLecture;
-            document.getElementById('stopBtn').onclick = stopLecture;
-            document.getElementById('askBtn').onclick = interruptProfessor;
-
-            // Toggle chat visibility (collapse/expand sidebar)
-            const wrapper = document.getElementById('editorWrapper');
-            const toggleChatBtn = document.getElementById('toggleChatBtn');
-            if (toggleChatBtn && wrapper) {
-                toggleChatBtn.onclick = () => {
-                    const collapsed = wrapper.classList.toggle('chat-collapsed');
-                    toggleChatBtn.textContent = collapsed ? 'Show Chat' : 'Hide Chat';
+        
+        // Initialize on load
+        window.addEventListener('DOMContentLoaded', function() {
+            // Set initial state for chat input area border
+            const chatInputArea = document.querySelector('.chat-input-area');
+            const documentsList = document.getElementById('documentsList');
+            if (chatInputArea && documentsList && documentsList.children.length === 0) {
+                chatInputArea.classList.add('no-documents');
+            }
+            // Verify marked library is loaded
+            if (typeof marked !== 'undefined') {
+                console.log('Marked.js is loaded and ready');
+                initializeMarkdownRenderer();
+            } else {
+                console.error('Marked.js is NOT loaded! Markdown preview will not work.');
+                // Try to load it manually as fallback
+                const script = document.createElement('script');
+                script.src = 'https://cdn.jsdelivr.net/npm/marked@9.1.6/marked.min.js';
+                script.onload = function() {
+                    console.log('Marked.js loaded via fallback');
+                    initializeMarkdownRenderer();
+                    // Re-render if we have content
+                    if (markdownContent) {
+                        updateMarkdownPreview();
+                    }
                 };
+                script.onerror = function() {
+                    console.error('Failed to load marked.js from CDN');
+                };
+                document.head.appendChild(script);
             }
-
-            document.getElementById('ttsToggle').addEventListener('change', (e) => {
-                ttsEnabled = !!e.target.checked;
-                if (!ttsEnabled) stopSpeech();
-                else pumpSpeech();
-            });
-
-            // Mic button speech-to-text
-            const micBtn = document.getElementById('micBtn');
-            const chatInput = document.getElementById('chatInput');
-            if (micBtn && chatInput) {
-                recognition = initRecognition();
-                if (!recognition) {
-                    micBtn.disabled = true;
-                    micBtn.title = 'Speech recognition not supported in this browser';
-                } else {
-                    recognition.onresult = (event) => {
-                        const transcript = event.results[0][0].transcript;
-                        chatInput.value = transcript;
-                        interruptProfessor();
-                    };
-                    recognition.onend = () => {
-                        micActive = false;
-                        micBtn.textContent = '🎤';
-                    };
-                    recognition.onerror = () => {
-                        micActive = false;
-                        micBtn.textContent = '🎤';
-                    };
-                    micBtn.onclick = () => {
-                        try {
-                            if (micActive) {
-                                recognition.stop();
-                                micActive = false;
-                                micBtn.textContent = '🎤';
-                            } else {
-                                recognition.start();
-                                micActive = true;
-                                micBtn.textContent = '■';
-                            }
-                        } catch (e) {
-                            console.error('[Tutor] Speech recognition error:', e);
-                        }
-                    };
-                }
+            
+            checkAuth();
+            
+            // Initialize file upload handlers
+            initializeFileUpload();
+            
+            // Initialize sidebar resize
+            initializeSidebarResize();
+            
+            // Initialize Tutor Mode button
+            const tutorModeBtn = document.getElementById('tutorModeBtn');
+            if (tutorModeBtn) {
+                tutorModeBtn.addEventListener('click', toggleTutorMode);
             }
-
-            chatInput.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    interruptProfessor();
-                }
-            });
-            chatInput.addEventListener('input', function() {
-                this.style.height = 'auto';
-                this.style.height = Math.min(this.scrollHeight, 120) + 'px';
-            });
+            
+            const urlParams = new URLSearchParams(window.location.search);
+            const sessionParam = urlParams.get('session');
+            
+            if (sessionParam) {
+                loadSession(sessionParam);
+            }
         });
+        
+        async function loadSession(sessionId) {
+            const token = localStorage.getItem('token');
+            if (!token) return;
+            
+            try {
+                const response = await fetch(`/api/editor/load/${sessionId}`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    // Convert HTML to markdown if needed, or use as-is
+                    markdownContent = data.content || '';
+                    updateMarkdownPreview();
+                    if (data.title) {
+                        document.getElementById('editorTitle').value = data.title;
+                    }
+                    sessionId = sessionId;
+                }
+            } catch (error) {
+                console.error('Error loading session:', error);
+            }
+        }
+        
+        // Hamburger menu toggle for mobile
+        const hamburgerMenu = document.getElementById('hamburgerMenu');
+        const navLinks = document.getElementById('navLinks');
+        
+        if (hamburgerMenu && navLinks) {
+            hamburgerMenu.addEventListener('click', function() {
+                hamburgerMenu.classList.toggle('active');
+                navLinks.classList.toggle('active');
+            });
+        }
+        
+        // Toolbar functions
+        function formatText(format) {
+            // For markdown preview, we can't directly format selected text
+            // This would require a contenteditable div or textarea
+            console.log('Format text:', format);
+            // TODO: Implement text formatting for markdown editor
+        }
+        
+        function insertHeading(level) {
+            const heading = '#'.repeat(level) + ' ';
+            markdownContent += '\n\n' + heading;
+            updateMarkdownPreview();
+        }
+        
+        function insertList(type) {
+            const listItem = type === 'bullet' ? '- ' : '1. ';
+            markdownContent += '\n' + listItem;
+            updateMarkdownPreview();
+        }
     </script>
 </body>
 </html>
