@@ -11,6 +11,10 @@
     <link rel="stylesheet" href="/static/styles.css">
     <!-- Marked.js for Markdown rendering -->
     <script src="https://cdn.jsdelivr.net/npm/marked@9.1.6/marked.min.js"></script>
+    <!-- KaTeX for LaTeX-style math rendering -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/contrib/auto-render.min.js"></script>
     <style>
         :root {
             --primary: #000000;
@@ -283,6 +287,34 @@
         
         .document-viewer-content p {
             margin: 0.75rem 0;
+        }
+        
+        .document-viewer-content table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 1rem 0;
+            border: 2px solid #000000;
+        }
+        
+        .document-viewer-content table th,
+        .document-viewer-content table td {
+            border: 1px solid #000000;
+            padding: 0.5rem 0.75rem;
+            text-align: left;
+        }
+        
+        .document-viewer-content table th {
+            background-color: #f5f5f5;
+            font-weight: 600;
+            border-bottom: 2px solid #000000;
+        }
+        
+        .document-viewer-content table tr:nth-child(even) {
+            background-color: #fafafa;
+        }
+        
+        .document-viewer-content table tr:hover {
+            background-color: #f0f0f0;
         }
         
         .document-viewer-loading {
@@ -880,6 +912,34 @@
             font-style: italic;
         }
         
+        #editor table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 1rem 0;
+            border: 2px solid #000000;
+        }
+        
+        #editor table th,
+        #editor table td {
+            border: 1px solid #000000;
+            padding: 0.5rem 0.75rem;
+            text-align: left;
+        }
+        
+        #editor table th {
+            background-color: #f5f5f5;
+            font-weight: 600;
+            border-bottom: 2px solid #000000;
+        }
+        
+        #editor table tr:nth-child(even) {
+            background-color: #fafafa;
+        }
+        
+        #editor table tr:hover {
+            background-color: #f0f0f0;
+        }
+        
         .editor-content h1 {
             font-size: 2rem;
             font-weight: 700;
@@ -1251,6 +1311,17 @@
                         // Ensure we're setting HTML, not text
                         editorContent.innerHTML = html;
                         
+                        // Render LaTeX-style math using KaTeX if available
+                        if (typeof renderMathInElement === 'function') {
+                            renderMathInElement(editorContent, {
+                                delimiters: [
+                                    { left: "$$", right: "$$", display: true },
+                                    { left: "$", right: "$", display: false }
+                                ],
+                                throwOnError: false
+                            });
+                        }
+                        
                         // Verify it was set
                         if (editorContent.innerHTML.substring(0, 100) === html.substring(0, 100)) {
                             console.log('[DEBUG] HTML successfully set to editor element');
@@ -1546,7 +1617,18 @@
                     // Render text with markdown if it's markdown
                     if (filename.endsWith('.md') || filename.endsWith('.markdown')) {
                         if (typeof marked !== 'undefined') {
-                            viewerContent.innerHTML = marked.parse(data.content);
+                            const html = marked.parse(data.content);
+                            viewerContent.innerHTML = html;
+                            // Render LaTeX math
+                            if (typeof renderMathInElement === 'function') {
+                                renderMathInElement(viewerContent, {
+                                    delimiters: [
+                                        { left: "$$", right: "$$", display: true },
+                                        { left: "$", right: "$", display: false }
+                                    ],
+                                    throwOnError: false
+                                });
+                            }
                         } else {
                             viewerContent.innerHTML = `<pre>${data.content}</pre>`;
                         }

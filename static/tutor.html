@@ -289,6 +289,34 @@
             margin: 0.75rem 0;
         }
         
+        .document-viewer-content table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 1rem 0;
+            border: 2px solid #000000;
+        }
+        
+        .document-viewer-content table th,
+        .document-viewer-content table td {
+            border: 1px solid #000000;
+            padding: 0.5rem 0.75rem;
+            text-align: left;
+        }
+        
+        .document-viewer-content table th {
+            background-color: #f5f5f5;
+            font-weight: 600;
+            border-bottom: 2px solid #000000;
+        }
+        
+        .document-viewer-content table tr:nth-child(even) {
+            background-color: #fafafa;
+        }
+        
+        .document-viewer-content table tr:hover {
+            background-color: #f0f0f0;
+        }
+        
         .document-viewer-loading {
             display: flex;
             align-items: center;
@@ -891,6 +919,34 @@
             margin: 1rem 0;
             color: #666;
             font-style: italic;
+        }
+        
+        #editor table {
+            border-collapse: collapse;
+            width: 100%;
+            margin: 1rem 0;
+            border: 2px solid #000000;
+        }
+        
+        #editor table th,
+        #editor table td {
+            border: 1px solid #000000;
+            padding: 0.5rem 0.75rem;
+            text-align: left;
+        }
+        
+        #editor table th {
+            background-color: #f5f5f5;
+            font-weight: 600;
+            border-bottom: 2px solid #000000;
+        }
+        
+        #editor table tr:nth-child(even) {
+            background-color: #fafafa;
+        }
+        
+        #editor table tr:hover {
+            background-color: #f0f0f0;
         }
         
         .editor-content h1 {
@@ -1731,7 +1787,18 @@
                     // Render text with markdown if it's markdown
                     if (filename.endsWith('.md') || filename.endsWith('.markdown')) {
                         if (typeof marked !== 'undefined') {
-                            viewerContent.innerHTML = marked.parse(data.content);
+                            const html = marked.parse(data.content);
+                            viewerContent.innerHTML = html;
+                            // Render LaTeX math
+                            if (typeof renderMathInElement === 'function') {
+                                renderMathInElement(viewerContent, {
+                                    delimiters: [
+                                        { left: "$$", right: "$$", display: true },
+                                        { left: "$", right: "$", display: false }
+                                    ],
+                                    throwOnError: false
+                                });
+                            }
                         } else {
                             viewerContent.innerHTML = `<pre>${data.content}</pre>`;
                         }
