@@ -11,6 +11,7 @@ import uuid
 import asyncio
 import json
 import zipfile
+import concurrent.futures
 from datetime import datetime
 from pathlib import Path
 from typing import List, Optional
@@ -25,6 +26,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel
 from lucidpie.security_middleware import SecurityHeadersMiddleware
+from lucidpie.rate_limiter import RateLimitMiddleware
+from lucidpie.background_tasks import get_task_queue
 
 from lucidpie.api import CheatsheetGenerator
 from lucidpie.config import GeneratorConfig
@@ -126,6 +129,9 @@ app = FastAPI(
 # Security headers middleware - must be added first to apply to all responses
 app.add_middleware(SecurityHeadersMiddleware)
 
+# Rate limiting middleware - prevent abuse
+app.add_middleware(RateLimitMiddleware)
+
 # CORS middleware for frontend
 app.add_middleware(
     CORSMiddleware,
@@ -143,6 +149,13 @@ try:
 except Exception as e:
     print(f"⚠ Warning: Could not create directories: {e}")
     # Try to continue anyway - directories might already exist
+
+# Initialize background task queue on startup
+@app.on_event("startup")
+async def startup_event():
+    """Initialize background services on startup."""
+    task_queue = get_task_queue()
+    print(f"✓ Background task queue initialized (max concurrent: {task_queue.max_concurrent})")
 
 # Security
 security = HTTPBearer(auto_error=False)
@@ -3461,16 +3474,29 @@ async def stream_editor_generation(
                     yield f"data: {json.dumps({'type': 'error', 'message': 'Files not found. Please try uploading again.'})}\n\n"
                     return
             
-            # Parse files
+            # Parse files in parallel using executor to avoid blocking
+            import concurrent.futures
             parsed_contents = []
-            for file_path in absolute_file_paths:
+            
+            def parse_single_file(file_path):
+                """Parse a single file (runs in thread pool)."""
                 try:
                     parsed = processor.parse_file(file_path)
                     if parsed.get('text') or parsed.get('sections'):
-                        parsed_contents.append(parsed)
+                        return parsed
                 except Exception as e:
                     print(f"Error parsing {file_path}: {e}")
-                    continue
+                    return None
+                return None
+            
+            # Use thread pool executor for I/O-bound file parsing
+            loop = asyncio.get_event_loop()
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(len(absolute_file_paths), 5)) as executor:
+                futures = [loop.run_in_executor(executor, parse_single_file, fp) for fp in absolute_file_paths]
+                results = await asyncio.gather(*futures, return_exceptions=True)
+                for result in results:
+                    if result and not isinstance(result, Exception):
+                        parsed_contents.append(result)
             
             if not parsed_contents:
                 yield f"data: {json.dumps({'type': 'error', 'message': 'No content extracted from files'})}\n\n"
@@ -3482,13 +3508,15 @@ async def stream_editor_generation(
             
             # Use OpenAI to generate with streaming
             if processor.client:
-                # For now, generate in chunks and stream
-                # In a real implementation, you'd use OpenAI's streaming API
-                latex_doc = processor.process_and_generate_cheatsheet(
+                # Run generation in executor to avoid blocking event loop
+                loop = asyncio.get_event_loop()
+                latex_doc = await loop.run_in_executor(
+                    None,  # Use default executor
+                    processor.process_and_generate_cheatsheet,
                     parsed_contents,
                     title,
                     max_pages,
-                    include_toc=False
+                    False  # include_toc
                 )
                 
                 # Convert LaTeX to Markdown for editor
@@ -3524,17 +3552,26 @@ async def stream_editor_generation(
                 # Send completion with full markdown
                 yield f"data: {json.dumps({'type': 'complete', 'content': markdown_doc})}\n\n"
                 
-                # Update generation record
+                # Update generation record (async file write)
                 output_file = OUTPUT_DIR / f"{session_id}.tex"
                 output_file.parent.mkdir(parents=True, exist_ok=True)
-                with open(output_file, 'w', encoding='utf-8') as f:
-                    f.write(latex_doc)
+                loop = asyncio.get_event_loop()
+                await loop.run_in_executor(
+                    None,
+                    lambda: output_file.write_text(latex_doc, encoding='utf-8')
+                )
                 
-                # Update database
-                update_generation(user_id, session_id, {
-                    "latex_content": latex_doc,
-                    "output_file": str(output_file)
-                })
+                # Update database (runs in executor to avoid blocking)
+                await loop.run_in_executor(
+                    None,
+                    update_generation,
+                    user_id,
+                    session_id,
+                    {
+                        "latex_content": latex_doc,
+                        "output_file": str(output_file)
+                    }
+                )
             else:
                 yield f"data: {json.dumps({'type': 'error', 'message': 'AI processor not available'})}\n\n"
                 
@@ -3653,8 +3690,13 @@ async def process_document(
         file_path = session_dir / file.filename
         print(f"[DEBUG] Saving file: {file.filename}, size: {file.size}")
         
-        with open(file_path, "wb") as f:
-            shutil.copyfileobj(file.file, f)
+        # Use async file write to avoid blocking
+        file_content = await file.read()
+        loop = asyncio.get_event_loop()
+        await loop.run_in_executor(
+            None,
+            lambda: file_path.write_bytes(file_content)
+        )
         
         print(f"[DEBUG] File saved to: {file_path}")
         
@@ -3684,8 +3726,17 @@ async def process_document(
                 file_metadata=[]
             )
         
-        # Start background processing
-        asyncio.create_task(_process_document_background(user_id, session_id, file_path, file.filename))
+        # Start background processing using task queue
+        task_queue = get_task_queue()
+        task_id = f"{user_id}_{session_id}_{file.filename}"
+        await task_queue.add_task(
+            task_id,
+            _process_document_background,
+            user_id,
+            session_id,
+            file_path,
+            file.filename
+        )
         
         # Return immediately - frontend will start streaming generation
         return JSONResponse({
