@@ -2242,12 +2242,12 @@
         function addChatMessage(sender, message) {
             const messages = document.getElementById('chatMessages');
             const messageDiv = document.createElement('div');
-            messageDiv.className = 'chat-message ' + (sender === 'User' ? 'user' : '');
             const avatarContent = sender === 'User' 
                 ? 'U' 
-                : '<img src="/static/favicon.png" alt="AI" />';
+                : '<img src="/static/favicon.png" alt="AI" style="background: transparent;" />';
+            messageDiv.className = 'chat-message ' + (sender === 'User' ? 'user' : 'ai-message');
             messageDiv.innerHTML = `
-                <div class="chat-avatar">${avatarContent}</div>
+                <div class="chat-avatar" ${sender === 'AI' ? 'style="background: transparent;"' : ''}>${avatarContent}</div>
                 <div class="chat-content">${escapeHtml(message)}</div>
             `;
             messages.appendChild(messageDiv);
