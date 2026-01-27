@@ -3563,45 +3563,87 @@ async def stream_editor_generation(
             
             # Use OpenAI to generate with streaming
             if processor.client:
-                # Run generation in executor to avoid blocking event loop
-                latex_doc = await stream_loop.run_in_executor(
-                    None,  # Use default executor
-                    processor.process_and_generate_cheatsheet,
-                    parsed_contents,
-                    title,
-                    max_pages,
-                    False  # include_toc
+                # Send immediate "starting" message for instant feedback
+                yield f"data: {json.dumps({'type': 'chunk', 'content': ''})}\n\n"  # Empty chunk to trigger UI update
+                
+                # Use OpenAI streaming API for real-time generation
+                import re
+                accumulated_latex = ""
+                accumulated_markdown = ""
+                
+                # Build the prompt (same as process_and_generate_cheatsheet)
+                combined_text = '\n\n'.join([
+                    content.get('text', '') + '\n\n' + '\n\n'.join([
+                        f"## {s.get('title', '')}\n{s.get('content', '')}" 
+                        for s in content.get('sections', [])
+                    ])
+                    for content in parsed_contents
+                ])
+                
+                # Get the prompt from the processor (we'll need to extract it or build it here)
+                # For now, use a simplified approach - call the method but stream the response
+                # Actually, let's use OpenAI streaming directly
+                from lucidpie.openai_processor import OpenAIProcessor
+                
+                # Build prompt similar to process_and_generate_cheatsheet
+                toc_instruction = "DO NOT include table of contents"
+                
+                # Use OpenAI streaming API
+                response_stream = processor.client.chat.completions.create(
+                    model=processor.model,
+                    messages=[
+                        {
+                            "role": "system",
+                            "content": """You are an expert LaTeX document generator specializing in creating comprehensive, high-quality study cheatsheets."""
+                        },
+                        {
+                            "role": "user",
+                            "content": f"""Generate a comprehensive LaTeX study cheatsheet.
+
+TITLE: {title}
+TARGET: {max_pages} page(s)
+
+SOURCE CONTENT:
+{combined_text[:15000]}
+
+Generate the complete LaTeX document. Output ONLY the LaTeX code starting with \\documentclass{{article}} and ending with \\end{{document}}."""
+                        }
+                    ],
+                    max_tokens=32768,
+                    temperature=0.1,
+                    stream=True  # Enable streaming!
                 )
                 
-                # Convert LaTeX to Markdown for editor
-                # Simple conversion: sections to headers, textbf to bold, etc.
-                markdown_doc = latex_doc
-                # Convert LaTeX sections to markdown headers
-                markdown_doc = re.sub(r'\\section\{([^\}]+)\}', r'# \1\n\n', markdown_doc)
-                markdown_doc = re.sub(r'\\subsection\{([^\}]+)\}', r'## \1\n\n', markdown_doc)
-                markdown_doc = re.sub(r'\\subsubsection\{([^\}]+)\}', r'### \1\n\n', markdown_doc)
-                # Convert textbf to bold
-                markdown_doc = re.sub(r'\\textbf\{([^\}]+)\}', r'**\1**', markdown_doc)
-                # Convert textit to italic
-                markdown_doc = re.sub(r'\\textit\{([^\}]+)\}', r'*\1*', markdown_doc)
-                # Remove other LaTeX commands
+                # Stream chunks as they arrive from OpenAI
+                for chunk in response_stream:
+                    if chunk.choices and chunk.choices[0].delta.content:
+                        content_chunk = chunk.choices[0].delta.content
+                        accumulated_latex += content_chunk
+                        
+                        # Convert LaTeX chunk to markdown incrementally
+                        markdown_chunk = content_chunk
+                        # Simple conversions
+                        markdown_chunk = re.sub(r'\\section\{([^\}]+)\}', r'# \1\n\n', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\subsection\{([^\}]+)\}', r'## \1\n\n', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\subsubsection\{([^\}]+)\}', r'### \1\n\n', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\textbf\{([^\}]+)\}', r'**\1**', markdown_chunk)
+                        markdown_chunk = re.sub(r'\\textit\{([^\}]+)\}', r'*\1*', markdown_chunk)
+                        
+                        accumulated_markdown += markdown_chunk
+                        
+                        # Stream immediately to frontend
+                        if markdown_chunk.strip():
+                            yield f"data: {json.dumps({'type': 'chunk', 'content': markdown_chunk})}\n\n"
+                
+                # Final cleanup of accumulated markdown
+                latex_doc = accumulated_latex
+                markdown_doc = accumulated_markdown
+                # Final cleanup passes
                 markdown_doc = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', markdown_doc)
                 markdown_doc = re.sub(r'\\begin\{[^\}]+\}.*?\\end\{[^\}]+\}', '', markdown_doc, flags=re.DOTALL)
                 markdown_doc = re.sub(r'\{|\}', '', markdown_doc)
-                markdown_doc = re.sub(r'\n{3,}', '\n\n', markdown_doc)  # Clean up multiple newlines
+                markdown_doc = re.sub(r'\n{3,}', '\n\n', markdown_doc)
                 markdown_doc = markdown_doc.strip()
-                
-                # Stream content in chunks for real-time typing effect
-                chunk_size = 50  # Characters per chunk for smoother typing
-                accumulated = ""
-                
-                for i in range(0, len(markdown_doc), chunk_size):
-                    chunk = markdown_doc[i:i + chunk_size]
-                    accumulated += chunk
-                    
-                    if chunk.strip():
-                        yield f"data: {json.dumps({'type': 'chunk', 'content': chunk})}\n\n"
-                        await asyncio.sleep(0.03)  # Small delay for streaming effect (30ms per chunk)
                 
                 # Send completion with full markdown
                 yield f"data: {json.dumps({'type': 'complete', 'content': markdown_doc})}\n\n"
