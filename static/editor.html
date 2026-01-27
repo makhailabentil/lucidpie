@@ -12,6 +12,23 @@
     <!-- Marked.js for Markdown rendering -->
     <script src="https://cdn.jsdelivr.net/npm/marked@9.1.6/marked.min.js"></script>
     <style>
+        :root {
+            --primary: #000000;
+            --primary-dark: #1a1a1a;
+            --accent: #e0e0e0;
+            --secondary: #666666;
+            --success: #4caf50;
+            --error: #f44336;
+            --warning: #ff9800;
+            --text: #000000;
+            --text-light: #666666;
+            --bg: #e8e8e8;
+            --card-bg: #ffffff;
+            --border: #e0e0e0;
+            --shadow: rgba(0, 0, 0, 0.08);
+            --shadow-lg: rgba(0, 0, 0, 0.15);
+        }
+        
         body {
             margin: 0;
             padding: 0;
@@ -321,11 +338,12 @@
             gap: 0.5rem;
             align-items: flex-end;
             position: relative;
+            width: 100%;
         }
         
         .chat-attach-btn {
-            background: transparent;
-            border: 1px solid #e0e0e0;
+            background: var(--card-bg);
+            border: 1px solid var(--border);
             border-radius: 8px;
             width: 40px;
             height: 40px;
@@ -334,29 +352,48 @@
             justify-content: center;
             cursor: pointer;
             font-size: 1.25rem;
-            color: #666;
-            transition: all 0.2s;
+            font-weight: 300;
+            color: var(--secondary);
+            transition: all 0.2s ease;
             flex-shrink: 0;
+            line-height: 1;
         }
         
         .chat-attach-btn:hover {
             background: #f5f5f5;
-            border-color: #000000;
-            color: #000000;
+            border-color: var(--primary);
+            color: var(--primary);
+            transform: scale(1.05);
+        }
+        
+        .chat-attach-btn:active {
+            transform: scale(0.95);
         }
         
         .attach-menu {
             position: absolute;
             bottom: 80px; /* Increased from 60px to accommodate larger input area */
             left: 0;
-            background: #ffffff;
-            border: 1px solid #e0e0e0;
+            background: var(--card-bg);
+            border: 1px solid var(--border);
             border-radius: 8px;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            box-shadow: 0 4px 12px var(--shadow-lg);
             padding: 0.5rem;
-            min-width: 200px;
+            min-width: 220px;
             display: none;
             z-index: 100;
+            animation: slideUp 0.2s ease-out;
+        }
+        
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
         
         .attach-menu.show {
@@ -370,24 +407,28 @@
             padding: 0.75rem 1rem;
             border-radius: 6px;
             cursor: pointer;
-            transition: all 0.2s;
+            transition: all 0.2s ease;
             font-size: 0.9rem;
-            color: #000000;
+            color: var(--text);
+            font-family: inherit;
         }
         
-        .attach-menu-item:hover {
+        .attach-menu-item:hover:not(.disabled) {
             background: #f5f5f5;
+            color: var(--primary);
         }
         
         .attach-menu-item-icon {
             font-size: 1.25rem;
             width: 24px;
             text-align: center;
+            line-height: 1;
         }
         
         .attach-menu-item.disabled {
             opacity: 0.5;
             cursor: not-allowed;
+            color: var(--text-light);
         }
         
         .attach-menu-item.disabled:hover {
