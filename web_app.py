@@ -3439,8 +3439,11 @@ async def stream_editor_generation(
             from lucidpie.openai_processor import OpenAIProcessor
             processor = OpenAIProcessor()
             
+            # Get event loop for async operations
+            stream_loop = asyncio.get_event_loop()
+            
             # Reload generation from database (it may have been updated by background tasks)
-            current_generation = await loop.run_in_executor(
+            current_generation = await stream_loop.run_in_executor(
                 None,
                 get_generation_by_session_id,
                 user_id,
@@ -3456,7 +3459,7 @@ async def stream_editor_generation(
             if not files:
                 # Wait a moment for files to be saved (in case upload just completed)
                 await asyncio.sleep(0.5)
-                current_generation = await loop.run_in_executor(
+                current_generation = await stream_loop.run_in_executor(
                     None,
                     get_generation_by_session_id,
                     user_id,
@@ -3482,7 +3485,7 @@ async def stream_editor_generation(
             if not absolute_file_paths:
                 await asyncio.sleep(1.0)
                 # Refresh generation and retry (run in executor)
-                current_generation = await loop.run_in_executor(
+                current_generation = await stream_loop.run_in_executor(
                     None,
                     get_generation_by_session_id,
                     user_id,
@@ -3583,14 +3586,13 @@ async def stream_editor_generation(
                 # Update generation record (async file write)
                 output_file = OUTPUT_DIR / f"{session_id}.tex"
                 output_file.parent.mkdir(parents=True, exist_ok=True)
-                loop = asyncio.get_event_loop()
-                await loop.run_in_executor(
+                await stream_loop.run_in_executor(
                     None,
                     lambda: output_file.write_text(latex_doc, encoding='utf-8')
                 )
                 
                 # Update database (runs in executor to avoid blocking)
-                await loop.run_in_executor(
+                await stream_loop.run_in_executor(
                     None,
                     update_generation,
                     user_id,
