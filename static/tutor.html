@@ -2408,6 +2408,18 @@
             if (sessionParam) {
                 loadSession(sessionParam);
             }
+            
+            // Warn user before refreshing if generation is in progress
+            window.addEventListener('beforeunload', function(e) {
+                if (isStreaming || isGenerating || (eventSource && eventSource.readyState !== EventSource.CLOSED) || (lectureSource && lectureSource.readyState !== EventSource.CLOSED)) {
+                    // Cancel the event
+                    e.preventDefault();
+                    // Chrome requires returnValue to be set
+                    e.returnValue = 'You have an active generation/lecture in progress. Are you sure you want to leave? Your progress may be lost.';
+                    // Return the message for older browsers
+                    return e.returnValue;
+                }
+            });
         });
         
         async function loadSession(sessionId) {
