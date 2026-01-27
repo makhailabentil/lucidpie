@@ -124,10 +124,12 @@
                - editor-toolbar: 0.5rem (top) + ~2rem (content) + 0.5rem (bottom) = ~3rem total
                - Total to toolbar border: 6rem + 3rem = 9rem from top of main-editor
                - documents-panel should match: 1rem (top) + 7rem (content) + 1rem (bottom) = 9rem total
+               - But we want more space for documents initially, so we'll use a larger height
             */
-            height: calc(1rem * 2 + 1.5rem + 0.5rem + 2rem + 3rem); /* 1rem top + 7rem content + 1rem bottom = 9rem total */
-            min-height: calc(1rem * 2 + 1.5rem + 0.5rem + 2rem + 3rem);
-            max-height: calc(1rem * 2 + 1.5rem + 0.5rem + 2rem + 3rem);
+            /* Increased from 144px to ~250px to reduce chat section initial size */
+            height: 250px;
+            min-height: calc(1rem * 2 + 1.5rem + 0.5rem + 2rem + 3rem); /* Minimum to maintain alignment */
+            max-height: none; /* Allow growth if needed */
             display: flex;
             flex-direction: column;
             overflow: hidden;
