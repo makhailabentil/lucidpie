@@ -3635,7 +3635,9 @@ async def stream_editor_generation(
             print(f"Error in stream: {error_msg}")
             print(error_trace)
             # Send user-friendly error message (don't expose full traceback to frontend)
-            yield f"data: {json.dumps({'type': 'error', 'message': f'Error generating notes: {error_msg}'})}\n\n"
+            # Escape any braces in error message to prevent f-string evaluation issues
+            safe_error_msg = error_msg.replace('{', '{{').replace('}', '}}')
+            yield f"data: {json.dumps({'type': 'error', 'message': f'Error generating notes: {safe_error_msg}'})}\n\n"
     
     return StreamingResponse(
         generate_stream(),
