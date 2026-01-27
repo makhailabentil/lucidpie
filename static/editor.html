@@ -1083,15 +1083,8 @@
         function appendMarkdownChunk(chunk) {
             markdownContent += chunk;
             
-            // Clear any pending update
-            if (streamingTimeout) {
-                clearTimeout(streamingTimeout);
-            }
-            
-            // Debounce updates for smooth typing effect
-            streamingTimeout = setTimeout(() => {
-                updateMarkdownPreview();
-            }, 50); // Update every 50ms for smooth typing
+            // Update preview immediately for real-time rendering
+            updateMarkdownPreview();
         }
         
         // Start real-time streaming with typing effect
@@ -1560,13 +1553,23 @@
             
             isStreaming = true;
             isGenerating = true;
-            markdownContent = '';
+            // Don't reset markdownContent - append to existing content instead
+            // Only reset if this is the first file (markdownContent is empty)
+            if (!markdownContent || markdownContent.trim() === '') {
+                markdownContent = '';
+            } else {
+                // Add separator between documents
+                markdownContent += '\n\n---\n\n';
+            }
             updateStatus('generating', 'AI is writing notes...');
             showProcessing(true);
             
-            // Clear editor and show typing indicator
+            // Don't clear editor - keep existing content visible
+            // Just show typing indicator if content is empty
             const editor = document.getElementById('editor');
-            editor.innerHTML = '<span class="typing-indicator"></span>';
+            if (!markdownContent || markdownContent.trim() === '') {
+                editor.innerHTML = '<span class="typing-indicator"></span>';
+            }
             
             // Connect to SSE stream
             const streamUrl = `/api/editor/stream/${sessionId}?token=${encodeURIComponent(token)}`;
