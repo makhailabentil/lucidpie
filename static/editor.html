@@ -1118,27 +1118,59 @@
             }
         }
         
+        // Track if user has manually scrolled up
+        let userScrolledUp = false;
+        
         // Update markdown preview
         function updateMarkdownPreview() {
             const editorContent = document.getElementById('editor');
-            if (!editorContent) return;
+            if (!editorContent) {
+                console.error('[DEBUG] Editor element not found!');
+                return;
+            }
+            
+            const wrapper = editorContent.closest('.editor-content-wrapper');
+            if (wrapper) {
+                // Check if user has scrolled up (not at bottom)
+                const isAtBottom = wrapper.scrollHeight - wrapper.scrollTop - wrapper.clientHeight < 100;
+                userScrolledUp = !isAtBottom;
+            }
             
             if (markdownContent && markdownContent.trim()) {
+                console.log('[DEBUG] Updating markdown preview, content length:', markdownContent.length);
+                console.log('[DEBUG] First 200 chars:', markdownContent.substring(0, 200));
+                
                 // Check if marked is available
                 if (typeof marked !== 'undefined' && typeof marked.parse === 'function') {
                     try {
                         // Parse markdown to HTML
                         const html = marked.parse(markdownContent);
+                        console.log('[DEBUG] Marked.parse successful, HTML length:', html.length);
+                        console.log('[DEBUG] First 200 chars of HTML:', html.substring(0, 200));
+                        
                         // Ensure we're setting HTML, not text
                         editorContent.innerHTML = html;
+                        
+                        // Verify it was set
+                        if (editorContent.innerHTML.substring(0, 100) === html.substring(0, 100)) {
+                            console.log('[DEBUG] HTML successfully set to editor element');
+                        } else {
+                            console.error('[DEBUG] HTML was NOT set correctly!');
+                            console.error('[DEBUG] Expected (first 100):', html.substring(0, 100));
+                            console.error('[DEBUG] Actual (first 100):', editorContent.innerHTML.substring(0, 100));
+                        }
                     } catch (error) {
-                        console.error('Error parsing markdown:', error, markdownContent.substring(0, 100));
+                        console.error('[DEBUG] Error parsing markdown:', error);
+                        console.error('[DEBUG] Error stack:', error.stack);
+                        console.error('[DEBUG] Markdown content (first 500 chars):', markdownContent.substring(0, 500));
                         // Fallback: display as plain text if parsing fails
                         editorContent.textContent = markdownContent;
                     }
                 } else {
                     // Marked library not loaded or wrong version
-                    console.error('Marked library not available. typeof marked:', typeof marked);
+                    console.error('[DEBUG] Marked library not available!');
+                    console.error('[DEBUG] typeof marked:', typeof marked);
+                    console.error('[DEBUG] marked.parse:', typeof marked !== 'undefined' ? typeof marked.parse : 'N/A');
                     // Try to display as HTML anyway (might work for simple markdown)
                     editorContent.innerHTML = markdownContent.replace(/\n/g, '<br>');
                 }
@@ -1146,12 +1178,22 @@
                 editorContent.innerHTML = '<p class="placeholder-text">Start typing or upload documents to generate notes with AI...</p>';
             }
             
-            // Auto-scroll to bottom
-            const wrapper = editorContent.closest('.editor-content-wrapper');
-            if (wrapper) {
+            // Auto-scroll to bottom only if user hasn't scrolled up
+            if (wrapper && !userScrolledUp) {
                 wrapper.scrollTop = wrapper.scrollHeight;
             }
         }
+        
+        // Track scroll position to detect manual scrolling
+        document.addEventListener('DOMContentLoaded', function() {
+            const wrapper = document.querySelector('.editor-content-wrapper');
+            if (wrapper) {
+                wrapper.addEventListener('scroll', function() {
+                    const isAtBottom = wrapper.scrollHeight - wrapper.scrollTop - wrapper.clientHeight < 100;
+                    userScrolledUp = !isAtBottom;
+                });
+            }
+        });
         
         // Real-time typing effect for AI streaming
         function appendMarkdownChunk(chunk) {
