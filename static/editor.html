@@ -279,6 +279,20 @@
             padding: 2rem;
             transition: all 0.3s;
             pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1rem;
+        }
+        
+        .drop-hint-image {
+            max-width: 200px;
+            max-height: 200px;
+            width: auto;
+            height: auto;
+            object-fit: contain;
+            opacity: 0.8;
+            transition: all 0.3s;
         }
         
         .chat-messages.dragover .chat-drop-hint {
@@ -286,6 +300,11 @@
             font-weight: 700;
             font-size: 1rem;
             transform: scale(1.05);
+        }
+        
+        .chat-messages.dragover .drop-hint-image {
+            opacity: 1;
+            transform: scale(1.1);
         }
         
         .chat-message {
@@ -863,6 +882,7 @@
                 <div class="chat-panel">
                     <div class="chat-messages empty" id="chatMessages">
                         <div class="chat-drop-hint" id="chatDropHint">
+                            <img src="/static/lucidpie (4).png" alt="LucidPie" class="drop-hint-image">
                             Drop files here or click to upload<br>
                             <span style="font-size: 0.8rem; color: #999;">PDF, DOCX, PPTX, Images, Text</span>
                         </div>
