@@ -10,6 +10,10 @@
     <title>LucidTutor - Interactive Lecture + Notes</title>
     <link rel="stylesheet" href="/static/styles.css">
     <script src="https://cdn.jsdelivr.net/npm/marked@9.1.6/marked.min.js"></script>
+    <!-- KaTeX for LaTeX-style math in notes -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/contrib/auto-render.min.js"></script>
     <style>
         :root {
             --primary: #000000;
@@ -238,6 +242,17 @@
             font-weight: 800;
             background: #fff;
         }
+
+        /* Allow collapsing chat like an industry-standard editor */
+        .tutor-wrapper.chat-collapsed .sidebar {
+            display: none;
+        }
+        .tutor-wrapper.chat-collapsed .main-notes {
+            flex: 1;
+        }
+        .tutor-wrapper.chat-collapsed .notes-header {
+            border-left: none;
+        }
     </style>
 </head>
 <body>
@@ -299,6 +314,7 @@
                         </div>
                         <div class="chat-input-wrapper">
                             <textarea class="chat-input" id="chatInput" placeholder="Interrupt the professor… ask a question" rows="1"></textarea>
+                            <button class="btn" id="micBtn" title="Speak your question">🎤</button>
                             <button class="btn primary" id="askBtn">Ask</button>
                         </div>
                     </div>
@@ -309,6 +325,7 @@
         <div class="main-notes">
             <div class="notes-header">
                 <input type="text" class="notes-title" id="notesTitle" placeholder="Notes title" value="Tutor Notes">
+                <button class="btn" id="toggleChatBtn">Hide Chat</button>
                 <button class="btn" id="saveBtn">Save</button>
             </div>
             <div class="notes-body">
@@ -353,8 +370,21 @@
                 return;
             }
             try {
-                el.innerHTML = marked.parse(markdownContent);
+                const html = marked.parse(markdownContent);
+                el.innerHTML = html;
+
+                // Render LaTeX-style math using KaTeX if available
+                if (typeof renderMathInElement === 'function') {
+                    renderMathInElement(el, {
+                        delimiters: [
+                            { left: "$$", right: "$$", display: true },
+                            { left: "$", right: "$", display: false }
+                        ],
+                        throwOnError: false
+                    });
+                }
             } catch (e) {
+                console.error('[Tutor] Error rendering notes markdown:', e);
                 el.textContent = markdownContent;
             }
         }
@@ -405,6 +435,20 @@
             window.speechSynthesis.speak(utter);
         }
 
+        // Simple speech-to-text for mic button (best effort, browser-dependent)
+        let recognition = null;
+        let micActive = false;
+
+        function initRecognition() {
+            const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SR) return null;
+            const rec = new SR();
+            rec.lang = 'en-US';
+            rec.interimResults = false;
+            rec.maxAlternatives = 1;
+            return rec;
+        }
+
         function renderQuiz(quiz) {
             activeQuiz = quiz;
             stopSpeech();
@@ -448,6 +492,16 @@
                 const data = await res.json();
                 fb.style.display = 'block';
                 fb.innerHTML = (typeof marked !== 'undefined') ? marked.parse(data.feedback_markdown || '') : (data.feedback_markdown || '');
+                // Render math inside quiz feedback too
+                if (typeof renderMathInElement === 'function') {
+                    renderMathInElement(fb, {
+                        delimiters: [
+                            { left: "$$", right: "$$", display: true },
+                            { left: "$", right: "$", display: false }
+                        ],
+                        throwOnError: false
+                    });
+                }
                 if (data.correct) {
                     activeQuiz = null;
                     document.getElementById('askBtn').disabled = false;
@@ -572,8 +626,13 @@
                     body: JSON.stringify({ lecture_id: lectureId, question })
                 });
                 const data = await res.json();
-                addMessage('AI', data.answer || 'Sorry—I had trouble answering that.');
-                enqueueSpeech((data.answer || '').replace(/\s+/g, ' ').trim());
+                const answerText = data.answer || 'Sorry—I had trouble answering that.';
+                addMessage('AI', answerText);
+                // Append Q&A into notes so the live notes stay in sync with chat
+                const qnaBlock = `### Q&A\n\n**Question:** ${question}\n\n**Answer:** ${answerText}`;
+                markdownContent += (markdownContent.trim() ? '\n\n' : '') + qnaBlock;
+                updateNotes();
+                enqueueSpeech(answerText.replace(/\s+/g, ' ').trim());
                 setStatus('Live');
             } catch (e) {
                 addMessage('AI', 'Error answering. Please try again.');
@@ -640,13 +699,62 @@
             document.getElementById('askBtn').onclick = interruptProfessor;
             document.getElementById('saveBtn').onclick = saveNotes;
 
+            // Toggle chat visibility (collapse/expand sidebar)
+            const wrapper = document.querySelector('.tutor-wrapper');
+            const toggleChatBtn = document.getElementById('toggleChatBtn');
+            if (toggleChatBtn && wrapper) {
+                toggleChatBtn.onclick = () => {
+                    const collapsed = wrapper.classList.toggle('chat-collapsed');
+                    toggleChatBtn.textContent = collapsed ? 'Show Chat' : 'Hide Chat';
+                };
+            }
+
             document.getElementById('ttsToggle').addEventListener('change', (e) => {
                 ttsEnabled = !!e.target.checked;
                 if (!ttsEnabled) stopSpeech();
                 else pumpSpeech();
             });
 
+            // Mic button speech-to-text
+            const micBtn = document.getElementById('micBtn');
             const chatInput = document.getElementById('chatInput');
+            if (micBtn && chatInput) {
+                recognition = initRecognition();
+                if (!recognition) {
+                    micBtn.disabled = true;
+                    micBtn.title = 'Speech recognition not supported in this browser';
+                } else {
+                    recognition.onresult = (event) => {
+                        const transcript = event.results[0][0].transcript;
+                        chatInput.value = transcript;
+                        interruptProfessor();
+                    };
+                    recognition.onend = () => {
+                        micActive = false;
+                        micBtn.textContent = '🎤';
+                    };
+                    recognition.onerror = () => {
+                        micActive = false;
+                        micBtn.textContent = '🎤';
+                    };
+                    micBtn.onclick = () => {
+                        try {
+                            if (micActive) {
+                                recognition.stop();
+                                micActive = false;
+                                micBtn.textContent = '🎤';
+                            } else {
+                                recognition.start();
+                                micActive = true;
+                                micBtn.textContent = '■';
+                            }
+                        } catch (e) {
+                            console.error('[Tutor] Speech recognition error:', e);
+                        }
+                    };
+                }
+            }
+
             chatInput.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();

@@ -5767,18 +5767,27 @@ async def start_tutor_lecture(
     except Exception:
         processor = None
 
-    lecture_markdown = _safe_openai_chat(
-        processor,
-        [
-            {"role": "system", "content": (
-                "You are an expert tutor. Produce clear, concise STUDY NOTES in Markdown. "
-                "Use headings, bullets, short paragraphs. Include brief explanations and examples. "
-                "Avoid full LaTeX documents. Keep it under ~900 tokens."
-            )},
-            {"role": "user", "content": f"Create a lecture on: {topic}\nDifficulty: {difficulty}\n"}
-        ],
-        max_tokens=900,
-        temperature=0.35,
+    # Heavy LLM calls: run in executor so we don't block the event loop
+    loop = asyncio.get_event_loop()
+    lecture_markdown = await loop.run_in_executor(
+        None,
+        lambda: _safe_openai_chat(
+            processor,
+            [
+                {"role": "system", "content": (
+                    "You are an expert tutor. Produce clear, concise STUDY NOTES in Markdown. "
+                    "Use headings, bullets, short paragraphs. Include brief explanations and examples. "
+                    "Use LaTeX math notation inside $...$ or $$...$$ when equations are needed, "
+                    "but DO NOT output full LaTeX documents."
+                )},
+                {"role": "user", "content": f\"\"\"Create a lecture in Markdown on: {topic}
+Difficulty: {difficulty}
+
+Use sections, bullets, and occasional equations in $...$ form where helpful.\"\"\"}
+            ],
+            max_tokens=900,
+            temperature=0.35,
+        ),
     )
     if not lecture_markdown:
         lecture_markdown = f"# {topic}\n\n- Overview\n- Key points\n- Summary"
@@ -5791,7 +5800,9 @@ async def start_tutor_lecture(
     for idx, ch in enumerate(chunks):
         if (idx + 1) % quiz_every == 0:
             ctx = "\n\n".join(chunks[max(0, idx - 2): idx + 1])
-            quizzes.append(_generate_quiz(processor, topic, ctx))
+            # Generate quiz in executor as well
+            quiz = await loop.run_in_executor(None, lambda t=topic, c=ctx: _generate_quiz(processor, t, c))
+            quizzes.append(quiz)
 
     lecture_id = str(uuid.uuid4())
     tutor_sessions[lecture_id] = {
@@ -5887,14 +5898,18 @@ async def tutor_quiz_answer(
         processor = None
 
     if processor and (processor.client or getattr(processor, "anthropic_client", None)):
-        grade = _safe_openai_chat(
-            processor,
-            [
-                {"role": "system", "content": "Grade the student's answer. Reply JSON with keys correct (true/false) and feedback_markdown."},
-                {"role": "user", "content": f"Question: {quiz.get('prompt_markdown','')}\nExpected answer: {expected}\nStudent answer: {answer}"}
-            ],
-            max_tokens=180,
-            temperature=0.2,
+        loop = asyncio.get_event_loop()
+        grade = await loop.run_in_executor(
+            None,
+            lambda: _safe_openai_chat(
+                processor,
+                [
+                    {"role": "system", "content": "Grade the student's answer. Reply JSON with keys correct (true/false) and feedback_markdown."},
+                    {"role": "user", "content": f"Question: {quiz.get('prompt_markdown','')}\nExpected answer: {expected}\nStudent answer: {answer}"}
+                ],
+                max_tokens=180,
+                temperature=0.2,
+            ),
         )
         try:
             parsed = json.loads(grade)
@@ -5943,14 +5958,18 @@ async def tutor_interrupt(
 
     answer = ""
     if processor and (processor.client or getattr(processor, "anthropic_client", None)):
-        answer = _safe_openai_chat(
-            processor,
-            [
-                {"role": "system", "content": "You are a concise tutor. Answer using the provided notes. Keep it short."},
-                {"role": "user", "content": f"Notes:\n{combined_notes}\n\nQuestion: {question}"}
-            ],
-            max_tokens=220,
-            temperature=0.25,
+        loop = asyncio.get_event_loop()
+        answer = await loop.run_in_executor(
+            None,
+            lambda: _safe_openai_chat(
+                processor,
+                [
+                    {"role": "system", "content": "You are a concise tutor. Answer using the provided notes. Keep it short."},
+                    {"role": "user", "content": f"Notes:\n{combined_notes}\n\nQuestion: {question}"}
+                ],
+                max_tokens=220,
+                temperature=0.25,
+            ),
         )
     if not answer:
         answer = "I couldn't generate an answer right now. Please try again."
