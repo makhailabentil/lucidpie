@@ -1820,6 +1820,15 @@
                 
                 let data;
                 if (!response.ok) {
+                    // Handle 401 (Unauthorized) - token expired or invalid
+                    if (response.status === 401) {
+                        console.error('[ERROR] Authentication failed - token expired or invalid');
+                        localStorage.removeItem('token');
+                        alert('Your session has expired. Please login again.');
+                        window.location.href = '/login?return=' + encodeURIComponent(window.location.pathname);
+                        return;
+                    }
+                    
                     let errorData = { detail: 'Unknown error' };
                     try {
                         const responseText = await response.text();
