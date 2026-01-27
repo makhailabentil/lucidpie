@@ -727,8 +727,8 @@ Generate the complete {max_pages}-page LaTeX document now. Output ONLY the LaTeX
         # The PDF will be whatever length the content naturally produces
         
         # Ensure document ends properly
-        if not latex_doc.strip().endswith('\\end{document}'):
-            latex_doc = latex_doc.rstrip() + '\n\\end{document}'
+        if not latex_doc.strip().endswith('\\end{{document}}'):
+            latex_doc = latex_doc.rstrip() + '\n\\end{{document}}'
         
         return latex_doc
     
@@ -779,7 +779,7 @@ Generate the complete {max_pages}-page LaTeX document now. Output ONLY the LaTeX
                     {
                         "role": "system",
                         "content": """Generate detailed LaTeX content for ONE section of a study cheatsheet.
-Output ONLY LaTeX code starting with \\section{} - no preamble, no \\begin{document}.
+Output ONLY LaTeX code starting with \\section{} - no preamble, no \\begin{{document}}.
 Use \\subsection{} and \\subsubsection{} for organization.
 Use bullet lists (\\begin{itemize}) for comparisons - NO TABLES.
 Include: definitions, explanations, examples, use cases, advantages/disadvantages.
@@ -841,13 +841,13 @@ Generate detailed content with subsections, examples, and bullet lists. Output O
 \\setlength{{\\leftmargini}}{{0pt}}
 \\setlength{{\\leftmarginii}}{{0pt}}
 \\setlength{{\\leftmarginiii}}{{0pt}}
-\\begin{document}
+\\begin{{document}}
 \\begin{{multicols}}{{2}}
 """
         
         postamble = """
 \\end{multicols}
-\\end{document}"""
+\\end{{document}}"""
         
         full_content = '\n\n'.join(all_section_content)
         latex_doc = preamble + full_content + postamble
@@ -1044,10 +1044,10 @@ IMPORTANT: Generate the COMPLETE LaTeX document with enough content to fill ALL 
 \\begin{{document}}
 \\begin{{multicols}}{{2}}
 """
-                latex_doc = preamble + latex_doc + "\n\\end{multicols}\n\\end{document}"
+                latex_doc = preamble + latex_doc + "\n\\end{multicols}\n\\end{{document}}"
             
-            if not latex_doc.strip().endswith('\\end{document}'):
-                latex_doc = latex_doc.rstrip() + '\n\\end{document}'
+            if not latex_doc.strip().endswith('\\end{{document}}'):
+                latex_doc = latex_doc.rstrip() + '\n\\end{{document}}'
             
             # Apply strict page limit truncation
             latex_doc = self._enforce_page_limit(latex_doc, max_pages)
@@ -1664,7 +1664,7 @@ IMPORTANT: Generate the COMPLETE LaTeX document with enough content to fill ALL 
                     continue
                 
                 # When we hit \begin{document}, insert template before it
-                if stripped.startswith('\\begin{document}'):
+                if stripped.startswith('\\begin{{document}}'):
                     # Insert template packages and fancy header
                     new_lines.append('\\usepackage{graphicx}')
                     new_lines.append('\\usepackage{amsmath, amssymb}')
@@ -1711,7 +1711,7 @@ IMPORTANT: Generate the COMPLETE LaTeX document with enough content to fill ALL 
                     new_lines.append('\\setlength{\\leftmargini}{0pt}')
                     new_lines.append('\\setlength{\\leftmarginii}{0pt}')
                     new_lines.append('\\setlength{\\leftmarginiii}{0pt}')
-                    new_lines.append('\\begin{document}')
+                    new_lines.append('\\begin{{document}}')
                     new_lines.append('\\begin{multicols}{2}')
                     found_begin_document = True
                     i += 1
@@ -1727,7 +1727,7 @@ IMPORTANT: Generate the COMPLETE LaTeX document with enough content to fill ALL 
         if '\\begin{multicols}' not in result:
             result = re.sub(
                 r'\\begin\{document\}',
-                '\\begin{document}\n\\begin{multicols}{2}',
+                '\\begin{{document}}\n\\begin{multicols}{2}',
                 result,
                 flags=re.MULTILINE
             )
@@ -1736,14 +1736,14 @@ IMPORTANT: Generate the COMPLETE LaTeX document with enough content to fill ALL 
         if '\\end{multicols}' not in result:
             result = re.sub(
                 r'\\end\{document\}',
-                '\\end{multicols}\n\\end{document}',
+                '\\end{multicols}\n\\end{{document}}',
                 result,
                 flags=re.MULTILINE
             )
         
         # Ensure \begin{document} is followed by content, not \maketitle
-        result = re.sub(r'\\begin\{document\}\s*\\maketitle\s*', '\\begin{document}\n\\begin{multicols}{2}\n\n', result, flags=re.MULTILINE)
-        result = re.sub(r'\\begin\{document\}\s*\n\s*\n\s*\n+', '\\begin{document}\n\\begin{multicols}{2}\n\n', result, flags=re.MULTILINE)
+        result = re.sub(r'\\begin\{document\}\s*\\maketitle\s*', '\\begin{{document}}\n\\begin{multicols}{2}\n\n', result, flags=re.MULTILINE)
+        result = re.sub(r'\\begin\{document\}\s*\n\s*\n\s*\n+', '\\begin{{document}}\n\\begin{multicols}{2}\n\n', result, flags=re.MULTILINE)
         
         return result
 
