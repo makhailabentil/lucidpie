@@ -117,16 +117,16 @@
             padding-top: 1rem;
             padding-left: 1rem;
             padding-right: 1rem;
-            padding-bottom: 1rem;
+            padding-bottom: 0.5rem;
             border-bottom: 1px solid #e0e0e0;
             /* Alignment calculation:
                - editor-header border is at: 1rem (top padding) + 4rem (min-height content) = 5rem from top of main-editor
                - documents-panel border should be at: 5rem from top of sidebar-content
-               - So: 1rem (top padding) + 4rem (content) = 5rem to border, then 1rem bottom padding = 6rem total height
+               - So: 1rem (top padding) + 4rem (content) = 5rem to border, then 0.5rem bottom padding = 5.5rem total height
             */
-            height: calc(1rem * 2 + 1.5rem + 0.5rem + 2rem); /* 1rem top + 4rem content + 1rem bottom = 6rem total */
-            min-height: calc(1rem * 2 + 1.5rem + 0.5rem + 2rem);
-            max-height: calc(1rem * 2 + 1.5rem + 0.5rem + 2rem);
+            height: calc(1rem * 2 + 1.5rem + 0.5rem + 1.5rem); /* 1rem top + 4rem content + 0.5rem bottom = 5.5rem total */
+            min-height: calc(1rem * 2 + 1.5rem + 0.5rem + 1.5rem);
+            max-height: calc(1rem * 2 + 1.5rem + 0.5rem + 1.5rem);
             display: flex;
             flex-direction: column;
             overflow: hidden;
