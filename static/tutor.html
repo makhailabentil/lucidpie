@@ -1856,11 +1856,18 @@
                 clearTimeout(timeoutId);
                 
                 if (!response.ok) {
-                    if (response.status === 404) {
+                    // Handle 401 (Unauthorized) - token expired or invalid
+                    if (response.status === 401) {
+                        console.error('[ERROR] Authentication failed - token expired or invalid');
+                        localStorage.removeItem('token');
+                        alert('Your session has expired. Please login again.');
+                        window.location.href = '/login?return=' + encodeURIComponent(window.location.pathname);
+                        return;
+                    } else if (response.status === 404) {
                         throw new Error(`Document not found. It may still be processing. Please try again in a moment.`);
                     } else if (response.status === 403) {
                         throw new Error(`You don't have permission to view this document.`);
-                } else {
+                    } else {
                         throw new Error(`Failed to load document: ${response.status}`);
                     }
                 }
@@ -1993,6 +2000,15 @@
                 
                 let data;
                 if (!response.ok) {
+                    // Handle 401 (Unauthorized) - token expired or invalid
+                    if (response.status === 401) {
+                        console.error('[ERROR] Authentication failed - token expired or invalid');
+                        localStorage.removeItem('token');
+                        alert('Your session has expired. Please login again.');
+                        window.location.href = '/login?return=' + encodeURIComponent(window.location.pathname);
+                        return;
+                    }
+                    
                     let errorData = { detail: 'Unknown error' };
                     try {
                         const responseText = await response.text();
@@ -2107,6 +2123,14 @@
                 });
                 
                 if (!response.ok) {
+                    // Handle 401 (Unauthorized) - token expired or invalid
+                    if (response.status === 401) {
+                        console.error('[ERROR] Authentication failed - token expired or invalid');
+                        localStorage.removeItem('token');
+                        alert('Your session has expired. Please login again.');
+                        window.location.href = '/login?return=' + encodeURIComponent(window.location.pathname);
+                        return;
+                    }
                     throw new Error('Failed to send message');
                 }
                 
@@ -2362,6 +2386,14 @@
                 });
                 
                 if (!response.ok) {
+                    // Handle 401 (Unauthorized) - token expired or invalid
+                    if (response.status === 401) {
+                        console.error('[ERROR] Authentication failed - token expired or invalid');
+                        localStorage.removeItem('token');
+                        alert('Your session has expired. Please login again.');
+                        window.location.href = '/login?return=' + encodeURIComponent(window.location.pathname);
+                        return;
+                    }
                     throw new Error('Failed to save');
                 }
                 
@@ -2512,6 +2544,13 @@
                         document.getElementById('editorTitle').value = data.title;
                     }
                     sessionId = sessionId;
+                } else if (response.status === 401) {
+                    // Handle 401 (Unauthorized) - token expired or invalid
+                    console.error('[ERROR] Authentication failed - token expired or invalid');
+                    localStorage.removeItem('token');
+                    alert('Your session has expired. Please login again.');
+                    window.location.href = '/login?return=' + encodeURIComponent(window.location.pathname);
+                    return;
                 }
             } catch (error) {
                 console.error('Error loading session:', error);
