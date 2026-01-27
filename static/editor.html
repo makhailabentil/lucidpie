@@ -126,7 +126,12 @@
                - documents-panel should match: 1rem (top) + 7rem (content) + 1rem (bottom) = 9rem total
                - But we want more space for documents initially, so we'll use a larger height
             */
-            /* Increased from 144px to ~250px to reduce chat section initial size */
+            /* Target dimensions (with sidebar ~753px total):
+               - Documents Panel: 250px (fixed)
+               - Chat Panel: 503px (flex: 1, takes remaining space)
+               - Chat Messages: 427px (flex: 1, takes remaining after input ~76px)
+               - Chat Input Area: 76px (fixed)
+            */
             height: 250px;
             min-height: calc(1rem * 2 + 1.5rem + 0.5rem + 2rem + 3rem); /* Minimum to maintain alignment */
             max-height: none; /* Allow growth if needed */
@@ -221,6 +226,7 @@
         }
         
         /* Chat Panel */
+        /* Target dimensions: 503px height (with documents panel at 250px) */
         .chat-panel {
             display: flex;
             flex-direction: column;
