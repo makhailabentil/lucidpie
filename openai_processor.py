@@ -3941,4 +3941,3 @@ Do not include any other text, explanations, or markdown formatting."""
         except Exception as e:
             print(f"⚠ Error generating flashcards: {e}")
             raise ValueError(f"Failed to generate flashcards: {str(e)}")
-
