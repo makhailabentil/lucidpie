@@ -44,6 +44,19 @@
                 max-width: 2000px;
                 padding: 0 3rem !important;
             }
+            /* Hide mobile profile container on desktop */
+            .profile-container-mobile {
+                display: none !important;
+                visibility: hidden !important;
+            }
+            #profileContainerMobile {
+                display: none !important;
+                visibility: hidden !important;
+            }
+            #profileCircleMobile {
+                display: none !important;
+                visibility: hidden !important;
+            }
         }
         
         @media (min-width: 1200px) {
@@ -793,6 +806,17 @@
         }
         
         @media (max-width: 768px) {
+            /* Hide desktop profile container on mobile */
+            .profile-container {
+                display: none !important;
+            }
+            #profileContainer {
+                display: none !important;
+            }
+            #profileCircle {
+                display: none !important;
+            }
+            
             .sidebar {
                 position: absolute;
                 left: -320px;
