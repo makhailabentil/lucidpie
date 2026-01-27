@@ -2411,7 +2411,7 @@
             
             // Warn user before refreshing if generation is in progress
             window.addEventListener('beforeunload', function(e) {
-                if (isStreaming || isGenerating || (eventSource && eventSource.readyState !== EventSource.CLOSED) || (lectureSource && lectureSource.readyState !== EventSource.CLOSED)) {
+                if (isStreaming || isGenerating || (eventSource && eventSource.readyState !== EventSource.CLOSED)) {
                     // Cancel the event
                     e.preventDefault();
                     // Chrome requires returnValue to be set
