@@ -1214,6 +1214,9 @@
                         <span class="status-dot idle" id="statusDot"></span>
                         <span id="statusText">Ready</span>
                     </div>
+                    <button class="action-btn" id="cancelBtn" onclick="cancelGeneration()" style="display: none;">
+                        <span>Cancel</span>
+                    </button>
                     <button class="action-btn primary" onclick="saveNotes()">
                         <span>Save</span>
                     </button>
@@ -1598,14 +1601,27 @@
             }
             
             try {
+                // Add timeout for document fetch (30 seconds)
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 30000);
+                
                 const response = await fetch(`/api/editor/document/${sessionId}/${encodeURIComponent(filename)}`, {
                     headers: {
                         'Authorization': `Bearer ${token}`
-                    }
+                    },
+                    signal: controller.signal
                 });
                 
+                clearTimeout(timeoutId);
+                
                 if (!response.ok) {
-                    throw new Error(`Failed to load document: ${response.status}`);
+                    if (response.status === 404) {
+                        throw new Error(`Document not found. It may still be processing. Please try again in a moment.`);
+                    } else if (response.status === 403) {
+                        throw new Error(`You don't have permission to view this document.`);
+                    } else {
+                        throw new Error(`Failed to load document: ${response.status}`);
+                    }
                 }
                 
                 const data = await response.json();
@@ -1654,7 +1670,19 @@
                 }
             } catch (error) {
                 console.error('Error loading document:', error);
-                viewerContent.innerHTML = `<div class="document-viewer-loading">Error loading document: ${error.message}</div>`;
+                let errorMsg = 'Error loading document';
+                if (error.name === 'AbortError') {
+                    errorMsg = 'Request timed out. The document may be large or the server is slow. Please try again.';
+                } else if (error.message) {
+                    errorMsg = error.message;
+                }
+                viewerContent.innerHTML = `
+                    <div class="document-viewer-loading">
+                        <div style="color: #f44336; margin-bottom: 1rem;">${errorMsg}</div>
+                        <button class="btn primary" onclick="openDocumentViewer('${filename}')" style="padding: 0.5rem 1rem; cursor: pointer;">Retry</button>
+                        <button class="btn" onclick="closeDocumentViewer()" style="padding: 0.5rem 1rem; cursor: pointer; margin-left: 0.5rem;">Close</button>
+                    </div>
+                `;
             }
         }
         
@@ -1883,18 +1911,31 @@
         function showProcessing(show, text = 'Processing document...') {
             const indicator = document.getElementById('processingIndicator');
             const textElement = document.getElementById('processingText');
+            const cancelBtn = document.getElementById('cancelBtn');
             indicator.classList.toggle('active', show);
             if (textElement) {
                 textElement.textContent = text;
+            }
+            if (cancelBtn) {
+                cancelBtn.style.display = show ? 'flex' : 'none';
             }
         }
         
         function updateStatus(status, text) {
             const statusDot = document.getElementById('statusDot');
             const statusText = document.getElementById('statusText');
+            const cancelBtn = document.getElementById('cancelBtn');
             
-            statusDot.className = 'status-dot ' + status;
-            statusText.textContent = text;
+            if (statusDot) {
+                statusDot.className = 'status-dot ' + status;
+            }
+            if (statusText) {
+                statusText.textContent = text;
+            }
+            // Show cancel button when generating
+            if (cancelBtn) {
+                cancelBtn.style.display = (status === 'generating') ? 'flex' : 'none';
+            }
         }
         
         // Stream markdown content with typing effect
@@ -1957,14 +1998,31 @@
                 editor.innerHTML = '<span class="typing-indicator"></span>';
             }
             
+            // Add timeout for streaming (5 minutes max)
+            const streamTimeout = setTimeout(() => {
+                console.error('Stream timeout after 5 minutes');
+                stopStreaming();
+                updateStatus('idle', 'Timeout - operation took too long');
+                addChatMessage('AI', 'Generation timed out. Please try again or refresh the page.');
+            }, 5 * 60 * 1000);
+            
             // Connect to SSE stream
             const streamUrl = `/api/editor/stream/${sessionId}?token=${encodeURIComponent(token)}`;
             eventSource = new EventSource(streamUrl);
+            
+            // Store timeout ID for cleanup
+            eventSource._timeout = streamTimeout;
             
             eventSource.onmessage = function(event) {
                 try {
                     const data = JSON.parse(event.data);
                     console.log('[DEBUG] Stream message:', data.type, data.message || data.content?.substring(0, 50));
+                    
+                    // Clear timeout on any message
+                    if (eventSource._timeout) {
+                        clearTimeout(eventSource._timeout);
+                        eventSource._timeout = null;
+                    }
                     
                     if (data.type === 'status') {
                         // Status update message
@@ -1979,25 +2037,13 @@
                         // Final content
                         markdownContent = data.content || markdownContent;
                         updateMarkdownPreview();
-                        isStreaming = false;
-                        isGenerating = false;
+                        stopStreaming();
                         updateStatus('idle', 'Ready');
-                        showProcessing(false);
-                        if (eventSource) {
-                            eventSource.close();
-                            eventSource = null;
-                        }
                     } else if (data.type === 'error') {
                         console.error('Streaming error:', data.message);
                         updateStatus('idle', 'Error: ' + (data.message || 'Unknown error'));
                         addChatMessage('AI', 'Error: ' + (data.message || 'Failed to generate notes'));
-                        isStreaming = false;
-                        isGenerating = false;
-                        showProcessing(false);
-                        if (eventSource) {
-                            eventSource.close();
-                            eventSource = null;
-                        }
+                        stopStreaming();
                     }
                 } catch (error) {
                     console.error('Error parsing stream data:', error, event.data);
@@ -2006,15 +2052,34 @@
             
             eventSource.onerror = function(error) {
                 console.error('SSE error:', error);
-                isStreaming = false;
-                isGenerating = false;
-                updateStatus('idle', 'Connection error');
-                showProcessing(false);
-                if (eventSource) {
-                    eventSource.close();
-                    eventSource = null;
+                // Only stop if connection is actually closed (readyState 2)
+                if (eventSource.readyState === EventSource.CLOSED) {
+                    stopStreaming();
+                    updateStatus('idle', 'Connection closed');
+                    addChatMessage('AI', 'Connection lost. You can refresh the page or try again.');
                 }
             };
+        }
+        
+        function stopStreaming() {
+            isStreaming = false;
+            isGenerating = false;
+            showProcessing(false);
+            if (eventSource) {
+                if (eventSource._timeout) {
+                    clearTimeout(eventSource._timeout);
+                }
+                eventSource.close();
+                eventSource = null;
+            }
+        }
+        
+        function cancelGeneration() {
+            if (confirm('Stop generating notes? This will cancel the current operation.')) {
+                stopStreaming();
+                updateStatus('idle', 'Cancelled');
+                addChatMessage('AI', 'Generation cancelled by user.');
+            }
         }
         
         async function saveNotes() {

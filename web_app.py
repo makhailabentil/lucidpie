@@ -3630,7 +3630,9 @@ async def stream_editor_generation(
                             "content": (
                                 "You are an expert note-taker. Produce clean, well-structured STUDY NOTES in MARKDOWN. "
                                 "Use headings, subheadings, bullet lists, numbered lists, and short paragraphs. "
-                                "Do NOT output LaTeX. Do NOT wrap output in triple-backtick code fences."
+                                "For mathematical equations, use LaTeX syntax with $ for inline math and $$ for display math. "
+                                "When creating tables, ALWAYS fill out ALL columns and rows completely - never leave cells empty. "
+                                "Do NOT wrap output in triple-backtick code fences."
                             )
                         },
                         {
@@ -3644,11 +3646,15 @@ SOURCE CONTENT:
 {combined_text_limited}
 
 REQUIREMENTS:
-- Output MARKDOWN ONLY (no LaTeX).
+- Output MARKDOWN format.
 - Start with a top-level title heading like: # {title}
 - Use ## / ### for structure, and bullet/numbered lists for details.
 - Use **bold** for key terms, and inline code for variable names or symbols where helpful.
-- For math, use simple Markdown (e.g., use `O_w`), avoid LaTeX delimiters like \\( \\) or $$ $$.
+- For mathematical equations and formulas, use LaTeX syntax:
+  * Inline math: $O_w = f_w / (1 - f_w)$
+  * Display math: $$\\theta_w(i-j) = \\frac{{O_{{wi}}}}{{O_{{jw}}}}$$
+- When creating tables, ALWAYS fill out ALL columns completely. If data is missing, indicate with "N/A" or "—" but never leave cells empty.
+- Tables should have complete headers and all rows should have values in every column.
 - Do NOT use triple backticks at all."""
                         }
                     ],
