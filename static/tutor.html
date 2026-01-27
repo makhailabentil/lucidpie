@@ -41,7 +41,7 @@
             overflow: hidden;
             padding-top: 75px;
         }
-        
+
         /* Navbar responsive spacing - matching homepage */
         @media (min-width: 769px) {
             .navbar .nav-container {
@@ -1002,6 +1002,45 @@
             margin: 1rem 0;
         }
         
+        /* LaTeX/KaTeX math styling for better integration */
+        #editor .katex {
+            font-size: 1.1em;
+            color: #000;
+        }
+        
+        #editor .katex-display {
+            margin: 1.25rem 0;
+            padding: 0.75rem 0;
+            overflow-x: auto;
+            overflow-y: hidden;
+        }
+        
+        #editor .katex-display > .katex {
+            display: inline-block;
+            text-align: initial;
+        }
+        
+        /* Inline math should flow naturally with text */
+        #editor .katex:not(.katex-display) {
+            margin: 0 0.2em;
+            vertical-align: baseline;
+        }
+        
+        /* Ensure math doesn't break layout */
+        #editor .katex-display {
+            text-align: center;
+        }
+        
+        /* Better spacing around math in paragraphs */
+        #editor p .katex {
+            margin: 0 0.15em;
+        }
+        
+        /* Math in lists */
+        #editor li .katex {
+            margin: 0 0.15em;
+        }
+        
         .editor-content blockquote {
             border-left: 4px solid #000;
             padding-left: 1rem;
@@ -1161,7 +1200,7 @@
             </div>
         </div>
     </nav>
-    
+
     <div class="editor-wrapper">
         <!-- Left Sidebar -->
         <div class="sidebar" id="sidebar">
@@ -1175,10 +1214,10 @@
                             <div class="document-viewer-header">
                                 <div class="document-viewer-title" id="documentViewerTitle">Document</div>
                                 <button class="document-viewer-close" id="documentViewerClose" onclick="closeDocumentViewer()">×</button>
-                            </div>
+                        </div>
                             <div class="document-viewer-content" id="documentViewerContent">
                                 <div class="document-viewer-loading">Loading document...</div>
-                            </div>
+                        </div>
                         </div>
                         <div class="chat-drop-hint" id="chatDropHint">
                             <img src="/static/lucidpie (4).png" alt="LucidPie" class="drop-hint-image">
@@ -1195,11 +1234,11 @@
                                 <div class="attach-menu-item" onclick="document.getElementById('fileInput').click(); closeAttachMenu();">
                                     <span class="attach-menu-item-icon">📄</span>
                                     <span>Upload Files</span>
-                                </div>
+                        </div>
                                 <div class="attach-menu-item disabled" onclick="closeAttachMenu();">
                                     <span class="attach-menu-item-icon">🌐</span>
                                     <span>Web Search (Coming Soon)</span>
-                                </div>
+                    </div>
                                 <div class="attach-menu-item disabled" onclick="closeAttachMenu();">
                                     <span class="attach-menu-item-icon">▶️</span>
                                     <span>YouTube Video (Coming Soon)</span>
@@ -1213,7 +1252,7 @@
                 </div>
             </div>
         </div>
-        
+
         <!-- Main Editor -->
         <div class="main-editor">
             <div class="editor-header">
@@ -1222,7 +1261,7 @@
                     <div class="status-badge">
                         <span class="status-dot idle" id="statusDot"></span>
                         <span id="statusText">Ready</span>
-                    </div>
+            </div>
                     <button class="action-btn" id="cancelBtn" onclick="cancelGeneration()" style="display: none;">
                         <span>Cancel</span>
                     </button>
@@ -1263,7 +1302,7 @@
             </div>
         </div>
     </div>
-    
+
     <script src="/static/auth.js"></script>
     <script src="/static/app.js"></script>
     <script>
@@ -1284,7 +1323,7 @@
         let recognition = null;
         let micActive = false;
         let lastSpokenContent = '';
-        
+
         // Initialize markdown renderer
         function initializeMarkdownRenderer() {
             if (typeof marked !== 'undefined') {
@@ -1298,7 +1337,7 @@
                 return true;
             } else {
                 console.error('Marked.js library not loaded!');
-                return false;
+            return false;
             }
         }
         
@@ -1336,27 +1375,29 @@
                         editorContent.innerHTML = html;
                         
                         // Render LaTeX-style math using KaTeX if available
-                        // Wait for KaTeX to load if needed
-                        if (typeof renderMathInElement === 'function') {
-                            renderMathInElement(editorContent, {
-                                delimiters: [
-                                    { left: "$$", right: "$$", display: true },
-                                    { left: "$", right: "$", display: false }
-                                ],
-                                throwOnError: false
-                            });
-                        } else {
-                            // KaTeX might not be loaded yet, try again after a short delay
+                        // Support multiple delimiter formats: $, $$, \(, \[
+                        function renderMath() {
+                            if (typeof renderMathInElement === 'function') {
+                                renderMathInElement(editorContent, {
+                                    delimiters: [
+                                        { left: "$$", right: "$$", display: true },
+                                        { left: "\\[", right: "\\]", display: true },
+                                        { left: "$", right: "$", display: false },
+                                        { left: "\\(", right: "\\)", display: false }
+                                    ],
+                                    throwOnError: false,
+                                    strict: false
+                                });
+                            }
+                        }
+                        
+                        // Try rendering immediately
+                        renderMath();
+                        
+                        // If KaTeX isn't loaded yet, try again after a short delay
+                        if (typeof renderMathInElement !== 'function') {
                             setTimeout(() => {
-                                if (typeof renderMathInElement === 'function') {
-                                    renderMathInElement(editorContent, {
-                                        delimiters: [
-                                            { left: "$$", right: "$$", display: true },
-                                            { left: "$", right: "$", display: false }
-                                        ],
-                                        throwOnError: false
-                                    });
-                                }
+                                renderMath();
                             }, 500);
                         }
                         
@@ -1459,20 +1500,20 @@
                 initializeMic();
             }
         }
-        
+
         function enqueueSpeech(text) {
             if (!ttsEnabled || !tutorModeEnabled) return;
             if (!text || !text.trim()) return;
             ttsQueue.push(text);
             pumpSpeech();
         }
-        
+
         function stopSpeech() {
             try { window.speechSynthesis.cancel(); } catch (e) {}
             ttsQueue = [];
             ttsSpeaking = false;
         }
-        
+
         function pumpSpeech() {
             if (!ttsEnabled || !tutorModeEnabled) return;
             if (ttsSpeaking) return;
@@ -1487,7 +1528,7 @@
             ttsSpeaking = true;
             window.speechSynthesis.speak(utter);
         }
-        
+
         function initRecognition() {
             const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
             if (!SR) return null;
@@ -1803,7 +1844,7 @@
                         throw new Error(`Document not found. It may still be processing. Please try again in a moment.`);
                     } else if (response.status === 403) {
                         throw new Error(`You don't have permission to view this document.`);
-                    } else {
+                } else {
                         throw new Error(`Failed to load document: ${response.status}`);
                     }
                 }
@@ -1913,7 +1954,7 @@
                 window.location.href = '/login?return=' + encodeURIComponent('/editor');
                 return;
             }
-            
+
             showProcessing(true, 'Processing ' + file.name + '...');
             updateStatus('generating', 'Processing ' + file.name + '...');
             
@@ -1925,7 +1966,7 @@
                 console.log('[DEBUG] Sending file to process:', file.name, file.size, 'bytes');
                 
                 const response = await fetch('/api/editor/process-document', {
-                    method: 'POST',
+                method: 'POST',
                     headers: {
                         'Authorization': `Bearer ${token}`
                     },
@@ -1968,8 +2009,8 @@
                     data = await response.json();
                 }
                 console.log('[DEBUG] Processing result:', data);
-                sessionId = data.session_id || sessionId;
-                
+            sessionId = data.session_id || sessionId;
+
                 // Add AI message about the document
                 addChatMessage('AI', `I've received "${file.name}". I'm analyzing it and will start taking notes right away!`);
                 
@@ -2035,7 +2076,7 @@
                 alert('Please login to use chat');
                 return;
             }
-            
+
             try {
                 const response = await fetch('/api/editor/chat', {
                     method: 'POST',
@@ -2224,7 +2265,7 @@
                     console.log('[DEBUG] Stream message:', data.type, data.message || data.content?.substring(0, 50));
                     
                     // Clear timeout on any message
-                    if (eventSource._timeout) {
+                    if (eventSource && eventSource._timeout) {
                         clearTimeout(eventSource._timeout);
                         eventSource._timeout = null;
                     }
@@ -2265,7 +2306,7 @@
                 }
             };
         }
-        
+
         async function saveNotes() {
             const title = document.getElementById('editorTitle').value;
             const content = markdownContent;
@@ -2283,8 +2324,8 @@
             }
             
             try {
-                const response = await fetch('/api/editor/save', {
-                    method: 'POST',
+            const response = await fetch('/api/editor/save', {
+                method: 'POST',
                     headers: {
                         'Authorization': `Bearer ${token}`,
                         'Content-Type': 'application/json'
@@ -2301,7 +2342,7 @@
                     throw new Error('Failed to save');
                 }
                 
-                const data = await response.json();
+            const data = await response.json();
                 sessionId = data.session_id;
                 
                 updateStatus('idle', 'Saved');
@@ -2352,7 +2393,7 @@
                     isResizing = false;
                     resizeHandle.classList.remove('resizing');
                     document.body.style.cursor = '';
-                    document.body.style.userSelect = '';
+                document.body.style.userSelect = '';
                 }
             });
         }
@@ -2368,7 +2409,7 @@
             // Verify marked library is loaded
             if (typeof marked !== 'undefined') {
                 console.log('Marked.js is loaded and ready');
-                initializeMarkdownRenderer();
+            initializeMarkdownRenderer();
             } else {
                 console.error('Marked.js is NOT loaded! Markdown preview will not work.');
                 // Try to load it manually as fallback
@@ -2395,7 +2436,7 @@
             
             // Initialize sidebar resize
             initializeSidebarResize();
-            
+
             // Initialize Tutor Mode button
             const tutorModeBtn = document.getElementById('tutorModeBtn');
             if (tutorModeBtn) {
@@ -2411,7 +2452,13 @@
             
             // Warn user before refreshing if generation is in progress
             window.addEventListener('beforeunload', function(e) {
-                if (isStreaming || isGenerating || (eventSource && eventSource.readyState !== EventSource.CLOSED)) {
+                // Check if generation is active
+                const streaming = window.isStreaming || isStreaming;
+                const generating = window.isGenerating || isGenerating;
+                const source = window.eventSource || eventSource;
+                const hasActiveSource = source && source.readyState !== EventSource.CLOSED;
+                
+                if (streaming || generating || hasActiveSource) {
                     // Cancel the event
                     e.preventDefault();
                     // Chrome requires returnValue to be set

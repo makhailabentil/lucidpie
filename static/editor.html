@@ -998,6 +998,45 @@
             margin: 1rem 0;
         }
         
+        /* LaTeX/KaTeX math styling for better integration */
+        #editor .katex {
+            font-size: 1.1em;
+            color: #000;
+        }
+        
+        #editor .katex-display {
+            margin: 1.25rem 0;
+            padding: 0.75rem 0;
+            overflow-x: auto;
+            overflow-y: hidden;
+        }
+        
+        #editor .katex-display > .katex {
+            display: inline-block;
+            text-align: initial;
+        }
+        
+        /* Inline math should flow naturally with text */
+        #editor .katex:not(.katex-display) {
+            margin: 0 0.2em;
+            vertical-align: baseline;
+        }
+        
+        /* Ensure math doesn't break layout */
+        #editor .katex-display {
+            text-align: center;
+        }
+        
+        /* Better spacing around math in paragraphs */
+        #editor p .katex {
+            margin: 0 0.15em;
+        }
+        
+        /* Math in lists */
+        #editor li .katex {
+            margin: 0 0.15em;
+        }
+        
         .editor-content blockquote {
             border-left: 4px solid #000;
             padding-left: 1rem;
@@ -2245,7 +2284,13 @@
             
             // Warn user before refreshing if generation is in progress
             window.addEventListener('beforeunload', function(e) {
-                if (isStreaming || isGenerating || (eventSource && eventSource.readyState !== EventSource.CLOSED)) {
+                // Check if generation is active
+                const streaming = window.isStreaming || isStreaming;
+                const generating = window.isGenerating || isGenerating;
+                const source = window.eventSource || eventSource;
+                const hasActiveSource = source && source.readyState !== EventSource.CLOSED;
+                
+                if (streaming || generating || hasActiveSource) {
                     // Cancel the event
                     e.preventDefault();
                     // Chrome requires returnValue to be set
