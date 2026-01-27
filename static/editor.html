@@ -319,10 +319,10 @@
         
         .chat-input-area {
             border-top: 1px solid #e0e0e0;
-            padding: 1.5rem 1rem;
-            padding-bottom: 2rem; /* Extra bottom padding to accommodate attach menu */
+            padding: 24px 16px 32px; /* Initial: 24px top, 16px sides, 32px bottom (matches DevTools) */
             background: #ffffff;
             position: relative;
+            box-sizing: border-box;
         }
         
         /* Chat Panel */
@@ -339,6 +339,7 @@
             align-items: flex-end;
             position: relative;
             width: 100%;
+            box-sizing: border-box;
         }
         
         .chat-attach-btn {
@@ -439,12 +440,13 @@
             flex: 1;
             border: 1px solid #e0e0e0;
             border-radius: 8px;
-            padding: 0.75rem;
+            padding: 12px; /* Initial: 12px all around (matches DevTools) */
             font-size: 0.9rem;
             font-family: inherit;
             resize: none;
             min-height: 40px;
             max-height: 120px;
+            box-sizing: border-box;
         }
         
         .chat-input:focus {
@@ -457,10 +459,13 @@
             color: #ffffff;
             border: none;
             border-radius: 8px;
-            padding: 0.75rem 1.5rem;
+            padding: 12px 24px; /* Initial: 12px top/bottom, 24px left/right (matches DevTools) */
             cursor: pointer;
             font-weight: 600;
             transition: background 0.2s;
+            box-sizing: border-box;
+            height: 40px; /* Initial height matches DevTools */
+            flex-shrink: 0;
         }
         
         .chat-send-btn:hover {
