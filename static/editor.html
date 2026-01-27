@@ -1575,8 +1575,13 @@
             eventSource.onmessage = function(event) {
                 try {
                     const data = JSON.parse(event.data);
+                    console.log('[DEBUG] Stream message:', data.type, data.message || data.content?.substring(0, 50));
                     
-                    if (data.type === 'chunk') {
+                    if (data.type === 'status') {
+                        // Status update message
+                        updateStatus('generating', data.message || 'Processing...');
+                        console.log('[DEBUG] Status:', data.message);
+                    } else if (data.type === 'chunk') {
                         // Append chunk with typing effect
                         streamMarkdownChunk(data.content);
                     } else if (data.type === 'complete') {
@@ -1593,9 +1598,10 @@
                         }
                     } else if (data.type === 'error') {
                         console.error('Streaming error:', data.message);
+                        updateStatus('idle', 'Error: ' + (data.message || 'Unknown error'));
+                        addChatMessage('AI', 'Error: ' + (data.message || 'Failed to generate notes'));
                         isStreaming = false;
                         isGenerating = false;
-                        updateStatus('idle', 'Error');
                         showProcessing(false);
                         if (eventSource) {
                             eventSource.close();
@@ -1603,7 +1609,7 @@
                         }
                     }
                 } catch (error) {
-                    console.error('Error parsing stream data:', error);
+                    console.error('Error parsing stream data:', error, event.data);
                 }
             };
             

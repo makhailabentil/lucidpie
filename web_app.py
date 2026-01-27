@@ -3454,11 +3454,15 @@ async def stream_editor_generation(
                 yield f"data: {json.dumps({'type': 'error', 'message': 'Session not found'})}\n\n"
                 return
             
-            # Get file paths from generation
+            # Get file paths from generation - wait for files to be available (up to 10 seconds)
             files = current_generation.get("files", [])
-            if not files:
-                # Wait a moment for files to be saved (in case upload just completed)
-                await asyncio.sleep(0.5)
+            max_wait_time = 10  # Maximum seconds to wait for files
+            wait_interval = 0.5  # Check every 0.5 seconds
+            waited = 0
+            
+            while not files and waited < max_wait_time:
+                await asyncio.sleep(wait_interval)
+                waited += wait_interval
                 current_generation = await stream_loop.run_in_executor(
                     None,
                     get_generation_by_session_id,
@@ -3466,9 +3470,13 @@ async def stream_editor_generation(
                     session_id
                 )
                 files = current_generation.get("files", []) if current_generation else []
-                if not files:
-                    yield f"data: {json.dumps({'type': 'error', 'message': 'No files found'})}\n\n"
-                    return
+            
+            if not files:
+                yield f"data: {json.dumps({'type': 'error', 'message': 'No files found. Please upload files first.'})}\n\n"
+                return
+            
+            # Send initial status message
+            yield f"data: {json.dumps({'type': 'status', 'message': f'Found {len(files)} file(s). Processing...'})}\n\n"
             
             # Convert relative paths to absolute
             absolute_file_paths = []
@@ -3481,29 +3489,37 @@ async def stream_editor_generation(
                     if absolute_path.exists():
                         absolute_file_paths.append(str(absolute_path))
             
-            # If no files found, wait briefly and retry once
+            # If no files found, wait and retry (files might still be saving)
             if not absolute_file_paths:
-                await asyncio.sleep(1.0)
-                # Refresh generation and retry (run in executor)
-                current_generation = await stream_loop.run_in_executor(
-                    None,
-                    get_generation_by_session_id,
-                    user_id,
-                    session_id
-                )
-                files = current_generation.get("files", []) if current_generation else []
-                for file_path in files:
-                    if Path(file_path).is_absolute():
-                        if Path(file_path).exists():
-                            absolute_file_paths.append(file_path)
-                    else:
-                        absolute_path = DB_DIR / file_path
-                        if absolute_path.exists():
-                            absolute_file_paths.append(str(absolute_path))
+                yield f"data: {json.dumps({'type': 'status', 'message': 'Waiting for files to be saved...'})}\n\n"
+                max_retries = 10
+                retry_count = 0
+                
+                while not absolute_file_paths and retry_count < max_retries:
+                    await asyncio.sleep(1.0)
+                    retry_count += 1
+                    # Refresh generation and retry (run in executor)
+                    current_generation = await stream_loop.run_in_executor(
+                        None,
+                        get_generation_by_session_id,
+                        user_id,
+                        session_id
+                    )
+                    files = current_generation.get("files", []) if current_generation else []
+                    for file_path in files:
+                        if Path(file_path).is_absolute():
+                            if Path(file_path).exists():
+                                absolute_file_paths.append(file_path)
+                        else:
+                            absolute_path = DB_DIR / file_path
+                            if absolute_path.exists():
+                                absolute_file_paths.append(str(absolute_path))
                 
                 if not absolute_file_paths:
-                    yield f"data: {json.dumps({'type': 'error', 'message': 'Files not found. Please try uploading again.'})}\n\n"
+                    yield f"data: {json.dumps({'type': 'error', 'message': 'Files not found after waiting. Please try uploading again.'})}\n\n"
                     return
+                
+                yield f"data: {json.dumps({'type': 'status', 'message': f'Found {len(absolute_file_paths)} file(s). Starting analysis...'})}\n\n"
             
             # Parse files in parallel using executor to avoid blocking
             import concurrent.futures
@@ -3529,8 +3545,10 @@ async def stream_editor_generation(
                         parsed_contents.append(result)
             
             if not parsed_contents:
-                yield f"data: {json.dumps({'type': 'error', 'message': 'No content extracted from files'})}\n\n"
+                yield f"data: {json.dumps({'type': 'error', 'message': 'No content extracted from files. Please ensure files are valid and readable.'})}\n\n"
                 return
+            
+            yield f"data: {json.dumps({'type': 'status', 'message': 'Generating notes from content...'})}\n\n"
             
             # Generate content with streaming
             title = current_generation.get("title", "LucidNotes")
