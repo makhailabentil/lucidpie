@@ -2415,8 +2415,12 @@
                             streamMarkdownChunk(data.content || '');
                         }
                     } else if (data.type === 'complete') {
-                        // Final content
-                        markdownContent = data.content || markdownContent;
+                        // Final content - backend already includes existing notes, so use it directly
+                        // But preserve frontend's markdownContent if it has more recent updates
+                        if (data.content) {
+                            // Backend sends the complete concatenated content
+                            markdownContent = data.content;
+                        }
                         updateMarkdownPreview();
                         stopStreaming();
                         updateStatus('idle', 'Ready');

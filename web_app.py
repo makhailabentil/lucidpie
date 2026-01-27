@@ -3583,6 +3583,10 @@ async def stream_editor_generation(
             title = current_generation.get("title", "LucidNotes")
             max_pages = current_generation.get("max_pages", 10)
             
+            # Check for existing notes to append to
+            existing_notes = current_generation.get("latex_content", "")
+            processed_files = current_generation.get("processed_files", [])
+            
             # Use OpenAI to generate with streaming
             if processor.client:
                 # Send immediate "starting" message for instant feedback
