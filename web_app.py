@@ -14,7 +14,7 @@ import zipfile
 import concurrent.futures
 from datetime import datetime
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 from collections import defaultdict
 import uvicorn
 
@@ -90,6 +90,10 @@ from lucidpie.data_export import (
     anonymize_generations, export_to_csv, get_upload_statistics,
     export_all_data
 )
+
+# In-memory tutor lecture sessions (per-process)
+tutor_sessions: Dict[str, Dict[str, Any]] = {}
+# No persistence; lightweight for prototype / single-instance usage
 
 
 class LoginRequest(BaseModel):
@@ -429,6 +433,24 @@ async def editor_page():
         html_content = html_path.read_text(encoding="utf-8")
     else:
         html_content = "<html><body><h1>Error: editor.html not found</h1></body></html>"
+    return HTMLResponse(
+        content=html_content,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0"
+        }
+    )
+
+
+@app.get("/tutor")
+async def tutor_page():
+    """Serve the tutor page (isolated from live editor)."""
+    html_path = _static_dir / "tutor.html"
+    if html_path.exists():
+        html_content = html_path.read_text(encoding="utf-8")
+    else:
+        html_content = "<html><body><h1>Error: tutor.html not found</h1></body></html>"
     return HTMLResponse(
         content=html_content,
         headers={
@@ -5630,6 +5652,310 @@ async def payment_success(
     </html>
     """
     return HTMLResponse(content=html_content)
+
+
+# ---------- Tutor (Lecture + Quiz + Interrupt) ----------
+
+def _safe_openai_chat(processor, messages, max_tokens=900, temperature=0.3) -> str:
+    """Small helper to call OpenAI/Anthropic client safely."""
+    if not processor or (not processor.client and not getattr(processor, "anthropic_client", None)):
+        return ""
+    try:
+        if processor.client:
+            resp = processor.client.chat.completions.create(
+                model=processor.model,
+                messages=messages,
+                max_tokens=max_tokens,
+                temperature=temperature,
+            )
+            return resp.choices[0].message.content.strip()
+        # Anthropic fallback
+        if getattr(processor, "anthropic_client", None):
+            resp = processor.anthropic_client.messages.create(
+                model=processor.model or "claude-3-opus-20240229",
+                max_tokens=max_tokens,
+                temperature=temperature,
+                messages=[{"role": m["role"], "content": m["content"]} for m in messages],
+            )
+            return resp.content[0].text.strip()
+    except Exception as e:
+        print(f"[Tutor] OpenAI/Anthropic call failed: {e}")
+    return ""
+
+
+def _split_markdown_chunks(text: str, max_chars: int = 420) -> List[str]:
+    """Split markdown into modest chunks for streaming."""
+    if not text:
+        return []
+    parts = re.split(r"\n\s*\n", text.strip())
+    chunks = []
+    buf = ""
+    for p in parts:
+        if len(buf) + len(p) + 2 <= max_chars:
+            buf = f"{buf}\n\n{p}".strip()
+        else:
+            if buf:
+                chunks.append(buf)
+            buf = p
+    if buf:
+        chunks.append(buf)
+    return chunks
+
+
+def _generate_quiz(processor, topic: str, context: str) -> Dict[str, Any]:
+    """Generate a single short quiz based on recent context."""
+    quiz_id = str(uuid.uuid4())
+    question = ""
+    answer = ""
+    if processor and (processor.client or getattr(processor, "anthropic_client", None)):
+        question = _safe_openai_chat(
+            processor,
+            [
+                {"role": "system", "content": "Create ONE short quiz question based on the supplied notes. Return Markdown. Keep it concise."},
+                {"role": "user", "content": f"Topic: {topic}\nContext:\n{context}\n\nGenerate ONE question."}
+            ],
+            max_tokens=200,
+            temperature=0.4,
+        )
+        answer = _safe_openai_chat(
+            processor,
+            [
+                {"role": "system", "content": "Provide a brief model answer for the question. One or two sentences."},
+                {"role": "user", "content": f"Context: {context}\nQuestion: {question}\n\nAnswer briefly."}
+            ],
+            max_tokens=120,
+            temperature=0.2,
+        )
+    else:
+        # Fallback heuristic
+        question = f"What is a key point about: {topic}?"
+        answer = f"A key point is: {context[:180]}..."
+    return {
+        "quiz_id": quiz_id,
+        "prompt_markdown": question,
+        "answer": answer,
+    }
+
+
+@app.post("/api/tutor/lecture/start")
+async def start_tutor_lecture(
+    request: Request,
+    authorization: Optional[str] = Header(None)
+):
+    """Start a tutor lecture; pre-generate markdown and quiz checkpoints."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    user = find_user_by_email(payload["email"])
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    user_id = user["user_id"]
+
+    body = await request.json()
+    topic = body.get("topic", "General overview")
+    difficulty = body.get("difficulty", "exam")
+    quiz_every = max(1, int(body.get("quiz_every", 3)))
+    session_id = body.get("session_id") or str(uuid.uuid4())
+
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+    except Exception:
+        processor = None
+
+    lecture_markdown = _safe_openai_chat(
+        processor,
+        [
+            {"role": "system", "content": (
+                "You are an expert tutor. Produce clear, concise STUDY NOTES in Markdown. "
+                "Use headings, bullets, short paragraphs. Include brief explanations and examples. "
+                "Avoid full LaTeX documents. Keep it under ~900 tokens."
+            )},
+            {"role": "user", "content": f"Create a lecture on: {topic}\nDifficulty: {difficulty}\n"}
+        ],
+        max_tokens=900,
+        temperature=0.35,
+    )
+    if not lecture_markdown:
+        lecture_markdown = f"# {topic}\n\n- Overview\n- Key points\n- Summary"
+
+    chunks = _split_markdown_chunks(lecture_markdown, max_chars=420)
+    if not chunks:
+        chunks = [lecture_markdown]
+
+    quizzes: List[Dict[str, Any]] = []
+    for idx, ch in enumerate(chunks):
+        if (idx + 1) % quiz_every == 0:
+            ctx = "\n\n".join(chunks[max(0, idx - 2): idx + 1])
+            quizzes.append(_generate_quiz(processor, topic, ctx))
+
+    lecture_id = str(uuid.uuid4())
+    tutor_sessions[lecture_id] = {
+        "user_id": user_id,
+        "topic": topic,
+        "difficulty": difficulty,
+        "chunks": chunks,
+        "quizzes": quizzes,
+        "quiz_every": quiz_every,
+        "session_id": session_id,
+    }
+
+    return JSONResponse({"lecture_id": lecture_id, "session_id": session_id})
+
+
+@app.get("/api/tutor/lecture/stream/{lecture_id}")
+async def stream_tutor_lecture(
+    lecture_id: str,
+    token: Optional[str] = Query(None),
+    authorization: Optional[str] = Header(None)
+):
+    """Stream pre-generated lecture chunks + quiz checkpoints via SSE."""
+    auth_token = token or (authorization.replace("Bearer ", "") if authorization and authorization.startswith("Bearer ") else None)
+    if not auth_token:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    payload = verify_token(auth_token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    lecture = tutor_sessions.get(lecture_id)
+    if not lecture or lecture.get("user_id") != payload.get("user_id"):
+        raise HTTPException(status_code=404, detail="Lecture not found")
+
+    async def event_stream():
+        try:
+            quizzes = {q["quiz_id"]: q for q in lecture["quizzes"]}
+            quiz_index_map = {}
+            if lecture["quiz_every"] > 0 and lecture["quizzes"]:
+                idx = 0
+                for i, ch in enumerate(lecture["chunks"]):
+                    if (i + 1) % lecture["quiz_every"] == 0 and idx < len(lecture["quizzes"]):
+                        quiz_index_map[i] = lecture["quizzes"][idx]
+                        idx += 1
+
+            for i, ch in enumerate(lecture["chunks"]):
+                yield f"data: {json.dumps({'type': 'lecture_chunk', 'content_markdown': ch})}\n\n"
+                await asyncio.sleep(0.15)
+                if i in quiz_index_map:
+                    quiz = quiz_index_map[i]
+                    yield f"data: {json.dumps({'type': 'quiz', **quiz})}\n\n"
+            yield f"data: {json.dumps({'type': 'status', 'message': 'Lecture complete'})}\n\n"
+        except Exception as e:
+            print(f"[Tutor] stream error: {e}")
+            yield f"data: {json.dumps({'type': 'error', 'message': 'Stream error'})}\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.post("/api/tutor/lecture/answer")
+async def tutor_quiz_answer(
+    request: Request,
+    authorization: Optional[str] = Header(None)
+):
+    """Submit quiz answer; returns correctness + feedback."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    body = await request.json()
+    lecture_id = body.get("lecture_id")
+    quiz_id = body.get("quiz_id")
+    answer = (body.get("answer") or "").strip()
+
+    lecture = tutor_sessions.get(lecture_id or "")
+    if not lecture or lecture.get("user_id") != payload.get("user_id"):
+        raise HTTPException(status_code=404, detail="Lecture not found")
+
+    quiz = next((q for q in lecture.get("quizzes", []) if q.get("quiz_id") == quiz_id), None)
+    if not quiz:
+        raise HTTPException(status_code=404, detail="Quiz not found")
+
+    correct = False
+    feedback = ""
+    expected = quiz.get("answer", "")
+
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+    except Exception:
+        processor = None
+
+    if processor and (processor.client or getattr(processor, "anthropic_client", None)):
+        grade = _safe_openai_chat(
+            processor,
+            [
+                {"role": "system", "content": "Grade the student's answer. Reply JSON with keys correct (true/false) and feedback_markdown."},
+                {"role": "user", "content": f"Question: {quiz.get('prompt_markdown','')}\nExpected answer: {expected}\nStudent answer: {answer}"}
+            ],
+            max_tokens=180,
+            temperature=0.2,
+        )
+        try:
+            parsed = json.loads(grade)
+            correct = bool(parsed.get("correct"))
+            feedback = parsed.get("feedback_markdown", "")
+        except Exception:
+            correct = answer.lower() in expected.lower()
+    else:
+        correct = answer.lower() in expected.lower()
+    if not feedback:
+        feedback = f"Expected: {expected}\n\nYour answer: {answer}"
+
+    return JSONResponse({"correct": correct, "feedback_markdown": feedback})
+
+
+@app.post("/api/tutor/lecture/interrupt")
+async def tutor_interrupt(
+    request: Request,
+    authorization: Optional[str] = Header(None)
+):
+    """Interrupt the tutor with a question; returns an answer."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    body = await request.json()
+    lecture_id = body.get("lecture_id")
+    question = (body.get("question") or "").strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="Question required")
+
+    lecture = tutor_sessions.get(lecture_id or "")
+    if not lecture or lecture.get("user_id") != payload.get("user_id"):
+        raise HTTPException(status_code=404, detail="Lecture not found")
+
+    combined_notes = "\n\n".join(lecture.get("chunks", []))
+
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+    except Exception:
+        processor = None
+
+    answer = ""
+    if processor and (processor.client or getattr(processor, "anthropic_client", None)):
+        answer = _safe_openai_chat(
+            processor,
+            [
+                {"role": "system", "content": "You are a concise tutor. Answer using the provided notes. Keep it short."},
+                {"role": "user", "content": f"Notes:\n{combined_notes}\n\nQuestion: {question}"}
+            ],
+            max_tokens=220,
+            temperature=0.25,
+        )
+    if not answer:
+        answer = "I couldn't generate an answer right now. Please try again."
+
+    return JSONResponse({"answer": answer})
 
 
 # Mount static files if they exist (but not root, we handle that separately)

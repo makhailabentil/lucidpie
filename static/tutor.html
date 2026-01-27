@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="/static/favicon2.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <title>LucidTutor - Interactive Lecture + Notes</title>
+    <link rel="stylesheet" href="/static/styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/marked@9.1.6/marked.min.js"></script>
+    <style>
+        :root {
+            --primary: #000000;
+            --primary-dark: #1a1a1a;
+            --accent: #e0e0e0;
+            --secondary: #666666;
+            --success: #4caf50;
+            --error: #f44336;
+            --warning: #ff9800;
+            --text: #000000;
+            --text-light: #666666;
+            --bg: #e8e8e8;
+            --card-bg: #ffffff;
+            --border: #e0e0e0;
+            --shadow: rgba(0, 0, 0, 0.08);
+            --shadow-lg: rgba(0, 0, 0, 0.15);
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #ffffff;
+            overflow: hidden;
+            padding-top: 75px;
+        }
+
+        /* Layout copied from editor (isolated page) */
+        .tutor-wrapper {
+            display: flex;
+            height: calc(100vh - 75px);
+            width: 100%;
+            background: #ffffff;
+        }
+        .sidebar {
+            width: 460px;
+            min-width: 360px;
+            max-width: 720px;
+            border-right: 1px solid var(--border);
+            background: #ffffff;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+        }
+        .sidebar-resize-handle {
+            position: absolute;
+            right: -3px;
+            top: 0;
+            width: 6px;
+            height: 100%;
+            cursor: col-resize;
+            z-index: 5;
+        }
+        .sidebar-content {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+        .chat-panel {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+            background: #ffffff;
+        }
+        .chat-message {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 14px;
+            align-items: flex-start;
+        }
+        .chat-avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: #f3f4f6;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 0.85rem;
+            flex-shrink: 0;
+        }
+        .chat-message.user .chat-avatar { background: #111827; color: #fff; }
+        .chat-content {
+            background: #f8fafc;
+            border: 1px solid #eef2f7;
+            border-radius: 12px;
+            padding: 12px 12px;
+            max-width: 100%;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            line-height: 1.4;
+            font-size: 0.95rem;
+        }
+        .chat-input-area {
+            border-top: 1px solid var(--border);
+            padding: 12px;
+            background: #ffffff;
+        }
+        .tutor-controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        .tutor-controls input, .tutor-controls select {
+            width: 100%;
+            padding: 10px 10px;
+            border: 1px solid #e5e7eb;
+            border-radius: 10px;
+            font-size: 0.9rem;
+        }
+        .tutor-actions {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+        .btn {
+            border: 1px solid #e5e7eb;
+            border-radius: 10px;
+            padding: 10px 12px;
+            background: #ffffff;
+            cursor: pointer;
+            font-weight: 700;
+            font-size: 0.9rem;
+        }
+        .btn.primary {
+            background: #111827;
+            color: #fff;
+            border-color: #111827;
+        }
+        .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+        .chat-input-wrapper {
+            display: flex;
+            gap: 8px;
+            align-items: flex-end;
+        }
+        .chat-input {
+            flex: 1;
+            resize: none;
+            padding: 10px 10px;
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
+            font-size: 0.95rem;
+            min-height: 44px;
+            max-height: 120px;
+            outline: none;
+        }
+
+        .quiz-card {
+            border: 1px solid #e5e7eb;
+            border-radius: 14px;
+            background: #fff;
+            padding: 12px;
+            margin: 10px 0 18px 0;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.06);
+        }
+        .quiz-title {
+            font-weight: 900;
+            margin-bottom: 6px;
+        }
+        .quiz-prompt { margin-bottom: 10px; color: #111827; }
+        .quiz-row {
+            display: flex;
+            gap: 8px;
+        }
+        .quiz-input {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #e5e7eb;
+            border-radius: 10px;
+            font-size: 0.95rem;
+        }
+        .quiz-feedback {
+            margin-top: 10px;
+            padding: 10px;
+            border-radius: 10px;
+            background: #f8fafc;
+            border: 1px solid #eef2f7;
+        }
+
+        /* Notes panel */
+        .main-notes {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+        .notes-header {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            padding: 14px 16px;
+            border-bottom: 1px solid var(--border);
+        }
+        .notes-title {
+            flex: 1;
+            font-size: 1.1rem;
+            font-weight: 900;
+            border: 1px solid #e5e7eb;
+            border-radius: 10px;
+            padding: 10px 12px;
+        }
+        .notes-body {
+            flex: 1;
+            overflow: auto;
+            padding: 18px 20px;
+        }
+        #notes {
+            max-width: 980px;
+            margin: 0 auto;
+        }
+        #notes h1, #notes h2, #notes h3 { margin-top: 18px; }
+        #notes pre { overflow: auto; padding: 12px; background: #0b1020; color: #e5e7eb; border-radius: 10px; }
+        #notes code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; }
+
+        .pill {
+            padding: 8px 10px;
+            border: 1px solid #e5e7eb;
+            border-radius: 999px;
+            font-size: 0.85rem;
+            font-weight: 800;
+            background: #fff;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="/" class="nav-logo" style="display: flex; align-items: center;">
+                <span style="font-size: 2rem; font-weight: 700; color: #000000 !important; font-family: 'Lato', sans-serif; letter-spacing: -0.02em;">LucidPie</span>
+            </a>
+            <button class="hamburger-menu" id="hamburgerMenu" aria-label="Toggle menu" aria-expanded="false">
+                <span></span><span></span><span></span>
+            </button>
+            <div class="nav-links" id="navLinks">
+                <a href="/">Home</a>
+                <a href="/about">About</a>
+                <a href="/pricing">Pricing</a>
+                <a href="/generate">LucidNotes</a>
+                <a href="/editor">Live Editor</a>
+                <a href="/tutor" class="active">Tutor</a>
+                <a href="/login" id="loginLink">Login</a>
+                <a href="/signup" id="signupLink">Sign Up</a>
+                <div class="profile-container" id="profileContainer" style="display: none;">
+                    <a href="/dashboard" class="profile-circle" id="profileCircle" tabindex="0" role="link" aria-label="Dashboard" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">U</a>
+                </div>
+            </div>
+            <div class="profile-container-mobile" id="profileContainerMobile" style="display: none;">
+                <a href="/dashboard" class="profile-circle" id="profileCircleMobile" tabindex="0" role="link" aria-label="Dashboard" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">U</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="tutor-wrapper">
+        <div class="sidebar" id="sidebar">
+            <div class="sidebar-resize-handle" id="sidebarResizeHandle"></div>
+            <div class="sidebar-content">
+                <div class="chat-panel">
+                    <div class="chat-messages" id="chatMessages"></div>
+                    <div class="chat-input-area">
+                        <div class="tutor-controls">
+                            <input id="topicInput" placeholder="Topic (e.g., IaaS vs PaaS)" />
+                            <select id="difficultySelect">
+                                <option value="intro">Intro</option>
+                                <option value="exam" selected>Exam</option>
+                                <option value="advanced">Advanced</option>
+                            </select>
+                            <select id="quizFreqSelect">
+                                <option value="2">Quiz every 2 chunks</option>
+                                <option value="3" selected>Quiz every 3 chunks</option>
+                                <option value="5">Quiz every 5 chunks</option>
+                            </select>
+                            <label class="pill" style="display:flex; gap:8px; align-items:center; justify-content:center;">
+                                <input type="checkbox" id="ttsToggle" />
+                                Talk
+                            </label>
+                        </div>
+                        <div class="tutor-actions">
+                            <button class="btn primary" id="startBtn">Start Lecture</button>
+                            <button class="btn" id="stopBtn" disabled>Stop</button>
+                            <span class="pill" id="statusPill">Idle</span>
+                        </div>
+                        <div class="chat-input-wrapper">
+                            <textarea class="chat-input" id="chatInput" placeholder="Interrupt the professor… ask a question" rows="1"></textarea>
+                            <button class="btn primary" id="askBtn">Ask</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="main-notes">
+            <div class="notes-header">
+                <input type="text" class="notes-title" id="notesTitle" placeholder="Notes title" value="Tutor Notes">
+                <button class="btn" id="saveBtn">Save</button>
+            </div>
+            <div class="notes-body">
+                <div id="notes"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/auth.js"></script>
+    <script src="/static/app.js"></script>
+    <script>
+        // Notes state (markdown)
+        let markdownContent = '';
+        let sessionId = null;
+
+        // Lecture state
+        let lectureId = null;
+        let lectureSource = null; // EventSource
+        let activeQuiz = null;
+
+        // Optional speech (client-only, safe fallback)
+        let ttsEnabled = false;
+        let ttsQueue = [];
+        let ttsSpeaking = false;
+
+        function setStatus(text) {
+            document.getElementById('statusPill').textContent = text;
+        }
+
+        function initializeMarkdownRenderer() {
+            if (typeof marked !== 'undefined') {
+                marked.setOptions({ breaks: true, gfm: true, headerIds: false, mangle: false });
+                return true;
+            }
+            return false;
+        }
+
+        function updateNotes() {
+            const el = document.getElementById('notes');
+            if (!markdownContent || !markdownContent.trim()) {
+                el.innerHTML = '<p style="color:#6b7280">Notes will appear here. You can also paste/edit manually later.</p>';
+                return;
+            }
+            try {
+                el.innerHTML = marked.parse(markdownContent);
+            } catch (e) {
+                el.textContent = markdownContent;
+            }
+        }
+
+        function addMessage(role, content, isHtml=false) {
+            const wrap = document.getElementById('chatMessages');
+            const row = document.createElement('div');
+            row.className = 'chat-message ' + (role === 'User' ? 'user' : 'ai');
+            const avatar = document.createElement('div');
+            avatar.className = 'chat-avatar';
+            avatar.textContent = role === 'User' ? 'U' : 'AI';
+            const bubble = document.createElement('div');
+            bubble.className = 'chat-content';
+            if (isHtml) bubble.innerHTML = content;
+            else bubble.textContent = content;
+            row.appendChild(avatar);
+            row.appendChild(bubble);
+            wrap.appendChild(row);
+            wrap.scrollTop = wrap.scrollHeight;
+        }
+
+        function enqueueSpeech(text) {
+            if (!ttsEnabled) return;
+            if (!text || !text.trim()) return;
+            ttsQueue.push(text);
+            pumpSpeech();
+        }
+
+        function stopSpeech() {
+            try { window.speechSynthesis.cancel(); } catch (e) {}
+            ttsQueue = [];
+            ttsSpeaking = false;
+        }
+
+        function pumpSpeech() {
+            if (!ttsEnabled) return;
+            if (ttsSpeaking) return;
+            if (activeQuiz) return; // pause during quiz
+            const next = ttsQueue.shift();
+            if (!next) return;
+            if (!('speechSynthesis' in window)) return;
+            const utter = new SpeechSynthesisUtterance(next);
+            utter.rate = 1.02;
+            utter.pitch = 1.0;
+            utter.onend = () => { ttsSpeaking = false; pumpSpeech(); };
+            utter.onerror = () => { ttsSpeaking = false; pumpSpeech(); };
+            ttsSpeaking = true;
+            window.speechSynthesis.speak(utter);
+        }
+
+        function renderQuiz(quiz) {
+            activeQuiz = quiz;
+            stopSpeech();
+            const wrap = document.getElementById('chatMessages');
+            const card = document.createElement('div');
+            card.className = 'quiz-card';
+            card.id = 'quiz_' + quiz.quiz_id;
+            const promptHtml = (typeof marked !== 'undefined') ? marked.parse(quiz.prompt_markdown || '') : (quiz.prompt_markdown || '');
+            card.innerHTML = `
+                <div class="quiz-title">Checkpoint Quiz</div>
+                <div class="quiz-prompt">${promptHtml}</div>
+                <div class="quiz-row">
+                    <input class="quiz-input" id="quizInput" placeholder="Type your answer…" />
+                    <button class="btn primary" id="quizSubmitBtn">Submit</button>
+                </div>
+                <div class="quiz-feedback" id="quizFeedback" style="display:none;"></div>
+            `;
+            wrap.appendChild(card);
+            wrap.scrollTop = wrap.scrollHeight;
+
+            document.getElementById('askBtn').disabled = true;
+            document.getElementById('chatInput').disabled = true;
+
+            document.getElementById('quizSubmitBtn').onclick = async () => {
+                const ans = document.getElementById('quizInput').value || '';
+                await submitQuizAnswer(quiz.quiz_id, ans);
+            };
+        }
+
+        async function submitQuizAnswer(quizId, answer) {
+            const token = localStorage.getItem('token');
+            const fb = document.getElementById('quizFeedback');
+            const btn = document.getElementById('quizSubmitBtn');
+            btn.disabled = true;
+            try {
+                const res = await fetch('/api/tutor/lecture/answer', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ lecture_id: lectureId, quiz_id: quizId, answer })
+                });
+                const data = await res.json();
+                fb.style.display = 'block';
+                fb.innerHTML = (typeof marked !== 'undefined') ? marked.parse(data.feedback_markdown || '') : (data.feedback_markdown || '');
+                if (data.correct) {
+                    activeQuiz = null;
+                    document.getElementById('askBtn').disabled = false;
+                    document.getElementById('chatInput').disabled = false;
+                    setTimeout(() => {
+                        const card = document.getElementById('quiz_' + quizId);
+                        if (card) card.remove();
+                        pumpSpeech();
+                    }, 650);
+                } else {
+                    btn.disabled = false;
+                }
+            } catch (e) {
+                fb.style.display = 'block';
+                fb.textContent = 'Error submitting answer. Please try again.';
+                btn.disabled = false;
+            }
+        }
+
+        function appendLectureChunk(markdown) {
+            const cleaned = (markdown || '').trim();
+            if (!cleaned) return;
+            addMessage('AI', cleaned);
+            markdownContent += (markdownContent.trim() ? '\n\n' : '') + cleaned;
+            updateNotes();
+            enqueueSpeech(cleaned.replace(/\s+/g, ' ').trim());
+        }
+
+        function closeLectureStream() {
+            if (lectureSource) {
+                lectureSource.close();
+                lectureSource = null;
+            }
+        }
+
+        async function startLecture() {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                alert('Please login to use Tutor mode.');
+                window.location.href = '/login?return=' + encodeURIComponent('/tutor');
+                return;
+            }
+
+            const topic = document.getElementById('topicInput').value.trim();
+            if (!topic) {
+                alert('Please enter a topic.');
+                return;
+            }
+
+            const difficulty = document.getElementById('difficultySelect').value;
+            const quiz_every = parseInt(document.getElementById('quizFreqSelect').value, 10);
+
+            setStatus('Starting…');
+            document.getElementById('startBtn').disabled = true;
+            document.getElementById('stopBtn').disabled = false;
+
+            const res = await fetch('/api/tutor/lecture/start', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ topic, difficulty, quiz_every, session_id: sessionId })
+            });
+            const data = await res.json();
+            lectureId = data.lecture_id;
+            sessionId = data.session_id || sessionId;
+
+            setStatus('Live');
+            addMessage('AI', `Starting an interactive lecture on: ${topic}\n\nI’ll pause for quick quizzes, and you can interrupt anytime.`);
+
+            closeLectureStream();
+            const streamUrl = `/api/tutor/lecture/stream/${encodeURIComponent(lectureId)}?token=${encodeURIComponent(token)}`;
+            lectureSource = new EventSource(streamUrl);
+            lectureSource.onmessage = (event) => {
+                const payload = JSON.parse(event.data);
+                if (payload.type === 'lecture_chunk') appendLectureChunk(payload.content_markdown || '');
+                if (payload.type === 'quiz') renderQuiz(payload);
+                if (payload.type === 'status') setStatus(payload.message || 'Live');
+                if (payload.type === 'error') {
+                    addMessage('AI', payload.message || 'Tutor error.');
+                    setStatus('Error');
+                    stopLecture();
+                }
+            };
+            lectureSource.onerror = () => {
+                setStatus('Disconnected');
+            };
+        }
+
+        async function stopLecture() {
+            closeLectureStream();
+            stopSpeech();
+            activeQuiz = null;
+            setStatus('Idle');
+            document.getElementById('startBtn').disabled = false;
+            document.getElementById('stopBtn').disabled = true;
+            document.getElementById('askBtn').disabled = false;
+            document.getElementById('chatInput').disabled = false;
+        }
+
+        async function interruptProfessor() {
+            const token = localStorage.getItem('token');
+            const input = document.getElementById('chatInput');
+            const question = input.value.trim();
+            if (!question) return;
+            input.value = '';
+
+            addMessage('User', question);
+            if (!lectureId) {
+                addMessage('AI', 'Start a lecture first, then interrupt me with questions.');
+                return;
+            }
+            if (activeQuiz) {
+                addMessage('AI', 'Let’s finish the quiz first—then I’ll answer questions.');
+                return;
+            }
+
+            stopSpeech();
+            setStatus('Answering…');
+            try {
+                const res = await fetch('/api/tutor/lecture/interrupt', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ lecture_id: lectureId, question })
+                });
+                const data = await res.json();
+                addMessage('AI', data.answer || 'Sorry—I had trouble answering that.');
+                enqueueSpeech((data.answer || '').replace(/\s+/g, ' ').trim());
+                setStatus('Live');
+            } catch (e) {
+                addMessage('AI', 'Error answering. Please try again.');
+                setStatus('Live');
+            }
+        }
+
+        async function saveNotes() {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                alert('Please login to save notes');
+                window.location.href = '/login?return=' + encodeURIComponent('/tutor');
+                return;
+            }
+            if (!markdownContent || !markdownContent.trim()) {
+                alert('No notes to save yet.');
+                return;
+            }
+            const title = document.getElementById('notesTitle').value || 'Tutor Notes';
+            const response = await fetch('/api/editor/save', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ session_id: sessionId, content: markdownContent, text: markdownContent, title })
+            });
+            const data = await response.json();
+            sessionId = data.session_id || sessionId;
+            setStatus('Saved');
+            setTimeout(() => setStatus(lectureId ? 'Live' : 'Idle'), 1200);
+        }
+
+        // Sidebar resize (copied conceptually)
+        function initializeSidebarResize() {
+            const sidebar = document.getElementById('sidebar');
+            const handle = document.getElementById('sidebarResizeHandle');
+            let startX = 0;
+            let startW = 0;
+            let resizing = false;
+            handle.addEventListener('mousedown', (e) => {
+                resizing = true;
+                startX = e.clientX;
+                startW = sidebar.getBoundingClientRect().width;
+                document.body.style.userSelect = 'none';
+            });
+            window.addEventListener('mousemove', (e) => {
+                if (!resizing) return;
+                const dx = e.clientX - startX;
+                const w = Math.min(720, Math.max(360, startW + dx));
+                sidebar.style.width = w + 'px';
+            });
+            window.addEventListener('mouseup', () => {
+                if (!resizing) return;
+                resizing = false;
+                document.body.style.userSelect = '';
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initializeMarkdownRenderer();
+            updateNotes();
+            initializeSidebarResize();
+
+            document.getElementById('startBtn').onclick = startLecture;
+            document.getElementById('stopBtn').onclick = stopLecture;
+            document.getElementById('askBtn').onclick = interruptProfessor;
+            document.getElementById('saveBtn').onclick = saveNotes;
+
+            document.getElementById('ttsToggle').addEventListener('change', (e) => {
+                ttsEnabled = !!e.target.checked;
+                if (!ttsEnabled) stopSpeech();
+                else pumpSpeech();
+            });
+
+            const chatInput = document.getElementById('chatInput');
+            chatInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    interruptProfessor();
+                }
+            });
+            chatInput.addEventListener('input', function() {
+                this.style.height = 'auto';
+                this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+            });
+        });
+    </script>
+</body>
+</html>
+
