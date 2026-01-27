@@ -136,13 +136,12 @@
             padding-right: 1rem;
             padding-bottom: 1rem;
             border-bottom: 1px solid #e0e0e0;
-            /* Reduced height by ~25% to give more space to chat panel
-               - Original: 9rem total (1rem top + 7rem content + 1rem bottom)
-               - New: ~6.75rem total (1rem top + 4.75rem content + 1rem bottom)
+            /* Height adjusted to align border with editor-header border
+               - Moving border down slightly to align with blue line
             */
-            height: calc(1rem * 2 + 1.5rem + 0.5rem + 1.75rem); /* 1rem top + 4.75rem content + 1rem bottom = 6.75rem total */
-            min-height: calc(1rem * 2 + 1.5rem + 0.5rem + 1.75rem);
-            max-height: calc(1rem * 2 + 1.5rem + 0.5rem + 1.75rem);
+            height: calc(1rem * 2 + 1.5rem + 0.5rem + 1.75rem + 0.5rem); /* Added 0.5rem to move border down */
+            min-height: calc(1rem * 2 + 1.5rem + 0.5rem + 1.75rem + 0.5rem);
+            max-height: calc(1rem * 2 + 1.5rem + 0.5rem + 1.75rem + 0.5rem);
             display: flex;
             flex-direction: column;
             overflow: hidden;
