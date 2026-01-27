@@ -107,20 +107,58 @@
         
         .sidebar-content {
             flex: 1;
-            overflow-y: auto;
+            overflow: hidden;
             display: flex;
             flex-direction: column;
-            padding-top: 1rem; /* Align with editor-header top padding */
         }
         
-        /* Documents Panel */
+        /* Documents Panel - Fixed height to maintain border alignment */
         .documents-panel {
-            padding: 1rem;
+            padding-top: 1rem;
+            padding-left: 1rem;
+            padding-right: 1rem;
+            padding-bottom: 1rem;
             border-bottom: 1px solid #e0e0e0;
+            /* Alignment calculation:
+               - editor-header border is at: 1rem (top padding) + 4rem (min-height content) = 5rem from top of main-editor
+               - documents-panel border should be at: 5rem from top of sidebar-content
+               - So: 1rem (top padding) + 4rem (content) = 5rem to border, then 1rem bottom padding = 6rem total height
+            */
+            height: calc(1rem * 2 + 1.5rem + 0.5rem + 2rem); /* 1rem top + 4rem content + 1rem bottom = 6rem total */
+            min-height: calc(1rem * 2 + 1.5rem + 0.5rem + 2rem);
+            max-height: calc(1rem * 2 + 1.5rem + 0.5rem + 2rem);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            flex-shrink: 0;
+            box-sizing: border-box;
         }
         
         .documents-list {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
             margin-top: 0.5rem;
+            padding-right: 0.25rem; /* Space for scrollbar */
+            min-height: 0; /* Critical: allows flex child to shrink below content size */
+        }
+        
+        /* Custom scrollbar styling for documents list */
+        .documents-list::-webkit-scrollbar {
+            width: 6px;
+        }
+        
+        .documents-list::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        
+        .documents-list::-webkit-scrollbar-thumb {
+            background: #ccc;
+            border-radius: 3px;
+        }
+        
+        .documents-list::-webkit-scrollbar-thumb:hover {
+            background: #999;
         }
         
         .document-item {
@@ -268,11 +306,6 @@
             padding: 1rem;
             background: #ffffff;
             position: relative;
-        }
-        
-        /* Align documents-panel border with editor header border */
-        .documents-panel {
-            margin-top: calc(1rem * 2 + 1.5rem + 0.5rem - 1rem - 1rem - 0.25rem); /* Align border with editor-header border-bottom, moved up slightly */
         }
         
         /* Chat Panel */
