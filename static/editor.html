@@ -1833,7 +1833,7 @@
                 alert(`Error processing document: ${errorMessage}`);
             } finally {
                 showProcessing(false);
-                updateStatus('idle', 'Ready');
+                updateStatus('ready', 'Ready');
             }
         }
         
@@ -2145,7 +2145,7 @@
                 sessionId = data.session_id;
                 
                 updateStatus('idle', 'Saved');
-                setTimeout(() => updateStatus('idle', 'Ready'), 2000);
+                setTimeout(() => updateStatus('ready', 'Ready'), 2000);
                 
             } catch (error) {
                 console.error('Error saving:', error);
