@@ -3435,23 +3435,34 @@ async def stream_editor_generation(
         raise HTTPException(status_code=404, detail="Session not found")
     
     async def generate_stream():
-        nonlocal generation  # Allow modification of outer scope variable
         try:
             from lucidpie.openai_processor import OpenAIProcessor
             processor = OpenAIProcessor()
             
+            # Reload generation from database (it may have been updated by background tasks)
+            current_generation = await loop.run_in_executor(
+                None,
+                get_generation_by_session_id,
+                user_id,
+                session_id
+            )
+            
+            if not current_generation:
+                yield f"data: {json.dumps({'type': 'error', 'message': 'Session not found'})}\n\n"
+                return
+            
             # Get file paths from generation
-            files = generation.get("files", []) if generation else []
+            files = current_generation.get("files", [])
             if not files:
                 # Wait a moment for files to be saved (in case upload just completed)
                 await asyncio.sleep(0.5)
-                generation = await loop.run_in_executor(
+                current_generation = await loop.run_in_executor(
                     None,
                     get_generation_by_session_id,
                     user_id,
                     session_id
                 )
-                files = generation.get("files", []) if generation else []
+                files = current_generation.get("files", []) if current_generation else []
                 if not files:
                     yield f"data: {json.dumps({'type': 'error', 'message': 'No files found'})}\n\n"
                     return
@@ -3471,13 +3482,13 @@ async def stream_editor_generation(
             if not absolute_file_paths:
                 await asyncio.sleep(1.0)
                 # Refresh generation and retry (run in executor)
-                generation = await loop.run_in_executor(
+                current_generation = await loop.run_in_executor(
                     None,
                     get_generation_by_session_id,
                     user_id,
                     session_id
                 )
-                files = generation.get("files", []) if generation else []
+                files = current_generation.get("files", []) if current_generation else []
                 for file_path in files:
                     if Path(file_path).is_absolute():
                         if Path(file_path).exists():
@@ -3520,8 +3531,8 @@ async def stream_editor_generation(
                 return
             
             # Generate content with streaming
-            title = generation.get("title", "LucidNotes")
-            max_pages = generation.get("max_pages", 10)
+            title = current_generation.get("title", "LucidNotes")
+            max_pages = current_generation.get("max_pages", 10)
             
             # Use OpenAI to generate with streaming
             if processor.client:
