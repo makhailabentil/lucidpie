@@ -3650,11 +3650,19 @@ REQUIREMENTS:
 - Start with a top-level title heading like: # {title}
 - Use ## / ### for structure, and bullet/numbered lists for details.
 - Use **bold** for key terms, and inline code for variable names or symbols where helpful.
-- For mathematical equations and formulas, use LaTeX syntax:
-  * Inline math: $O_w = f_w / (1 - f_w)$
-  * Display math: $$\\theta_w(i-j) = \\frac{{O_{{wi}}}}{{O_{{jw}}}}$$
-- When creating tables, ALWAYS fill out ALL columns completely. If data is missing, indicate with "N/A" or "—" but never leave cells empty.
-- Tables should have complete headers and all rows should have values in every column.
+- For ALL mathematical equations, formulas, and expressions, you MUST use LaTeX syntax:
+  * Inline math (single line): $O_w = f_w / (1 - f_w)$
+  * Display math (centered, larger): $$\\theta_w(i-j) = \\frac{{O_{{wi}}}}{{O_{{jw}}}}$$
+  * Always wrap equations in $ or $$ delimiters - never write them as plain text.
+- When creating tables, you MUST fill out ALL columns and rows completely:
+  * Every cell must have a value - never leave cells empty.
+  * If data is missing, use "N/A", "—", or "Not available" but always provide something.
+  * All table rows must have the same number of columns as the header.
+  * Example of a complete table:
+    | Word | Odds-Ratio | Freq Republican | Freq Democrat |
+    |------|------------|-----------------|---------------|
+    | government | -4.90 | 150 | 200 |
+    | capandtax | -4.98 | 50 | 120 |
 - Do NOT use triple backticks at all."""
                         }
                     ],

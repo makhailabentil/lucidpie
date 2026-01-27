@@ -1315,6 +1315,7 @@
                         editorContent.innerHTML = html;
                         
                         // Render LaTeX-style math using KaTeX if available
+                        // Wait for KaTeX to load if needed
                         if (typeof renderMathInElement === 'function') {
                             renderMathInElement(editorContent, {
                                 delimiters: [
@@ -1323,6 +1324,19 @@
                                 ],
                                 throwOnError: false
                             });
+                        } else {
+                            // KaTeX might not be loaded yet, try again after a short delay
+                            setTimeout(() => {
+                                if (typeof renderMathInElement === 'function') {
+                                    renderMathInElement(editorContent, {
+                                        delimiters: [
+                                            { left: "$$", right: "$$", display: true },
+                                            { left: "$", right: "$", display: false }
+                                        ],
+                                        throwOnError: false
+                                    });
+                                }
+                            }, 500);
                         }
                         
                         // Verify it was set
