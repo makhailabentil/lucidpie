@@ -765,6 +765,11 @@
             animation: none;
         }
         
+        .status-dot.ready {
+            background: #10b981;
+            animation: none;
+        }
+        
         @keyframes pulse {
             0%, 100% { opacity: 1; }
             50% { opacity: 0.5; }
@@ -1315,27 +1320,29 @@
                         editorContent.innerHTML = html;
                         
                         // Render LaTeX-style math using KaTeX if available
-                        // Wait for KaTeX to load if needed
-                        if (typeof renderMathInElement === 'function') {
-                            renderMathInElement(editorContent, {
-                                delimiters: [
-                                    { left: "$$", right: "$$", display: true },
-                                    { left: "$", right: "$", display: false }
-                                ],
-                                throwOnError: false
-                            });
-                        } else {
-                            // KaTeX might not be loaded yet, try again after a short delay
+                        // Support multiple delimiter formats: $, $$, \(, \[
+                        function renderMath() {
+                            if (typeof renderMathInElement === 'function') {
+                                renderMathInElement(editorContent, {
+                                    delimiters: [
+                                        { left: "$$", right: "$$", display: true },
+                                        { left: "\\[", right: "\\]", display: true },
+                                        { left: "$", right: "$", display: false },
+                                        { left: "\\(", right: "\\)", display: false }
+                                    ],
+                                    throwOnError: false,
+                                    strict: false
+                                });
+                            }
+                        }
+                        
+                        // Try rendering immediately
+                        renderMath();
+                        
+                        // If KaTeX isn't loaded yet, try again after a short delay
+                        if (typeof renderMathInElement !== 'function') {
                             setTimeout(() => {
-                                if (typeof renderMathInElement === 'function') {
-                                    renderMathInElement(editorContent, {
-                                        delimiters: [
-                                            { left: "$$", right: "$$", display: true },
-                                            { left: "$", right: "$", display: false }
-                                        ],
-                                        throwOnError: false
-                                    });
-                                }
+                                renderMath();
                             }, 500);
                         }
                         
@@ -1654,9 +1661,12 @@
                                 renderMathInElement(viewerContent, {
                                     delimiters: [
                                         { left: "$$", right: "$$", display: true },
-                                        { left: "$", right: "$", display: false }
+                                        { left: "\\[", right: "\\]", display: true },
+                                        { left: "$", right: "$", display: false },
+                                        { left: "\\(", right: "\\)", display: false }
                                     ],
-                                    throwOnError: false
+                                    throwOnError: false,
+                                    strict: false
                                 });
                             }
                         } else {
@@ -1981,7 +1991,7 @@
                     clearInterval(streamInterval);
                     isStreaming = false;
                     updateMarkdownPreview();
-                    updateStatus('idle', 'Ready');
+                    updateStatus('ready', 'Ready');
                     showProcessing(false);
                 }
             }, 20); // 20ms per character = ~50 chars/sec typing speed
@@ -2033,7 +2043,7 @@
                     console.log('[DEBUG] Stream message:', data.type, data.message || data.content?.substring(0, 50));
                     
                     // Clear timeout on any message
-                    if (eventSource._timeout) {
+                    if (eventSource && eventSource._timeout) {
                         clearTimeout(eventSource._timeout);
                         eventSource._timeout = null;
                     }
@@ -2052,7 +2062,7 @@
                         markdownContent = data.content || markdownContent;
                         updateMarkdownPreview();
                         stopStreaming();
-                        updateStatus('idle', 'Ready');
+                        updateStatus('ready', 'Ready');
                     } else if (data.type === 'error') {
                         console.error('Streaming error:', data.message);
                         updateStatus('idle', 'Error: ' + (data.message || 'Unknown error'));
