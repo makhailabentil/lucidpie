@@ -44,10 +44,10 @@ def load_generations() -> Dict:
             return {}
 
 
-def save_generations(generations: Dict):
-    """Save generations to database (thread-safe write)."""
-    with _generations_lock:  # Thread-safe: only one write at a time
-        print(f"[DB] save_generations: Saving to {GENERATIONS_DB}")
+def save_generations(generations: Dict, caller_holds_lock: bool = False):
+    """Save generations to database (thread-safe write). Set caller_holds_lock=True if caller already holds _generations_lock."""
+    def _do_save():
+        print(f"[DB] save_generations: Saving to {GENERATIONS_DB}", flush=True)
         print(f"[DB] save_generations: Total user entries: {len(generations)}")
         print(f"[DB] save_generations: Directory exists: {GENERATIONS_DB.parent.exists()}")
         print(f"[DB] save_generations: Directory path: {GENERATIONS_DB.parent}")
@@ -80,6 +80,12 @@ def save_generations(generations: Dict):
             traceback.print_exc()
             raise
 
+    if caller_holds_lock:
+        _do_save()
+    else:
+        with _generations_lock:
+            _do_save()
+
 
 def create_generation(
     user_id: str,
@@ -94,8 +100,9 @@ def create_generation(
     file_metadata: Optional[List[Dict]] = None  # Detailed metadata about uploaded files
 ) -> Dict:
     """Create a new generation record (thread-safe read-modify-write)."""
+    print(f"[DB] create_generation ENTRY for user_id={user_id} session_id={session_id}", flush=True)
     with _generations_lock:  # Thread-safe: atomic read-modify-write
-        print(f"[DB] create_generation called for user_id: {user_id}")
+        print(f"[DB] create_generation acquired lock for user_id: {user_id}", flush=True)
         print(f"[DB] GENERATIONS_DB path: {GENERATIONS_DB}")
         print(f"[DB] GENERATIONS_DB exists: {GENERATIONS_DB.exists()}")
         
@@ -208,10 +215,17 @@ def get_generation_by_session_id(user_id: str, session_id: str) -> Optional[Dict
     return None
 
 def update_generation(user_id: str, session_id: str, updates: Dict) -> bool:
-    """Update a generation record."""
+    """Update a generation record. Reads file directly to avoid nested lock (load_generations also uses the lock)."""
     with _generations_lock:
-        generations = load_generations()
-        
+        if not GENERATIONS_DB.exists():
+            return False
+        try:
+            with open(GENERATIONS_DB, 'r') as f:
+                generations = json.load(f)
+        except Exception as e:
+            print(f"[DB] update_generation: Error reading {GENERATIONS_DB}: {e}", flush=True)
+            return False
+
         if user_id not in generations:
             return False
         
@@ -221,7 +235,7 @@ def update_generation(user_id: str, session_id: str, updates: Dict) -> bool:
                 # Update the generation
                 user_generations[i].update(updates)
                 user_generations[i]["updated_at"] = datetime.utcnow().isoformat()
-                save_generations(generations)
+                save_generations(generations, caller_holds_lock=True)
                 return True
         
         return False

@@ -3487,18 +3487,24 @@ async def stream_editor_generation(
     user_id = payload["user_id"]
     print(f"[STREAM API] Authenticated user: {user_id}")
     
-    # Verify session belongs to user (run in executor to avoid blocking)
+    # Verify session belongs to user; wait for record to appear (process-document returns 200 before creating it)
     loop = asyncio.get_event_loop()
-    generation = await loop.run_in_executor(
-        None,
-        get_generation_by_session_id,
-        user_id,
-        session_id
-    )
+    generation = None
+    for attempt in range(15):
+        generation = await loop.run_in_executor(
+            None,
+            get_generation_by_session_id,
+            user_id,
+            session_id
+        )
+        if generation:
+            break
+        await asyncio.sleep(1.0)
+        print(f"[STREAM API] Session not yet in DB, retry {attempt + 1}/15", flush=True)
     if not generation:
-        print(f"[STREAM API] Session not found: {session_id}")
+        print(f"[STREAM API] Session not found after 15s: {session_id}")
         raise HTTPException(status_code=404, detail="Session not found")
-    
+
     print(f"[STREAM API] Session found, files: {len(generation.get('files', []))}")
     
     async def generate_stream():
@@ -4330,62 +4336,63 @@ async def process_document(
             lambda: file_path.write_bytes(file_content)
         )
         
-        print(f"[DEBUG] File saved to: {file_path}")
-        
-        # Update or create generation immediately (run in executor to avoid blocking)
-        generation = await loop.run_in_executor(
-            None,
-            get_generation_by_session_id,
-            user_id,
-            session_id
-        )
-        relative_path = file_path.relative_to(DB_DIR) if file_path.is_relative_to(DB_DIR) else str(file_path)
-        
-        if generation:
-            # Update existing - add file to list
-            files = generation.get("files", [])
-            if str(relative_path) not in files:
-                files.append(str(relative_path))
-                await loop.run_in_executor(
+        print(f"[DEBUG] File saved to: {file_path}", flush=True)
+
+        # Return 200 immediately so the client gets session_id and can open the stream.
+        # DB create/update and background task are done in a fire-and-forget task to avoid
+        # blocking on _generations_lock (which can hang when background tasks hold it).
+        async def _do_db_and_task():
+            try:
+                generation = await loop.run_in_executor(
                     None,
-                    update_generation,
+                    get_generation_by_session_id,
+                    user_id,
+                    session_id
+                )
+                print(f"[API] process-document (bg) get_generation done (exists={generation is not None})", flush=True)
+                relative_path = file_path.relative_to(DB_DIR) if file_path.is_relative_to(DB_DIR) else str(file_path)
+                if generation:
+                    files = generation.get("files", [])
+                    if str(relative_path) not in files:
+                        files.append(str(relative_path))
+                        await asyncio.wait_for(
+                            loop.run_in_executor(
+                                None,
+                                lambda: update_generation(user_id, session_id, {"files": files}),
+                            ),
+                            timeout=30.0,
+                        )
+                    print(f"[API] process-document (bg) update_generation done", flush=True)
+                else:
+                    await asyncio.wait_for(
+                        loop.run_in_executor(
+                            None,
+                            lambda: create_generation(
+                                user_id, "LucidNotes", [str(relative_path)], 10, "",
+                                session_id, True, "", []
+                            ),
+                        ),
+                        timeout=30.0,
+                    )
+                    print(f"[API] process-document (bg) create_generation done", flush=True)
+                task_queue = get_task_queue()
+                task_id = f"{user_id}_{session_id}_{file.filename}"
+                await task_queue.add_task(
+                    task_id,
+                    _process_document_background,
                     user_id,
                     session_id,
-                    {
-                        "files": files
-                    }
+                    file_path,
+                    file.filename
                 )
-        else:
-            # Create new generation record
-            await loop.run_in_executor(
-                None,
-                create_generation,
-                user_id,
-                "LucidNotes",
-                [str(relative_path)],
-                10,
-                "",
-                session_id,
-                True,
-                "",
-                []
-            )
-        
-        # Start background processing using task queue
-        task_queue = get_task_queue()
-        task_id = f"{user_id}_{session_id}_{file.filename}"
-        print(f"[DEBUG] Adding background task: {task_id}")
-        await task_queue.add_task(
-            task_id,
-            _process_document_background,
-            user_id,
-            session_id,
-            file_path,
-            file.filename
-        )
-        print(f"[DEBUG] Background task added to queue for {file.filename}")
-        
-        # Return immediately - frontend will start streaming generation
+                print(f"[API] process-document (bg) add_task done for {file.filename}", flush=True)
+            except Exception as e:
+                print(f"[API] process-document (bg) ERROR: {e}", flush=True)
+                import traceback
+                traceback.print_exc()
+
+        asyncio.create_task(_do_db_and_task())
+        print(f"[API] process-document returning 200 with session_id={session_id}", flush=True)
         return JSONResponse({
             "session_id": session_id,
             "status": "accepted",
