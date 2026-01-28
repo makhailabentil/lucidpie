@@ -2285,12 +2285,12 @@
             }
 
             try {
-                // Use AbortController for better compatibility (AbortSignal.timeout may not be available)
+                // Use AbortController with shorter timeout - endpoint should be fast now
                 const controller = new AbortController();
                 const timeoutId = setTimeout(() => {
-                    console.warn('[STATUS POLL DEBUG] Request timeout after 10 seconds');
+                    console.warn('[STATUS POLL DEBUG] Request timeout after 3 seconds');
                     controller.abort();
-                }, 10000); // Increased to 10 seconds
+                }, 3000); // Reduced to 3 seconds since endpoint should be fast
                 
                 console.log('[STATUS POLL DEBUG] Polling status for session:', sessionId);
                 const response = await fetch(`/api/editor/processing-status/${sessionId}`, {
@@ -2345,11 +2345,11 @@
                 // Network errors, certificate errors, timeouts, etc.
                 console.error('[STATUS POLL DEBUG] Fetch error:', error.name, error.message);
                 
-                // Don't count AbortError (timeout) as a failure if it's expected
+                // Don't count AbortError (timeout) as a failure - endpoint might be slow but that's okay
                 if (error.name === 'AbortError') {
-                    console.warn('[STATUS POLL DEBUG] Request aborted (timeout or cancelled)');
-                    // Timeout errors are less critical - only count half
-                    statusPollFailures += 0.5;
+                    // Timeout is okay - just continue polling, don't count as failure
+                    console.log('[STATUS POLL DEBUG] Request timed out, will retry next poll');
+                    return; // Exit early, don't increment failure counter
                 } else {
                     statusPollFailures++;
                 }
@@ -2359,7 +2359,7 @@
                     console.error('[STATUS POLL DEBUG] Error polling status:', error);
                 }
                 
-                // Stop polling after too many failures
+                // Stop polling after too many failures (but timeouts don't count)
                 if (statusPollFailures >= MAX_POLL_FAILURES) {
                     console.warn('[STATUS POLL DEBUG] Too many polling failures, stopping status polling');
                     stopStatusPolling();

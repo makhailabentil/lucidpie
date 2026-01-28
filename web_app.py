@@ -4453,53 +4453,52 @@ async def get_processing_status(
     session_id: str,
     authorization: Optional[str] = Header(None)
 ):
-    """Get current processing status for a session. Optimized for frequent polling."""
-    import time
-    start_time = time.time()
-    
-    print(f"[STATUS API DEBUG] Request received: session_id={session_id}")
-    
+    """Get current processing status for a session. Optimized for frequent polling - returns immediately."""
+    # Fast path: return immediately without blocking
     if not authorization or not authorization.startswith("Bearer "):
-        print(f"[STATUS API DEBUG] No authorization header")
         raise HTTPException(status_code=401, detail="Authentication required")
     
     token = authorization.replace("Bearer ", "")
     payload = verify_token(token)
     if not payload:
-        print(f"[STATUS API DEBUG] Invalid token")
         raise HTTPException(status_code=401, detail="Invalid or expired token")
     
     user_id = payload["user_id"]
-    print(f"[STATUS API DEBUG] Authenticated user: {user_id}")
     
+    # Run database query in executor to avoid blocking, but with timeout
     try:
-        # Get generation - this should be fast
-        gen_start = time.time()
-        generation = get_generation_by_session_id(user_id, session_id)
-        gen_time = time.time() - gen_start
-        print(f"[STATUS API DEBUG] Database query took {gen_time:.3f}s")
+        loop = asyncio.get_event_loop()
+        generation = await asyncio.wait_for(
+            loop.run_in_executor(None, get_generation_by_session_id, user_id, session_id),
+            timeout=2.0  # 2 second max for DB query
+        )
         
         if not generation:
-            print(f"[STATUS API DEBUG] Session not found: {session_id}")
-            raise HTTPException(status_code=404, detail="Session not found")
+            return JSONResponse({
+                "status": None,
+                "has_status": False
+            })
         
         processing_status = generation.get("processing_status")
-        total_time = time.time() - start_time
-        print(f"[STATUS API DEBUG] Returning status (took {total_time:.3f}s): {processing_status}")
-        
         return JSONResponse({
             "status": processing_status,
             "has_status": processing_status is not None
         })
         
+    except asyncio.TimeoutError:
+        # Database query took too long - return empty status rather than hanging
+        return JSONResponse({
+            "status": None,
+            "has_status": False
+        })
     except HTTPException:
         raise
     except Exception as e:
-        import traceback
-        total_time = time.time() - start_time
-        print(f"[STATUS API DEBUG] Error after {total_time:.3f}s: {str(e)}")
-        print(traceback.format_exc())
-        raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
+        # Any other error - return empty status rather than failing
+        return JSONResponse({
+            "status": None,
+            "has_status": False
+        })
 
 
 @app.post("/api/editor/cancel/{session_id}")
