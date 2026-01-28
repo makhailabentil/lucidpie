@@ -1389,6 +1389,9 @@
                     <button class="toolbar-btn" onclick="insertList('bullet')" title="Bullet List">•</button>
                     <button class="toolbar-btn" onclick="insertList('ordered')" title="Numbered List">1.</button>
                 </div>
+                <div class="toolbar-group" style="margin-left: auto;">
+                    <button class="toolbar-btn" onclick="toggleDebugPanel()" title="Toggle Debug Panel" id="debugBtn" style="font-size: 0.8rem; padding: 0.25rem 0.5rem;">🐛</button>
+                </div>
                 <div class="processing-indicator" id="processingIndicator">
                     <div class="spinner"></div>
                     <span id="processingText">Processing document...</span>
@@ -1398,6 +1401,33 @@
             <div class="editor-content-wrapper">
                 <div class="editor-content">
                     <div id="editor"></div>
+                </div>
+            </div>
+            
+            <!-- Debug Panel -->
+            <div id="debugPanel" style="display: none; position: fixed; bottom: 20px; right: 20px; width: 400px; max-height: 500px; background: #1a1a1a; color: #00ff00; padding: 1rem; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.3); z-index: 10000; font-family: 'Courier New', monospace; font-size: 0.75rem; overflow-y: auto; border: 1px solid #00ff00;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; border-bottom: 1px solid #00ff00; padding-bottom: 0.5rem;">
+                    <h3 style="margin: 0; color: #00ff00; font-size: 0.9rem;">🐛 Debug Panel</h3>
+                    <button onclick="toggleDebugPanel()" style="background: transparent; border: 1px solid #00ff00; color: #00ff00; cursor: pointer; padding: 0.25rem 0.5rem; border-radius: 4px;">✕</button>
+                </div>
+                <div id="debugContent" style="line-height: 1.4;">
+                    <div><strong>Status:</strong> <span id="debugStatus">Initializing...</span></div>
+                    <div><strong>Markdown Length:</strong> <span id="debugMarkdownLength">0</span></div>
+                    <div><strong>Is Streaming:</strong> <span id="debugIsStreaming">false</span></div>
+                    <div><strong>Session ID:</strong> <span id="debugSessionId">null</span></div>
+                    <div><strong>Editor Element:</strong> <span id="debugEditorExists">checking...</span></div>
+                    <div><strong>Marked.js:</strong> <span id="debugMarked">checking...</span></div>
+                    <div><strong>KaTeX:</strong> <span id="debugKaTeX">checking...</span></div>
+                    <div style="margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid #333;">
+                        <strong>Last Action:</strong>
+                        <div id="debugLastAction" style="color: #888; font-size: 0.7rem; margin-top: 0.25rem;">None</div>
+                    </div>
+                    <div style="margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px solid #333;">
+                        <strong>Recent Logs:</strong>
+                        <div id="debugLogs" style="color: #888; font-size: 0.7rem; margin-top: 0.25rem; max-height: 200px; overflow-y: auto;">
+                            <div>No logs yet...</div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1423,6 +1453,10 @@
         let recognition = null;
         let micActive = false;
         let lastSpokenContent = '';
+        
+        // Document viewer state
+        let currentDocumentController = null;
+        let currentDocumentTimeout = null;
 
         // Initialize markdown renderer
         function initializeMarkdownRenderer() {
@@ -1446,11 +1480,17 @@
         
         // Update markdown preview
         function updateMarkdownPreview() {
+            console.log('[PREVIEW DEBUG] updateMarkdownPreview called');
+            console.log('[PREVIEW DEBUG] markdownContent length:', markdownContent ? markdownContent.length : 0);
+            console.log('[PREVIEW DEBUG] markdownContent preview (first 300 chars):', markdownContent ? markdownContent.substring(0, 300) : 'null');
+            
             const editorContent = document.getElementById('editor');
             if (!editorContent) {
-                console.error('[DEBUG] Editor element not found!');
+                console.error('[PREVIEW DEBUG] Editor element not found!');
                 return;
             }
+            
+            console.log('[PREVIEW DEBUG] Editor element found, proceeding with update');
             
             const wrapper = editorContent.closest('.editor-content-wrapper');
             if (wrapper) {
@@ -1496,10 +1536,15 @@
                         processedMarkdown = wrapLatexInMarkdown(processedMarkdown);
                         
                         // Parse markdown to HTML
+                        console.log('[PREVIEW DEBUG] Parsing markdown with marked.js');
                         const html = marked.parse(processedMarkdown);
+                        console.log('[PREVIEW DEBUG] Parsed HTML length:', html ? html.length : 0);
+                        console.log('[PREVIEW DEBUG] Parsed HTML preview (first 500 chars):', html ? html.substring(0, 500) : 'null');
                         
                         // Ensure we're setting HTML, not text
+                        console.log('[PREVIEW DEBUG] Setting editorContent.innerHTML');
                         editorContent.innerHTML = html;
+                        console.log('[PREVIEW DEBUG] innerHTML set successfully');
                         
                         // Render LaTeX-style math using KaTeX if available
                         // Support multiple delimiter formats: $, $$, \(, \[
@@ -1553,28 +1598,41 @@
                         }
                         
                     } catch (error) {
-                        console.error('[DEBUG] Error parsing markdown:', error);
-                        console.error('[DEBUG] Error stack:', error.stack);
-                        console.error('[DEBUG] Markdown content (first 500 chars):', markdownContent.substring(0, 500));
+                        console.error('[PREVIEW DEBUG] Error parsing markdown:', error);
+                        console.error('[PREVIEW DEBUG] Error name:', error.name);
+                        console.error('[PREVIEW DEBUG] Error message:', error.message);
+                        console.error('[PREVIEW DEBUG] Error stack:', error.stack);
+                        console.error('[PREVIEW DEBUG] Markdown content (first 500 chars):', markdownContent.substring(0, 500));
+                        console.error('[PREVIEW DEBUG] Marked.js available:', typeof marked !== 'undefined');
+                        console.error('[PREVIEW DEBUG] marked.parse available:', typeof marked !== 'undefined' && typeof marked.parse === 'function');
                         // Fallback: display as plain text if parsing fails
+                        console.log('[PREVIEW DEBUG] Using fallback: plain text display');
                         editorContent.textContent = markdownContent;
                     }
                 } else {
                     // Marked library not loaded or wrong version
-                    console.error('[DEBUG] Marked library not available!');
-                    console.error('[DEBUG] typeof marked:', typeof marked);
-                    console.error('[DEBUG] marked.parse:', typeof marked !== 'undefined' ? typeof marked.parse : 'N/A');
+                    console.error('[PREVIEW DEBUG] Marked library not available!');
+                    console.error('[PREVIEW DEBUG] typeof marked:', typeof marked);
+                    console.error('[PREVIEW DEBUG] marked.parse:', typeof marked !== 'undefined' ? typeof marked.parse : 'N/A');
+                    console.error('[PREVIEW DEBUG] window.marked:', typeof window !== 'undefined' ? typeof window.marked : 'N/A');
                     // Try to display as HTML anyway (might work for simple markdown)
+                    console.log('[PREVIEW DEBUG] Using fallback: simple line break replacement');
                     editorContent.innerHTML = markdownContent.replace(/\n/g, '<br>');
                 }
             } else {
+                console.log('[PREVIEW DEBUG] No markdown content, showing placeholder');
                 editorContent.innerHTML = '<p class="placeholder-text">Start typing or upload documents to generate notes with AI...</p>';
             }
             
             // Auto-scroll to bottom only if user hasn't scrolled up
             if (wrapper && !userScrolledUp) {
                 wrapper.scrollTop = wrapper.scrollHeight;
+                console.log('[PREVIEW DEBUG] Auto-scrolled to bottom');
+            } else if (wrapper && userScrolledUp) {
+                console.log('[PREVIEW DEBUG] User has scrolled up, not auto-scrolling');
             }
+            
+            console.log('[PREVIEW DEBUG] updateMarkdownPreview completed');
         }
         
         // Track scroll position to detect manual scrolling
@@ -1939,12 +1997,29 @@
         }
         
         async function openDocumentViewer(filename) {
+            console.log('[DOC VIEWER DEBUG] Opening document viewer for:', filename);
+            
             const viewer = document.getElementById('documentViewer');
             const viewerTitle = document.getElementById('documentViewerTitle');
             const viewerContent = document.getElementById('documentViewerContent');
             const chatMessages = document.getElementById('chatMessages');
             
-            if (!viewer || !viewerTitle || !viewerContent) return;
+            if (!viewer || !viewerTitle || !viewerContent) {
+                console.error('[DOC VIEWER DEBUG] Viewer elements not found!');
+                return;
+            }
+            
+            // Cancel any previous document fetch
+            if (currentDocumentController) {
+                console.log('[DOC VIEWER DEBUG] Cancelling previous document fetch');
+                currentDocumentController.abort();
+                currentDocumentController = null;
+            }
+            if (currentDocumentTimeout) {
+                console.log('[DOC VIEWER DEBUG] Clearing previous timeout');
+                clearTimeout(currentDocumentTimeout);
+                currentDocumentTimeout = null;
+            }
             
             // Show viewer
             viewer.classList.add('active');
@@ -1955,6 +2030,7 @@
             // Fetch document content
             const token = localStorage.getItem('token');
             if (!token) {
+                console.error('[DOC VIEWER DEBUG] No token found');
                 viewerContent.innerHTML = '<div class="document-viewer-loading">Please login to view documents</div>';
                 return;
             }
@@ -1963,23 +2039,38 @@
             let currentSessionId = sessionId;
             if (!currentSessionId) {
                 currentSessionId = localStorage.getItem('currentSessionId');
+                console.log('[DOC VIEWER DEBUG] Got sessionId from localStorage:', currentSessionId);
             }
             if (!currentSessionId) {
                 // Try to get from URL if there's a session parameter
                 const urlParams = new URLSearchParams(window.location.search);
                 currentSessionId = urlParams.get('session');
+                console.log('[DOC VIEWER DEBUG] Got sessionId from URL:', currentSessionId);
             }
             
             if (!currentSessionId) {
+                console.error('[DOC VIEWER DEBUG] No sessionId found anywhere');
                 viewerContent.innerHTML = '<div class="document-viewer-loading">No active session found. Please upload a document first.</div>';
                 return;
             }
             
+            console.log('[DOC VIEWER DEBUG] Using sessionId:', currentSessionId);
+            console.log('[DOC VIEWER DEBUG] Fetching document from:', `/api/editor/document/${currentSessionId}/${encodeURIComponent(filename)}`);
+            
             try {
-                // Add timeout for document fetch (30 seconds)
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 30000);
+                // Create new AbortController for this request
+                currentDocumentController = new AbortController();
+                const controller = currentDocumentController;
                 
+                // Add timeout for document fetch (60 seconds - increased for large files)
+                currentDocumentTimeout = setTimeout(() => {
+                    console.warn('[DOC VIEWER DEBUG] Request timeout after 60 seconds');
+                    if (controller && !controller.signal.aborted) {
+                        controller.abort();
+                    }
+                }, 60000);
+                
+                console.log('[DOC VIEWER DEBUG] Starting fetch request...');
                 const response = await fetch(`/api/editor/document/${currentSessionId}/${encodeURIComponent(filename)}`, {
                     headers: {
                         'Authorization': `Bearer ${token}`
@@ -1987,7 +2078,16 @@
                     signal: controller.signal
                 });
                 
-                clearTimeout(timeoutId);
+                console.log('[DOC VIEWER DEBUG] Fetch completed, status:', response.status);
+                
+                // Clear timeout since we got a response
+                if (currentDocumentTimeout) {
+                    clearTimeout(currentDocumentTimeout);
+                    currentDocumentTimeout = null;
+                }
+                
+                // Clear controller reference since request completed
+                currentDocumentController = null;
                 
                 if (!response.ok) {
                     // Handle 401 (Unauthorized) - token expired or invalid
@@ -2007,11 +2107,15 @@
                 }
                 
                 const data = await response.json();
+                console.log('[DOC VIEWER DEBUG] Response data received, type:', data.type);
+                console.log('[DOC VIEWER DEBUG] Content length:', data.content ? data.content.length : 0);
                 
                 // Render content based on type
                 if (data.type === 'image') {
-                    viewerContent.innerHTML = `<img src="${data.content}" alt="${data.filename}" />`;
+                    console.log('[DOC VIEWER DEBUG] Rendering image');
+                    viewerContent.innerHTML = `<img src="${data.content}" alt="${data.filename}" style="max-width: 100%; height: auto;" />`;
                 } else if (data.type === 'text') {
+                    console.log('[DOC VIEWER DEBUG] Rendering text');
                     // Render text with markdown if it's markdown
                     if (filename.endsWith('.md') || filename.endsWith('.markdown')) {
                         if (typeof marked !== 'undefined') {
@@ -2035,40 +2139,99 @@
                     }
                 } else {
                     // PDF, DOCX, PPTX - show parsed text
+                    console.log('[DOC VIEWER DEBUG] Rendering PDF/DOCX/PPTX content');
                     let content = data.content || '';
-                    if (data.sections && data.sections.length > 0) {
+                    if (data.sections && Array.isArray(data.sections) && data.sections.length > 0) {
+                        console.log('[DOC VIEWER DEBUG] Processing', data.sections.length, 'sections');
                         content = data.sections.map(s => {
                             // Handle both dict and object formats
-                            if (typeof s === 'object') {
-                                return s.text || s.get?.('text') || JSON.stringify(s);
+                            if (typeof s === 'object' && s !== null) {
+                                // Try various ways to get text from section
+                                if (s.text) return s.text;
+                                if (s.get && typeof s.get === 'function') {
+                                    try {
+                                        return s.get('text') || '';
+                                    } catch (e) {
+                                        console.warn('[DOC VIEWER DEBUG] Error calling s.get():', e);
+                                    }
+                                }
+                                // If it's a Map-like object, try to stringify safely
+                                try {
+                                    return JSON.stringify(s);
+                                } catch (e) {
+                                    return String(s);
+                                }
                             }
                             return String(s);
                         }).filter(t => t && t.trim()).join('\n\n');
                     }
                     if (!content.trim()) {
+                        console.warn('[DOC VIEWER DEBUG] No content extracted from document');
                         content = 'No text content extracted from this document.';
                     }
-                    viewerContent.innerHTML = `<pre style="white-space: pre-wrap; font-family: inherit;">${content}</pre>`;
+                    console.log('[DOC VIEWER DEBUG] Final content length:', content.length);
+                    viewerContent.innerHTML = `<pre style="white-space: pre-wrap; font-family: inherit; max-height: 80vh; overflow-y: auto;">${escapeHtml(content)}</pre>`;
                 }
+                
+                console.log('[DOC VIEWER DEBUG] Document rendered successfully');
             } catch (error) {
-                console.error('Error loading document:', error);
+                console.error('[DOC VIEWER DEBUG] Error loading document:', error);
+                console.error('[DOC VIEWER DEBUG] Error name:', error.name);
+                console.error('[DOC VIEWER DEBUG] Error message:', error.message);
+                console.error('[DOC VIEWER DEBUG] Error stack:', error.stack);
+                
+                // Clean up controller and timeout
+                if (currentDocumentController) {
+                    currentDocumentController = null;
+                }
+                if (currentDocumentTimeout) {
+                    clearTimeout(currentDocumentTimeout);
+                    currentDocumentTimeout = null;
+                }
+                
                 let errorMsg = 'Error loading document';
                 if (error.name === 'AbortError') {
-                    errorMsg = 'Request timed out. The document may be large or the server is slow. Please try again.';
+                    errorMsg = 'Request was cancelled or timed out. This can happen if you opened another document or the request took too long. Please try again.';
+                    console.warn('[DOC VIEWER DEBUG] Request was aborted');
                 } else if (error.message) {
                     errorMsg = error.message;
+                } else if (error.toString) {
+                    errorMsg = error.toString();
                 }
+                
                 viewerContent.innerHTML = `
                     <div class="document-viewer-loading">
-                        <div style="color: #f44336; margin-bottom: 1rem;">${errorMsg}</div>
-                        <button class="btn primary" onclick="openDocumentViewer('${filename}')" style="padding: 0.5rem 1rem; cursor: pointer;">Retry</button>
-                        <button class="btn" onclick="closeDocumentViewer()" style="padding: 0.5rem 1rem; cursor: pointer; margin-left: 0.5rem;">Close</button>
+                        <div style="color: #f44336; margin-bottom: 1rem; font-weight: 500;">${escapeHtml(errorMsg)}</div>
+                        <div style="color: #666; font-size: 0.9rem; margin-bottom: 1rem;">
+                            <p>If this problem persists, try:</p>
+                            <ul style="text-align: left; display: inline-block; margin: 0.5rem 0;">
+                                <li>Refreshing the page</li>
+                                <li>Checking your internet connection</li>
+                                <li>Ensuring the document finished uploading</li>
+                            </ul>
+                        </div>
+                        <button class="btn primary" onclick="openDocumentViewer('${escapeHtml(filename)}')" style="padding: 0.5rem 1rem; cursor: pointer; margin-right: 0.5rem;">Retry</button>
+                        <button class="btn" onclick="closeDocumentViewer()" style="padding: 0.5rem 1rem; cursor: pointer;">Close</button>
                     </div>
                 `;
             }
         }
         
         function closeDocumentViewer() {
+            console.log('[DOC VIEWER DEBUG] Closing document viewer');
+            
+            // Cancel any ongoing document fetch
+            if (currentDocumentController) {
+                console.log('[DOC VIEWER DEBUG] Aborting ongoing document fetch');
+                currentDocumentController.abort();
+                currentDocumentController = null;
+            }
+            if (currentDocumentTimeout) {
+                console.log('[DOC VIEWER DEBUG] Clearing timeout');
+                clearTimeout(currentDocumentTimeout);
+                currentDocumentTimeout = null;
+            }
+            
             const viewer = document.getElementById('documentViewer');
             const chatMessages = document.getElementById('chatMessages');
             
@@ -2120,7 +2283,7 @@
                 stopStatusPolling();
                 return;
             }
-            
+
             try {
                 const response = await fetch(`/api/editor/processing-status/${sessionId}`, {
                     headers: {
@@ -2317,6 +2480,11 @@
             const message = chatInput.value.trim();
             if (!message) return;
             
+            console.log('[CHAT DEBUG] Starting chat message send');
+            console.log('[CHAT DEBUG] Message:', message);
+            console.log('[CHAT DEBUG] Session ID:', sessionId);
+            console.log('[CHAT DEBUG] Current markdownContent length:', markdownContent ? markdownContent.length : 0);
+            
             addChatMessage('User', message);
             chatInput.value = '';
             chatInput.style.height = 'auto';
@@ -2324,11 +2492,13 @@
             
             const token = localStorage.getItem('token');
             if (!token) {
+                console.error('[CHAT DEBUG] No token found');
                 alert('Please login to use chat');
                 return;
             }
 
             try {
+                console.log('[CHAT DEBUG] Sending request to /api/editor/chat');
                 const response = await fetch('/api/editor/chat', {
                     method: 'POST',
                     headers: {
@@ -2341,36 +2511,109 @@
                     })
                 });
                 
+                console.log('[CHAT DEBUG] Response status:', response.status);
+                console.log('[CHAT DEBUG] Response ok:', response.ok);
+                
                 if (!response.ok) {
                     // Handle 401 (Unauthorized) - token expired or invalid
                     if (response.status === 401) {
-                        console.error('[ERROR] Authentication failed - token expired or invalid');
+                        console.error('[CHAT DEBUG] Authentication failed - token expired or invalid');
                         localStorage.removeItem('token');
                         alert('Your session has expired. Please login again.');
                         window.location.href = '/login?return=' + encodeURIComponent(window.location.pathname);
                         return;
                     }
-                    throw new Error('Failed to send message');
+                    const errorText = await response.text();
+                    console.error('[CHAT DEBUG] Error response:', errorText);
+                    throw new Error(`Failed to send message: ${response.status} ${errorText}`);
                 }
                 
                 const data = await response.json();
+                console.log('[CHAT DEBUG] Full API response:', JSON.stringify(data, null, 2));
+                console.log('[CHAT DEBUG] data.response exists:', !!data.response);
+                console.log('[CHAT DEBUG] data.update_notes:', data.update_notes);
+                console.log('[CHAT DEBUG] data.content exists:', !!data.content);
+                console.log('[CHAT DEBUG] data.content length:', data.content ? data.content.length : 0);
                 
-                // Stream AI response
+                // Stream AI response to chat
                 if (data.response) {
+                    console.log('[CHAT DEBUG] Adding AI response to chat window');
+                    console.log('[CHAT DEBUG] Response length:', data.response.length);
                     addChatMessage('AI', data.response);
+                } else {
+                    console.warn('[CHAT DEBUG] No data.response in API response!');
                 }
                 
-                // If AI suggests updating notes
-                if (data.update_notes && data.content) {
-                    streamMarkdownContent(data.content);
+                // Always append AI response to notes (not just when update_notes is true)
+                // This way users can see the AI's answer in their notes
+                if (data.response) {
+                    console.log('[CHAT DEBUG] Appending AI response to notes');
+                    updateLastAction('Appending AI response to notes');
+                    appendChatResponseToNotes(data.response, data.update_notes && data.content ? data.content : null);
+                } else if (data.update_notes && data.content) {
+                    console.log('[CHAT DEBUG] Using structured content for notes');
+                    updateLastAction('Using structured content for notes');
+                    appendChatResponseToNotes(data.content, null);
+                } else {
+                    console.warn('[CHAT DEBUG] No content to add to notes');
+                    updateLastAction('No content to add to notes');
                 }
                 
             } catch (error) {
-                console.error('Error sending chat message:', error);
+                console.error('[CHAT DEBUG] Error sending chat message:', error);
+                console.error('[CHAT DEBUG] Error stack:', error.stack);
                 addChatMessage('AI', 'Sorry, I encountered an error. Please try again.');
             } finally {
                 chatSendBtn.disabled = false;
+                console.log('[CHAT DEBUG] Chat message send completed');
             }
+        }
+        
+        // New function to append chat responses to notes
+        function appendChatResponseToNotes(chatResponse, structuredContent) {
+            console.log('[NOTES DEBUG] appendChatResponseToNotes called');
+            console.log('[NOTES DEBUG] chatResponse length:', chatResponse ? chatResponse.length : 0);
+            console.log('[NOTES DEBUG] structuredContent exists:', !!structuredContent);
+            console.log('[NOTES DEBUG] Current markdownContent length before append:', markdownContent ? markdownContent.length : 0);
+            
+            // Use structured content if available, otherwise use chat response
+            const contentToAdd = structuredContent || chatResponse;
+            
+            if (!contentToAdd || !contentToAdd.trim()) {
+                console.warn('[NOTES DEBUG] No content to add!');
+                return;
+            }
+            
+            // Add separator if there's existing content
+            const separator = markdownContent && markdownContent.trim() ? '\n\n---\n\n' : '';
+            
+            // Append to existing markdown content
+            const newContent = markdownContent + separator + contentToAdd;
+            console.log('[NOTES DEBUG] New content length:', newContent.length);
+            console.log('[NOTES DEBUG] Content preview (first 200 chars):', newContent.substring(0, 200));
+            
+            // Update markdownContent
+            markdownContent = newContent;
+            
+            // Update the preview
+            console.log('[NOTES DEBUG] Calling updateMarkdownPreview()');
+            updateLastAction('Updating markdown preview');
+            updateMarkdownPreview();
+            
+            // Visual feedback
+            const editor = document.getElementById('editor');
+            if (editor) {
+                console.log('[NOTES DEBUG] Editor element found, adding visual feedback');
+                editor.style.transition = 'background-color 0.3s';
+                editor.style.backgroundColor = 'rgba(0, 255, 0, 0.05)';
+                setTimeout(() => {
+                    editor.style.backgroundColor = '';
+                }, 500);
+            } else {
+                console.error('[NOTES DEBUG] Editor element not found!');
+            }
+            
+            console.log('[NOTES DEBUG] appendChatResponseToNotes completed');
         }
         
         function addChatMessage(sender, message) {
@@ -2452,16 +2695,34 @@
         
         // Stream markdown content with typing effect
         function streamMarkdownContent(content) {
-            if (!content) return;
+            console.log('[STREAM DEBUG] streamMarkdownContent called');
+            console.log('[STREAM DEBUG] Content length:', content ? content.length : 0);
+            console.log('[STREAM DEBUG] Content preview (first 200 chars):', content ? content.substring(0, 200) : 'null');
+            
+            if (!content) {
+                console.error('[STREAM DEBUG] No content provided!');
+                return;
+            }
             
             isStreaming = true;
             window.isStreaming = true;
-            markdownContent = '';
+            const previousContent = markdownContent; // Save existing content
+            console.log('[STREAM DEBUG] Previous content length:', previousContent ? previousContent.length : 0);
+            
+            // Append to existing content instead of replacing
+            const separator = previousContent && previousContent.trim() ? '\n\n---\n\n' : '';
+            markdownContent = previousContent + separator; // Start with existing + separator
+            
             updateStatus('generating', 'AI is writing notes...');
             
-            // Clear editor
+            // Show typing indicator
             const editor = document.getElementById('editor');
-            editor.innerHTML = '<span class="typing-indicator"></span>';
+            if (editor) {
+                const currentHTML = editor.innerHTML;
+                editor.innerHTML = currentHTML + '<span class="typing-indicator"></span>';
+            }
+            
+            console.log('[STREAM DEBUG] Starting character-by-character stream');
             
             // Stream character by character for typing effect
             let index = 0;
@@ -2477,11 +2738,15 @@
                     
                     index++;
                 } else {
+                    console.log('[STREAM DEBUG] Stream completed, total characters:', index);
+                    console.log('[STREAM DEBUG] Final markdownContent length:', markdownContent.length);
                     clearInterval(streamInterval);
                     isStreaming = false;
+                    window.isStreaming = false;
                     updateMarkdownPreview();
                     updateStatus('idle', 'Ready');
                     showProcessing(false);
+                    console.log('[STREAM DEBUG] Stream finished successfully');
                 }
             }, 20); // 20ms per character = ~50 chars/sec typing speed
         }
@@ -2832,6 +3097,164 @@
             markdownContent += '\n' + listItem;
             updateMarkdownPreview();
         }
+        
+        // Debug Panel Functions
+        let debugPanelVisible = false;
+        let debugLogs = [];
+        const MAX_DEBUG_LOGS = 50;
+        
+        function toggleDebugPanel() {
+            debugPanelVisible = !debugPanelVisible;
+            const panel = document.getElementById('debugPanel');
+            const btn = document.getElementById('debugBtn');
+            
+            if (panel) {
+                panel.style.display = debugPanelVisible ? 'block' : 'none';
+                if (btn) {
+                    btn.style.backgroundColor = debugPanelVisible ? '#00ff00' : '';
+                    btn.style.color = debugPanelVisible ? '#000' : '';
+                }
+                
+                if (debugPanelVisible) {
+                    updateDebugPanel();
+                    // Update debug panel every second
+                    if (!window.debugPanelInterval) {
+                        window.debugPanelInterval = setInterval(updateDebugPanel, 1000);
+                    }
+                } else {
+                    if (window.debugPanelInterval) {
+                        clearInterval(window.debugPanelInterval);
+                        window.debugPanelInterval = null;
+                    }
+                }
+            }
+        }
+        
+        function updateDebugPanel() {
+            if (!debugPanelVisible) return;
+            
+            // Update status
+            const statusEl = document.getElementById('debugStatus');
+            if (statusEl) {
+                const statusText = document.getElementById('statusText');
+                statusEl.textContent = statusText ? statusText.textContent : 'Unknown';
+            }
+            
+            // Update markdown length
+            const mdLengthEl = document.getElementById('debugMarkdownLength');
+            if (mdLengthEl) {
+                mdLengthEl.textContent = markdownContent ? markdownContent.length : 0;
+            }
+            
+            // Update streaming status
+            const streamingEl = document.getElementById('debugIsStreaming');
+            if (streamingEl) {
+                streamingEl.textContent = isStreaming ? 'true' : 'false';
+                streamingEl.style.color = isStreaming ? '#00ff00' : '#ff0000';
+            }
+            
+            // Update session ID
+            const sessionEl = document.getElementById('debugSessionId');
+            if (sessionEl) {
+                sessionEl.textContent = sessionId || 'null';
+            }
+            
+            // Update editor element check
+            const editorEl = document.getElementById('debugEditorExists');
+            if (editorEl) {
+                const editor = document.getElementById('editor');
+                editorEl.textContent = editor ? '✓ Found' : '✗ Not Found';
+                editorEl.style.color = editor ? '#00ff00' : '#ff0000';
+            }
+            
+            // Update Marked.js check
+            const markedEl = document.getElementById('debugMarked');
+            if (markedEl) {
+                const markedAvailable = typeof marked !== 'undefined' && typeof marked.parse === 'function';
+                markedEl.textContent = markedAvailable ? '✓ Available' : '✗ Not Available';
+                markedEl.style.color = markedAvailable ? '#00ff00' : '#ff0000';
+            }
+            
+            // Update KaTeX check
+            const katexEl = document.getElementById('debugKaTeX');
+            if (katexEl) {
+                const katexAvailable = typeof renderMathInElement === 'function';
+                katexEl.textContent = katexAvailable ? '✓ Available' : '✗ Not Available';
+                katexEl.style.color = katexAvailable ? '#00ff00' : '#ff0000';
+            }
+        }
+        
+        function addDebugLog(message, type = 'info') {
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = {
+                time: timestamp,
+                message: message,
+                type: type // 'info', 'error', 'success', 'warning'
+            };
+            
+            debugLogs.push(logEntry);
+            if (debugLogs.length > MAX_DEBUG_LOGS) {
+                debugLogs.shift();
+            }
+            
+            // Update debug panel if visible
+            if (debugPanelVisible) {
+                const logsEl = document.getElementById('debugLogs');
+                if (logsEl) {
+                    logsEl.innerHTML = debugLogs.slice(-10).reverse().map(log => {
+                        const color = {
+                            'info': '#00ff00',
+                            'error': '#ff0000',
+                            'success': '#00ff00',
+                            'warning': '#ffff00'
+                        }[log.type] || '#00ff00';
+                        return `<div style="color: ${color}; margin-bottom: 0.25rem;">[${log.time}] ${log.message}</div>`;
+                    }).join('');
+                }
+            }
+        }
+        
+        // Override console.log to capture logs
+        const originalConsoleLog = console.log;
+        const originalConsoleError = console.error;
+        const originalConsoleWarn = console.warn;
+        
+        console.log = function(...args) {
+            originalConsoleLog.apply(console, args);
+            if (args[0] && typeof args[0] === 'string' && args[0].includes('[CHAT DEBUG]')) {
+                addDebugLog(args.join(' '), 'info');
+            }
+        };
+        
+        console.error = function(...args) {
+            originalConsoleError.apply(console, args);
+            if (args[0] && typeof args[0] === 'string' && (args[0].includes('[CHAT DEBUG]') || args[0].includes('[ERROR]'))) {
+                addDebugLog(args.join(' '), 'error');
+            }
+        };
+        
+        console.warn = function(...args) {
+            originalConsoleWarn.apply(console, args);
+            if (args[0] && typeof args[0] === 'string' && args[0].includes('[CHAT DEBUG]')) {
+                addDebugLog(args.join(' '), 'warning');
+            }
+        };
+        
+        // Update last action in debug panel
+        function updateLastAction(action) {
+            const lastActionEl = document.getElementById('debugLastAction');
+            if (lastActionEl) {
+                const timestamp = new Date().toLocaleTimeString();
+                lastActionEl.textContent = `[${timestamp}] ${action}`;
+            }
+            addDebugLog(action, 'info');
+        }
+        
+        // Initialize debug panel on load
+        document.addEventListener('DOMContentLoaded', function() {
+            addDebugLog('Debug panel initialized', 'success');
+            updateDebugPanel();
+        });
     </script>
 </body>
 </html>

@@ -4073,30 +4073,41 @@ async def get_document_content(
     authorization: Optional[str] = Header(None)
 ):
     """Get document content for viewing."""
+    print(f"[DOC API DEBUG] Request received: session_id={session_id}, filename={filename}")
+    
     if not authorization or not authorization.startswith("Bearer "):
+        print(f"[DOC API DEBUG] Authentication failed: no authorization header")
         raise HTTPException(status_code=401, detail="Authentication required")
     
     token = authorization.replace("Bearer ", "")
     payload = verify_token(token)
     if not payload:
+        print(f"[DOC API DEBUG] Authentication failed: invalid token")
         raise HTTPException(status_code=401, detail="Invalid or expired token")
     
     user_id = payload["user_id"]
+    print(f"[DOC API DEBUG] Authenticated user: {user_id}")
     
     # Verify user owns this session
     generation = get_generation_by_session_id(user_id, session_id)
     if not generation:
+        print(f"[DOC API DEBUG] Session not found: {session_id}")
         raise HTTPException(status_code=404, detail="Session not found")
+    
+    print(f"[DOC API DEBUG] Session found, files in generation: {len(generation.get('files', []))}")
     
     try:
         # Find the file in the generation's files list by matching filename
         files = generation.get("files", [])
+        print(f"[DOC API DEBUG] Looking for file in {len(files)} files")
         file_path = None
         
         # First try direct path
         direct_path = UPLOAD_DIR / session_id / filename
+        print(f"[DOC API DEBUG] Checking direct path: {direct_path}")
         if direct_path.exists():
             file_path = direct_path
+            print(f"[DOC API DEBUG] Found file at direct path")
         else:
             # Look for file in the files list that matches the filename
             for file_entry in files:
@@ -4127,15 +4138,22 @@ async def get_document_content(
                         break
             
             if not file_path or not file_path.exists():
+                print(f"[DOC API DEBUG] File not found after all attempts: {filename}")
                 raise HTTPException(status_code=404, detail=f"File not found: {filename}")
+        
+        print(f"[DOC API DEBUG] File found: {file_path}, extension: {file_path.suffix}")
         
         # Parse file based on extension
         ext = file_path.suffix.lower()
         
         if ext == '.pdf':
+            print(f"[DOC API DEBUG] Parsing PDF file")
             from lucidpie.parsers import PDFParser
             parser = PDFParser()
             parsed = parser.parse(str(file_path))
+            content_length = len(parsed.get("text", ""))
+            sections_count = len(parsed.get("sections", []))
+            print(f"[DOC API DEBUG] PDF parsed: content_length={content_length}, sections={sections_count}")
             return JSONResponse({
                 "type": "pdf",
                 "content": parsed.get("text", ""),
@@ -4189,8 +4207,9 @@ async def get_document_content(
     except Exception as e:
         import traceback
         error_details = traceback.format_exc()
-        print(f"[ERROR] Error fetching document: {str(e)}")
-        print(f"[ERROR] Traceback:\n{error_details}")
+        print(f"[DOC API DEBUG] Error fetching document: {str(e)}")
+        print(f"[DOC API DEBUG] Error type: {type(e).__name__}")
+        print(f"[DOC API DEBUG] Traceback:\n{error_details}")
         raise HTTPException(status_code=500, detail=f"Error fetching document: {str(e)}")
 
 
@@ -4255,20 +4274,27 @@ async def editor_chat(
             
             ai_response = response.choices[0].message.content.strip()
             
+            print(f"[CHAT API DEBUG] AI response received, length: {len(ai_response)}")
+            print(f"[CHAT API DEBUG] AI response preview (first 200 chars): {ai_response[:200]}")
+            
             # Check if user wants to update notes
             update_notes = any(keyword in message.lower() for keyword in ['update', 'add', 'include', 'insert', 'modify', 'change'])
             notes_content = None
             
-            if update_notes:
-                # Extract structured content for notes
-                notes_content = ai_response  # Simplified - could be enhanced
-            else:
-                notes_content = None
+            print(f"[CHAT API DEBUG] update_notes detected: {update_notes}")
+            print(f"[CHAT API DEBUG] Message keywords check: {message.lower()}")
+            
+            # Always provide content for notes (frontend will decide how to use it)
+            # This ensures the AI response can always be added to notes
+            notes_content = ai_response
+            
+            print(f"[CHAT API DEBUG] notes_content length: {len(notes_content) if notes_content else 0}")
+            print(f"[CHAT API DEBUG] Returning response with update_notes={update_notes}, content length={len(notes_content) if notes_content else 0}")
             
             return JSONResponse({
                 "response": ai_response,
                 "update_notes": update_notes,
-                "content": notes_content
+                "content": notes_content  # Always include content so frontend can append it
             })
         else:
             return JSONResponse({
