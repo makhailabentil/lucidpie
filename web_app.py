@@ -3492,10 +3492,10 @@ async def stream_editor_generation(
     user_id = payload["user_id"]
     print(f"[STREAM API] Authenticated user: {user_id}")
     
-    # Verify session belongs to user; wait for record to appear (process-document returns 200 before creating it)
+    # Verify session belongs to user; wait for record (process-document now creates it before 200, so usually first try)
     loop = asyncio.get_event_loop()
     generation = None
-    for attempt in range(15):
+    for attempt in range(25):
         generation = await loop.run_in_executor(
             None,
             get_generation_by_session_id,
@@ -3504,10 +3504,11 @@ async def stream_editor_generation(
         )
         if generation:
             break
-        await asyncio.sleep(1.0)
-        print(f"[STREAM API] Session not yet in DB, retry {attempt + 1}/15", flush=True)
+        await asyncio.sleep(0.2)
+        if attempt < 3 or attempt % 5 == 0:
+            print(f"[STREAM API] Session not yet in DB, retry {attempt + 1}/25", flush=True)
     if not generation:
-        print(f"[STREAM API] Session not found after 15s: {session_id}")
+        print(f"[STREAM API] Session not found after 5s: {session_id}")
         raise HTTPException(status_code=404, detail="Session not found")
 
     print(f"[STREAM API] Session found, files: {len(generation.get('files', []))}")
@@ -3515,7 +3516,8 @@ async def stream_editor_generation(
     async def generate_stream():
         print(f"[STREAM] ========== STARTING STREAM FOR SESSION {session_id} ==========")
         detailed_errors = []  # Track all errors for detailed reporting
-        
+        # Send immediate status so user sees activity right away (ChatGPT-like)
+        yield f"data: {json.dumps({'type': 'status', 'message': 'Opening document...'})}\n\n"
         try:
             from lucidpie.openai_processor import OpenAIProcessor
             processor = OpenAIProcessor()
@@ -3558,11 +3560,11 @@ async def stream_editor_generation(
             
             print(f"[STREAM] Step 1 SUCCESS: Generation loaded, files: {len(current_generation.get('files', []))}")
             
-            # Get file paths from generation - wait for files to be available (up to 15 seconds)
+            # Get file paths from generation (record is created before 200, so files usually present)
             print(f"[STREAM] Step 2: Waiting for files to be available...")
             files = current_generation.get("files", [])
-            max_wait_time = 15  # Maximum seconds to wait for files
-            wait_interval = 0.5  # Check every 0.5 seconds
+            max_wait_time = 5  # Maximum seconds to wait for files
+            wait_interval = 0.2  # Check every 0.2 seconds
             waited = 0
             
             while not files and waited < max_wait_time:
@@ -4395,60 +4397,54 @@ async def process_document(
         
         print(f"[DEBUG] File saved to: {file_path}", flush=True)
 
-        # Return 200 immediately so the client gets session_id and can open the stream.
-        # DB create/update and background task are done in a fire-and-forget task to avoid
-        # blocking on _generations_lock (which can hang when background tasks hold it).
-        async def _do_db_and_task():
-            try:
-                generation = await loop.run_in_executor(
-                    None,
-                    get_generation_by_session_id,
-                    user_id,
-                    session_id
-                )
-                print(f"[API] process-document (bg) get_generation done (exists={generation is not None})", flush=True)
-                relative_path = file_path.relative_to(DB_DIR) if file_path.is_relative_to(DB_DIR) else str(file_path)
-                if generation:
-                    files = generation.get("files", [])
-                    if str(relative_path) not in files:
-                        files.append(str(relative_path))
-                        await asyncio.wait_for(
-                            loop.run_in_executor(
-                                None,
-                                lambda: update_generation(user_id, session_id, {"files": files}),
-                            ),
-                            timeout=30.0,
-                        )
-                    print(f"[API] process-document (bg) update_generation done", flush=True)
-                else:
+        # Create/update generation record and enqueue background task BEFORE returning 200,
+        # so the client's stream finds the record immediately (ChatGPT-like instant start).
+        relative_path = file_path.relative_to(DB_DIR) if file_path.is_relative_to(DB_DIR) else str(file_path)
+        try:
+            generation = await loop.run_in_executor(
+                None,
+                get_generation_by_session_id,
+                user_id,
+                session_id
+            )
+            if generation:
+                files = list(generation.get("files", []))
+                if str(relative_path) not in files:
+                    files.append(str(relative_path))
                     await asyncio.wait_for(
                         loop.run_in_executor(
                             None,
-                            lambda: create_generation(
-                                user_id, "LucidNotes", [str(relative_path)], 10, "",
-                                session_id, True, "", []
-                            ),
+                            lambda: update_generation(user_id, session_id, {"files": files}),
                         ),
                         timeout=30.0,
                     )
-                    print(f"[API] process-document (bg) create_generation done", flush=True)
-                task_queue = get_task_queue()
-                task_id = f"{user_id}_{session_id}_{file.filename}"
-                await task_queue.add_task(
-                    task_id,
-                    _process_document_background,
-                    user_id,
-                    session_id,
-                    file_path,
-                    file.filename
+            else:
+                await asyncio.wait_for(
+                    loop.run_in_executor(
+                        None,
+                        lambda: create_generation(
+                            user_id, "LucidNotes", [str(relative_path)], 10, "",
+                            session_id, True, "", []
+                        ),
+                    ),
+                    timeout=30.0,
                 )
-                print(f"[API] process-document (bg) add_task done for {file.filename}", flush=True)
-            except Exception as e:
-                print(f"[API] process-document (bg) ERROR: {e}", flush=True)
-                import traceback
-                traceback.print_exc()
+            task_queue = get_task_queue()
+            task_id = f"{user_id}_{session_id}_{file.filename}"
+            await task_queue.add_task(
+                task_id,
+                _process_document_background,
+                user_id,
+                session_id,
+                file_path,
+                file.filename
+            )
+        except Exception as e:
+            print(f"[API] process-document DB/task ERROR: {e}", flush=True)
+            import traceback
+            traceback.print_exc()
+            raise HTTPException(status_code=500, detail=f"Error creating session: {str(e)}")
 
-        asyncio.create_task(_do_db_and_task())
         print(f"[API] process-document returning 200 with session_id={session_id}", flush=True)
         return JSONResponse({
             "session_id": session_id,
