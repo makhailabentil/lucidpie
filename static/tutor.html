@@ -2040,16 +2040,66 @@
             }
         }
         
+        // Status polling
+        let statusPollInterval = null;
+        
+        async function pollProcessingStatus() {
+            if (!sessionId) return;
+            
+            const token = localStorage.getItem('token');
+            if (!token) return;
+            
+            try {
+                const response = await fetch(`/api/editor/processing-status/${sessionId}`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.has_status && data.status) {
+                        showProcessing(true, data.status);
+                        updateStatus('generating', data.status);
+                    } else {
+                        // Status cleared, stop polling
+                        if (statusPollInterval) {
+                            clearInterval(statusPollInterval);
+                            statusPollInterval = null;
+                        }
+                    }
+                }
+            } catch (error) {
+                console.error('Error polling status:', error);
+            }
+        }
+        
+        function startStatusPolling() {
+            if (statusPollInterval) {
+                clearInterval(statusPollInterval);
+            }
+            // Poll every 1 second for status updates
+            statusPollInterval = setInterval(pollProcessingStatus, 1000);
+        }
+        
+        function stopStatusPolling() {
+            if (statusPollInterval) {
+                clearInterval(statusPollInterval);
+                statusPollInterval = null;
+            }
+        }
+        
         async function processDocument(file) {
             const token = localStorage.getItem('token');
             if (!token) {
                 alert('Please login to process documents');
-                window.location.href = '/login?return=' + encodeURIComponent('/editor');
+                window.location.href = '/login?return=' + encodeURIComponent('/generate');
                 return;
             }
 
-            showProcessing(true, 'Processing ' + file.name + '...');
-            updateStatus('generating', 'Processing ' + file.name + '...');
+            showProcessing(true, `Reading ${file.name}...`);
+            updateStatus('generating', `Reading ${file.name}...`);
+            startStatusPolling();
             
             try {
                 const formData = new FormData();
@@ -2131,7 +2181,7 @@
                 const errorMessage = error.message || 'Unknown error occurred';
                 addChatMessage('AI', `Sorry, I encountered an error processing "${file.name}": ${errorMessage}. Please try again.`);
                 alert(`Error processing document: ${errorMessage}`);
-            } finally {
+                stopStatusPolling();
                 showProcessing(false);
                 updateStatus('idle', 'Ready');
             }

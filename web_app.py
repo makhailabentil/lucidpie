@@ -3496,9 +3496,10 @@ async def stream_editor_generation(
             def parse_single_file(file_path):
                 """Parse a single file (runs in thread pool)."""
                 try:
+                    file_name = Path(file_path).name
                     parsed = processor.parse_file(file_path)
                     if parsed.get('text') or parsed.get('sections'):
-                        return parsed
+                        return (parsed, file_name)
                 except Exception as e:
                     print(f"Error parsing {file_path}: {e}")
                     import traceback
@@ -3509,10 +3510,14 @@ async def stream_editor_generation(
             # Use thread pool executor for I/O-bound file parsing
             with concurrent.futures.ThreadPoolExecutor(max_workers=min(len(absolute_file_paths), 5)) as executor:
                 futures = [stream_loop.run_in_executor(executor, parse_single_file, fp) for fp in absolute_file_paths]
-                results = await asyncio.gather(*futures, return_exceptions=True)
-                for result in results:
+                completed = 0
+                for future in asyncio.as_completed(futures):
+                    result = await future
+                    completed += 1
                     if result and not isinstance(result, Exception):
-                        parsed_contents.append(result)
+                        parsed, file_name = result
+                        parsed_contents.append(parsed)
+                        yield f"data: {json.dumps({'type': 'status', 'message': f'Parsed {file_name} ({completed}/{len(absolute_file_paths)})...'})}\n\n"
                     elif isinstance(result, Exception):
                         print(f"Exception parsing file: {result}")
                         import traceback
@@ -3522,11 +3527,13 @@ async def stream_editor_generation(
                 yield f"data: {json.dumps({'type': 'error', 'message': 'No content extracted from files. Please ensure files are valid and readable.'})}\n\n"
                 return
             
-            yield f"data: {json.dumps({'type': 'status', 'message': 'Generating notes from content...'})}\n\n"
+            yield f"data: {json.dumps({'type': 'status', 'message': 'Analyzing content... Thinking about key concepts...'})}\n\n"
             
             # Generate content with streaming
             title = current_generation.get("title", "LucidNotes")
             max_pages = current_generation.get("max_pages", 10)
+            
+            yield f"data: {json.dumps({'type': 'status', 'message': 'AI is working... Organizing information into notes...'})}\n\n"
             
             # Check for existing notes to append to
             existing_notes = current_generation.get("latex_content", "")
@@ -3542,6 +3549,8 @@ async def stream_editor_generation(
                 import re
                 accumulated_output = ""
                 accumulated_markdown = ""
+                
+                yield f"data: {json.dumps({'type': 'status', 'message': 'AI is writing notes... Generating content...'})}\n\n"
                 
                 # Build the prompt (same as process_and_generate_cheatsheet)
                 combined_text = '\n\n'.join([
@@ -3717,14 +3726,33 @@ REQUIREMENTS:
 
 async def _process_document_background(user_id: str, session_id: str, file_path: Path, file_name: str):
     """Background task to process document and update notes - fully async to avoid blocking."""
+    loop = asyncio.get_event_loop()
+    
     try:
+        # Update status: Starting
+        await loop.run_in_executor(
+            None,
+            update_generation,
+            user_id,
+            session_id,
+            {"processing_status": f"Reading {file_name}..."}
+        )
+        
         from lucidpie.openai_processor import OpenAIProcessor
         processor = OpenAIProcessor()
         
         print(f"[DEBUG] Background: Starting file parsing for {file_name}...")
         
+        # Update status: Parsing
+        await loop.run_in_executor(
+            None,
+            update_generation,
+            user_id,
+            session_id,
+            {"processing_status": f"Extracting text from {file_name}..."}
+        )
+        
         # Run file parsing in executor to avoid blocking event loop
-        loop = asyncio.get_event_loop()
         parsed = await loop.run_in_executor(
             None,  # Use default thread pool executor
             processor.parse_file,
@@ -3737,12 +3765,38 @@ async def _process_document_background(user_id: str, session_id: str, file_path:
         
         if not extracted_text:
             print(f"[ERROR] Background: Could not extract content from {file_name}")
+            await loop.run_in_executor(
+                None,
+                update_generation,
+                user_id,
+                session_id,
+                {"processing_status": f"Error: Could not extract content from {file_name}"}
+            )
             return
+        
+        # Update status: Analyzing
+        await loop.run_in_executor(
+            None,
+            update_generation,
+            user_id,
+            session_id,
+            {"processing_status": f"Analyzing {file_name}... Thinking about key concepts..."}
+        )
         
         # Generate summary/notes from document
         notes_content = ""
         if processor.client:
             print(f"[DEBUG] Background: Generating notes with AI...")
+            
+            # Update status: AI thinking
+            await loop.run_in_executor(
+                None,
+                update_generation,
+                user_id,
+                session_id,
+                {"processing_status": f"AI is thinking about {file_name}... Identifying important information..."}
+            )
+            
             # OpenAI API calls are already async-compatible, but run in executor to be safe
             response = await loop.run_in_executor(
                 None,
@@ -3764,6 +3818,15 @@ async def _process_document_background(user_id: str, session_id: str, file_path:
             )
             
             notes_content = response.choices[0].message.content.strip()
+            
+            # Update status: Writing notes
+            await loop.run_in_executor(
+                None,
+                update_generation,
+                user_id,
+                session_id,
+                {"processing_status": f"Writing notes for {file_name}... Organizing information..."}
+            )
         else:
             # Fallback: use extracted text
             notes_content = extracted_text[:2000]
@@ -3784,6 +3847,15 @@ async def _process_document_background(user_id: str, session_id: str, file_path:
             else:
                 updated_content = notes_content
             
+            # Update status: Finalizing
+            await loop.run_in_executor(
+                None,
+                update_generation,
+                user_id,
+                session_id,
+                {"processing_status": f"Finalizing notes for {file_name}..."}
+            )
+            
             # Run database update in executor
             await loop.run_in_executor(
                 None,
@@ -3791,16 +3863,34 @@ async def _process_document_background(user_id: str, session_id: str, file_path:
                 user_id,
                 session_id,
                 {
-                    "latex_content": updated_content
+                    "latex_content": updated_content,
+                    "processing_status": None  # Clear status when done
                 }
             )
             print(f"[DEBUG] Background: Updated notes for session {session_id}")
+        else:
+            # Clear status if no content
+            await loop.run_in_executor(
+                None,
+                update_generation,
+                user_id,
+                session_id,
+                {"processing_status": None}
+            )
         
     except Exception as e:
         import traceback
         error_details = traceback.format_exc()
         print(f"[ERROR] Background processing error: {str(e)}")
         print(f"[ERROR] Traceback:\n{error_details}")
+        # Update status with error
+        await loop.run_in_executor(
+            None,
+            update_generation,
+            user_id,
+            session_id,
+            {"processing_status": f"Error processing {file_name}: {str(e)}"}
+        )
 
 
 @app.post("/api/editor/process-document")
@@ -4244,6 +4334,42 @@ async def load_editor_session(
     except Exception as e:
         import traceback
         print(f"Error loading editor session: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
+
+
+@app.get("/api/editor/processing-status/{session_id}")
+async def get_processing_status(
+    session_id: str,
+    authorization: Optional[str] = Header(None)
+):
+    """Get current processing status for a session."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    try:
+        generation = get_generation_by_session_id(user_id, session_id)
+        if not generation:
+            raise HTTPException(status_code=404, detail="Session not found")
+        
+        processing_status = generation.get("processing_status")
+        return JSONResponse({
+            "status": processing_status,
+            "has_status": processing_status is not None
+        })
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error getting processing status: {str(e)}")
         print(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
 
