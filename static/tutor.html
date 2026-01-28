@@ -3058,15 +3058,27 @@
             if (!currentConversationId) return;
             const token = localStorage.getItem('token');
             if (!token) return;
-            try {
-                await fetch(`/api/editor/conversations/${currentConversationId}`, {
+            const url = `/api/editor/conversations/${currentConversationId}`;
+            const payload = JSON.stringify({ messages: conversationHistory });
+            const doSave = async () => {
+                const res = await fetch(url, {
                     method: 'PATCH',
                     headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ messages: conversationHistory })
+                    body: payload
                 });
+                if (!res.ok) throw new Error(`PATCH ${res.status}: ${await res.text()}`);
+            };
+            try {
+                await doSave();
                 loadConversationsList();
             } catch (e) {
                 console.warn('Save conversation failed:', e);
+                try {
+                    await doSave();
+                    loadConversationsList();
+                } catch (e2) {
+                    console.error('Save conversation retry failed:', e2);
+                }
             }
         }
         
@@ -3550,6 +3562,15 @@
             checkAuth();
             
             loadConversationsList();
+            if (localStorage.getItem('token')) {
+                setTimeout(loadConversationsList, 500);
+            }
+            
+            document.addEventListener('visibilitychange', function() {
+                if (document.visibilityState === 'visible' && localStorage.getItem('token')) {
+                    loadConversationsList();
+                }
+            });
             
             // Initialize file upload handlers
             initializeFileUpload();
