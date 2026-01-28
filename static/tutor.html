@@ -2151,7 +2151,7 @@
                                 if (s.get && typeof s.get === 'function') {
                                     try {
                                         return s.get('text') || '';
-                                    } catch (e) {
+            } catch (e) {
                                         console.warn('[DOC VIEWER DEBUG] Error calling s.get():', e);
                                     }
                                 }
@@ -2285,30 +2285,55 @@
             }
 
             try {
+                // Use AbortController for better compatibility (AbortSignal.timeout may not be available)
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => {
+                    console.warn('[STATUS POLL DEBUG] Request timeout after 10 seconds');
+                    controller.abort();
+                }, 10000); // Increased to 10 seconds
+                
+                console.log('[STATUS POLL DEBUG] Polling status for session:', sessionId);
                 const response = await fetch(`/api/editor/processing-status/${sessionId}`, {
                     headers: {
                         'Authorization': `Bearer ${token}`
                     },
-                    // Add timeout to prevent hanging
-                    signal: AbortSignal.timeout(5000)
+                    signal: controller.signal
                 });
+                
+                clearTimeout(timeoutId);
+                
+                console.log('[STATUS POLL DEBUG] Response received, status:', response.status);
                 
                 if (response.ok) {
                     const data = await response.json();
+                    console.log('[STATUS POLL DEBUG] Response data:', data);
                     // Reset failure counter on success
                     statusPollFailures = 0;
                     
                     if (data.has_status && data.status) {
+                        console.log('[STATUS POLL DEBUG] Showing status:', data.status);
                         showProcessing(true, data.status);
                         updateStatus('generating', data.status);
                     } else {
+                        console.log('[STATUS POLL DEBUG] No status, stopping polling');
                         // Status cleared, stop polling
                         stopStatusPolling();
                     }
                 } else if (response.status === 401) {
+                    console.error('[STATUS POLL DEBUG] Auth error, stopping polling');
                     // Auth error - stop polling
                     stopStatusPolling();
+                } else if (response.status === 429) {
+                    console.warn('[STATUS POLL DEBUG] Rate limited! This should not happen - endpoint should be excluded');
+                    // Rate limited - but this endpoint should be excluded!
+                    // Don't count as failure, just wait longer
+                    statusPollFailures++;
+                    if (statusPollFailures >= MAX_POLL_FAILURES * 2) {
+                        console.warn('Too many rate limit errors, stopping status polling');
+                        stopStatusPolling();
+                    }
                 } else {
+                    console.error('[STATUS POLL DEBUG] HTTP error:', response.status);
                     // Other HTTP errors - increment failure counter
                     statusPollFailures++;
                     if (statusPollFailures >= MAX_POLL_FAILURES) {
@@ -2318,16 +2343,25 @@
                 }
             } catch (error) {
                 // Network errors, certificate errors, timeouts, etc.
-                statusPollFailures++;
+                console.error('[STATUS POLL DEBUG] Fetch error:', error.name, error.message);
+                
+                // Don't count AbortError (timeout) as a failure if it's expected
+                if (error.name === 'AbortError') {
+                    console.warn('[STATUS POLL DEBUG] Request aborted (timeout or cancelled)');
+                    // Timeout errors are less critical - only count half
+                    statusPollFailures += 0.5;
+                } else {
+                    statusPollFailures++;
+                }
                 
                 // Only log if it's not a certificate error (to reduce console spam)
-                if (!error.message.includes('CERT') && !error.message.includes('certificate')) {
-                    console.error('Error polling status:', error);
+                if (!error.message || (!error.message.includes('CERT') && !error.message.includes('certificate'))) {
+                    console.error('[STATUS POLL DEBUG] Error polling status:', error);
                 }
                 
                 // Stop polling after too many failures
                 if (statusPollFailures >= MAX_POLL_FAILURES) {
-                    console.warn('Too many polling failures, stopping status polling');
+                    console.warn('[STATUS POLL DEBUG] Too many polling failures, stopping status polling');
                     stopStatusPolling();
                 }
             }
