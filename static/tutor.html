@@ -570,6 +570,14 @@
             border-color: #3b82f6;
         }
         
+        .chat-content.markdown p { margin: 0.5rem 0; }
+        .chat-content.markdown p:first-child { margin-top: 0; }
+        .chat-content.markdown p:last-child { margin-bottom: 0; }
+        .chat-content.markdown ul, .chat-content.markdown ol { margin: 0.5rem 0; padding-left: 1.25rem; }
+        .chat-content.markdown code { background: rgba(0,0,0,0.06); padding: 0.15rem 0.35rem; border-radius: 4px; font-size: 0.85em; }
+        .chat-content.markdown pre { margin: 0.5rem 0; overflow-x: auto; }
+        .chat-content.markdown pre code { padding: 0.5rem; display: block; }
+        
         .chat-input-area {
             padding: 16px;
             background: #ffffff;
@@ -1499,6 +1507,8 @@
         let currentDocumentController = null;
         let currentDocumentTimeout = null;
         let currentDocumentBlobUrl = null;
+        // Conversation history for Tutor/Notetaking chat (last N turns sent to API)
+        let conversationHistory = [];
 
         // Initialize markdown renderer
         function initializeMarkdownRenderer() {
@@ -2713,6 +2723,7 @@
             console.log('[CHAT DEBUG] Current markdownContent length:', markdownContent ? markdownContent.length : 0);
             
             addChatMessage('User', message);
+            conversationHistory.push({ role: 'user', content: message });
             chatInput.value = '';
             chatInput.style.height = 'auto';
             chatSendBtn.disabled = true;
@@ -2725,17 +2736,22 @@
             }
 
             try {
-                console.log('[CHAT DEBUG] Sending request to /api/editor/chat');
+                const mode = tutorModeEnabled ? 'tutor' : 'notetaking';
+                const body = {
+                    message: message,
+                    session_id: sessionId,
+                    mode: mode,
+                    conversation_history: conversationHistory.slice(-20),
+                    current_notes: markdownContent || ''
+                };
+                console.log('[CHAT DEBUG] Sending request to /api/editor/chat, mode:', mode);
                 const response = await fetch('/api/editor/chat', {
                     method: 'POST',
                     headers: {
                         'Authorization': `Bearer ${token}`,
                         'Content-Type': 'application/json'
                     },
-                    body: JSON.stringify({
-                        message: message,
-                        session_id: sessionId
-                    })
+                    body: JSON.stringify(body)
                 });
                 
                 console.log('[CHAT DEBUG] Response status:', response.status);
@@ -2756,34 +2772,17 @@
                 }
                 
                 const data = await response.json();
-                console.log('[CHAT DEBUG] Full API response:', JSON.stringify(data, null, 2));
-                console.log('[CHAT DEBUG] data.response exists:', !!data.response);
-                console.log('[CHAT DEBUG] data.update_notes:', data.update_notes);
-                console.log('[CHAT DEBUG] data.content exists:', !!data.content);
-                console.log('[CHAT DEBUG] data.content length:', data.content ? data.content.length : 0);
-                
-                // Stream AI response to chat
                 if (data.response) {
-                    console.log('[CHAT DEBUG] Adding AI response to chat window');
-                    console.log('[CHAT DEBUG] Response length:', data.response.length);
                     addChatMessage('AI', data.response);
-                } else {
-                    console.warn('[CHAT DEBUG] No data.response in API response!');
+                    conversationHistory.push({ role: 'assistant', content: data.response });
                 }
-                
-                // Always append AI response to notes (not just when update_notes is true)
-                // This way users can see the AI's answer in their notes
-                if (data.response) {
-                    console.log('[CHAT DEBUG] Appending AI response to notes');
+                // Tutor: append only notes_append to live editor (correlated output). Notetaking: append full response or content.
+                if (data.notes_append) {
+                    updateLastAction('Appending tutor notes to live editor');
+                    appendChatResponseToNotes(data.notes_append, null);
+                } else if (!tutorModeEnabled && data.response) {
                     updateLastAction('Appending AI response to notes');
-                    appendChatResponseToNotes(data.response, data.update_notes && data.content ? data.content : null);
-                } else if (data.update_notes && data.content) {
-                    console.log('[CHAT DEBUG] Using structured content for notes');
-                    updateLastAction('Using structured content for notes');
-                    appendChatResponseToNotes(data.content, null);
-                } else {
-                    console.warn('[CHAT DEBUG] No content to add to notes');
-                    updateLastAction('No content to add to notes');
+                    appendChatResponseToNotes(data.response, data.content || null);
                 }
                 
             } catch (error) {
@@ -2850,11 +2849,20 @@
                 ? 'U' 
                 : '<img src="/static/favicon.png" alt="AI" style="background: transparent;" />';
             messageDiv.className = 'chat-message ' + (sender === 'User' ? 'user' : 'ai-message');
+            const contentHtml = sender === 'AI' && typeof marked !== 'undefined' && typeof marked.parse === 'function'
+                ? marked.parse(message)
+                : escapeHtml(message);
             messageDiv.innerHTML = `
                 <div class="chat-avatar" ${sender === 'AI' ? 'style="background: transparent;"' : ''}>${avatarContent}</div>
-                <div class="chat-content">${escapeHtml(message)}</div>
+                <div class="chat-content ${sender === 'AI' ? 'markdown' : ''}">${contentHtml}</div>
             `;
             messages.appendChild(messageDiv);
+            if (sender === 'AI' && typeof renderMathInElement === 'function') {
+                try {
+                    const contentEl = messageDiv.querySelector('.chat-content');
+                    if (contentEl) renderMathInElement(contentEl, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }], throwOnError: false });
+                } catch (e) { console.warn('KaTeX in chat:', e); }
+            }
             messages.scrollTop = messages.scrollHeight;
             updateChatEmptyState();
         }
@@ -3032,6 +3040,7 @@
             // Only reset if this is the first file (markdownContent is empty)
             if (!markdownContent || markdownContent.trim() === '') {
                 markdownContent = '';
+                conversationHistory = [];
             } else {
                 // Add separator between documents
                 markdownContent += '\n\n---\n\n';

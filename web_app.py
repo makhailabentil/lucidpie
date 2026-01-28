@@ -4695,74 +4695,104 @@ async def editor_chat(
         body = await request.json()
         message = body.get("message", "")
         session_id = body.get("session_id")
+        mode = body.get("mode", "notetaking")  # "tutor" | "notetaking"
+        conversation_history = body.get("conversation_history") or []  # list of {role, content}
+        current_notes = (body.get("current_notes") or "").strip()  # markdown from live editor
         
         if not message:
             raise HTTPException(status_code=400, detail="Message is required")
         
-        # Get existing notes if session exists
-        existing_content = ""
-        if session_id:
+        # Fallback: get notes from DB if current_notes not provided
+        if not current_notes and session_id:
             generation = get_generation_by_session_id(user_id, session_id)
             if generation:
-                existing_content = generation.get("latex_content", "")
-                # Extract text from LaTeX
-                if existing_content:
-                    existing_content = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', existing_content)
-                    existing_content = re.sub(r'\{|\}', '', existing_content)
-                    existing_content = existing_content[:2000]  # Limit context
+                current_notes = generation.get("latex_content", "") or ""
+                if current_notes:
+                    current_notes = re.sub(r'\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*', '', current_notes)
+                    current_notes = re.sub(r'\{|\}', '', current_notes)
+            current_notes = (current_notes or "")[:8000]
+        else:
+            current_notes = (current_notes or "")[:8000]
         
-        # Process with AI
         from lucidpie.openai_processor import OpenAIProcessor
         processor = OpenAIProcessor()
         
-        if processor.client:
-            system_prompt = """You are a helpful AI assistant for a note-taking application. Users can ask you questions about their documents or request updates to their notes. Be concise, helpful, and focus on educational content."""
-            
-            user_prompt = f"""User message: {message}
-            
-            {f"Current notes context: {existing_content}" if existing_content else "No existing notes yet."}
-            
-            Please respond helpfully. If the user asks to update or add to notes, provide the new content in a clear, structured format."""
-            
-            response = processor.client.chat.completions.create(
-                model=processor.model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}
-                ],
-                max_tokens=1000,
-                temperature=0.7
-            )
-            
-            ai_response = response.choices[0].message.content.strip()
-            
-            print(f"[CHAT API DEBUG] AI response received, length: {len(ai_response)}")
-            print(f"[CHAT API DEBUG] AI response preview (first 200 chars): {ai_response[:200]}")
-            
-            # Check if user wants to update notes
-            update_notes = any(keyword in message.lower() for keyword in ['update', 'add', 'include', 'insert', 'modify', 'change'])
-            notes_content = None
-            
-            print(f"[CHAT API DEBUG] update_notes detected: {update_notes}")
-            print(f"[CHAT API DEBUG] Message keywords check: {message.lower()}")
-            
-            # Always provide content for notes (frontend will decide how to use it)
-            # This ensures the AI response can always be added to notes
-            notes_content = ai_response
-            
-            print(f"[CHAT API DEBUG] notes_content length: {len(notes_content) if notes_content else 0}")
-            print(f"[CHAT API DEBUG] Returning response with update_notes={update_notes}, content length={len(notes_content) if notes_content else 0}")
-            
-            return JSONResponse({
-                "response": ai_response,
-                "update_notes": update_notes,
-                "content": notes_content  # Always include content so frontend can append it
-            })
-        else:
+        if not processor.client:
             return JSONResponse({
                 "response": "I'm sorry, AI processing is not available at the moment.",
-                "update_notes": False
+                "update_notes": False,
+                "notes_append": None,
             })
+        
+        if mode == "tutor":
+            # Tutor: conversational, can add to notes via NOTES_APPEND block; full context
+            system_prompt = """You are a patient, expert tutor. The user has a live notes document open and can talk to you continuously. They can ask questions, ask for more detail, or ask you to explain something—and you can update their notes to match the conversation.
+
+RULES:
+- Reply in a friendly, conversational way. Answer their questions directly.
+- When your answer should also appear in their live notes (e.g. a clarification, a new section, a worked example), wrap that part in this exact format so the app can append it to the document:
+  <!-- NOTES_APPEND -->
+  (markdown content to add to notes)
+  <!-- /NOTES_APPEND -->
+- Use NOTES_APPEND when you're adding explanations, details, or structure that belongs in the notes. Do not wrap casual chat or "does that help?" in NOTES_APPEND.
+- Keep markdown inside NOTES_APPEND clean (headings, lists, math with $...$)."""
+            system_with_notes = system_prompt + "\n\nCurrent notes (for context, user sees this in the live editor):\n" + (current_notes[:6000] if current_notes else "(No notes yet.)")
+            messages = [{"role": "system", "content": system_with_notes}]
+            # Last 20 turns to stay under context
+            for turn in conversation_history[-20:]:
+                r = turn.get("role")
+                c = (turn.get("content") or "").strip()
+                if r in ("user", "assistant") and c:
+                    messages.append({"role": r, "content": c})
+            messages.append({"role": "user", "content": message})
+            max_tokens = 1500
+            temperature = 0.6
+        else:
+            # Notetaking: simpler assistant; optional short history
+            system_prompt = """You are a helpful AI assistant for a note-taking application. Users can ask questions about their documents or request updates to their notes. Be concise and focus on educational content."""
+            context = (current_notes[:2000] if current_notes else "No existing notes yet.")
+            messages = [{"role": "system", "content": system_prompt}]
+            for turn in conversation_history[-6:]:
+                r = turn.get("role")
+                c = (turn.get("content") or "").strip()
+                if r in ("user", "assistant") and c:
+                    messages.append({"role": r, "content": c})
+            messages.append({"role": "user", "content": f"Current notes context:\n{context}\n\nUser message: {message}\n\nRespond helpfully. If they ask to update or add to notes, provide the new content in clear markdown."})
+            max_tokens = 1000
+            temperature = 0.7
+        
+        response = processor.client.chat.completions.create(
+            model=processor.model,
+            messages=messages,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+        ai_response = (response.choices[0].message.content or "").strip()
+        
+        # Parse NOTES_APPEND for tutor mode
+        notes_append = None
+        chat_response = ai_response
+        if mode == "tutor":
+            m = re.search(
+                r"<!--\s*NOTES_APPEND\s*-->\s*([\s\S]*?)\s*<!--\s*/NOTES_APPEND\s*-->",
+                ai_response,
+                re.IGNORECASE | re.DOTALL,
+            )
+            if m:
+                notes_append = m.group(1).strip()
+                chat_response = ai_response[: m.start()].strip() + "\n\n" + ai_response[m.end() :].strip()
+                chat_response = chat_response.strip()
+        
+        # Notetaking: legacy behavior—expose full response as content for appending if frontend wants
+        notes_content = notes_append if notes_append is not None else (ai_response if mode != "tutor" else None)
+        update_notes = notes_append is not None or (mode == "notetaking" and any(k in message.lower() for k in ["update", "add", "include", "insert", "modify", "change"]))
+        
+        return JSONResponse({
+            "response": chat_response,
+            "update_notes": update_notes,
+            "content": notes_content,
+            "notes_append": notes_append,
+        })
         
     except Exception as e:
         import traceback
