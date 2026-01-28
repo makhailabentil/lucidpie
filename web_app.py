@@ -3879,7 +3879,8 @@ async def stream_editor_generation(
                                 "content": (
                                     "You are an expert note-taker. Produce clean, well-structured STUDY NOTES in MARKDOWN. "
                                     "Use headings, subheadings, bullet lists, numbered lists, and short paragraphs. "
-                                    "For mathematical equations, use LaTeX syntax with $ for inline math and $$ for display math. "
+                                    "Math formulas: Use ONLY single $ as the delimiter. Output $(formula)$ for every equation; NEVER use $$. "
+                                    "Example: $x^2 + 3x$ or $\\frac{a}{b}$. Wrap the ENTIRE equation in one $...$ pair; never put $ inside the formula. "
                                     "When creating tables, ALWAYS fill out ALL columns and rows completely - never leave cells empty. "
                                     "Do NOT wrap output in triple-backtick code fences."
                                 )
@@ -3899,11 +3900,10 @@ REQUIREMENTS:
 - Start with a top-level title heading like: # {title}
 - Use ## / ### for structure, and bullet/numbered lists for details.
 - Use **bold** for key terms, and inline code for variable names or symbols where helpful.
-- For ALL mathematical equations, formulas, and expressions, you MUST use LaTeX syntax:
-  * Inline math (single line): $O_w = f_w / (1 - f_w)$
-  * Display math (centered, larger): $$\\theta_w(i-j) = \\frac{{O_{{wi}}}}{{O_{{jw}}}}$$
-  * Always wrap the ENTIRE equation in exactly one pair of $ or $$ - one opening and one closing. Never put a $ inside the equation {_latex_wrong_correct}.
-  * Write fractions as $\\frac{{numerator}}{{denominator}}$ with the whole expression inside one $...$ block.
+- For ALL mathematical equations, use ONLY single $ as the delimiter (never $$):
+  * Output every formula as $(formula)$ — e.g. $O_w = f_w / (1 - f_w)$ or $\\frac{{a}}{{b}}$.
+  * Wrap the ENTIRE equation in exactly one pair of $ ... $. Never put a $ inside the equation {_latex_wrong_correct}.
+  * The render environment uses only $ (single dollar sign); never output $$.
 - When creating tables, you MUST fill out ALL columns and rows completely:
   * Every cell must have a value - never leave cells empty.
   * If data is missing, use "N/A", "—", or "Not available" but always provide something.
@@ -3935,9 +3935,9 @@ REQUIREMENTS:
                             # We asked for Markdown, but models sometimes still wrap output in fences.
                             markdown_chunk = content_chunk.replace("```markdown", "").replace("```md", "").replace("```", "")
 
-                            # If stray LaTeX delimiters appear, strip the wrappers (keep the inner content).
+                            # Normalize math delimiters: render env uses only single $ (never $$)
                             markdown_chunk = markdown_chunk.replace("\\(", "").replace("\\)", "")
-                            markdown_chunk = markdown_chunk.replace("$$", "")
+                            markdown_chunk = markdown_chunk.replace("$$", "$")
 
                             accumulated_markdown += markdown_chunk
 
@@ -3978,7 +3978,7 @@ REQUIREMENTS:
             # Final cleanup of accumulated markdown (runs after success or API error)
             markdown_doc = accumulated_markdown
             markdown_doc = markdown_doc.replace("```markdown", "").replace("```md", "").replace("```", "")
-            markdown_doc = markdown_doc.replace("\\(", "").replace("\\)", "").replace("$$", "")
+            markdown_doc = markdown_doc.replace("\\(", "").replace("\\)", "").replace("$$", "$")
             markdown_doc = re.sub(r'\n{3,}', '\n\n', markdown_doc).strip()
 
             # If there are existing notes, append new notes to them
@@ -4224,7 +4224,7 @@ async def _process_document_background(user_id: str, session_id: str, file_path:
                         messages=[
                             {
                                 "role": "system",
-                                "content": "You are an expert at creating comprehensive study notes. Extract key information from documents and format it as clear, well-structured notes."
+                                "content": "You are an expert at creating comprehensive study notes. Extract key information from documents and format it as clear, well-structured notes. For math, use ONLY single $ as the delimiter: $(formula)$; never use $$."
                             },
                             {
                                 "role": "user",
@@ -4736,7 +4736,8 @@ RULES:
   (markdown content to add to notes)
   <!-- /NOTES_APPEND -->
 - Use NOTES_APPEND when you're adding explanations, details, or structure that belongs in the notes. Do not wrap casual chat or "does that help?" in NOTES_APPEND.
-- Keep markdown inside NOTES_APPEND clean (headings, lists, math with $...$)."""
+- Keep markdown inside NOTES_APPEND clean (headings, lists, math).
+- Math: Use ONLY single $ as the delimiter. Output $(formula)$ for every equation; never use $$. Example: $x^2 + 3x$."""
             system_with_notes = system_prompt + "\n\nCurrent notes (for context, user sees this in the live editor):\n" + (current_notes[:6000] if current_notes else "(No notes yet.)")
             messages = [{"role": "system", "content": system_with_notes}]
             # Last 20 turns to stay under context
@@ -4750,7 +4751,8 @@ RULES:
             temperature = 0.6
         else:
             # Notetaking: simpler assistant; optional short history
-            system_prompt = """You are a helpful AI assistant for a note-taking application. Users can ask questions about their documents or request updates to their notes. Be concise and focus on educational content."""
+            system_prompt = """You are a helpful AI assistant for a note-taking application. Users can ask questions about their documents or request updates to their notes. Be concise and focus on educational content.
+Math: Use ONLY single $ as the delimiter for formulas — $(formula)$; never use $$. Example: $x^2 + 3x$."""
             context = (current_notes[:2000] if current_notes else "No existing notes yet.")
             messages = [{"role": "system", "content": system_prompt}]
             for turn in conversation_history[-6:]:
@@ -6917,8 +6919,8 @@ async def start_tutor_lecture(
                     "content": (
                         "You are an expert tutor. Produce clear, concise STUDY NOTES in Markdown. "
                         "Use headings, bullets, short paragraphs. Include brief explanations and examples. "
-                        "Use LaTeX math notation inside $...$ or $$...$$ when equations are needed, "
-                        "but DO NOT output full LaTeX documents."
+                        "Use ONLY single $ for math: $(formula)$; never use $$. Example: $x^2 + 3x$. "
+                        "Do NOT output full LaTeX documents."
                     ),
                 },
                 {
