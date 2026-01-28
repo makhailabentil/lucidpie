@@ -3787,10 +3787,12 @@ REQUIREMENTS:
 
 async def _process_document_background(user_id: str, session_id: str, file_path: Path, file_name: str):
     """Background task to process document and update notes - fully async to avoid blocking."""
+    print(f"[BACKGROUND TASK] Starting _process_document_background for {file_name} (session: {session_id})")
     loop = asyncio.get_event_loop()
     
     try:
         # Update status: Starting
+        print(f"[BACKGROUND TASK] Updating status to 'Reading {file_name}...'")
         await loop.run_in_executor(
             None,
             update_generation,
@@ -3802,7 +3804,7 @@ async def _process_document_background(user_id: str, session_id: str, file_path:
         from lucidpie.openai_processor import OpenAIProcessor
         processor = OpenAIProcessor()
         
-        print(f"[DEBUG] Background: Starting file parsing for {file_name}...")
+        print(f"[BACKGROUND TASK] Starting file parsing for {file_name}...")
         
         # Update status: Parsing
         await loop.run_in_executor(
@@ -4048,6 +4050,7 @@ async def process_document(
         # Start background processing using task queue
         task_queue = get_task_queue()
         task_id = f"{user_id}_{session_id}_{file.filename}"
+        print(f"[DEBUG] Adding background task: {task_id}")
         await task_queue.add_task(
             task_id,
             _process_document_background,
@@ -4056,6 +4059,7 @@ async def process_document(
             file_path,
             file.filename
         )
+        print(f"[DEBUG] Background task added to queue for {file.filename}")
         
         # Return immediately - frontend will start streaming generation
         return JSONResponse({

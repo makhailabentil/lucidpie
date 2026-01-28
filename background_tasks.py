@@ -44,11 +44,13 @@ class BackgroundTaskQueue:
             **kwargs: Keyword arguments for the coroutine
         """
         if task_id in self.running_tasks:
+            print(f"[TASK QUEUE] Task {task_id} already running, skipping")
             logger.warning(f"Task {task_id} already running, skipping")
             return
             
         # Add to queue
         self.pending_queue.append((task_id, coro, args, kwargs))
+        print(f"[TASK QUEUE] Task {task_id} added to queue (queue size: {len(self.pending_queue)}, running: {len(self.running_tasks)})")
         logger.info(f"Task {task_id} added to queue (queue size: {len(self.pending_queue)})")
         
         # Start processing if not at capacity
@@ -56,8 +58,11 @@ class BackgroundTaskQueue:
     
     async def _process_queue(self):
         """Process pending tasks from the queue."""
+        print(f"[TASK QUEUE] _process_queue called (pending: {len(self.pending_queue)}, running: {len(self.running_tasks)})")
         while self.pending_queue and len(self.running_tasks) < self.max_concurrent:
             task_id, coro, args, kwargs = self.pending_queue.popleft()
+            
+            print(f"[TASK QUEUE] Starting task {task_id}...")
             
             # Acquire semaphore
             await self.semaphore.acquire()
@@ -66,6 +71,7 @@ class BackgroundTaskQueue:
             task = asyncio.create_task(self._execute_task(task_id, coro, args, kwargs))
             self.running_tasks[task_id] = task
             
+            print(f"[TASK QUEUE] Started task {task_id} ({len(self.running_tasks)}/{self.max_concurrent} running)")
             logger.info(f"Started task {task_id} ({len(self.running_tasks)}/{self.max_concurrent} running)")
     
     async def _execute_task(
@@ -76,17 +82,24 @@ class BackgroundTaskQueue:
         kwargs: dict
     ):
         """Execute a single task."""
+        print(f"[TASK QUEUE] _execute_task starting for {task_id}")
         try:
             start_time = datetime.now()
+            print(f"[TASK QUEUE] Calling coroutine {coro.__name__} with args={args}, kwargs={kwargs}")
             await coro(*args, **kwargs)
             duration = (datetime.now() - start_time).total_seconds()
+            print(f"[TASK QUEUE] Task {task_id} completed in {duration:.2f}s")
             logger.info(f"Task {task_id} completed in {duration:.2f}s")
         except Exception as e:
+            print(f"[TASK QUEUE] Task {task_id} failed: {e}")
+            import traceback
+            print(f"[TASK QUEUE] Traceback:\n{traceback.format_exc()}")
             logger.error(f"Task {task_id} failed: {e}", exc_info=True)
         finally:
             # Release semaphore and remove from running tasks
             self.semaphore.release()
             self.running_tasks.pop(task_id, None)
+            print(f"[TASK QUEUE] Task {task_id} cleaned up (running: {len(self.running_tasks)})")
             
             # Process next task in queue
             if self.pending_queue:
