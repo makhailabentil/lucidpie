@@ -970,16 +970,16 @@
             50% { opacity: 0.7; }
         }
         
-        /* Editor toolbar – Overleaf/Word-style ribbon */
+        /* Editor toolbar – Word/Overleaf-style ribbon */
         .editor-toolbar {
-            padding: 0.4rem 1.25rem;
-            border-bottom: 1px solid #e5e7eb;
-            background: #f8f9fa;
+            padding: 0.5rem 1.25rem;
+            border-bottom: 1px solid #e0e0e0;
+            background: #fafafa;
             display: flex;
             align-items: center;
             flex-wrap: wrap;
             gap: 0;
-            min-height: 40px;
+            min-height: 44px;
             font-family: 'Lato', sans-serif;
         }
         
@@ -987,9 +987,13 @@
             display: flex;
             align-items: center;
             gap: 0;
-            padding: 0 0.5rem;
-            border-right: 1px solid #e5e7eb;
+            padding: 0 0.75rem;
+            border-right: 1px solid #e0e0e0;
             margin-right: 0;
+        }
+        
+        .toolbar-group:first-child {
+            padding-left: 0;
         }
         
         .toolbar-group:nth-last-child(2) {
@@ -1006,21 +1010,26 @@
             font-weight: 600;
             color: #374151;
             transition: background 0.15s ease, color 0.15s ease;
-            width: 36px;
+            min-width: 36px;
             height: 36px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
         }
         
+        .toolbar-btn strong, .toolbar-btn em, .toolbar-btn s {
+            font-size: inherit;
+            font-weight: 700;
+        }
+        
         .toolbar-btn:hover {
-            background: #e5e7eb;
-            color: #000000;
+            background: #e8e8e8;
+            color: #111;
         }
         
         .toolbar-btn.active {
-            background: #e5e7eb;
-            color: #000000;
+            background: #e0e0e0;
+            color: #111;
         }
         
         .toolbar-btn.tutor-mode {
@@ -1030,6 +1039,18 @@
         
         .toolbar-btn.tutor-mode:hover {
             background: #333333;
+        }
+        
+        .toolbar-btn-mono {
+            font-family: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, monospace;
+            font-size: 1rem;
+        }
+        
+        .toolbar-btn-label {
+            min-width: auto;
+            padding: 0 0.5rem;
+            font-weight: 500;
+            font-size: 0.8125rem;
         }
         
         .editor-content-wrapper {
@@ -1415,7 +1436,7 @@
                 <div class="chat-panel">
                     <div class="conversation-list-header">
                         <button type="button" class="btn-new-chat" id="btnNewChat" onclick="startNewChat()" title="Start a new conversation">+ New chat</button>
-                    </div>
+                        </div>
                     <div class="conversation-list" id="conversationList"></div>
                     <div class="chat-messages empty" id="chatMessages">
                         <!-- Document Viewer -->
@@ -1470,11 +1491,11 @@
                     <div class="mode-switcher" role="group" aria-label="Notes or Tutor mode">
                         <button type="button" class="mode-switcher-btn active" id="modeNotetakingBtn" onclick="setAppMode('notetaking')" title="Notes – generate and edit notes">Notes</button>
                         <button type="button" class="mode-switcher-btn" id="modeTutorBtn" onclick="setAppMode('tutor')" title="Tutor – AI speaks as it writes, chat and mic">Tutor</button>
-                    </div>
+            </div>
                     <div class="status-badge ready" id="statusBadge">
                         <span class="status-dot ready" id="statusDot"></span>
                         <span id="statusText">Ready</span>
-                    </div>
+            </div>
                     <button class="action-btn" id="cancelBtn" onclick="cancelGeneration()" style="display: none;">
                         <span>Cancel</span>
                     </button>
@@ -1485,19 +1506,25 @@
             </div>
             
             <div class="editor-toolbar">
-                <div class="toolbar-group">
-                    <button class="toolbar-btn" onclick="formatText('bold')" title="Bold">B</button>
-                    <button class="toolbar-btn" onclick="formatText('italic')" title="Italic">I</button>
+                <div class="toolbar-group" data-label="Text">
+                    <button class="toolbar-btn" onclick="formatText('bold')" title="Bold (Ctrl+B)"><strong>B</strong></button>
+                    <button class="toolbar-btn" onclick="formatText('italic')" title="Italic (Ctrl+I)"><em>I</em></button>
                     <button class="toolbar-btn" onclick="formatText('underline')" title="Underline">U</button>
+                    <button class="toolbar-btn" onclick="formatText('strikethrough')" title="Strikethrough"><s>S</s></button>
                 </div>
-                <div class="toolbar-group">
+                <div class="toolbar-group" data-label="Paragraph">
                     <button class="toolbar-btn" onclick="insertHeading(1)" title="Heading 1">H1</button>
                     <button class="toolbar-btn" onclick="insertHeading(2)" title="Heading 2">H2</button>
                     <button class="toolbar-btn" onclick="insertHeading(3)" title="Heading 3">H3</button>
                 </div>
-                <div class="toolbar-group">
-                    <button class="toolbar-btn" onclick="insertList('bullet')" title="Bullet List">•</button>
-                    <button class="toolbar-btn" onclick="insertList('ordered')" title="Numbered List">1.</button>
+                <div class="toolbar-group" data-label="Lists">
+                    <button class="toolbar-btn" onclick="insertList('bullet')" title="Bullet list">•</button>
+                    <button class="toolbar-btn" onclick="insertList('ordered')" title="Numbered list">1.</button>
+                </div>
+                <div class="toolbar-group" data-label="Insert">
+                    <button class="toolbar-btn" onclick="insertBlockquote()" title="Blockquote">“</button>
+                    <button class="toolbar-btn toolbar-btn-mono" onclick="insertCode()" title="Inline code">`</button>
+                    <button class="toolbar-btn toolbar-btn-label" onclick="insertLink()" title="Insert link">Link</button>
                 </div>
                 <div class="processing-indicator" id="processingIndicator">
                     <div class="spinner"></div>
@@ -2633,7 +2660,7 @@
                 console.log('[UPLOAD] Sending process-document request now');
                 addDebugLog('[UPLOAD] fetch() called', 'info');
                 const response = await fetch(processDocumentUrl, {
-                    method: 'POST',
+                method: 'POST',
                     headers: {
                         'Authorization': `Bearer ${token}`
                     },
@@ -3584,12 +3611,14 @@
             });
         }
         
-        // Toolbar functions
+        // Toolbar functions (insert at end of content; selection-based formatting would need contenteditable)
         function formatText(format) {
-            // For markdown preview, we can't directly format selected text
-            // This would require a contenteditable div or textarea
-            console.log('Format text:', format);
-            // TODO: Implement text formatting for markdown editor
+            const wrappers = { bold: '**', italic: '_', underline: '__', strikethrough: '~~' };
+            const wrap = wrappers[format];
+            if (wrap) {
+                markdownContent += (markdownContent && !markdownContent.endsWith('\n') ? '\n' : '') + wrap + wrap;
+                updateMarkdownPreview();
+            }
         }
         
         function insertHeading(level) {
@@ -3601,6 +3630,21 @@
         function insertList(type) {
             const listItem = type === 'bullet' ? '- ' : '1. ';
             markdownContent += '\n' + listItem;
+            updateMarkdownPreview();
+        }
+        
+        function insertBlockquote() {
+            markdownContent += '\n\n> ';
+            updateMarkdownPreview();
+        }
+        
+        function insertCode() {
+            markdownContent += '`';
+            updateMarkdownPreview();
+        }
+        
+        function insertLink() {
+            markdownContent += '\n[link text](url)';
             updateMarkdownPreview();
         }
         
