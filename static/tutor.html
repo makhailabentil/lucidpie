@@ -933,9 +933,9 @@
             transition: box-shadow 0.25s ease;
         }
         
-        .status-badge.ready { box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.4); }
-        .status-badge.cancelled { box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.4); }
-        .status-badge.generating { box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.4); }
+        .status-badge.ready,
+        .status-badge.cancelled,
+        .status-badge.generating { box-shadow: none; }
         
         .status-dot {
             width: 8px;
