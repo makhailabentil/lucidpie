@@ -3667,86 +3667,122 @@ async def stream_editor_generation(
             
             print(f"[STREAM] Step 3 SUCCESS: Resolved {len(absolute_file_paths)} file path(s)")
             
-            # Parse files in parallel using executor to avoid blocking
-            print(f"[STREAM] Step 4: Parsing {len(absolute_file_paths)} file(s)...")
-            yield f"data: {json.dumps({'type': 'status', 'message': f'Parsing {len(absolute_file_paths)} file(s)...'})}\n\n"
-            import concurrent.futures
+            # Use cached parsed content from background task when available to start notes sooner
             parsed_contents = []
             parse_errors = []
+            current_generation = await stream_loop.run_in_executor(
+                None,
+                get_generation_by_session_id,
+                user_id,
+                session_id
+            )
+            cached_list = (current_generation or {}).get("parsed_content") or []
+            # Give background task a moment to write cache (it parses right after upload)
+            if not cached_list and absolute_file_paths:
+                for _ in range(3):
+                    await asyncio.sleep(1.0)
+                    current_generation = await stream_loop.run_in_executor(
+                        None,
+                        get_generation_by_session_id,
+                        user_id,
+                        session_id
+                    )
+                    cached_list = (current_generation or {}).get("parsed_content") or []
+                    if cached_list:
+                        break
+            cached_by_name = {e.get("file_name"): e for e in cached_list if e.get("file_name")}
+            file_names_needed = [Path(fp).name for fp in absolute_file_paths]
+            if file_names_needed and all(n in cached_by_name for n in file_names_needed):
+                for fp in absolute_file_paths:
+                    name = Path(fp).name
+                    e = cached_by_name[name]
+                    parsed_contents.append({
+                        "text": e.get("text", ""),
+                        "sections": e.get("sections", []),
+                        "metadata": {"file_name": name}
+                    })
+                print(f"[STREAM] Using cached parsed content for {len(parsed_contents)} file(s) (skip re-parse)")
+                yield f"data: {json.dumps({'type': 'status', 'message': f'Using cached content for {len(parsed_contents)} file(s). Starting AI...'})}\n\n"
             
-            def parse_single_file(file_path):
-                """Parse a single file (runs in thread pool)."""
-                file_name = Path(file_path).name
-                try:
-                    print(f"[STREAM] Parsing file: {file_name} ({file_path})")
-                    parsed = processor.parse_file(file_path)
-                    
-                    text_len = len(parsed.get('text', ''))
-                    sections_count = len(parsed.get('sections', []))
-                    
-                    print(f"[STREAM] Parsed {file_name}: text_length={text_len}, sections={sections_count}")
-                    
-                    if parsed.get('text') or parsed.get('sections'):
-                        return (parsed, file_name, None)
-                    else:
-                        error_msg = f"No content extracted from {file_name} (text_length={text_len}, sections={sections_count})"
-                        print(f"[STREAM ERROR] {error_msg}")
-                        return (None, file_name, error_msg)
-                except Exception as e:
-                    error_msg = f"Error parsing {file_name}: {str(e)}"
-                    print(f"[STREAM ERROR] {error_msg}")
-                    import traceback
-                    traceback.print_exc()
-                    return (None, file_name, error_msg)
-            
-            # Use thread pool executor for I/O-bound file parsing
-            print(f"[STREAM] Starting parallel parsing with ThreadPoolExecutor...")
-            with concurrent.futures.ThreadPoolExecutor(max_workers=min(len(absolute_file_paths), 5)) as executor:
-                futures = [stream_loop.run_in_executor(executor, parse_single_file, fp) for fp in absolute_file_paths]
-                completed = 0
+            if not parsed_contents:
+                # Parse files in parallel using executor to avoid blocking
+                print(f"[STREAM] Step 4: Parsing {len(absolute_file_paths)} file(s)...")
+                yield f"data: {json.dumps({'type': 'status', 'message': f'Parsing {len(absolute_file_paths)} file(s)...'})}\n\n"
+                import concurrent.futures
                 
-                for future in asyncio.as_completed(futures):
+                def parse_single_file(file_path):
+                    """Parse a single file (runs in thread pool)."""
+                    file_name = Path(file_path).name
                     try:
-                        result = await future
-                        completed += 1
+                        print(f"[STREAM] Parsing file: {file_name} ({file_path})")
+                        parsed = processor.parse_file(file_path)
                         
-                        if result:
-                            parsed, file_name, error = result
-                            if parsed and not error:
-                                parsed_contents.append(parsed)
-                                print(f"[STREAM] Successfully parsed {file_name} ({completed}/{len(absolute_file_paths)})")
-                                yield f"data: {json.dumps({'type': 'status', 'message': f'Parsed {file_name} ({completed}/{len(absolute_file_paths)})...'})}\n\n"
-                            else:
-                                if error:
-                                    parse_errors.append(error)
-                                    detailed_errors.append(error)
-                                    print(f"[STREAM ERROR] Parse failed for {file_name}: {error}")
-                        elif isinstance(result, Exception):
-                            error_msg = f"Exception parsing file: {result}"
+                        text_len = len(parsed.get('text', ''))
+                        sections_count = len(parsed.get('sections', []))
+                        
+                        print(f"[STREAM] Parsed {file_name}: text_length={text_len}, sections={sections_count}")
+                        
+                        if parsed.get('text') or parsed.get('sections'):
+                            return (parsed, file_name, None)
+                        else:
+                            error_msg = f"No content extracted from {file_name} (text_length={text_len}, sections={sections_count})"
+                            print(f"[STREAM ERROR] {error_msg}")
+                            return (None, file_name, error_msg)
+                    except Exception as e:
+                        error_msg = f"Error parsing {file_name}: {str(e)}"
+                        print(f"[STREAM ERROR] {error_msg}")
+                        import traceback
+                        traceback.print_exc()
+                        return (None, file_name, error_msg)
+                
+                # Use thread pool executor for I/O-bound file parsing
+                print(f"[STREAM] Starting parallel parsing with ThreadPoolExecutor...")
+                with concurrent.futures.ThreadPoolExecutor(max_workers=min(len(absolute_file_paths), 5)) as executor:
+                    futures = [stream_loop.run_in_executor(executor, parse_single_file, fp) for fp in absolute_file_paths]
+                    completed = 0
+                    
+                    for future in asyncio.as_completed(futures):
+                        try:
+                            result = await future
+                            completed += 1
+                            
+                            if result:
+                                parsed, file_name, error = result
+                                if parsed and not error:
+                                    parsed_contents.append(parsed)
+                                    print(f"[STREAM] Successfully parsed {file_name} ({completed}/{len(absolute_file_paths)})")
+                                    yield f"data: {json.dumps({'type': 'status', 'message': f'Parsed {file_name} ({completed}/{len(absolute_file_paths)})...'})}\n\n"
+                                else:
+                                    if error:
+                                        parse_errors.append(error)
+                                        detailed_errors.append(error)
+                                        print(f"[STREAM ERROR] Parse failed for {file_name}: {error}")
+                            elif isinstance(result, Exception):
+                                error_msg = f"Exception parsing file: {result}"
+                                parse_errors.append(error_msg)
+                                detailed_errors.append(error_msg)
+                                print(f"[STREAM ERROR] {error_msg}")
+                                import traceback
+                                traceback.print_exc()
+                        except Exception as e:
+                            error_msg = f"Exception awaiting parse future: {str(e)}"
                             parse_errors.append(error_msg)
                             detailed_errors.append(error_msg)
                             print(f"[STREAM ERROR] {error_msg}")
                             import traceback
                             traceback.print_exc()
-                    except Exception as e:
-                        error_msg = f"Exception awaiting parse future: {str(e)}"
-                        parse_errors.append(error_msg)
-                        detailed_errors.append(error_msg)
-                        print(f"[STREAM ERROR] {error_msg}")
-                        import traceback
-                        traceback.print_exc()
-            
-            print(f"[STREAM] Step 4 COMPLETE: Parsed {len(parsed_contents)}/{len(absolute_file_paths)} files successfully")
-            
-            if not parsed_contents:
-                error_msg = f"No content extracted from any files. Parse errors: {parse_errors}"
-                detailed_errors.append(error_msg)
-                print(f"[STREAM ERROR] {error_msg}")
-                yield f"data: {json.dumps({'type': 'error', 'message': 'No content extracted from files. Please ensure files are valid and readable.', 'details': detailed_errors})}\n\n"
-                return
-            
-            if parse_errors:
-                yield f"data: {json.dumps({'type': 'status', 'message': f'Warning: Some files had errors: {len(parse_errors)} file(s) failed to parse completely.'})}\n\n"
+                
+                print(f"[STREAM] Step 4 COMPLETE: Parsed {len(parsed_contents)}/{len(absolute_file_paths)} files successfully")
+                
+                if not parsed_contents:
+                    error_msg = f"No content extracted from any files. Parse errors: {parse_errors}"
+                    detailed_errors.append(error_msg)
+                    print(f"[STREAM ERROR] {error_msg}")
+                    yield f"data: {json.dumps({'type': 'error', 'message': 'No content extracted from files. Please ensure files are valid and readable.', 'details': detailed_errors})}\n\n"
+                    return
+                
+                if parse_errors:
+                    yield f"data: {json.dumps({'type': 'status', 'message': f'Warning: Some files had errors: {len(parse_errors)} file(s) failed to parse completely.'})}\n\n"
             
             yield f"data: {json.dumps({'type': 'status', 'message': 'Analyzing content... Thinking about key concepts...'})}\n\n"
             
@@ -4120,6 +4156,19 @@ async def _process_document_background(user_id: str, session_id: str, file_path:
                 {"processing_status": f"Error: Could not extract content from {file_name}"}
             )
             return
+        
+        # Cache parsed content so the stream can skip re-parsing and start notes sooner (atomic append)
+        try:
+            await loop.run_in_executor(
+                None,
+                update_generation,
+                user_id,
+                session_id,
+                {"_append_parsed_content": {"file_name": file_name, "text": extracted_text, "sections": sections}}
+            )
+            print(f"[BACKGROUND TASK] Cached parsed content for stream")
+        except Exception as e:
+            print(f"[BACKGROUND TASK] Failed to cache parsed content: {e}")
         
         # Update status: Analyzing
         print(f"[BACKGROUND TASK] Step 3: Analyzing content...")

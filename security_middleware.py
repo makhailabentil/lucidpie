@@ -53,6 +53,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-Frame-Options"] = "SAMEORIGIN"
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        # speaker=() was removed: deprecated/unrecognized in current Permissions Policy spec
         response.headers["Permissions-Policy"] = (
             "geolocation=(), "
             "microphone=(), "
@@ -60,8 +61,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "payment=(), "
             "usb=(), "
             "magnetometer=(), "
-            "gyroscope=(), "
-            "speaker=()"
+            "gyroscope=()"
         )
         response.headers["X-Permitted-Cross-Domain-Policies"] = "none"
         

@@ -232,8 +232,14 @@ def update_generation(user_id: str, session_id: str, updates: Dict) -> bool:
         user_generations = generations[user_id]
         for i, gen in enumerate(user_generations):
             if gen.get("session_id") == session_id:
+                # Atomic append for parsed_content (avoids race when multiple background tasks run)
+                updates_copy = dict(updates)
+                append_entry = updates_copy.pop("_append_parsed_content", None)
+                if append_entry is not None:
+                    current = user_generations[i].get("parsed_content") or []
+                    user_generations[i]["parsed_content"] = current + [append_entry]
                 # Update the generation
-                user_generations[i].update(updates)
+                user_generations[i].update(updates_copy)
                 user_generations[i]["updated_at"] = datetime.utcnow().isoformat()
                 save_generations(generations, caller_holds_lock=True)
                 return True
