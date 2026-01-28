@@ -14,18 +14,18 @@
     <meta name="keywords" content="AI tutor, AI notetaker, AI study notes, AI notes, LucidNotes, AI study assistant, AI note generator, study notes AI, AI-powered notes, intelligent notetaking, AI study tool, automated notes, AI learning assistant, interactive AI tutor">
     <meta name="author" content="LucidPie">
     <meta name="robots" content="index, follow">
-    <link rel="canonical" href="https://lucidpie.com/generate">
+    <link rel="canonical" href="https://lucidpie.com/lucidnotes">
     
     <!-- Open Graph / Facebook -->
     <meta property="og:type" content="website">
-    <meta property="og:url" content="https://lucidpie.com/generate">
+    <meta property="og:url" content="https://lucidpie.com/lucidnotes">
     <meta property="og:title" content="LucidNotes - AI Tutor & AI Notetaker | Generate AI Study Notes">
     <meta property="og:description" content="Generate comprehensive AI study notes from your documents. Interactive AI tutor with voice input and real-time note generation.">
     <meta property="og:image" content="https://lucidpie.com/static/favicon.png">
     
     <!-- Twitter -->
     <meta property="twitter:card" content="summary_large_image">
-    <meta property="twitter:url" content="https://lucidpie.com/generate">
+    <meta property="twitter:url" content="https://lucidpie.com/lucidnotes">
     <meta property="twitter:title" content="LucidNotes - AI Tutor & AI Notetaker">
     <meta property="twitter:description" content="Generate comprehensive AI study notes from your documents. Interactive AI tutor with voice input.">
     <meta property="twitter:image" content="https://lucidpie.com/static/favicon.png">
@@ -40,7 +40,7 @@
       "@context": "https://schema.org",
       "@type": "WebApplication",
       "name": "LucidNotes",
-      "url": "https://lucidpie.com/generate",
+      "url": "https://lucidpie.com/lucidnotes",
       "applicationCategory": "EducationalApplication",
       "operatingSystem": "Web",
       "description": "AI tutor and AI notetaker that generates comprehensive study notes from documents. Upload PDFs, DOCX, PPTX and get AI-powered notes instantly.",
@@ -2717,14 +2717,38 @@
                 eventSource = null;
                 window.eventSource = null;
             }
+            // Hide cancel button when streaming stops
+            const cancelBtn = document.getElementById('cancelBtn');
+            if (cancelBtn) {
+                cancelBtn.style.display = 'none';
+            }
         }
         
-        function cancelGeneration() {
-            if (confirm('Stop generating notes? This will cancel the current operation.')) {
-                stopStreaming();
-                updateStatus('idle', 'Cancelled');
-                addChatMessage('AI', 'Generation cancelled by user.');
+        async function cancelGeneration() {
+            // Frontend + backend cancel: always let the user escape
+            if (!confirm('Stop generating notes? This will cancel the current operation.')) {
+                return;
             }
+            
+            // Best-effort backend cancel so background tasks for this session can stop
+            try {
+                const token = localStorage.getItem('token');
+                if (token && sessionId) {
+                    await fetch(`/api/editor/cancel/${sessionId}`, {
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${token}`
+                        }
+                    });
+                }
+            } catch (e) {
+                console.error('[CANCEL DEBUG] Error calling cancel API:', e);
+            }
+            
+            // Always stop streaming and reset UI locally
+            stopStreaming();
+            updateStatus('idle', 'Cancelled');
+            addChatMessage('AI', 'Generation cancelled by user.');
         }
         
         // Stream markdown content with typing effect
@@ -2794,6 +2818,11 @@
             isGenerating = true;
             window.isStreaming = true;
             window.isGenerating = true;
+            // Show cancel button while generation is active
+            const cancelBtn = document.getElementById('cancelBtn');
+            if (cancelBtn) {
+                cancelBtn.style.display = 'inline-flex';
+            }
             // Don't reset markdownContent - append to existing content instead
             // Only reset if this is the first file (markdownContent is empty)
             if (!markdownContent || markdownContent.trim() === '') {
@@ -2907,7 +2936,7 @@
             const token = localStorage.getItem('token');
             if (!token) {
                 alert('Please login to save notes');
-                window.location.href = '/login?return=' + encodeURIComponent('/editor');
+                window.location.href = '/login?return=' + encodeURIComponent('/lucidnotes');
                 return;
             }
             

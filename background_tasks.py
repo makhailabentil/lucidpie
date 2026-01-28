@@ -100,6 +100,42 @@ class BackgroundTaskQueue:
             "max_concurrent": self.max_concurrent
         }
 
+    def cancel_tasks_for_session(self, user_id: str, session_id: str) -> int:
+        """
+        Best-effort cancellation for all tasks associated with a given session.
+        
+        This will:
+        - Cancel any running asyncio.Tasks whose task_id starts with the user/session prefix
+        - Remove any pending tasks in the queue for that user/session
+        
+        Returns:
+            The total number of tasks (running + pending) that were marked for cancellation.
+        """
+        prefix = f"{user_id}_{session_id}_"
+        cancelled = 0
+
+        # Cancel running tasks
+        for task_id, task in list(self.running_tasks.items()):
+            if task_id.startswith(prefix):
+                if not task.done():
+                    logger.info(f"Cancel requested for running task {task_id}")
+                    task.cancel()
+                    cancelled += 1
+
+        # Filter out pending tasks for this session
+        if self.pending_queue:
+            new_queue: deque = deque()
+            for task_id, coro, args, kwargs in self.pending_queue:
+                if task_id.startswith(prefix):
+                    logger.info(f"Removing pending task {task_id} from queue due to cancel request")
+                    cancelled += 1
+                    continue
+                new_queue.append((task_id, coro, args, kwargs))
+            self.pending_queue = new_queue
+
+        logger.info(f"Cancel request for session {session_id} (user {user_id}) affected {cancelled} task(s)")
+        return cancelled
+
 # Global task queue instance
 _task_queue: Optional[BackgroundTaskQueue] = None
 

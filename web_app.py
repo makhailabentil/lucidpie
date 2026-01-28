@@ -440,9 +440,9 @@ async def terms_page():
         }
     )
 
-@app.get("/generate")
-async def generate_page():
-    """Serve the LucidNotes page (formerly tutor page)."""
+@app.get("/lucidnotes")
+async def lucidnotes_page():
+    """Serve the LucidNotes page (main study UI, formerly tutor page)."""
     html_path = _static_dir / "tutor.html"
     if html_path.exists():
         html_content = html_path.read_text(encoding="utf-8")
@@ -456,6 +456,15 @@ async def generate_page():
             "Expires": "0"
         }
     )
+
+
+@app.get("/generate")
+async def generate_page():
+    """
+    Legacy route for LucidNotes.
+    Keep for backwards compatibility but redirect to /lucidnotes so there is a single canonical entrypoint.
+    """
+    return RedirectResponse(url="/lucidnotes", status_code=307)
 
 @app.get("/draft")
 async def draft_page():
@@ -4421,7 +4430,67 @@ async def get_processing_status(
     session_id: str,
     authorization: Optional[str] = Header(None)
 ):
-    """Get current processing status for a session."""
+    """Get current processing status for a session. Optimized for frequent polling."""
+    import time
+    start_time = time.time()
+    
+    print(f"[STATUS API DEBUG] Request received: session_id={session_id}")
+    
+    if not authorization or not authorization.startswith("Bearer "):
+        print(f"[STATUS API DEBUG] No authorization header")
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        print(f"[STATUS API DEBUG] Invalid token")
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    print(f"[STATUS API DEBUG] Authenticated user: {user_id}")
+    
+    try:
+        # Get generation - this should be fast
+        gen_start = time.time()
+        generation = get_generation_by_session_id(user_id, session_id)
+        gen_time = time.time() - gen_start
+        print(f"[STATUS API DEBUG] Database query took {gen_time:.3f}s")
+        
+        if not generation:
+            print(f"[STATUS API DEBUG] Session not found: {session_id}")
+            raise HTTPException(status_code=404, detail="Session not found")
+        
+        processing_status = generation.get("processing_status")
+        total_time = time.time() - start_time
+        print(f"[STATUS API DEBUG] Returning status (took {total_time:.3f}s): {processing_status}")
+        
+        return JSONResponse({
+            "status": processing_status,
+            "has_status": processing_status is not None
+        })
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        total_time = time.time() - start_time
+        print(f"[STATUS API DEBUG] Error after {total_time:.3f}s: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
+
+
+@app.post("/api/editor/cancel/{session_id}")
+async def cancel_editor_processing(
+    session_id: str,
+    authorization: Optional[str] = Header(None)
+):
+    """
+    Cancel any active/background processing for a given editor session.
+    
+    This is best-effort:
+    - Clears processing_status on the generation so the UI stops polling
+    - Asks the BackgroundTaskQueue to cancel any running/pending tasks for this session
+    """
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Authentication required")
     
@@ -4437,20 +4506,30 @@ async def get_processing_status(
         if not generation:
             raise HTTPException(status_code=404, detail="Session not found")
         
-        processing_status = generation.get("processing_status")
-        return JSONResponse({
-            "status": processing_status,
-            "has_status": processing_status is not None
-        })
+        # Clear processing status and mark as cancelled
+        updates = {
+            "processing_status": None,
+            "cancelled": True,
+            "cancelled_at": datetime.utcnow().isoformat()
+        }
+        update_generation(user_id, session_id, updates)
         
+        # Best-effort cancel of background tasks for this session
+        from lucidpie.background_tasks import get_task_queue
+        task_queue = get_task_queue()
+        cancelled_count = task_queue.cancel_tasks_for_session(user_id, session_id)
+        
+        return JSONResponse({
+            "status": "cancelled",
+            "cancelled_tasks": cancelled_count
+        })
     except HTTPException:
         raise
     except Exception as e:
         import traceback
-        print(f"Error getting processing status: {str(e)}")
+        print(f"Error cancelling processing for session {session_id}: {str(e)}")
         print(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
-
 
 @app.get("/api/editor/sessions")
 async def list_editor_sessions(
