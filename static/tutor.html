@@ -1444,6 +1444,9 @@
         let isGenerating = false;
         let uploadedFiles = [];
         let eventSource = null;
+        // Upload queue to ensure we reuse a single session_id across multi-file drops
+        let uploadQueue = [];
+        let isUploading = false;
         
         // Tutor Mode state
         let tutorModeEnabled = false;
@@ -1924,18 +1927,55 @@
                 return;
             }
             
+            // Add files to UI + queue, but process sequentially so the first upload establishes sessionId
+            const newFiles = [];
             files.forEach(file => {
-                // Check if file already exists
                 const exists = uploadedFiles.find(f => f.name === file.name && f.size === file.size);
-                if (!exists) {
-                    console.log('Adding file:', file.name, file.size);
-                    uploadedFiles.push(file);
-                    addDocumentToList(file);
-                    processDocument(file);
-                } else {
+                if (exists) {
                     console.log('File already exists:', file.name);
+                    return;
                 }
+                console.log('Adding file:', file.name, file.size);
+                uploadedFiles.push(file);
+                addDocumentToList(file);
+                newFiles.push(file);
             });
+
+            if (newFiles.length > 0) {
+                enqueueUploads(newFiles);
+            }
+        }
+
+        function enqueueUploads(files) {
+            uploadQueue.push(...files);
+            addDebugLog(`[UPLOAD] Enqueued ${files.length} file(s). Queue size=${uploadQueue.length}`, 'info');
+            if (!isUploading) {
+                processUploadQueue();
+            }
+        }
+
+        async function processUploadQueue() {
+            if (isUploading) return;
+            isUploading = true;
+
+            try {
+                while (uploadQueue.length > 0) {
+                    const nextFile = uploadQueue.shift();
+                    addDebugLog(`[UPLOAD] Processing ${nextFile.name} (remaining=${uploadQueue.length})`, 'info');
+                    // Sequential await ensures sessionId returned from first upload is reused for the rest
+                    await processDocument(nextFile, { suppressAutoStream: true });
+                }
+
+                // Start streaming once per session after all uploads are accepted
+                if (sessionId) {
+                    addDebugLog(`[UPLOAD] All uploads accepted. Starting stream for session ${sessionId}`, 'success');
+                    startStreamingGeneration(sessionId);
+                } else {
+                    addDebugLog('[UPLOAD] No sessionId after uploads. Cannot start streaming.', 'error');
+                }
+            } finally {
+                isUploading = false;
+            }
         }
         
         function addDocumentToList(file) {
@@ -2385,11 +2425,11 @@
             statusPollFailures = 0;
         }
         
-        async function processDocument(file) {
+        async function processDocument(file, options = {}) {
             const token = localStorage.getItem('token');
             if (!token) {
                 alert('Please login to process documents');
-                window.location.href = '/login?return=' + encodeURIComponent('/generate');
+                window.location.href = '/login?return=' + encodeURIComponent('/lucidnotes');
                 return;
             }
 
@@ -2400,7 +2440,9 @@
             try {
                 const formData = new FormData();
                 formData.append('file', file);
-                formData.append('session_id', sessionId || '');
+                // Reuse any existing sessionId (in-memory or persisted)
+                const persistedSessionId = localStorage.getItem('currentSessionId');
+                formData.append('session_id', sessionId || persistedSessionId || '');
                 
                 
                 const response = await fetch('/api/editor/process-document', {
@@ -2465,11 +2507,15 @@
                 // Update empty state
                 updateChatEmptyState();
                 
-                // Start streaming generation immediately - document processing happens in parallel
-                if (sessionId) {
-                    // Start streaming generation right away
-                    startStreamingGeneration(sessionId);
-                } else {
+                // In multi-upload mode we stream once after queue completes
+                if (!options.suppressAutoStream) {
+                    if (sessionId) {
+                        startStreamingGeneration(sessionId);
+                    } else {
+                        console.error('[ERROR] No session_id returned from server');
+                        throw new Error('Failed to create session');
+                    }
+                } else if (!sessionId) {
                     console.error('[ERROR] No session_id returned from server');
                     throw new Error('Failed to create session');
                 }
@@ -2483,6 +2529,12 @@
                 stopStatusPolling();
                 showProcessing(false);
                 updateStatus('idle', 'Ready');
+                // If we're processing a queue, clear it so we don't keep failing silently
+                if (isUploading) {
+                    uploadQueue = [];
+                    isUploading = false;
+                    addDebugLog('[UPLOAD] Upload queue cleared due to error', 'error');
+                }
             }
         }
         
