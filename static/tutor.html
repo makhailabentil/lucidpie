@@ -2436,22 +2436,40 @@
             showProcessing(true, `Reading ${file.name}...`);
             updateStatus('generating', `Reading ${file.name}...`);
             startStatusPolling();
-            
+
+            const processDocumentUrl = window.location.origin + '/api/editor/process-document';
+            console.log('[UPLOAD] process-document URL:', processDocumentUrl, 'file:', file.name, 'size:', file.size);
+            addDebugLog(`[UPLOAD] Sending POST to ${processDocumentUrl} (file=${file.name}, size=${file.size})`, 'info');
+
             try {
+                // Debug: ping server first to confirm requests reach it (check Render logs for [DEBUG] ping)
+                try {
+                    const pingUrl = window.location.origin + '/api/debug/ping';
+                    const pingRes = await fetch(pingUrl, { method: 'GET', cache: 'no-store' });
+                    const pingData = await pingRes.json().catch(() => ({}));
+                    console.log('[UPLOAD] Ping result:', pingRes.status, pingData);
+                    addDebugLog(`[UPLOAD] Ping ${pingRes.status} ${JSON.stringify(pingData)}`, pingRes.ok ? 'success' : 'error');
+                } catch (pingErr) {
+                    console.warn('[UPLOAD] Ping failed (continuing anyway):', pingErr);
+                    addDebugLog('[UPLOAD] Ping failed: ' + (pingErr.message || pingErr), 'warning');
+                }
+
                 const formData = new FormData();
                 formData.append('file', file);
-                // Reuse any existing sessionId (in-memory or persisted)
                 const persistedSessionId = localStorage.getItem('currentSessionId');
                 formData.append('session_id', sessionId || persistedSessionId || '');
-                
-                
-                const response = await fetch('/api/editor/process-document', {
-                method: 'POST',
+
+                console.log('[UPLOAD] Sending process-document request now');
+                addDebugLog('[UPLOAD] fetch() called', 'info');
+                const response = await fetch(processDocumentUrl, {
+                    method: 'POST',
                     headers: {
                         'Authorization': `Bearer ${token}`
                     },
                     body: formData
                 });
+                console.log('[UPLOAD] process-document response:', response.status, response.statusText);
+                addDebugLog(`[UPLOAD] Response ${response.status} ${response.statusText}`, response.ok ? 'success' : 'error');
                 
                 
                 let data;

@@ -96,10 +96,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         }
     
     async def dispatch(self, request: Request, call_next):
-        # Skip rate limiting for static files, health checks, and frequent polling endpoints
+        # Skip rate limiting for static files, health checks, debug, and frequent polling endpoints
         path = request.url.path
         if (path.startswith("/static/") or 
             path == "/api/health" or 
+            path.startswith("/api/debug/") or
             path == "/robots.txt" or
             path.startswith("/api/editor/processing-status/")):
             # Processing status endpoint is polled frequently, skip rate limiting

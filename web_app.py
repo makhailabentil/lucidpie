@@ -25,6 +25,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel
+from starlette.middleware.base import BaseHTTPMiddleware
 from lucidpie.security_middleware import SecurityHeadersMiddleware
 from lucidpie.rate_limiter import RateLimitMiddleware
 from lucidpie.background_tasks import get_task_queue
@@ -130,6 +131,20 @@ app = FastAPI(
     version="1.0.0"
 )
 
+# Request logging middleware - logs EVERY request so we can verify process-document is received
+class RequestLoggingMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        method = request.method
+        path = request.url.path
+        print(f"[RECV] {method} {path}", flush=True)
+        if path == "/api/editor/process-document":
+            print(f"[RECV] process-document request reached the app (method={method})", flush=True)
+        response = await call_next(request)
+        if path == "/api/editor/process-document":
+            print(f"[RECV] process-document response status={response.status_code}", flush=True)
+        return response
+
+
 # Security headers middleware - must be added first to apply to all responses
 app.add_middleware(SecurityHeadersMiddleware)
 
@@ -144,6 +159,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Request logging - add last so it runs first (outermost); confirms request reached the app
+app.add_middleware(RequestLoggingMiddleware)
 
 # Create directories with error handling
 try:
@@ -1173,6 +1191,13 @@ async def download_cheatsheet(
 async def health_check():
     """Health check endpoint."""
     return {"status": "healthy", "version": "1.0.0"}
+
+
+@app.get("/api/debug/ping")
+async def debug_ping():
+    """Debug: confirm requests reach the server. Returns immediately."""
+    print("[DEBUG] ping received", flush=True)
+    return {"ok": True, "message": "Server received request"}
 
 
 @app.get("/api/formats")
@@ -3483,7 +3508,8 @@ async def stream_editor_generation(
         try:
             from lucidpie.openai_processor import OpenAIProcessor
             processor = OpenAIProcessor()
-            
+            print(f"[STREAM] OpenAI client available: {processor and processor.client is not None}")
+
             if not processor:
                 error_msg = "Failed to initialize OpenAI processor"
                 detailed_errors.append(error_msg)
@@ -3781,33 +3807,22 @@ async def stream_editor_generation(
                 traceback.print_exc()
                 yield f"data: {json.dumps({'type': 'error', 'message': 'Error processing file content.', 'details': detailed_errors})}\n\n"
                 return
-                
-                # Get the prompt from the processor (we'll need to extract it or build it here)
-                # For now, use a simplified approach - call the method but stream the response
-                # Actually, let's use OpenAI streaming directly
-                from lucidpie.openai_processor import OpenAIProcessor
-                
-                # Build prompt similar to process_and_generate_cheatsheet
-                toc_instruction = "DO NOT include table of contents"
-                
-                # Use OpenAI streaming API
-                # Limit max_tokens to model's maximum (16384 for most models)
-                # Calculate based on max_pages: roughly 2000 tokens per page
-                max_tokens_for_generation = min(16384, max_pages * 2000)
-                
-                # Limit combined_text to fit within context window
-                # Reserve ~2000 tokens for prompt, rest for content
-                max_content_tokens = 12000  # Conservative limit
-                max_content_chars = max_content_tokens * 4  # Rough estimate: 4 chars per token
-                combined_text_limited = combined_text[:max_content_chars]
-                
-                print(f"[STREAM] Step 6: Calling OpenAI API with streaming...")
-                print(f"[STREAM] Model: {processor.model}, Max tokens: {max_tokens_for_generation}, Combined text length: {len(combined_text_limited)}")
-                
-                try:
-                    response_stream = processor.client.chat.completions.create(
-                        model=processor.model,
-                        messages=[
+
+            # Success path: we have combined_text — call OpenAI to generate notes (was unreachable before)
+            # Use OpenAI streaming API
+            max_tokens_for_generation = min(16384, max_pages * 2000)
+            max_content_tokens = 12000
+            max_content_chars = max_content_tokens * 4
+            combined_text_limited = combined_text[:max_content_chars]
+
+            print(f"[STREAM] Step 6: Calling OpenAI API with streaming...")
+            print(f"[STREAM] Model: {processor.model}, Max tokens: {max_tokens_for_generation}, Combined text length: {len(combined_text_limited)}")
+            print(f"[STREAM] OpenAI API request starting — prompt will be sent to {getattr(processor.client, '__class__', type(processor.client)).__name__}")
+
+            try:
+                response_stream = processor.client.chat.completions.create(
+                    model=processor.model,
+                    messages=[
                             {
                                 "role": "system",
                                 "content": (
@@ -3848,119 +3863,113 @@ REQUIREMENTS:
     | capandtax | -4.98 | 50 | 120 |
 - Do NOT use triple backticks at all."""
                             }
-                        ],
-                        max_tokens=max_tokens_for_generation,
-                        temperature=0.1,
-                        stream=True  # Enable streaming!
-                    )
-                    
-                    print(f"[STREAM] OpenAI API call initiated, streaming response...")
-                    chunk_count = 0
-                    
-                    # Stream chunks as they arrive from OpenAI
-                    for chunk in response_stream:
-                        try:
-                            if chunk.choices and chunk.choices[0].delta.content:
-                                content_chunk = chunk.choices[0].delta.content
-                                accumulated_output += content_chunk
-                                chunk_count += 1
+                    ],
+                    max_tokens=max_tokens_for_generation,
+                    temperature=0.1,
+                    stream=True  # Enable streaming!
+                )
 
-                                # We asked for Markdown, but models sometimes still wrap output in fences.
-                                markdown_chunk = content_chunk.replace("```markdown", "").replace("```md", "").replace("```", "")
+                print(f"[STREAM] OpenAI API call initiated, streaming response...")
+                chunk_count = 0
 
-                                # If stray LaTeX delimiters appear, strip the wrappers (keep the inner content).
-                                markdown_chunk = markdown_chunk.replace("\\(", "").replace("\\)", "")
-                                markdown_chunk = markdown_chunk.replace("$$", "")
+                # Stream chunks as they arrive from OpenAI
+                for chunk in response_stream:
+                    try:
+                        if chunk.choices and chunk.choices[0].delta.content:
+                            content_chunk = chunk.choices[0].delta.content
+                            accumulated_output += content_chunk
+                            chunk_count += 1
 
-                                accumulated_markdown += markdown_chunk
-                                
-                                # Stream immediately to frontend
-                                if markdown_chunk.strip():
-                                    yield f"data: {json.dumps({'type': 'chunk', 'content': markdown_chunk})}\n\n"
-                        except Exception as e:
-                            error_msg = f"Error processing stream chunk: {str(e)}"
-                            detailed_errors.append(error_msg)
-                            print(f"[STREAM ERROR] {error_msg}")
-                            import traceback
-                            traceback.print_exc()
-                            # Continue streaming despite chunk errors
-                    
-                    print(f"[STREAM] Step 6 SUCCESS: Received {chunk_count} chunks, accumulated length: {len(accumulated_markdown)}")
-                    
-                    if len(accumulated_markdown.strip()) == 0:
-                        error_msg = "OpenAI returned empty response. No content generated."
+                            # We asked for Markdown, but models sometimes still wrap output in fences.
+                            markdown_chunk = content_chunk.replace("```markdown", "").replace("```md", "").replace("```", "")
+
+                            # If stray LaTeX delimiters appear, strip the wrappers (keep the inner content).
+                            markdown_chunk = markdown_chunk.replace("\\(", "").replace("\\)", "")
+                            markdown_chunk = markdown_chunk.replace("$$", "")
+
+                            accumulated_markdown += markdown_chunk
+
+                            # Stream immediately to frontend
+                            if markdown_chunk.strip():
+                                yield f"data: {json.dumps({'type': 'chunk', 'content': markdown_chunk})}\n\n"
+                    except Exception as e:
+                        error_msg = f"Error processing stream chunk: {str(e)}"
                         detailed_errors.append(error_msg)
                         print(f"[STREAM ERROR] {error_msg}")
-                        # Fallback placeholder
-                        accumulated_markdown = f"# Notes for {title}\n\n*Note generation completed but no content was returned. Please try again.*"
-                        yield f"data: {json.dumps({'type': 'chunk', 'content': accumulated_markdown})}\n\n"
-                        
-                except Exception as e:
-                    error_msg = f"OpenAI API error: {str(e)}"
+                        import traceback
+                        traceback.print_exc()
+                        # Continue streaming despite chunk errors
+
+                print(f"[STREAM] Step 6 SUCCESS: Received {chunk_count} chunks, accumulated length: {len(accumulated_markdown)}")
+
+                if len(accumulated_markdown.strip()) == 0:
+                    error_msg = "OpenAI returned empty response. No content generated."
                     detailed_errors.append(error_msg)
                     print(f"[STREAM ERROR] {error_msg}")
-                    import traceback
-                    traceback.print_exc()
-                    
-                    # Fallback: generate placeholder content
-                    placeholder_content = f"# Notes for {title}\n\n*Error generating notes: {str(e)}*\n\n*Please check your API configuration and try again.*"
-                    accumulated_markdown = placeholder_content
-                    yield f"data: {json.dumps({'type': 'chunk', 'content': placeholder_content})}\n\n"
-                    yield f"data: {json.dumps({'type': 'error', 'message': error_msg, 'details': detailed_errors})}\n\n"
-                
-                # Final cleanup of accumulated markdown
-                markdown_doc = accumulated_markdown
-                markdown_doc = markdown_doc.replace("```markdown", "").replace("```md", "").replace("```", "")
-                markdown_doc = markdown_doc.replace("\\(", "").replace("\\)", "").replace("$$", "")
-                markdown_doc = re.sub(r'\n{3,}', '\n\n', markdown_doc).strip()
-                
-                # If there are existing notes, append new notes to them
-                # Frontend already adds separator, but we ensure proper concatenation here too
-                final_markdown = markdown_doc
-                if existing_notes and existing_notes.strip():
-                    # Check if separator already exists
-                    if not existing_notes.rstrip().endswith('---') and not markdown_doc.startswith('---'):
-                        final_markdown = existing_notes + "\n\n---\n\n" + markdown_doc
-                    else:
-                        final_markdown = existing_notes + "\n\n" + markdown_doc
-                
-                # Track which files have been processed
-                current_file_names = []
-                for f in files:
-                    if isinstance(f, dict):
-                        current_file_names.append(f.get('name', ''))
-                    else:
-                        # Extract filename from path
-                        current_file_names.append(Path(f).name)
-                
-                updated_processed_files = list(set((processed_files or []) + current_file_names))
-                
-                # Send completion with full markdown (including existing if any) and session_id
-                yield f"data: {json.dumps({'type': 'complete', 'content': final_markdown, 'session_id': session_id})}\n\n"
-                
-                # Update generation record (async file write)
-                output_file = OUTPUT_DIR / f"{session_id}.tex"
-                output_file.parent.mkdir(parents=True, exist_ok=True)
-                await stream_loop.run_in_executor(
-                    None,
-                    lambda: output_file.write_text(final_markdown, encoding='utf-8')
-                )
-                
-                # Update database (runs in executor to avoid blocking)
-                await stream_loop.run_in_executor(
-                    None,
-                    update_generation,
-                    user_id,
-                    session_id,
-                    {
-                        # Store markdown in latex_content field for now (backwards-compatible storage slot)
-                        "latex_content": final_markdown,
-                        "output_file": str(output_file),
-                        "processed_files": updated_processed_files
-                    }
-                )
-            else:
-                yield f"data: {json.dumps({'type': 'error', 'message': 'AI processor not available'})}\n\n"
+                    # Fallback placeholder
+                    accumulated_markdown = f"# Notes for {title}\n\n*Note generation completed but no content was returned. Please try again.*"
+                    yield f"data: {json.dumps({'type': 'chunk', 'content': accumulated_markdown})}\n\n"
+
+            except Exception as e:
+                error_msg = f"OpenAI API error: {str(e)}"
+                detailed_errors.append(error_msg)
+                print(f"[STREAM ERROR] {error_msg}")
+                import traceback
+                traceback.print_exc()
+
+                # Fallback: generate placeholder content
+                placeholder_content = f"# Notes for {title}\n\n*Error generating notes: {str(e)}*\n\n*Please check your API configuration and try again.*"
+                accumulated_markdown = placeholder_content
+                yield f"data: {json.dumps({'type': 'chunk', 'content': placeholder_content})}\n\n"
+                yield f"data: {json.dumps({'type': 'error', 'message': error_msg, 'details': detailed_errors})}\n\n"
+
+            # Final cleanup of accumulated markdown (runs after success or API error)
+            markdown_doc = accumulated_markdown
+            markdown_doc = markdown_doc.replace("```markdown", "").replace("```md", "").replace("```", "")
+            markdown_doc = markdown_doc.replace("\\(", "").replace("\\)", "").replace("$$", "")
+            markdown_doc = re.sub(r'\n{3,}', '\n\n', markdown_doc).strip()
+
+            # If there are existing notes, append new notes to them
+            final_markdown = markdown_doc
+            if existing_notes and existing_notes.strip():
+                if not existing_notes.rstrip().endswith('---') and not markdown_doc.startswith('---'):
+                    final_markdown = existing_notes + "\n\n---\n\n" + markdown_doc
+                else:
+                    final_markdown = existing_notes + "\n\n" + markdown_doc
+
+            # Track which files have been processed
+            current_file_names = []
+            for f in files:
+                if isinstance(f, dict):
+                    current_file_names.append(f.get('name', ''))
+                else:
+                    current_file_names.append(Path(f).name)
+
+            updated_processed_files = list(set((processed_files or []) + current_file_names))
+
+            # Send completion with full markdown (including existing if any) and session_id
+            yield f"data: {json.dumps({'type': 'complete', 'content': final_markdown, 'session_id': session_id})}\n\n"
+
+            # Update generation record (async file write)
+            output_file = OUTPUT_DIR / f"{session_id}.tex"
+            output_file.parent.mkdir(parents=True, exist_ok=True)
+            await stream_loop.run_in_executor(
+                None,
+                lambda: output_file.write_text(final_markdown, encoding='utf-8')
+            )
+
+            # Update database (runs in executor to avoid blocking)
+            await stream_loop.run_in_executor(
+                None,
+                update_generation,
+                user_id,
+                session_id,
+                {
+                    "latex_content": final_markdown,
+                    "output_file": str(output_file),
+                    "processed_files": updated_processed_files
+                }
+            )
                 
         except Exception as e:
             import traceback
@@ -4274,6 +4283,7 @@ async def process_document(
     authorization: Optional[str] = Header(None)
 ):
     """Process a document - returns immediately, processes in background."""
+    print("[API] process-document ENTRY - request received (before auth)", flush=True)
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Authentication required")
     
@@ -4283,10 +4293,11 @@ async def process_document(
         raise HTTPException(status_code=401, detail="Invalid or expired token")
     
     user_id = payload["user_id"]
-    
+    print(f"[API] process-document auth OK user_id={user_id}", flush=True)
+
     # Get event loop for async operations
     loop = asyncio.get_event_loop()
-    
+
     # Check and use credit (run in executor to avoid blocking)
     credit_used = await loop.run_in_executor(
         None,
@@ -4294,11 +4305,13 @@ async def process_document(
         user_id
     )
     if not credit_used:
+        print("[API] process-document credit denied", flush=True)
         raise HTTPException(
             status_code=402,
             detail="Insufficient credits. Please purchase more credits."
         )
-    
+
+    print("[API] process-document credit OK, reading request body (file)...", flush=True)
     try:
         # Save uploaded file
         if not session_id:
