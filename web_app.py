@@ -3893,7 +3893,8 @@ REQUIREMENTS:
 - For ALL mathematical equations, formulas, and expressions, you MUST use LaTeX syntax:
   * Inline math (single line): $O_w = f_w / (1 - f_w)$
   * Display math (centered, larger): $$\\theta_w(i-j) = \\frac{{O_{{wi}}}}{{O_{{jw}}}}$$
-  * Always wrap equations in $ or $$ delimiters - never write them as plain text.
+  * Always wrap the ENTIRE equation in exactly one pair of $ or $$ - one opening and one closing. Never put a $ inside the equation (wrong: $\\frac{a$}{b}$; correct: $\\frac{a}{b}$).
+  * Write fractions as $\\frac{{numerator}}{{denominator}}$ with the whole expression inside one $...$ block.
 - When creating tables, you MUST fill out ALL columns and rows completely:
   * Every cell must have a value - never leave cells empty.
   * If data is missing, use "N/A", "—", or "Not available" but always provide something.

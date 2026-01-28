@@ -850,28 +850,44 @@
             padding: 0.5rem 1rem;
             background: #f8f9fa;
             border-radius: 6px;
+            transition: box-shadow 0.25s ease;
         }
+        
+        .status-badge.ready { box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.4); }
+        .status-badge.cancelled { box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.4); }
+        .status-badge.generating { box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.4); }
         
         .status-dot {
             width: 8px;
             height: 8px;
             border-radius: 50%;
+            transition: background 0.2s ease;
+        }
+        
+        .status-dot.ready {
             background: #22c55e;
-            animation: pulse 2s infinite;
+            box-shadow: 0 0 8px rgba(34, 197, 94, 0.6);
         }
         
         .status-dot.generating {
             background: #3b82f6;
+            box-shadow: 0 0 8px rgba(59, 130, 246, 0.6);
+            animation: pulse 2s infinite;
+        }
+        
+        .status-dot.cancelled {
+            background: #ef4444;
+            box-shadow: 0 0 8px rgba(239, 68, 68, 0.6);
         }
         
         .status-dot.idle {
-            background: #94a3b8;
-            animation: none;
+            background: #22c55e;
+            box-shadow: 0 0 8px rgba(34, 197, 94, 0.6);
         }
         
         @keyframes pulse {
             0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
+            50% { opacity: 0.7; }
         }
         
         .editor-toolbar {
@@ -1361,10 +1377,10 @@
             <div class="editor-header">
                 <input type="text" class="editor-title" id="editorTitle" placeholder="Untitled Document" value="LucidNotes">
                 <div class="editor-actions">
-                    <div class="status-badge">
-                        <span class="status-dot idle" id="statusDot"></span>
+                    <div class="status-badge ready" id="statusBadge">
+                        <span class="status-dot ready" id="statusDot"></span>
                         <span id="statusText">Ready</span>
-            </div>
+                    </div>
                     <button class="action-btn" id="cancelBtn" onclick="cancelGeneration()" style="display: none;">
                         <span>Cancel</span>
                     </button>
@@ -1507,27 +1523,80 @@
                 // Check if marked is available
                 if (typeof marked !== 'undefined' && typeof marked.parse === 'function') {
                     try {
-                        // Preprocess markdown to wrap unescaped LaTeX commands in delimiters
-                        // This handles cases where AI generates \mathbf{y} without $ delimiters
+                        // Preprocess markdown for consistent LaTeX rendering
                         let processedMarkdown = markdownContent;
                         
-                        // Function to wrap LaTeX commands in $ delimiters if not already wrapped
+                        // Fix misplaced $ inside fractions (e.g. $\frac{num$}{den}$ -> $\frac{num}{den}$)
+                        // so KaTeX sees one contiguous math block instead of broken delimiters
+                        function fixMisplacedDollarsInFractions(mdText) {
+                            return mdText.replace(/\}\$\}\{/g, '}}{');
+                        }
+                        
+                        // Find full \frac{numerator}{denominator} with balanced braces and wrap in $ if not already in $
+                        function wrapStandaloneFrac(mdText) {
+                            const result = [];
+                            let i = 0;
+                            while (i < mdText.length) {
+                                const fracStart = mdText.indexOf('\\frac{', i);
+                                if (fracStart === -1) {
+                                    result.push(mdText.slice(i));
+                                    break;
+                                }
+                                const beforeFrac = mdText.slice(i, fracStart);
+                                const inMath = (beforeFrac.match(/\$/g) || []).length % 2 !== 0;
+                                if (inMath) {
+                                    result.push(beforeFrac);
+                                    let depth = 1;
+                                    let j = fracStart + 6;
+                                    while (j < mdText.length && depth > 0) {
+                                        const c = mdText[j];
+                                        if (c === '{') depth++;
+                                        else if (c === '}') depth--;
+                                        j++;
+                                    }
+                                    result.push(mdText.slice(fracStart, j));
+                                    i = j;
+                                    continue;
+                                }
+                                result.push(beforeFrac);
+                                let depth = 1;
+                                let j = fracStart + 6;
+                                while (j < mdText.length && depth > 0) {
+                                    const c = mdText[j];
+                                    if (c === '{') depth++;
+                                    else if (c === '}') depth--;
+                                    j++;
+                                }
+                                if (depth !== 0) {
+                                    result.push(mdText.slice(fracStart, j));
+                                    i = j;
+                                    continue;
+                                }
+                                const fracEnd = j;
+                                const fracBody = mdText.slice(fracStart, fracEnd);
+                                const prevChar = result.length > 0 ? result[result.length - 1].slice(-1) : '';
+                                const nextChar = mdText[fracEnd] || '';
+                                const alreadyWrapped = prevChar === '$' || nextChar === '$';
+                                if (!alreadyWrapped) {
+                                    result.push('$' + fracBody + '$');
+                                } else {
+                                    result.push(fracBody);
+                                }
+                                i = fracEnd;
+                            }
+                            return result.join('');
+                        }
+                        
+                        // Wrap other LaTeX commands (single-token or single-brace) in $ if not already wrapped
                         function wrapLatexInMarkdown(mdText) {
-                            // Split by lines to process more carefully
                             return mdText.split('\n').map(line => {
-                                // Skip if line is already in code blocks or math blocks
                                 if (line.trim().startsWith('```') || line.trim().startsWith('$$')) {
                                     return line;
                                 }
-                                
-                                // Match LaTeX commands like \mathbf{y}, \sim, \text{Multinomial}, etc.
-                                // Pattern: backslash followed by letters/braces, but not if already in $ delimiters
                                 return line.replace(/([^$\\]|^)(\\[a-zA-Z]+\{[^}]*\}|\\[a-zA-Z]+|\\[^a-zA-Z\s$])/g, (match, before, latex) => {
-                                    // Check if we're already in math mode by counting $ before this position
                                     const beforeText = line.substring(0, line.indexOf(match));
                                     const dollarCount = (beforeText.match(/\$/g) || []).length;
                                     const inMath = dollarCount % 2 !== 0;
-                                    
                                     if (!inMath && !latex.startsWith('\\$') && !latex.startsWith('\\(') && !latex.startsWith('\\[')) {
                                         return before + '$' + latex + '$';
                                     }
@@ -1536,6 +1605,8 @@
                             }).join('\n');
                         }
                         
+                        processedMarkdown = fixMisplacedDollarsInFractions(processedMarkdown);
+                        processedMarkdown = wrapStandaloneFrac(processedMarkdown);
                         processedMarkdown = wrapLatexInMarkdown(processedMarkdown);
                         
                         // Parse markdown to HTML
@@ -2353,7 +2424,7 @@
                     if (data.has_status && data.status) {
                         console.log('[STATUS POLL DEBUG] Showing status:', data.status);
                         showProcessing(true, data.status);
-                        updateStatus('generating', data.status);
+                        updateStatus('generating');
                     } else {
                         console.log('[STATUS POLL DEBUG] No status, stopping polling');
                         // Status cleared, stop polling
@@ -2434,7 +2505,7 @@
             }
 
             showProcessing(true, `Reading ${file.name}...`);
-            updateStatus('generating', `Reading ${file.name}...`);
+            updateStatus('generating');
             startStatusPolling();
 
             const processDocumentUrl = window.location.origin + '/api/editor/process-document';
@@ -2755,18 +2826,24 @@
             }
         }
         
-        function updateStatus(status, text) {
+        function updateStatus(status, _ignoredText) {
+            // Top badge only shows three states with glow: Ready (green), Cancelled (red), Progressing (blue).
+            // Detailed messages go only to the blue bubble via showProcessing().
+            const statusBadge = document.getElementById('statusBadge');
             const statusDot = document.getElementById('statusDot');
             const statusText = document.getElementById('statusText');
             const cancelBtn = document.getElementById('cancelBtn');
-            
+            const label = status === 'cancelled' ? 'Cancelled' : (status === 'generating' ? 'Progressing' : 'Ready');
+            const state = status === 'cancelled' ? 'cancelled' : (status === 'generating' ? 'generating' : 'ready');
+            if (statusBadge) {
+                statusBadge.className = 'status-badge ' + state;
+            }
             if (statusDot) {
-                statusDot.className = 'status-dot ' + status;
+                statusDot.className = 'status-dot ' + state;
             }
             if (statusText) {
-                statusText.textContent = text;
+                statusText.textContent = label;
             }
-            // Show cancel button when generating
             if (cancelBtn) {
                 cancelBtn.style.display = (status === 'generating') ? 'flex' : 'none';
             }
@@ -2817,7 +2894,7 @@
             
             // Always stop streaming and reset UI locally
             stopStreaming();
-            updateStatus('idle', 'Cancelled');
+            updateStatus('cancelled');
             addChatMessage('AI', 'Generation cancelled by user.');
         }
         
@@ -2841,7 +2918,8 @@
             const separator = previousContent && previousContent.trim() ? '\n\n---\n\n' : '';
             markdownContent = previousContent + separator; // Start with existing + separator
             
-            updateStatus('generating', 'AI is writing notes...');
+            showProcessing(true, 'AI is writing notes...');
+            updateStatus('generating');
             
             // Show typing indicator
             const editor = document.getElementById('editor');
@@ -2872,7 +2950,7 @@
                     isStreaming = false;
                     window.isStreaming = false;
                     updateMarkdownPreview();
-                    updateStatus('idle', 'Ready');
+                    updateStatus('idle');
                     showProcessing(false);
                     console.log('[STREAM DEBUG] Stream finished successfully');
                 }
@@ -2906,8 +2984,8 @@
                 // Add separator between documents
                 markdownContent += '\n\n---\n\n';
             }
-            updateStatus('generating', 'AI is writing notes...');
-            showProcessing(true);
+            updateStatus('generating');
+            showProcessing(true, 'AI is writing notes...');
             
             // Don't clear editor - keep existing content visible
             // Just show typing indicator if content is empty
@@ -2920,7 +2998,7 @@
             const streamTimeout = setTimeout(() => {
                 console.error('Stream timeout after 10 minutes');
                 stopStreaming();
-                updateStatus('idle', 'Generation taking longer than expected...');
+                updateStatus('idle');
                 addChatMessage('AI', 'Generation is taking longer than expected. The notes may still be generating in the background. You can refresh the page to check progress.');
             }, 10 * 60 * 1000);
             
@@ -2957,14 +3035,14 @@
                     }
                     if (!probeResp.ok) {
                         addChatMessage('AI', `Connection problem starting the notes stream.\n\nHTTP ${probeResp.status} ${probeResp.statusText}\n\nOpen Debug (🐛) to see details.`);
-                        updateStatus('idle', `Connection error (${probeResp.status})`);
+                        updateStatus('idle');
                         stopStreaming();
                         return;
                     }
                 } catch (e) {
                     addDebugLog(`[SSE] Probe failed: ${e?.message || e}`, 'error');
                     addChatMessage('AI', `Connection problem starting the notes stream.\n\nProbe failed: ${e?.message || e}\n\nOpen Debug (🐛) to see details.`);
-                    updateStatus('idle', 'Connection error');
+                    updateStatus('idle');
                     stopStreaming();
                 }
             }, 5000);
@@ -2983,10 +3061,10 @@
                     }
                     
                     if (data.type === 'status') {
-                        // Status update message
+                        // Detailed message only in blue bubble; top badge stays "Progressing" (blue)
                         const statusMessage = data.message || 'Processing...';
-                        updateStatus('generating', statusMessage);
                         showProcessing(true, statusMessage);
+                        updateStatus('generating');
                     } else if (data.type === 'chunk') {
                         // Append chunk with typing effect (even if empty, it triggers UI update)
                         if (data.content || data.content === '') {
@@ -3016,7 +3094,7 @@
                         } else {
                             addChatMessage('AI', 'Error: ' + (data.message || 'Failed to generate notes'));
                         }
-                        updateStatus('idle', 'Error: ' + (data.message || 'Unknown error'));
+                        updateStatus('idle');
                         stopStreaming();
                     }
                 } catch (error) {
@@ -3100,8 +3178,7 @@
                     localStorage.setItem('currentSessionId', sessionId);
                 }
                 
-                updateStatus('idle', 'Saved');
-                setTimeout(() => updateStatus('idle', 'Ready'), 2000);
+                updateStatus('idle');
                 
             } catch (error) {
                 console.error('Error saving:', error);
