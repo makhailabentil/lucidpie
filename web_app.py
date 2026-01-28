@@ -390,62 +390,7 @@ async def terms_page():
 
 @app.get("/generate")
 async def generate_page():
-    """Serve the generate page."""
-    # ALWAYS read file directly - never use cache
-    html_path = _static_dir / "generate.html"
-    if html_path.exists():
-        html_content = html_path.read_text(encoding="utf-8")
-    else:
-        html_content = "<html><body><h1>Error: generate.html not found</h1></body></html>"
-    return HTMLResponse(
-        content=html_content,
-        headers={
-            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
-            "Pragma": "no-cache",
-            "Expires": "0"
-        }
-    )
-
-@app.get("/review")
-async def review_page():
-    """Serve the review page."""
-    # ALWAYS read file directly - never use cache
-    html_path = _static_dir / "review.html"
-    if html_path.exists():
-        html_content = html_path.read_text(encoding="utf-8")
-    else:
-        html_content = "<html><body><h1>Error: review.html not found</h1></body></html>"
-    return HTMLResponse(
-        content=html_content,
-        headers={
-            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
-            "Pragma": "no-cache",
-            "Expires": "0"
-        }
-    )
-
-@app.get("/editor")
-async def editor_page():
-    """Serve the editor page."""
-    # ALWAYS read file directly - never use cache
-    html_path = _static_dir / "editor.html"
-    if html_path.exists():
-        html_content = html_path.read_text(encoding="utf-8")
-    else:
-        html_content = "<html><body><h1>Error: editor.html not found</h1></body></html>"
-    return HTMLResponse(
-        content=html_content,
-        headers={
-            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
-            "Pragma": "no-cache",
-            "Expires": "0"
-        }
-    )
-
-
-@app.get("/tutor")
-async def tutor_page():
-    """Serve the tutor page (isolated from live editor)."""
+    """Serve the LucidNotes page (formerly tutor page)."""
     html_path = _static_dir / "tutor.html"
     if html_path.exists():
         html_content = html_path.read_text(encoding="utf-8")
