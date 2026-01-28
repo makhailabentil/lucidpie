@@ -3169,11 +3169,13 @@
             showProcessing(true, 'AI is writing notes...');
             updateStatus('generating');
             
-            // Show typing indicator
-            const editor = document.getElementById('editor');
-            if (editor) {
-                const currentHTML = editor.innerHTML;
-                editor.innerHTML = currentHTML + '<span class="typing-indicator"></span>';
+            // Show typing indicator only when React preview is NOT mounted (else React owns #editor and innerHTML would break it)
+            if (!window.__reactPreviewMounted) {
+                const editor = document.getElementById('editor');
+                if (editor) {
+                    const currentHTML = editor.innerHTML;
+                    editor.innerHTML = currentHTML + '<span class="typing-indicator"></span>';
+                }
             }
             
             console.log('[STREAM DEBUG] Starting character-by-character stream');
@@ -3237,11 +3239,12 @@
             updateStatus('generating');
             showProcessing(true, 'AI is writing notes...');
             
-            // Don't clear editor - keep existing content visible
-            // Just show typing indicator if content is empty
-            const editor = document.getElementById('editor');
-            if (!markdownContent || markdownContent.trim() === '') {
-                editor.innerHTML = '<span class="typing-indicator"></span>';
+            // Don't clear editor - keep existing content visible. Only set typing indicator when React preview is NOT mounted (else React owns #editor).
+            if (!window.__reactPreviewMounted) {
+                const editor = document.getElementById('editor');
+                if (editor && (!markdownContent || !markdownContent.trim())) {
+                    editor.innerHTML = '<span class="typing-indicator"></span>';
+                }
             }
             
             // Add timeout for streaming (10 minutes max for large documents)
