@@ -49,7 +49,12 @@ mark_reset_token_used = auth.mark_reset_token_used
 update_user_password = auth.update_user_password
 get_user_subscription_tier = auth.get_user_subscription_tier
 has_feature_access = auth.has_feature_access
-from lucidpie.database import create_generation, get_user_generations, get_generation_by_session_id, update_generation
+from lucidpie.database import (
+    create_generation, get_user_generations, get_generation_by_session_id, update_generation,
+    get_conversations as db_get_conversations, get_conversation as db_get_conversation,
+    create_conversation as db_create_conversation, update_conversation as db_update_conversation,
+    delete_conversation as db_delete_conversation,
+)
 from lucidpie.payments import get_pricing_plans, create_paypal_order, process_payment
 # Import academic_resources_service - try multiple methods for compatibility
 # If import fails, create a dummy class so the app can still start
@@ -4799,6 +4804,137 @@ RULES:
         print(f"Error in chat: {str(e)}")
         print(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
+
+
+# ---------- Editor Conversations (ChatGPT-style) ----------
+
+@app.get("/api/editor/conversations")
+async def list_conversations(authorization: Optional[str] = Header(None)):
+    """List user's conversations, most recent first."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    payload = verify_token(authorization.replace("Bearer ", ""))
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    user_id = payload["user_id"]
+    convs = db_get_conversations(str(user_id))
+    return JSONResponse({"conversations": convs})
+
+
+@app.get("/api/editor/conversations/{conversation_id}")
+async def get_conversation_route(conversation_id: str, authorization: Optional[str] = Header(None)):
+    """Get one conversation (messages + metadata)."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    payload = verify_token(authorization.replace("Bearer ", ""))
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    user_id = payload["user_id"]
+    conv = db_get_conversation(str(user_id), conversation_id)
+    if not conv:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return JSONResponse(conv)
+
+
+@app.post("/api/editor/conversations")
+async def create_conversation_route(request: Request, authorization: Optional[str] = Header(None)):
+    """Create a new conversation."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    payload = verify_token(authorization.replace("Bearer ", ""))
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    user_id = payload["user_id"]
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    title = body.get("title", "New chat")
+    session_id = body.get("session_id")
+    conv = db_create_conversation(str(user_id), title=title, session_id=session_id)
+    return JSONResponse(conv)
+
+
+@app.patch("/api/editor/conversations/{conversation_id}")
+async def update_conversation_route(conversation_id: str, request: Request, authorization: Optional[str] = Header(None)):
+    """Update conversation (messages, title, session_id)."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    payload = verify_token(authorization.replace("Bearer ", ""))
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    user_id = payload["user_id"]
+    conv = db_get_conversation(str(user_id), conversation_id)
+    if not conv:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    updates = {}
+    if "messages" in body:
+        updates["messages"] = body["messages"]
+    if "title" in body:
+        updates["title"] = body["title"]
+    if "session_id" in body:
+        updates["session_id"] = body["session_id"]
+    if updates:
+        db_update_conversation(str(user_id), conversation_id, updates)
+    conv = db_get_conversation(str(user_id), conversation_id)
+    return JSONResponse(conv)
+
+
+@app.delete("/api/editor/conversations/{conversation_id}")
+async def delete_conversation_route(conversation_id: str, authorization: Optional[str] = Header(None)):
+    """Delete a conversation."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    payload = verify_token(authorization.replace("Bearer ", ""))
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    user_id = payload["user_id"]
+    if not db_delete_conversation(str(user_id), conversation_id):
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return JSONResponse({"ok": True})
+
+
+@app.post("/api/editor/conversations/generate-title")
+async def generate_conversation_title(request: Request, authorization: Optional[str] = Header(None)):
+    """Generate a short title from the first user message (and optionally first AI reply)."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    payload = verify_token(authorization.replace("Bearer ", ""))
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    first_user = (body.get("first_user_message") or "").strip()[:500]
+    first_assistant = (body.get("first_assistant_message") or "").strip()[:300]
+    if not first_user:
+        return JSONResponse({"title": "New chat"})
+    from lucidpie.openai_processor import OpenAIProcessor
+    processor = OpenAIProcessor()
+    if not processor.client:
+        return JSONResponse({"title": first_user[:50] or "New chat"})
+    prompt = f"""Given this first user message in a chat, suggest a very short conversation title (3–8 words) that clearly identifies what was discussed. Reply with ONLY the title, no quotes or punctuation.
+
+User: {first_user}
+{f'Assistant (start): {first_assistant}' if first_assistant else ''}"""
+    try:
+        r = processor.client.chat.completions.create(
+            model=processor.model,
+            messages=[{"role": "user", "content": prompt}],
+            max_tokens=30,
+            temperature=0.3,
+        )
+        title = (r.choices[0].message.content or "").strip()[:80].strip('"\'')
+        if not title:
+            title = first_user[:50] or "New chat"
+    except Exception:
+        title = first_user[:50] or "New chat"
+    return JSONResponse({"title": title})
 
 
 @app.post("/api/editor/save")

@@ -15,6 +15,7 @@ DB_DIR.mkdir(exist_ok=True)
 
 # Database files
 GENERATIONS_DB = DB_DIR / "generations.json"
+CONVERSATIONS_DB = DB_DIR / "conversations.json"
 REVIEW_SESSIONS_DB = DB_DIR / "review_sessions.json"
 QUESTION_MASTERY_DB = DB_DIR / "question_mastery.json"
 GAMIFICATION_DB = DB_DIR / "user_gamification.json"
@@ -22,6 +23,7 @@ USER_REWARDS_DB = DB_DIR / "user_rewards.json"
 
 # Thread-safe locks for file operations
 _generations_lock = threading.Lock()
+_conversations_lock = threading.Lock()
 _review_sessions_lock = threading.Lock()
 _question_mastery_lock = threading.Lock()
 _gamification_lock = threading.Lock()
@@ -263,6 +265,117 @@ def delete_generation(user_id: str, generation_id: str) -> bool:
         return True
     
     return False
+
+
+# ==================== Editor Conversations (ChatGPT-style) ====================
+
+def _read_conversations_unsafe() -> Dict:
+    """Read conversations file (caller must hold _conversations_lock)."""
+    if not CONVERSATIONS_DB.exists():
+        return {}
+    try:
+        with open(CONVERSATIONS_DB, 'r') as f:
+            return json.load(f)
+    except Exception as e:
+        print(f"[DB] _read_conversations_unsafe: {e}")
+        return {}
+
+
+def load_conversations() -> Dict:
+    """Load all conversations (keyed by user_id)."""
+    with _conversations_lock:
+        return _read_conversations_unsafe()
+
+
+def save_conversations(data: Dict, caller_holds_lock: bool = False):
+    def _do():
+        CONVERSATIONS_DB.parent.mkdir(parents=True, exist_ok=True)
+        with open(CONVERSATIONS_DB, 'w') as f:
+            json.dump(data, f, indent=2)
+            f.flush()
+            import os
+            os.fsync(f.fileno())
+    if caller_holds_lock:
+        _do()
+    else:
+        with _conversations_lock:
+            _do()
+
+
+def get_conversations(user_id: str, limit: int = 50) -> List[Dict]:
+    """List user's conversations, most recent first."""
+    data = load_conversations()
+    user_list = data.get(str(user_id), [])
+    user_list = sorted(user_list, key=lambda c: c.get("updated_at", c.get("created_at", "")), reverse=True)
+    return user_list[:limit]
+
+
+def get_conversation(user_id: str, conversation_id: str) -> Optional[Dict]:
+    """Get one conversation by id."""
+    data = load_conversations()
+    for c in data.get(str(user_id), []):
+        if c.get("id") == conversation_id:
+            return dict(c)
+    return None
+
+
+def create_conversation(user_id: str, title: str = "New chat", session_id: Optional[str] = None) -> Dict:
+    """Create a new conversation."""
+    cid = str(uuid4())
+    now = datetime.utcnow().isoformat()
+    conv = {
+        "id": cid,
+        "user_id": str(user_id),
+        "title": title,
+        "messages": [],
+        "session_id": session_id,
+        "created_at": now,
+        "updated_at": now,
+    }
+    with _conversations_lock:
+        data = load_conversations()
+        key = str(user_id)
+        if key not in data:
+            data[key] = []
+        data[key].append(conv)
+        save_conversations(data, caller_holds_lock=True)
+    return conv
+
+
+def update_conversation(user_id: str, conversation_id: str, updates: Dict) -> bool:
+    """Update a conversation (append messages, set title, etc.)."""
+    with _conversations_lock:
+        data = load_conversations()
+        key = str(user_id)
+        if key not in data:
+            return False
+        for i, c in enumerate(data[key]):
+            if c.get("id") == conversation_id:
+                if "messages" in updates:
+                    data[key][i]["messages"] = updates["messages"]
+                if "title" in updates:
+                    data[key][i]["title"] = updates["title"]
+                if "session_id" in updates:
+                    data[key][i]["session_id"] = updates["session_id"]
+                data[key][i]["updated_at"] = datetime.utcnow().isoformat()
+                save_conversations(data, caller_holds_lock=True)
+                return True
+        return False
+
+
+def delete_conversation(user_id: str, conversation_id: str) -> bool:
+    """Delete a conversation."""
+    with _conversations_lock:
+        data = _read_conversations_unsafe()
+        key = str(user_id)
+        if key not in data:
+            return False
+        before = len(data[key])
+        data[key] = [c for c in data[key] if c.get("id") != conversation_id]
+        if len(data[key]) < before:
+            save_conversations(data, caller_holds_lock=True)
+            return True
+        return False
 
 
 # ==================== Review Session Tracking ====================
