@@ -2329,6 +2329,7 @@
             window.isStreaming = false;
             window.isGenerating = false;
             showProcessing(false);
+            stopStatusPolling();
             if (eventSource) {
                 if (eventSource._timeout) {
                     clearTimeout(eventSource._timeout);
@@ -2439,7 +2440,9 @@
                     
                     if (data.type === 'status') {
                         // Status update message
-                        updateStatus('generating', data.message || 'Processing...');
+                        const statusMessage = data.message || 'Processing...';
+                        updateStatus('generating', statusMessage);
+                        showProcessing(true, statusMessage);
                     } else if (data.type === 'chunk') {
                         // Append chunk with typing effect (even if empty, it triggers UI update)
                         if (data.content || data.content === '') {
