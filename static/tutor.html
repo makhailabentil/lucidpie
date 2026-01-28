@@ -1460,8 +1460,8 @@
             <div class="editor-header">
                 <input type="text" class="editor-title" id="editorTitle" placeholder="Untitled Document" value="LucidNotes">
                 <div class="editor-actions">
-                    <div class="mode-switcher" role="group" aria-label="Notetaking or Tutor mode">
-                        <button type="button" class="mode-switcher-btn active" id="modeNotetakingBtn" onclick="setAppMode('notetaking')" title="Notetaking – generate and edit notes">Notetaking</button>
+                    <div class="mode-switcher" role="group" aria-label="Notes or Tutor mode">
+                        <button type="button" class="mode-switcher-btn active" id="modeNotetakingBtn" onclick="setAppMode('notetaking')" title="Notes – generate and edit notes">Notes</button>
                         <button type="button" class="mode-switcher-btn" id="modeTutorBtn" onclick="setAppMode('tutor')" title="Tutor – AI speaks as it writes, chat and mic">Tutor</button>
                     </div>
                     <div class="status-badge ready" id="statusBadge">
@@ -3542,12 +3542,12 @@
             });
         });
         
-        async function loadSession(sessionId) {
+        async function loadSession(loadedSessionId) {
             const token = localStorage.getItem('token');
             if (!token) return;
             
             try {
-                const response = await fetch(`/api/editor/load/${sessionId}`, {
+                const response = await fetch(`/api/editor/load/${loadedSessionId}`, {
                     headers: {
                         'Authorization': `Bearer ${token}`
                     }
@@ -3561,7 +3561,27 @@
                     if (data.title) {
                         document.getElementById('editorTitle').value = data.title;
                     }
-                    sessionId = sessionId;
+                    // Set global session so chat and save use this session
+                    sessionId = loadedSessionId;
+                    // Load conversation (chat history) linked to this session, if any
+                    try {
+                        const r = await fetch('/api/editor/conversations', { headers: { 'Authorization': `Bearer ${token}` } });
+                        if (r.ok) {
+                            const listData = await r.json();
+                            const convs = listData.conversations || [];
+                            const linked = convs.find(c => c.session_id === loadedSessionId);
+                            if (linked) {
+                                await selectConversation(linked.id);
+                            } else {
+                                // No existing chat for this session: show new chat with list refreshed
+                                startNewChat();
+                                loadConversationsList();
+                            }
+                        }
+                    } catch (e) {
+                        console.warn('Load conversation for session failed:', e);
+                        loadConversationsList();
+                    }
                 } else if (response.status === 401) {
                     // Handle 401 (Unauthorized) - token expired or invalid
                     console.error('[ERROR] Authentication failed - token expired or invalid');
