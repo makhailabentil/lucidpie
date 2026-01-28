@@ -3477,75 +3477,61 @@ async def stream_editor_generation(
     print(f"[STREAM API] Session found, files: {len(generation.get('files', []))}")
     
     async def generate_stream():
-        print(f"[STREAM] generate_stream() started for session {session_id}")
+        print(f"[STREAM] ========== STARTING STREAM FOR SESSION {session_id} ==========")
+        detailed_errors = []  # Track all errors for detailed reporting
+        
         try:
             from lucidpie.openai_processor import OpenAIProcessor
             processor = OpenAIProcessor()
+            
+            if not processor:
+                error_msg = "Failed to initialize OpenAI processor"
+                detailed_errors.append(error_msg)
+                print(f"[STREAM ERROR] {error_msg}")
+                yield f"data: {json.dumps({'type': 'error', 'message': error_msg, 'details': detailed_errors})}\n\n"
+                return
             
             # Get event loop for async operations
             stream_loop = asyncio.get_event_loop()
             
             # Reload generation from database (it may have been updated by background tasks)
-            print(f"[STREAM] Reloading generation from database...")
-            current_generation = await stream_loop.run_in_executor(
-                None,
-                get_generation_by_session_id,
-                user_id,
-                session_id
-            )
-            
-            if not current_generation:
-                print(f"[STREAM] Session not found in generate_stream")
-                yield f"data: {json.dumps({'type': 'error', 'message': 'Session not found'})}\n\n"
-                return
-            
-            print(f"[STREAM] Generation loaded, files: {len(current_generation.get('files', []))}")
-            
-            # Get file paths from generation - wait for files to be available (up to 10 seconds)
-            files = current_generation.get("files", [])
-            max_wait_time = 10  # Maximum seconds to wait for files
-            wait_interval = 0.5  # Check every 0.5 seconds
-            waited = 0
-            
-            while not files and waited < max_wait_time:
-                await asyncio.sleep(wait_interval)
-                waited += wait_interval
+            print(f"[STREAM] Step 1: Reloading generation from database...")
+            try:
                 current_generation = await stream_loop.run_in_executor(
                     None,
                     get_generation_by_session_id,
                     user_id,
                     session_id
                 )
-                files = current_generation.get("files", []) if current_generation else []
-            
-            if not files:
-                yield f"data: {json.dumps({'type': 'error', 'message': 'No files found. Please upload files first.'})}\n\n"
+            except Exception as e:
+                error_msg = f"Database error loading generation: {str(e)}"
+                detailed_errors.append(error_msg)
+                print(f"[STREAM ERROR] {error_msg}")
+                import traceback
+                print(traceback.format_exc())
+                yield f"data: {json.dumps({'type': 'error', 'message': error_msg, 'details': detailed_errors})}\n\n"
                 return
             
-            # Send initial status message
-            yield f"data: {json.dumps({'type': 'status', 'message': f'Found {len(files)} file(s). Processing...'})}\n\n"
+            if not current_generation:
+                error_msg = f"Session {session_id} not found in database"
+                detailed_errors.append(error_msg)
+                print(f"[STREAM ERROR] {error_msg}")
+                yield f"data: {json.dumps({'type': 'error', 'message': error_msg, 'details': detailed_errors})}\n\n"
+                return
             
-            # Convert relative paths to absolute
-            absolute_file_paths = []
-            for file_path in files:
-                if Path(file_path).is_absolute():
-                    if Path(file_path).exists():
-                        absolute_file_paths.append(file_path)
-                else:
-                    absolute_path = DB_DIR / file_path
-                    if absolute_path.exists():
-                        absolute_file_paths.append(str(absolute_path))
+            print(f"[STREAM] Step 1 SUCCESS: Generation loaded, files: {len(current_generation.get('files', []))}")
             
-            # If no files found, wait and retry (files might still be saving)
-            if not absolute_file_paths:
-                yield f"data: {json.dumps({'type': 'status', 'message': 'Waiting for files to be saved...'})}\n\n"
-                max_retries = 10
-                retry_count = 0
-                
-                while not absolute_file_paths and retry_count < max_retries:
-                    await asyncio.sleep(1.0)
-                    retry_count += 1
-                    # Refresh generation and retry (run in executor)
+            # Get file paths from generation - wait for files to be available (up to 15 seconds)
+            print(f"[STREAM] Step 2: Waiting for files to be available...")
+            files = current_generation.get("files", [])
+            max_wait_time = 15  # Maximum seconds to wait for files
+            wait_interval = 0.5  # Check every 0.5 seconds
+            waited = 0
+            
+            while not files and waited < max_wait_time:
+                await asyncio.sleep(wait_interval)
+                waited += wait_interval
+                try:
                     current_generation = await stream_loop.run_in_executor(
                         None,
                         get_generation_by_session_id,
@@ -3553,59 +3539,182 @@ async def stream_editor_generation(
                         session_id
                     )
                     files = current_generation.get("files", []) if current_generation else []
-                    for file_path in files:
-                        if Path(file_path).is_absolute():
-                            if Path(file_path).exists():
-                                absolute_file_paths.append(file_path)
+                    if files:
+                        print(f"[STREAM] Step 2 SUCCESS: Found {len(files)} file(s) after {waited:.1f}s")
+                        break
+                except Exception as e:
+                    error_msg = f"Error checking for files: {str(e)}"
+                    detailed_errors.append(error_msg)
+                    print(f"[STREAM ERROR] {error_msg}")
+            
+            if not files:
+                error_msg = f"No files found after waiting {max_wait_time}s. Files in generation: {current_generation.get('files', [])}"
+                detailed_errors.append(error_msg)
+                print(f"[STREAM ERROR] {error_msg}")
+                yield f"data: {json.dumps({'type': 'error', 'message': 'No files found. Please upload files first.', 'details': detailed_errors})}\n\n"
+                return
+            
+            print(f"[STREAM] Step 2 SUCCESS: Found {len(files)} file(s)")
+            
+            # Send initial status message
+            yield f"data: {json.dumps({'type': 'status', 'message': f'Found {len(files)} file(s). Processing...'})}\n\n"
+            
+            # Convert relative paths to absolute
+            print(f"[STREAM] Step 3: Resolving file paths...")
+            absolute_file_paths = []
+            missing_files = []
+            
+            for file_path in files:
+                try:
+                    if Path(file_path).is_absolute():
+                        if Path(file_path).exists():
+                            absolute_file_paths.append(file_path)
+                            print(f"[STREAM] Found absolute file: {file_path}")
                         else:
-                            absolute_path = DB_DIR / file_path
-                            if absolute_path.exists():
-                                absolute_file_paths.append(str(absolute_path))
+                            missing_files.append(f"Absolute path does not exist: {file_path}")
+                    else:
+                        absolute_path = DB_DIR / file_path
+                        if absolute_path.exists():
+                            absolute_file_paths.append(str(absolute_path))
+                            print(f"[STREAM] Found relative file: {file_path} -> {absolute_path}")
+                        else:
+                            missing_files.append(f"Relative path does not exist: {file_path} (resolved to {absolute_path})")
+                except Exception as e:
+                    error_msg = f"Error resolving file path {file_path}: {str(e)}"
+                    detailed_errors.append(error_msg)
+                    missing_files.append(error_msg)
+                    print(f"[STREAM ERROR] {error_msg}")
+            
+            # If no files found, wait and retry (files might still be saving)
+            if not absolute_file_paths:
+                yield f"data: {json.dumps({'type': 'status', 'message': 'Waiting for files to be saved...'})}\n\n"
+                max_retries = 15
+                retry_count = 0
+                
+                while not absolute_file_paths and retry_count < max_retries:
+                    await asyncio.sleep(1.0)
+                    retry_count += 1
+                    print(f"[STREAM] Retry {retry_count}/{max_retries}: Checking for files...")
+                    
+                    try:
+                        # Refresh generation and retry (run in executor)
+                        current_generation = await stream_loop.run_in_executor(
+                            None,
+                            get_generation_by_session_id,
+                            user_id,
+                            session_id
+                        )
+                        files = current_generation.get("files", []) if current_generation else []
+                        
+                        for file_path in files:
+                            try:
+                                if Path(file_path).is_absolute():
+                                    if Path(file_path).exists():
+                                        absolute_file_paths.append(file_path)
+                                        print(f"[STREAM] Found file on retry: {file_path}")
+                                else:
+                                    absolute_path = DB_DIR / file_path
+                                    if absolute_path.exists():
+                                        absolute_file_paths.append(str(absolute_path))
+                                        print(f"[STREAM] Found file on retry: {file_path} -> {absolute_path}")
+                            except Exception as e:
+                                print(f"[STREAM ERROR] Error checking file {file_path}: {e}")
+                    except Exception as e:
+                        error_msg = f"Error refreshing generation during retry: {str(e)}"
+                        detailed_errors.append(error_msg)
+                        print(f"[STREAM ERROR] {error_msg}")
                 
                 if not absolute_file_paths:
-                    yield f"data: {json.dumps({'type': 'error', 'message': 'Files not found after waiting. Please try uploading again.'})}\n\n"
+                    error_msg = f"Files not found after {max_retries} retries. Missing files: {missing_files}. Files in DB: {files}"
+                    detailed_errors.append(error_msg)
+                    print(f"[STREAM ERROR] {error_msg}")
+                    yield f"data: {json.dumps({'type': 'error', 'message': 'Files not found after waiting. Please try uploading again.', 'details': detailed_errors})}\n\n"
                     return
                 
                 yield f"data: {json.dumps({'type': 'status', 'message': f'Found {len(absolute_file_paths)} file(s). Starting analysis...'})}\n\n"
             
+            print(f"[STREAM] Step 3 SUCCESS: Resolved {len(absolute_file_paths)} file path(s)")
+            
             # Parse files in parallel using executor to avoid blocking
+            print(f"[STREAM] Step 4: Parsing {len(absolute_file_paths)} file(s)...")
             yield f"data: {json.dumps({'type': 'status', 'message': f'Parsing {len(absolute_file_paths)} file(s)...'})}\n\n"
             import concurrent.futures
             parsed_contents = []
+            parse_errors = []
             
             def parse_single_file(file_path):
                 """Parse a single file (runs in thread pool)."""
+                file_name = Path(file_path).name
                 try:
-                    file_name = Path(file_path).name
+                    print(f"[STREAM] Parsing file: {file_name} ({file_path})")
                     parsed = processor.parse_file(file_path)
+                    
+                    text_len = len(parsed.get('text', ''))
+                    sections_count = len(parsed.get('sections', []))
+                    
+                    print(f"[STREAM] Parsed {file_name}: text_length={text_len}, sections={sections_count}")
+                    
                     if parsed.get('text') or parsed.get('sections'):
-                        return (parsed, file_name)
+                        return (parsed, file_name, None)
+                    else:
+                        error_msg = f"No content extracted from {file_name} (text_length={text_len}, sections={sections_count})"
+                        print(f"[STREAM ERROR] {error_msg}")
+                        return (None, file_name, error_msg)
                 except Exception as e:
-                    print(f"Error parsing {file_path}: {e}")
+                    error_msg = f"Error parsing {file_name}: {str(e)}"
+                    print(f"[STREAM ERROR] {error_msg}")
                     import traceback
                     traceback.print_exc()
-                    return None
-                return None
+                    return (None, file_name, error_msg)
             
             # Use thread pool executor for I/O-bound file parsing
+            print(f"[STREAM] Starting parallel parsing with ThreadPoolExecutor...")
             with concurrent.futures.ThreadPoolExecutor(max_workers=min(len(absolute_file_paths), 5)) as executor:
                 futures = [stream_loop.run_in_executor(executor, parse_single_file, fp) for fp in absolute_file_paths]
                 completed = 0
+                
                 for future in asyncio.as_completed(futures):
-                    result = await future
-                    completed += 1
-                    if result and not isinstance(result, Exception):
-                        parsed, file_name = result
-                        parsed_contents.append(parsed)
-                        yield f"data: {json.dumps({'type': 'status', 'message': f'Parsed {file_name} ({completed}/{len(absolute_file_paths)})...'})}\n\n"
-                    elif isinstance(result, Exception):
-                        print(f"Exception parsing file: {result}")
+                    try:
+                        result = await future
+                        completed += 1
+                        
+                        if result:
+                            parsed, file_name, error = result
+                            if parsed and not error:
+                                parsed_contents.append(parsed)
+                                print(f"[STREAM] Successfully parsed {file_name} ({completed}/{len(absolute_file_paths)})")
+                                yield f"data: {json.dumps({'type': 'status', 'message': f'Parsed {file_name} ({completed}/{len(absolute_file_paths)})...'})}\n\n"
+                            else:
+                                if error:
+                                    parse_errors.append(error)
+                                    detailed_errors.append(error)
+                                    print(f"[STREAM ERROR] Parse failed for {file_name}: {error}")
+                        elif isinstance(result, Exception):
+                            error_msg = f"Exception parsing file: {result}"
+                            parse_errors.append(error_msg)
+                            detailed_errors.append(error_msg)
+                            print(f"[STREAM ERROR] {error_msg}")
+                            import traceback
+                            traceback.print_exc()
+                    except Exception as e:
+                        error_msg = f"Exception awaiting parse future: {str(e)}"
+                        parse_errors.append(error_msg)
+                        detailed_errors.append(error_msg)
+                        print(f"[STREAM ERROR] {error_msg}")
                         import traceback
                         traceback.print_exc()
             
+            print(f"[STREAM] Step 4 COMPLETE: Parsed {len(parsed_contents)}/{len(absolute_file_paths)} files successfully")
+            
             if not parsed_contents:
-                yield f"data: {json.dumps({'type': 'error', 'message': 'No content extracted from files. Please ensure files are valid and readable.'})}\n\n"
+                error_msg = f"No content extracted from any files. Parse errors: {parse_errors}"
+                detailed_errors.append(error_msg)
+                print(f"[STREAM ERROR] {error_msg}")
+                yield f"data: {json.dumps({'type': 'error', 'message': 'No content extracted from files. Please ensure files are valid and readable.', 'details': detailed_errors})}\n\n"
                 return
+            
+            if parse_errors:
+                yield f"data: {json.dumps({'type': 'status', 'message': f'Warning: Some files had errors: {len(parse_errors)} file(s) failed to parse completely.'})}\n\n"
             
             yield f"data: {json.dumps({'type': 'status', 'message': 'Analyzing content... Thinking about key concepts...'})}\n\n"
             
@@ -3620,19 +3729,34 @@ async def stream_editor_generation(
             processed_files = current_generation.get("processed_files", [])
             
             # Use OpenAI to generate with streaming
-            if processor.client:
-                # Send immediate "starting" message for instant feedback
-                yield f"data: {json.dumps({'type': 'chunk', 'content': ''})}\n\n"  # Empty chunk to trigger UI update
+            print(f"[STREAM] Step 5: Preparing AI generation...")
+            
+            if not processor.client:
+                error_msg = "OpenAI client not initialized. Check API key configuration."
+                detailed_errors.append(error_msg)
+                print(f"[STREAM ERROR] {error_msg}")
                 
-                # Use OpenAI streaming API for real-time generation
-                # For the Live Editor, we want **Markdown notes**, not LaTeX.
-                import re
-                accumulated_output = ""
-                accumulated_markdown = ""
-                
-                yield f"data: {json.dumps({'type': 'status', 'message': 'AI is writing notes... Generating content...'})}\n\n"
-                
-                # Build the prompt (same as process_and_generate_cheatsheet)
+                # Fallback: generate placeholder content
+                placeholder_content = f"# Notes for {', '.join([Path(f).name for f in absolute_file_paths])}\n\n*Note generation is temporarily unavailable. Please check your API configuration.*"
+                yield f"data: {json.dumps({'type': 'chunk', 'content': placeholder_content})}\n\n"
+                yield f"data: {json.dumps({'type': 'complete', 'content': placeholder_content, 'session_id': session_id})}\n\n"
+                yield f"data: {json.dumps({'type': 'error', 'message': error_msg, 'details': detailed_errors})}\n\n"
+                return
+            
+            # Send immediate "starting" message for instant feedback
+            yield f"data: {json.dumps({'type': 'chunk', 'content': ''})}\n\n"  # Empty chunk to trigger UI update
+            
+            # Use OpenAI streaming API for real-time generation
+            # For the Live Editor, we want **Markdown notes**, not LaTeX.
+            import re
+            accumulated_output = ""
+            accumulated_markdown = ""
+            
+            yield f"data: {json.dumps({'type': 'status', 'message': 'AI is writing notes... Generating content...'})}\n\n"
+            
+            # Build the prompt (same as process_and_generate_cheatsheet)
+            print(f"[STREAM] Building combined text from {len(parsed_contents)} parsed files...")
+            try:
                 combined_text = '\n\n'.join([
                     content.get('text', '') + '\n\n' + '\n\n'.join([
                         f"## {s.get('title', '')}\n{s.get('content', '')}" 
@@ -3640,6 +3764,23 @@ async def stream_editor_generation(
                     ])
                     for content in parsed_contents
                 ])
+                combined_text_len = len(combined_text)
+                print(f"[STREAM] Combined text length: {combined_text_len} characters")
+                
+                if combined_text_len == 0:
+                    error_msg = "Combined text is empty after parsing. Parsed contents may be invalid."
+                    detailed_errors.append(error_msg)
+                    print(f"[STREAM ERROR] {error_msg}")
+                    yield f"data: {json.dumps({'type': 'error', 'message': 'No content extracted from files after parsing.', 'details': detailed_errors})}\n\n"
+                    return
+            except Exception as e:
+                error_msg = f"Error building combined text: {str(e)}"
+                detailed_errors.append(error_msg)
+                print(f"[STREAM ERROR] {error_msg}")
+                import traceback
+                traceback.print_exc()
+                yield f"data: {json.dumps({'type': 'error', 'message': 'Error processing file content.', 'details': detailed_errors})}\n\n"
+                return
                 
                 # Get the prompt from the processor (we'll need to extract it or build it here)
                 # For now, use a simplified approach - call the method but stream the response
@@ -3660,22 +3801,26 @@ async def stream_editor_generation(
                 max_content_chars = max_content_tokens * 4  # Rough estimate: 4 chars per token
                 combined_text_limited = combined_text[:max_content_chars]
                 
-                response_stream = processor.client.chat.completions.create(
-                    model=processor.model,
-                    messages=[
-                        {
-                            "role": "system",
-                            "content": (
-                                "You are an expert note-taker. Produce clean, well-structured STUDY NOTES in MARKDOWN. "
-                                "Use headings, subheadings, bullet lists, numbered lists, and short paragraphs. "
-                                "For mathematical equations, use LaTeX syntax with $ for inline math and $$ for display math. "
-                                "When creating tables, ALWAYS fill out ALL columns and rows completely - never leave cells empty. "
-                                "Do NOT wrap output in triple-backtick code fences."
-                            )
-                        },
-                        {
-                            "role": "user",
-                            "content": f"""Create comprehensive study notes in Markdown.
+                print(f"[STREAM] Step 6: Calling OpenAI API with streaming...")
+                print(f"[STREAM] Model: {processor.model}, Max tokens: {max_tokens_for_generation}, Combined text length: {len(combined_text_limited)}")
+                
+                try:
+                    response_stream = processor.client.chat.completions.create(
+                        model=processor.model,
+                        messages=[
+                            {
+                                "role": "system",
+                                "content": (
+                                    "You are an expert note-taker. Produce clean, well-structured STUDY NOTES in MARKDOWN. "
+                                    "Use headings, subheadings, bullet lists, numbered lists, and short paragraphs. "
+                                    "For mathematical equations, use LaTeX syntax with $ for inline math and $$ for display math. "
+                                    "When creating tables, ALWAYS fill out ALL columns and rows completely - never leave cells empty. "
+                                    "Do NOT wrap output in triple-backtick code fences."
+                                )
+                            },
+                            {
+                                "role": "user",
+                                "content": f"""Create comprehensive study notes in Markdown.
 
 TITLE: {title}
 TARGET DEPTH: {max_pages} page(s) worth of dense, readable notes (use headings + bullets, not huge paragraphs).
@@ -3702,31 +3847,66 @@ REQUIREMENTS:
     | government | -4.90 | 150 | 200 |
     | capandtax | -4.98 | 50 | 120 |
 - Do NOT use triple backticks at all."""
-                        }
-                    ],
-                    max_tokens=max_tokens_for_generation,
-                    temperature=0.1,
-                    stream=True  # Enable streaming!
-                )
-                
-                # Stream chunks as they arrive from OpenAI
-                for chunk in response_stream:
-                    if chunk.choices and chunk.choices[0].delta.content:
-                        content_chunk = chunk.choices[0].delta.content
-                        accumulated_output += content_chunk
+                            }
+                        ],
+                        max_tokens=max_tokens_for_generation,
+                        temperature=0.1,
+                        stream=True  # Enable streaming!
+                    )
+                    
+                    print(f"[STREAM] OpenAI API call initiated, streaming response...")
+                    chunk_count = 0
+                    
+                    # Stream chunks as they arrive from OpenAI
+                    for chunk in response_stream:
+                        try:
+                            if chunk.choices and chunk.choices[0].delta.content:
+                                content_chunk = chunk.choices[0].delta.content
+                                accumulated_output += content_chunk
+                                chunk_count += 1
 
-                        # We asked for Markdown, but models sometimes still wrap output in fences.
-                        markdown_chunk = content_chunk.replace("```markdown", "").replace("```md", "").replace("```", "")
+                                # We asked for Markdown, but models sometimes still wrap output in fences.
+                                markdown_chunk = content_chunk.replace("```markdown", "").replace("```md", "").replace("```", "")
 
-                        # If stray LaTeX delimiters appear, strip the wrappers (keep the inner content).
-                        markdown_chunk = markdown_chunk.replace("\\(", "").replace("\\)", "")
-                        markdown_chunk = markdown_chunk.replace("$$", "")
+                                # If stray LaTeX delimiters appear, strip the wrappers (keep the inner content).
+                                markdown_chunk = markdown_chunk.replace("\\(", "").replace("\\)", "")
+                                markdown_chunk = markdown_chunk.replace("$$", "")
 
-                        accumulated_markdown += markdown_chunk
+                                accumulated_markdown += markdown_chunk
+                                
+                                # Stream immediately to frontend
+                                if markdown_chunk.strip():
+                                    yield f"data: {json.dumps({'type': 'chunk', 'content': markdown_chunk})}\n\n"
+                        except Exception as e:
+                            error_msg = f"Error processing stream chunk: {str(e)}"
+                            detailed_errors.append(error_msg)
+                            print(f"[STREAM ERROR] {error_msg}")
+                            import traceback
+                            traceback.print_exc()
+                            # Continue streaming despite chunk errors
+                    
+                    print(f"[STREAM] Step 6 SUCCESS: Received {chunk_count} chunks, accumulated length: {len(accumulated_markdown)}")
+                    
+                    if len(accumulated_markdown.strip()) == 0:
+                        error_msg = "OpenAI returned empty response. No content generated."
+                        detailed_errors.append(error_msg)
+                        print(f"[STREAM ERROR] {error_msg}")
+                        # Fallback placeholder
+                        accumulated_markdown = f"# Notes for {title}\n\n*Note generation completed but no content was returned. Please try again.*"
+                        yield f"data: {json.dumps({'type': 'chunk', 'content': accumulated_markdown})}\n\n"
                         
-                        # Stream immediately to frontend
-                        if markdown_chunk.strip():
-                            yield f"data: {json.dumps({'type': 'chunk', 'content': markdown_chunk})}\n\n"
+                except Exception as e:
+                    error_msg = f"OpenAI API error: {str(e)}"
+                    detailed_errors.append(error_msg)
+                    print(f"[STREAM ERROR] {error_msg}")
+                    import traceback
+                    traceback.print_exc()
+                    
+                    # Fallback: generate placeholder content
+                    placeholder_content = f"# Notes for {title}\n\n*Error generating notes: {str(e)}*\n\n*Please check your API configuration and try again.*"
+                    accumulated_markdown = placeholder_content
+                    yield f"data: {json.dumps({'type': 'chunk', 'content': placeholder_content})}\n\n"
+                    yield f"data: {json.dumps({'type': 'error', 'message': error_msg, 'details': detailed_errors})}\n\n"
                 
                 # Final cleanup of accumulated markdown
                 markdown_doc = accumulated_markdown
@@ -3786,12 +3966,20 @@ REQUIREMENTS:
             import traceback
             error_msg = str(e)
             error_trace = traceback.format_exc()
-            print(f"Error in stream: {error_msg}")
-            print(error_trace)
-            # Send user-friendly error message (don't expose full traceback to frontend)
+            print(f"[STREAM ERROR] ========== FATAL ERROR IN STREAM ==========")
+            print(f"[STREAM ERROR] Error: {error_msg}")
+            print(f"[STREAM ERROR] Traceback:\n{error_trace}")
+            print(f"[STREAM ERROR] Detailed errors collected: {detailed_errors}")
+            print(f"[STREAM ERROR] ===========================================")
+            
+            # Add to detailed errors
+            detailed_errors.append(f"Fatal stream error: {error_msg}")
+            
+            # Send user-friendly error message with details
             # Escape any braces in error message to prevent f-string evaluation issues
             safe_error_msg = error_msg.replace('{', '{{').replace('}', '}}')
-            yield f"data: {json.dumps({'type': 'error', 'message': f'Error generating notes: {safe_error_msg}'})}\n\n"
+            safe_details = [d.replace('{', '{{').replace('}', '}}') for d in detailed_errors]
+            yield f"data: {json.dumps({'type': 'error', 'message': f'Error generating notes: {safe_error_msg}', 'details': safe_details})}\n\n"
     
     return StreamingResponse(
         generate_stream(),
@@ -3806,47 +3994,109 @@ REQUIREMENTS:
 
 async def _process_document_background(user_id: str, session_id: str, file_path: Path, file_name: str):
     """Background task to process document and update notes - fully async to avoid blocking."""
-    print(f"[BACKGROUND TASK] Starting _process_document_background for {file_name} (session: {session_id})")
+    print(f"[BACKGROUND TASK] ========== STARTING BACKGROUND TASK ==========")
+    print(f"[BACKGROUND TASK] File: {file_name}, Session: {session_id}, Path: {file_path}")
     loop = asyncio.get_event_loop()
+    task_errors = []
     
     try:
+        # Verify file exists
+        if not file_path.exists():
+            error_msg = f"File does not exist: {file_path}"
+            task_errors.append(error_msg)
+            print(f"[BACKGROUND TASK ERROR] {error_msg}")
+            await loop.run_in_executor(
+                None,
+                update_generation,
+                user_id,
+                session_id,
+                {"processing_status": f"Error: File {file_name} not found"}
+            )
+            return
+        
         # Update status: Starting
-        print(f"[BACKGROUND TASK] Updating status to 'Reading {file_name}...'")
-        await loop.run_in_executor(
-            None,
-            update_generation,
-            user_id,
-            session_id,
-            {"processing_status": f"Reading {file_name}..."}
-        )
+        print(f"[BACKGROUND TASK] Step 1: Updating status to 'Reading {file_name}...'")
+        try:
+            await loop.run_in_executor(
+                None,
+                update_generation,
+                user_id,
+                session_id,
+                {"processing_status": f"Reading {file_name}..."}
+            )
+        except Exception as e:
+            error_msg = f"Error updating status: {str(e)}"
+            task_errors.append(error_msg)
+            print(f"[BACKGROUND TASK ERROR] {error_msg}")
         
         from lucidpie.openai_processor import OpenAIProcessor
         processor = OpenAIProcessor()
         
-        print(f"[BACKGROUND TASK] Starting file parsing for {file_name}...")
+        if not processor:
+            error_msg = "Failed to initialize OpenAI processor"
+            task_errors.append(error_msg)
+            print(f"[BACKGROUND TASK ERROR] {error_msg}")
+            await loop.run_in_executor(
+                None,
+                update_generation,
+                user_id,
+                session_id,
+                {"processing_status": f"Error: Failed to initialize processor for {file_name}"}
+            )
+            return
+        
+        print(f"[BACKGROUND TASK] Step 2: Starting file parsing for {file_name}...")
         
         # Update status: Parsing
-        await loop.run_in_executor(
-            None,
-            update_generation,
-            user_id,
-            session_id,
-            {"processing_status": f"Extracting text from {file_name}..."}
-        )
+        try:
+            await loop.run_in_executor(
+                None,
+                update_generation,
+                user_id,
+                session_id,
+                {"processing_status": f"Extracting text from {file_name}..."}
+            )
+        except Exception as e:
+            error_msg = f"Error updating parsing status: {str(e)}"
+            task_errors.append(error_msg)
+            print(f"[BACKGROUND TASK ERROR] {error_msg}")
         
         # Run file parsing in executor to avoid blocking event loop
-        parsed = await loop.run_in_executor(
-            None,  # Use default thread pool executor
-            processor.parse_file,
-            str(file_path)
-        )
+        print(f"[BACKGROUND TASK] Calling parse_file({file_path})...")
+        try:
+            parsed = await loop.run_in_executor(
+                None,  # Use default thread pool executor
+                processor.parse_file,
+                str(file_path)
+            )
+            print(f"[BACKGROUND TASK] Parse completed. Result keys: {parsed.keys() if parsed else 'None'}")
+        except Exception as e:
+            error_msg = f"Error parsing file {file_name}: {str(e)}"
+            task_errors.append(error_msg)
+            print(f"[BACKGROUND TASK ERROR] {error_msg}")
+            import traceback
+            traceback.print_exc()
+            await loop.run_in_executor(
+                None,
+                update_generation,
+                user_id,
+                session_id,
+                {"processing_status": f"Error parsing {file_name}: {str(e)}"}
+            )
+            return
         
-        extracted_text = parsed.get('text', '')
+        extracted_text = parsed.get('text', '') if parsed else ''
+        sections = parsed.get('sections', []) if parsed else []
         
-        print(f"[DEBUG] Background: Extracted text length: {len(extracted_text) if extracted_text else 0}")
+        text_len = len(extracted_text) if extracted_text else 0
+        sections_count = len(sections) if sections else 0
         
-        if not extracted_text:
-            print(f"[ERROR] Background: Could not extract content from {file_name}")
+        print(f"[BACKGROUND TASK] Step 2 COMPLETE: Extracted text length: {text_len}, Sections: {sections_count}")
+        
+        if not extracted_text and sections_count == 0:
+            error_msg = f"Could not extract content from {file_name} (text_length={text_len}, sections={sections_count})"
+            task_errors.append(error_msg)
+            print(f"[BACKGROUND TASK ERROR] {error_msg}")
             await loop.run_in_executor(
                 None,
                 update_generation,
@@ -3857,61 +4107,96 @@ async def _process_document_background(user_id: str, session_id: str, file_path:
             return
         
         # Update status: Analyzing
-        await loop.run_in_executor(
-            None,
-            update_generation,
-            user_id,
-            session_id,
-            {"processing_status": f"Analyzing {file_name}... Thinking about key concepts..."}
-        )
+        print(f"[BACKGROUND TASK] Step 3: Analyzing content...")
+        try:
+            await loop.run_in_executor(
+                None,
+                update_generation,
+                user_id,
+                session_id,
+                {"processing_status": f"Analyzing {file_name}... Thinking about key concepts..."}
+            )
+        except Exception as e:
+            error_msg = f"Error updating analysis status: {str(e)}"
+            task_errors.append(error_msg)
+            print(f"[BACKGROUND TASK ERROR] {error_msg}")
         
         # Generate summary/notes from document
         notes_content = ""
         if processor.client:
-            print(f"[DEBUG] Background: Generating notes with AI...")
+            print(f"[BACKGROUND TASK] Step 4: Generating notes with AI...")
             
             # Update status: AI thinking
-            await loop.run_in_executor(
-                None,
-                update_generation,
-                user_id,
-                session_id,
-                {"processing_status": f"AI is thinking about {file_name}... Identifying important information..."}
-            )
+            try:
+                await loop.run_in_executor(
+                    None,
+                    update_generation,
+                    user_id,
+                    session_id,
+                    {"processing_status": f"AI is thinking about {file_name}... Identifying important information..."}
+                )
+            except Exception as e:
+                error_msg = f"Error updating AI thinking status: {str(e)}"
+                task_errors.append(error_msg)
+                print(f"[BACKGROUND TASK ERROR] {error_msg}")
             
             # OpenAI API calls are already async-compatible, but run in executor to be safe
-            response = await loop.run_in_executor(
-                None,
-                lambda: processor.client.chat.completions.create(
-                    model=processor.model,
-                    messages=[
-                        {
-                            "role": "system",
-                            "content": "You are an expert at creating comprehensive study notes. Extract key information from documents and format it as clear, well-structured notes."
-                        },
-                        {
-                            "role": "user",
-                            "content": f"Create comprehensive study notes from this document content:\n\n{extracted_text[:8000]}"
-                        }
-                    ],
-                    max_tokens=2000,
-                    temperature=0.3
+            print(f"[BACKGROUND TASK] Calling OpenAI API (model: {processor.model}, text_length: {text_len})...")
+            try:
+                response = await loop.run_in_executor(
+                    None,
+                    lambda: processor.client.chat.completions.create(
+                        model=processor.model,
+                        messages=[
+                            {
+                                "role": "system",
+                                "content": "You are an expert at creating comprehensive study notes. Extract key information from documents and format it as clear, well-structured notes."
+                            },
+                            {
+                                "role": "user",
+                                "content": f"Create comprehensive study notes from this document content:\n\n{extracted_text[:8000]}"
+                            }
+                        ],
+                        max_tokens=2000,
+                        temperature=0.3
+                    )
                 )
-            )
-            
-            notes_content = response.choices[0].message.content.strip()
+                
+                if response and response.choices and len(response.choices) > 0:
+                    notes_content = response.choices[0].message.content.strip()
+                    print(f"[BACKGROUND TASK] Step 4 SUCCESS: Generated notes length: {len(notes_content)}")
+                else:
+                    error_msg = "OpenAI returned empty response"
+                    task_errors.append(error_msg)
+                    print(f"[BACKGROUND TASK ERROR] {error_msg}")
+                    notes_content = f"# Notes for {file_name}\n\n*Note generation completed but returned empty content.*"
+                    
+            except Exception as e:
+                error_msg = f"OpenAI API error: {str(e)}"
+                task_errors.append(error_msg)
+                print(f"[BACKGROUND TASK ERROR] {error_msg}")
+                import traceback
+                traceback.print_exc()
+                # Fallback: use extracted text
+                notes_content = f"# Notes for {file_name}\n\n{extracted_text[:2000]}"
             
             # Update status: Writing notes
-            await loop.run_in_executor(
-                None,
-                update_generation,
-                user_id,
-                session_id,
-                {"processing_status": f"Writing notes for {file_name}... Organizing information..."}
-            )
+            try:
+                await loop.run_in_executor(
+                    None,
+                    update_generation,
+                    user_id,
+                    session_id,
+                    {"processing_status": f"Writing notes for {file_name}... Organizing information..."}
+                )
+            except Exception as e:
+                error_msg = f"Error updating writing status: {str(e)}"
+                task_errors.append(error_msg)
+                print(f"[BACKGROUND TASK ERROR] {error_msg}")
         else:
             # Fallback: use extracted text
-            notes_content = extracted_text[:2000]
+            print(f"[BACKGROUND TASK] Step 4: Using fallback (no OpenAI client), extracting text...")
+            notes_content = f"# Notes for {file_name}\n\n{extracted_text[:2000]}"
         
         # Update generation with notes content (run in executor to avoid blocking)
         generation = await loop.run_in_executor(
@@ -3962,17 +4247,24 @@ async def _process_document_background(user_id: str, session_id: str, file_path:
         
     except Exception as e:
         import traceback
+        error_msg = f"Fatal error in background task: {str(e)}"
+        task_errors.append(error_msg)
         error_details = traceback.format_exc()
-        print(f"[ERROR] Background processing error: {str(e)}")
-        print(f"[ERROR] Traceback:\n{error_details}")
+        print(f"[BACKGROUND TASK ERROR] ========== FATAL ERROR ==========")
+        print(f"[BACKGROUND TASK ERROR] {error_msg}")
+        print(f"[BACKGROUND TASK ERROR] Traceback:\n{error_details}")
+        print(f"[BACKGROUND TASK ERROR] ==================================")
         # Update status with error
-        await loop.run_in_executor(
-            None,
-            update_generation,
-            user_id,
-            session_id,
-            {"processing_status": f"Error processing {file_name}: {str(e)}"}
-        )
+        try:
+            await loop.run_in_executor(
+                None,
+                update_generation,
+                user_id,
+                session_id,
+                {"processing_status": f"Error processing {file_name}: {str(e)}"}
+            )
+        except:
+            pass  # Ignore errors updating status if we're already in error state
 
 
 @app.post("/api/editor/process-document")

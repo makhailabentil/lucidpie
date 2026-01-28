@@ -2555,8 +2555,8 @@
                         localStorage.removeItem('token');
                         alert('Your session has expired. Please login again.');
                         window.location.href = '/login?return=' + encodeURIComponent(window.location.pathname);
-                        return;
-                    }
+                return;
+            }
                     const errorText = await response.text();
                     console.error('[CHAT DEBUG] Error response:', errorText);
                     throw new Error(`Failed to send message: ${response.status} ${errorText}`);
@@ -2617,7 +2617,7 @@
                 console.warn('[NOTES DEBUG] No content to add!');
                 return;
             }
-            
+
             // Add separator if there's existing content
             const separator = markdownContent && markdownContent.trim() ? '\n\n---\n\n' : '';
             
@@ -2735,11 +2735,11 @@
                 const token = localStorage.getItem('token');
                 if (token && sessionId) {
                     await fetch(`/api/editor/cancel/${sessionId}`, {
-                        method: 'POST',
+                    method: 'POST',
                         headers: {
                             'Authorization': `Bearer ${token}`
                         }
-                    });
+                });
                 }
             } catch (e) {
                 console.error('[CANCEL DEBUG] Error calling cancel API:', e);
@@ -2894,9 +2894,15 @@
                         stopStreaming();
                         updateStatus('idle', 'Ready');
                     } else if (data.type === 'error') {
-                        console.error('Streaming error:', data.message);
+                        console.error('[STREAM ERROR]', data.message);
+                        if (data.details && Array.isArray(data.details)) {
+                            console.error('[STREAM ERROR DETAILS]', data.details);
+                            const detailsText = data.details.join('\n• ');
+                            addChatMessage('AI', `Error: ${data.message || 'Failed to generate notes'}\n\nDetails:\n• ${detailsText}`);
+                        } else {
+                            addChatMessage('AI', 'Error: ' + (data.message || 'Failed to generate notes'));
+                        }
                         updateStatus('idle', 'Error: ' + (data.message || 'Unknown error'));
-                        addChatMessage('AI', 'Error: ' + (data.message || 'Failed to generate notes'));
                         stopStreaming();
                     }
                 } catch (error) {
