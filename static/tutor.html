@@ -2813,6 +2813,11 @@
         function startStreamingGeneration(sessionId) {
             const token = localStorage.getItem('token');
             if (!token || !sessionId) return;
+
+            // SSE diagnostics
+            let sseOpened = false;
+            let sseReceivedAnyMessage = false;
+            const sseStartTs = Date.now();
             
             isStreaming = true;
             isGenerating = true;
@@ -2851,16 +2856,55 @@
             
             // Connect to SSE stream
             const streamUrl = `/api/editor/stream/${sessionId}?token=${encodeURIComponent(token)}`;
+            addDebugLog(`[SSE] Connecting: ${streamUrl}`, 'info');
             eventSource = new EventSource(streamUrl);
             window.eventSource = eventSource;
+
+            eventSource.onopen = function() {
+                sseOpened = true;
+                const ms = Date.now() - sseStartTs;
+                addDebugLog(`[SSE] Connection opened (${ms}ms)`, 'success');
+                // If backend never sends status, at least show that transport is connected
+                showProcessing(true, 'Connected. Waiting for first note chunk...');
+            };
             
             // Store timeout ID for cleanup
             eventSource._timeout = streamTimeout;
+
+            // If no message arrives quickly, probe the stream URL with fetch to get HTTP status (EventSource hides it)
+            const sseHandshakeTimeout = setTimeout(async () => {
+                if (sseReceivedAnyMessage) return;
+                addDebugLog('[SSE] No messages received after 5s. Probing stream endpoint...', 'warning');
+                try {
+                    const probeResp = await fetch(streamUrl, { method: 'GET', cache: 'no-store' });
+                    addDebugLog(`[SSE] Probe status: ${probeResp.status} ${probeResp.statusText}`, probeResp.ok ? 'success' : 'error');
+                    const ct = probeResp.headers.get('content-type') || '';
+                    addDebugLog(`[SSE] Probe content-type: ${ct}`, 'info');
+                    // Try reading a small chunk so we can surface backend error bodies (401/404/500)
+                    const text = await probeResp.text();
+                    if (text && text.trim()) {
+                        addDebugLog(`[SSE] Probe body (first 500 chars): ${text.slice(0, 500)}`, probeResp.ok ? 'info' : 'error');
+                    }
+                    if (!probeResp.ok) {
+                        addChatMessage('AI', `Connection problem starting the notes stream.\n\nHTTP ${probeResp.status} ${probeResp.statusText}\n\nOpen Debug (🐛) to see details.`);
+                        updateStatus('idle', `Connection error (${probeResp.status})`);
+                        stopStreaming();
+                        return;
+                    }
+                } catch (e) {
+                    addDebugLog(`[SSE] Probe failed: ${e?.message || e}`, 'error');
+                    addChatMessage('AI', `Connection problem starting the notes stream.\n\nProbe failed: ${e?.message || e}\n\nOpen Debug (🐛) to see details.`);
+                    updateStatus('idle', 'Connection error');
+                    stopStreaming();
+                }
+            }, 5000);
             
             eventSource.onmessage = function(event) {
                 try {
                     const data = JSON.parse(event.data);
                     // Stream message received
+                    sseReceivedAnyMessage = true;
+                    if (sseHandshakeTimeout) clearTimeout(sseHandshakeTimeout);
                     
                     // Clear timeout on any message
                     if (eventSource && eventSource._timeout) {
@@ -2914,6 +2958,13 @@
                 // Check if eventSource still exists before accessing properties
                 if (!eventSource) {
                     return;
+                }
+
+                // Log diagnostic state
+                try {
+                    addDebugLog(`[SSE] onerror: readyState=${eventSource.readyState} opened=${sseOpened} anyMessage=${sseReceivedAnyMessage}`, 'warning');
+                } catch (e) {
+                    // ignore
                 }
                 
                 // Only stop if connection is actually closed (readyState 2)
