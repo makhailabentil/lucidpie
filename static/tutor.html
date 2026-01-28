@@ -442,35 +442,59 @@
             position: relative;
         }
         
+        /* New chat: primary CTA (industry standard – one clear action) */
         .conversation-list-header {
             display: flex;
             align-items: center;
-            padding: 0.5rem 1rem;
+            padding: 0.75rem 1rem;
             border-bottom: 1px solid #e0e0e0;
-            background: #fafafa;
+            background: #fff;
             flex-shrink: 0;
         }
         .btn-new-chat {
             width: 100%;
-            padding: 0.5rem 0.75rem;
-            border: 1px solid #e0e0e0;
+            padding: 0.5rem 1rem;
+            border: 2px solid #000000;
             border-radius: 6px;
-            background: #fff;
+            background: #000000;
+            color: #ffffff;
             font-size: 0.9rem;
+            font-weight: 600;
             cursor: pointer;
             display: flex;
             align-items: center;
+            justify-content: center;
             gap: 0.5rem;
-            font-family: inherit;
-            transition: background 0.2s;
+            font-family: 'Lato', sans-serif;
+            transition: background 0.2s, border-color 0.2s, color 0.2s;
         }
         .btn-new-chat:hover {
-            background: #f0f0f0;
+            background: #333333;
+            border-color: #333333;
+            color: #ffffff;
+        }
+        /* Previous chats: labeled section (ChatGPT/Slack style) */
+        .conversation-list-section {
+            flex-shrink: 0;
+            border-bottom: 1px solid #e0e0e0;
+            background: #fafafa;
+        }
+        .conversation-list-section.empty {
+            display: none;
+        }
+        .conversation-list-label {
+            padding: 0.5rem 1rem 0.25rem;
+            font-size: 0.7rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #888;
+            font-family: 'Lato', sans-serif;
         }
         .conversation-list {
-            max-height: 180px;
+            max-height: 200px;
             overflow-y: auto;
-            padding: 0.5rem 0;
+            padding: 0.25rem 0 0.5rem;
         }
         .conversation-item {
             padding: 0.5rem 1rem;
@@ -482,16 +506,19 @@
             overflow: hidden;
             text-overflow: ellipsis;
             color: #333;
+            font-family: 'Lato', sans-serif;
+            transition: background 0.15s;
         }
         .conversation-item:hover {
-            background: #f0f0f0;
+            background: #eeeeee;
         }
         .conversation-item.active {
-            background: #e8e8e8;
+            background: #e0e0e0;
             font-weight: 500;
+            color: #111;
         }
         .conversation-item-date {
-            font-size: 0.75rem;
+            font-size: 0.72rem;
             color: #999;
             margin-top: 0.15rem;
         }
@@ -1436,8 +1463,11 @@
                 <div class="chat-panel">
                     <div class="conversation-list-header">
                         <button type="button" class="btn-new-chat" id="btnNewChat" onclick="startNewChat()" title="Start a new conversation">+ New chat</button>
-                        </div>
-                    <div class="conversation-list" id="conversationList"></div>
+                    </div>
+                    <div class="conversation-list-section" id="conversationListSection">
+                        <div class="conversation-list-label">Previous chats</div>
+                        <div class="conversation-list" id="conversationList"></div>
+                    </div>
                     <div class="chat-messages empty" id="chatMessages">
                         <!-- Document Viewer -->
                         <div class="document-viewer" id="documentViewer">
@@ -2959,6 +2989,7 @@
             const token = localStorage.getItem('token');
             if (!token) return;
             const listEl = document.getElementById('conversationList');
+            const sectionEl = document.getElementById('conversationListSection');
             if (!listEl) return;
             try {
                 const r = await fetch('/api/editor/conversations', { headers: { 'Authorization': `Bearer ${token}` } });
@@ -2972,8 +3003,10 @@
                     const active = c.id === currentConversationId ? ' active' : '';
                     return `<div class="conversation-item${active}" data-id="${escapeHtml(c.id)}" onclick="selectConversation('${escapeHtml(c.id)}')"><span class="conversation-item-title">${escapeHtml(title)}</span><div class="conversation-item-date">${escapeHtml(shortDate)}</div></div>`;
                 }).join('');
+                if (sectionEl) sectionEl.classList.toggle('empty', convs.length === 0);
             } catch (e) {
                 console.warn('Load conversations list failed:', e);
+                if (sectionEl) sectionEl.classList.add('empty');
             }
         }
         
