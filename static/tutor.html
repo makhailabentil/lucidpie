@@ -1959,12 +1959,28 @@
                 return;
             }
             
+            // Get sessionId - try from variable first, then localStorage, then URL
+            let currentSessionId = sessionId;
+            if (!currentSessionId) {
+                currentSessionId = localStorage.getItem('currentSessionId');
+            }
+            if (!currentSessionId) {
+                // Try to get from URL if there's a session parameter
+                const urlParams = new URLSearchParams(window.location.search);
+                currentSessionId = urlParams.get('session');
+            }
+            
+            if (!currentSessionId) {
+                viewerContent.innerHTML = '<div class="document-viewer-loading">No active session found. Please upload a document first.</div>';
+                return;
+            }
+            
             try {
                 // Add timeout for document fetch (30 seconds)
                 const controller = new AbortController();
                 const timeoutId = setTimeout(() => controller.abort(), 30000);
                 
-                const response = await fetch(`/api/editor/document/${sessionId}/${encodeURIComponent(filename)}`, {
+                const response = await fetch(`/api/editor/document/${currentSessionId}/${encodeURIComponent(filename)}`, {
                     headers: {
                         'Authorization': `Bearer ${token}`
                     },
@@ -2242,6 +2258,9 @@
                     data = await response.json();
                 }
             sessionId = data.session_id || sessionId;
+            if (sessionId) {
+                localStorage.setItem('currentSessionId', sessionId);
+            }
 
                 // Add AI message about the document
                 addChatMessage('AI', `I've received "${file.name}". I'm analyzing it and will start taking notes right away!`);
@@ -2622,6 +2641,9 @@
                 
             const data = await response.json();
                 sessionId = data.session_id;
+                if (sessionId) {
+                    localStorage.setItem('currentSessionId', sessionId);
+                }
                 
                 updateStatus('idle', 'Saved');
                 setTimeout(() => updateStatus('idle', 'Ready'), 2000);
