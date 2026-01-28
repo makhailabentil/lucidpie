@@ -4303,6 +4303,134 @@ async def load_editor_session(
         raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
 
 
+@app.get("/api/editor/sessions")
+async def list_editor_sessions(
+    authorization: Optional[str] = Header(None)
+):
+    """List all editor sessions for the current user."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    try:
+        from lucidpie.database import get_user_generations
+        generations = get_user_generations(user_id, limit=100)
+        
+        # Filter to only editor sessions (those with session_id and latex_content)
+        sessions = []
+        for gen in generations:
+            if gen.get("session_id") and gen.get("latex_content"):
+                sessions.append({
+                    "session_id": gen.get("session_id"),
+                    "title": gen.get("title", "Untitled"),
+                    "created_at": gen.get("created_at"),
+                    "updated_at": gen.get("updated_at", gen.get("created_at")),
+                    "file_count": gen.get("file_count", 0),
+                    "preview": (gen.get("latex_content", "")[:200] + "...") if len(gen.get("latex_content", "")) > 200 else gen.get("latex_content", "")
+                })
+        
+        # Sort by updated_at (most recent first)
+        sessions.sort(key=lambda x: x.get("updated_at", ""), reverse=True)
+        
+        return JSONResponse({"sessions": sessions})
+        
+    except Exception as e:
+        import traceback
+        print(f"Error listing sessions: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
+
+
+@app.delete("/api/editor/sessions/{session_id}")
+async def delete_editor_session(
+    session_id: str,
+    authorization: Optional[str] = Header(None)
+):
+    """Delete an editor session."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    try:
+        from lucidpie.database import load_generations, save_generations, _generations_lock
+        
+        with _generations_lock:
+            generations = load_generations()
+            
+            if user_id not in generations:
+                raise HTTPException(status_code=404, detail="Session not found")
+            
+            # Find and remove the session
+            user_generations = generations[user_id]
+            original_count = len(user_generations)
+            user_generations = [g for g in user_generations if g.get("session_id") != session_id]
+            
+            if len(user_generations) == original_count:
+                raise HTTPException(status_code=404, detail="Session not found")
+            
+            generations[user_id] = user_generations
+            save_generations(generations)
+        
+        return JSONResponse({"status": "deleted", "session_id": session_id})
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error deleting session: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
+
+
+@app.patch("/api/editor/sessions/{session_id}/rename")
+async def rename_editor_session(
+    session_id: str,
+    request: Request,
+    authorization: Optional[str] = Header(None)
+):
+    """Rename an editor session."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    
+    user_id = payload["user_id"]
+    
+    try:
+        body = await request.json()
+        new_title = body.get("title", "").strip()
+        
+        if not new_title:
+            raise HTTPException(status_code=400, detail="Title is required")
+        
+        update_generation(user_id, session_id, {"title": new_title})
+        
+        return JSONResponse({"status": "renamed", "session_id": session_id, "title": new_title})
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        print(f"Error renaming session: {str(e)}")
+        print(traceback.format_exc())
+        raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
+
+
 @app.post("/api/review/enhance-flashcards")
 async def enhance_flashcards(
     flashcards: str = Form(...),
