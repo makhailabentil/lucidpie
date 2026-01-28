@@ -250,6 +250,58 @@ async def robots_txt():
     """Serve robots.txt for search engine crawlers."""
     robots_content = """User-agent: *
 Allow: /
+Allow: /generate
+Allow: /about
+Allow: /pricing
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /login
+Disallow: /signup
+
+Sitemap: https://lucidpie.com/sitemap.xml
+"""
+    return Response(content=robots_content, media_type="text/plain")
+
+
+@app.get("/sitemap.xml")
+async def sitemap_xml():
+    """Generate and serve sitemap.xml for SEO."""
+    from datetime import datetime
+    current_date = datetime.now().strftime("%Y-%m-%d")
+    
+    sitemap = f"""<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.sitemaps.org/schemas/sitemap/0.9
+        http://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd">
+    <url>
+        <loc>https://lucidpie.com/</loc>
+        <lastmod>{current_date}</lastmod>
+        <changefreq>weekly</changefreq>
+        <priority>1.0</priority>
+    </url>
+    <url>
+        <loc>https://lucidpie.com/generate</loc>
+        <lastmod>{current_date}</lastmod>
+        <changefreq>weekly</changefreq>
+        <priority>0.9</priority>
+    </url>
+    <url>
+        <loc>https://lucidpie.com/about</loc>
+        <lastmod>{current_date}</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.8</priority>
+    </url>
+    <url>
+        <loc>https://lucidpie.com/pricing</loc>
+        <lastmod>{current_date}</lastmod>
+        <changefreq>monthly</changefreq>
+        <priority>0.8</priority>
+    </url>
+</urlset>"""
+    return Response(content=sitemap, media_type="application/xml")
+    robots_content = """User-agent: *
+Allow: /
 Disallow: /api/
 Disallow: /admin/
 Sitemap: https://www.lucidpie.com/sitemap.xml
