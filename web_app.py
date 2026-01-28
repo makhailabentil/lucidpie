@@ -3861,6 +3861,8 @@ async def stream_editor_generation(
             print(f"[STREAM] Model: {processor.model}, Max tokens: {max_tokens_for_generation}, Combined text length: {len(combined_text_limited)}")
             print(f"[STREAM] OpenAI API request starting — prompt will be sent to {getattr(processor.client, '__class__', type(processor.client)).__name__}")
 
+            # LaTeX example with braces; keep as plain string to avoid f-string brace escaping
+            _latex_wrong_correct = r"(wrong: $\frac{a$}{b}$; correct: $\frac{a}{b}$)"
             try:
                 response_stream = processor.client.chat.completions.create(
                     model=processor.model,
@@ -3893,7 +3895,7 @@ REQUIREMENTS:
 - For ALL mathematical equations, formulas, and expressions, you MUST use LaTeX syntax:
   * Inline math (single line): $O_w = f_w / (1 - f_w)$
   * Display math (centered, larger): $$\\theta_w(i-j) = \\frac{{O_{{wi}}}}{{O_{{jw}}}}$$
-  * Always wrap the ENTIRE equation in exactly one pair of $ or $$ - one opening and one closing. Never put a $ inside the equation (wrong: $\\frac{a$}{b}$; correct: $\\frac{a}{b}$).
+  * Always wrap the ENTIRE equation in exactly one pair of $ or $$ - one opening and one closing. Never put a $ inside the equation {_latex_wrong_correct}.
   * Write fractions as $\\frac{{numerator}}{{denominator}}$ with the whole expression inside one $...$ block.
 - When creating tables, you MUST fill out ALL columns and rows completely:
   * Every cell must have a value - never leave cells empty.
