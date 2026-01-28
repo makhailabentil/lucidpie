@@ -66,6 +66,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.css">
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/contrib/auto-render.min.js"></script>
+    <link rel="stylesheet" href="/static/preview-editor/preview.css">
     <style>
         :root {
             --primary: #000000;
@@ -813,11 +814,51 @@
             align-items: center;
         }
         
+        .mode-switcher {
+            display: flex;
+            align-items: center;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            overflow: hidden;
+            background: #f8f9fa;
+            box-sizing: border-box;
+            min-height: 2.5rem;
+        }
+        .mode-switcher-btn {
+            padding: 0.5rem 1rem;
+            font-size: 0.9rem;
+            border: none;
+            background: transparent;
+            color: #666;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: inherit;
+            box-sizing: border-box;
+            min-height: 2.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .mode-switcher-btn:first-child {
+            border-right: 1px solid #e0e0e0;
+        }
+        .mode-switcher-btn:hover {
+            background: #eee;
+            color: #333;
+        }
+        .mode-switcher-btn.active {
+            background: #000000;
+            color: #ffffff;
+            font-weight: 500;
+        }
+        
         .action-btn {
             padding: 0.5rem 1rem;
             background: #ffffff;
             border: 1px solid #e0e0e0;
             border-radius: 6px;
+            box-sizing: border-box;
+            min-height: 2.5rem;
             cursor: pointer;
             font-size: 0.9rem;
             transition: all 0.2s;
@@ -845,11 +886,14 @@
             display: flex;
             align-items: center;
             gap: 0.5rem;
-            font-size: 0.85rem;
+            font-size: 0.9rem;
             color: #666;
             padding: 0.5rem 1rem;
             background: #f8f9fa;
+            border: 1px solid transparent;
             border-radius: 6px;
+            box-sizing: border-box;
+            min-height: 2.5rem;
             transition: box-shadow 0.25s ease;
         }
         
@@ -1377,6 +1421,10 @@
             <div class="editor-header">
                 <input type="text" class="editor-title" id="editorTitle" placeholder="Untitled Document" value="LucidNotes">
                 <div class="editor-actions">
+                    <div class="mode-switcher" role="group" aria-label="Notetaking or Tutor mode">
+                        <button type="button" class="mode-switcher-btn active" id="modeNotetakingBtn" onclick="setAppMode('notetaking')" title="Notetaking – generate and edit notes">Notetaking</button>
+                        <button type="button" class="mode-switcher-btn" id="modeTutorBtn" onclick="setAppMode('tutor')" title="Tutor – AI speaks as it writes, chat and mic">Tutor</button>
+                    </div>
                     <div class="status-badge ready" id="statusBadge">
                         <span class="status-dot ready" id="statusDot"></span>
                         <span id="statusText">Ready</span>
@@ -1451,6 +1499,7 @@
 
     <script src="/static/auth.js"></script>
     <script src="/static/app.js"></script>
+    <script src="/static/preview-editor/preview.js"></script>
     <script>
         // Markdown content state
         let markdownContent = '';
@@ -1476,6 +1525,7 @@
         // Document viewer state
         let currentDocumentController = null;
         let currentDocumentTimeout = null;
+        let currentDocumentBlobUrl = null;
 
         // Initialize markdown renderer
         function initializeMarkdownRenderer() {
@@ -1497,19 +1547,17 @@
         // Track if user has manually scrolled up
         let userScrolledUp = false;
         
-        // Update markdown preview
+        // Update markdown preview (React preview with remark-math + rehype-katex when available)
         function updateMarkdownPreview() {
-            console.log('[PREVIEW DEBUG] updateMarkdownPreview called');
-            console.log('[PREVIEW DEBUG] markdownContent length:', markdownContent ? markdownContent.length : 0);
-            console.log('[PREVIEW DEBUG] markdownContent preview (first 300 chars):', markdownContent ? markdownContent.substring(0, 300) : 'null');
-            
-            const editorContent = document.getElementById('editor');
-            if (!editorContent) {
-                console.error('[PREVIEW DEBUG] Editor element not found!');
+            if (window.__reactPreviewMounted) {
+                window.dispatchEvent(new CustomEvent('preview-update', { detail: { content: markdownContent } }));
+                const wrapper = document.querySelector('.editor-content-wrapper');
+                if (wrapper && !userScrolledUp) wrapper.scrollTop = wrapper.scrollHeight;
                 return;
             }
             
-            console.log('[PREVIEW DEBUG] Editor element found, proceeding with update');
+            const editorContent = document.getElementById('editor');
+            if (!editorContent) return;
             
             const wrapper = editorContent.closest('.editor-content-wrapper');
             if (wrapper) {
@@ -1739,32 +1787,39 @@
             appendMarkdownChunk(chunk);
         }
         
-        // Tutor Mode Functions
-        function toggleTutorMode() {
-            tutorModeEnabled = !tutorModeEnabled;
-            const btn = document.getElementById('tutorModeBtn');
-            if (btn) {
-                if (tutorModeEnabled) {
-                    btn.classList.add('tutor-mode');
-                    btn.title = 'Tutor Mode ON - AI speaks as it writes';
-                    ttsEnabled = true;
-                    initializeMic();
-                    lastSpokenContent = markdownContent; // Reset spoken content tracking
-                } else {
-                    btn.classList.remove('tutor-mode');
-                    btn.title = 'Tutor Mode - AI speaks as it writes';
-                    ttsEnabled = false;
-                    stopSpeech();
-                    if (recognition && micActive) {
-                        recognition.stop();
-                        micActive = false;
-                    }
-                    // Remove mic button
-                    const micBtn = document.getElementById('micBtn');
-                    if (micBtn) micBtn.remove();
-                }
-                initializeMic();
+        // App mode: notetaking | tutor (synced with header switcher and chat 🎓 button)
+        function setAppMode(mode) {
+            const wantTutor = (mode === 'tutor');
+            if (tutorModeEnabled === wantTutor) return;
+            tutorModeEnabled = wantTutor;
+            const notetakingBtn = document.getElementById('modeNotetakingBtn');
+            const tutorBtn = document.getElementById('modeTutorBtn');
+            const chatTutorBtn = document.getElementById('tutorModeBtn');
+            if (notetakingBtn) notetakingBtn.classList.toggle('active', !wantTutor);
+            if (tutorBtn) tutorBtn.classList.toggle('active', wantTutor);
+            if (chatTutorBtn) {
+                chatTutorBtn.classList.toggle('tutor-mode', wantTutor);
+                chatTutorBtn.title = wantTutor ? 'Tutor Mode ON - AI speaks as it writes' : 'Tutor Mode - AI speaks as it writes';
             }
+            if (wantTutor) {
+                ttsEnabled = true;
+                initializeMic();
+                lastSpokenContent = markdownContent;
+            } else {
+                ttsEnabled = false;
+                stopSpeech();
+                if (recognition && micActive) {
+                    recognition.stop();
+                    micActive = false;
+                }
+                const micBtn = document.getElementById('micBtn');
+                if (micBtn) micBtn.remove();
+            }
+            initializeMic();
+        }
+        
+        function toggleTutorMode() {
+            setAppMode(tutorModeEnabled ? 'notetaking' : 'tutor');
         }
 
         function enqueueSpeech(text) {
@@ -2132,13 +2187,18 @@
                 currentDocumentTimeout = null;
             }
             
+            // Revoke previous blob URL if any
+            if (currentDocumentBlobUrl) {
+                try { URL.revokeObjectURL(currentDocumentBlobUrl); } catch (e) {}
+                currentDocumentBlobUrl = null;
+            }
+            
             // Show viewer
             viewer.classList.add('active');
             chatMessages.classList.remove('empty');
             viewerTitle.textContent = filename;
             viewerContent.innerHTML = '<div class="document-viewer-loading">Loading document...</div>';
             
-            // Fetch document content
             const token = localStorage.getItem('token');
             if (!token) {
                 console.error('[DOC VIEWER DEBUG] No token found');
@@ -2165,22 +2225,45 @@
                 return;
             }
             
+            currentDocumentController = new AbortController();
+            const controller = currentDocumentController;
+            currentDocumentTimeout = setTimeout(() => {
+                if (controller && !controller.signal.aborted) controller.abort();
+            }, 60000);
+            
+            const ext = (filename.split('.').pop() || '').toLowerCase();
+            if (ext === 'pdf' || ext === 'docx' || ext === 'pptx') {
+                try {
+                    const fileRes = await fetch(`/api/editor/document/file/${currentSessionId}/${encodeURIComponent(filename)}`, {
+                        headers: { 'Authorization': `Bearer ${token}` },
+                        signal: controller.signal
+                    });
+                    if (fileRes.ok) {
+                        const blob = await fileRes.blob();
+                        const blobUrl = URL.createObjectURL(blob);
+                        currentDocumentBlobUrl = blobUrl;
+                        if (currentDocumentTimeout) { clearTimeout(currentDocumentTimeout); currentDocumentTimeout = null; }
+                        currentDocumentController = null;
+                        viewerContent.innerHTML = `<iframe src="${blobUrl}" title="${escapeHtml(filename)}" style="width:100%;height:80vh;min-height:400px;border:none;"></iframe>`;
+                        console.log('[DOC VIEWER DEBUG] Document preview (raw file) rendered');
+                        return;
+                    }
+                    if (fileRes.status === 401) {
+                        localStorage.removeItem('token');
+                        alert('Your session has expired. Please login again.');
+                        window.location.href = '/login?return=' + encodeURIComponent(window.location.pathname);
+                        return;
+                    }
+                } catch (e) {
+                    if (e.name === 'AbortError') { return; }
+                    console.warn('[DOC VIEWER DEBUG] Raw file preview failed, falling back to content:', e.message);
+                }
+            }
+            
             console.log('[DOC VIEWER DEBUG] Using sessionId:', currentSessionId);
             console.log('[DOC VIEWER DEBUG] Fetching document from:', `/api/editor/document/${currentSessionId}/${encodeURIComponent(filename)}`);
             
             try {
-                // Create new AbortController for this request
-                currentDocumentController = new AbortController();
-                const controller = currentDocumentController;
-                
-                // Add timeout for document fetch (60 seconds - increased for large files)
-                currentDocumentTimeout = setTimeout(() => {
-                    console.warn('[DOC VIEWER DEBUG] Request timeout after 60 seconds');
-                    if (controller && !controller.signal.aborted) {
-                        controller.abort();
-                    }
-                }, 60000);
-                
                 console.log('[DOC VIEWER DEBUG] Starting fetch request...');
                 const response = await fetch(`/api/editor/document/${currentSessionId}/${encodeURIComponent(filename)}`, {
                     headers: {
@@ -2331,14 +2414,15 @@
         function closeDocumentViewer() {
             console.log('[DOC VIEWER DEBUG] Closing document viewer');
             
-            // Cancel any ongoing document fetch
+            if (currentDocumentBlobUrl) {
+                try { URL.revokeObjectURL(currentDocumentBlobUrl); } catch (e) {}
+                currentDocumentBlobUrl = null;
+            }
             if (currentDocumentController) {
-                console.log('[DOC VIEWER DEBUG] Aborting ongoing document fetch');
                 currentDocumentController.abort();
                 currentDocumentController = null;
             }
             if (currentDocumentTimeout) {
-                console.log('[DOC VIEWER DEBUG] Clearing timeout');
                 clearTimeout(currentDocumentTimeout);
                 currentDocumentTimeout = null;
             }

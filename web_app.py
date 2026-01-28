@@ -4609,6 +4609,72 @@ async def get_document_content(
         raise HTTPException(status_code=500, detail=f"Error fetching document: {str(e)}")
 
 
+# Media types for raw file preview
+_DOCUMENT_MEDIA_TYPES = {
+    ".pdf": "application/pdf",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+}
+
+
+def _resolve_document_path(session_id: str, filename: str, user_id: int) -> Optional[Path]:
+    """Resolve the physical file path for a document in a session (same logic as get_document_content)."""
+    generation = get_generation_by_session_id(user_id, session_id)
+    if not generation:
+        return None
+    direct_path = UPLOAD_DIR / session_id / filename
+    if direct_path.exists():
+        return direct_path
+    for file_entry in generation.get("files", []):
+        if not isinstance(file_entry, str):
+            continue
+        if file_entry.endswith(filename) or file_entry.endswith(f"/{filename}"):
+            if Path(file_entry).is_absolute():
+                test_path = Path(file_entry)
+            else:
+                test_path = DB_DIR / file_entry
+                if not test_path.exists():
+                    test_path = UPLOAD_DIR / file_entry
+            if test_path.exists():
+                return test_path
+    session_dir = UPLOAD_DIR / session_id
+    if session_dir.exists():
+        for f in session_dir.iterdir():
+            if f.name == filename or f.name.endswith(filename):
+                return f
+    return None
+
+
+@app.get("/api/editor/document/file/{session_id}/{filename}")
+async def get_document_file(
+    session_id: str,
+    filename: str,
+    authorization: Optional[str] = Header(None)
+):
+    """Serve the raw document file for preview (PDF, DOCX, PPTX, images, etc.)."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    user_id = payload["user_id"]
+    file_path = _resolve_document_path(session_id, filename, user_id)
+    if not file_path or not file_path.exists():
+        raise HTTPException(status_code=404, detail="File not found")
+    ext = file_path.suffix.lower()
+    media_type = _DOCUMENT_MEDIA_TYPES.get(ext)
+    if not media_type and ext in [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tiff", ".tif"]:
+        media_type = f"image/{ext[1:]}"
+    if not media_type and ext in [".txt", ".md", ".markdown"]:
+        media_type = "text/plain; charset=utf-8"
+    return FileResponse(
+        path=str(file_path),
+        filename=filename,
+        media_type=media_type or "application/octet-stream",
+    )
+
+
 @app.post("/api/editor/chat")
 async def editor_chat(
     request: Request,
