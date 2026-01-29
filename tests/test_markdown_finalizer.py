@@ -72,6 +72,24 @@ class TestMarkdownFinalizerTables(unittest.TestCase):
         self.assertIn("OR:", out)
         self.assertIn("XOR:", out)
 
+    def test_user_examples_6_logic_gate_inline_with_placeholder_header(self):
+        # Production failure: model emitted a placeholder header row of em-dashes, then delimiter,
+        # then the real header row. The finalizer should promote the real header.
+        md = (
+            "AND, OR, XOR functions: | — | — | — | — | — | | --- | --- | --- | --- | --- | "
+            "| x1 | x2 | AND | OR | XOR | | 0 | 0 | 0 | 0 | 0 | | 0 | 1 | 0 | 1 | 1 | "
+            "| 1 | 0 | 0 | 1 | 1 | | 1 | 1 | 1 | 1 | 0 |"
+        )
+        out = canonicalize_generated_markdown(md)
+        self.assertIn("AND, OR, XOR functions:", out)
+        # Header should be the semantic header row, not the placeholder dashes.
+        self.assertIn("| x1 | x2 | AND | OR | XOR |", out)
+        self.assertIn("| --- | --- | --- | --- | --- |", out)
+        # Placeholder header row should not survive.
+        self.assertNotIn("| — | — | — | — | — |", out)
+        # Body should contain at least one expected row.
+        self.assertIn("| 0 | 1 | 0 | 1 | 1 |", out)
+
     def test_user_examples_3_top_words_table_multiline(self):
         md = (
             "| Top Republican Words | Score | Top Democrat Words | Scores | "

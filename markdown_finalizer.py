@@ -55,6 +55,16 @@ def _rebuild_table(rows, header_idx: int, delim_idx: int):
     - consistent column counts (pad with '—')
     """
     header = rows[header_idx] if 0 <= header_idx < len(rows) else []
+    def is_placeholder_row(r) -> bool:
+        if not r:
+            return True
+        nonempty = [(c or "").strip() for c in r if (c or "").strip()]
+        if not nonempty:
+            return True
+        # Rows that are only dashes/em-dashes are often bogus placeholder headers from LLMs.
+        # Example: "| — | — | — |" preceding the real header.
+        return all(re.fullmatch(r"[—–-]+", c) is not None for c in nonempty)
+
     body_rows = []
     for i, r in enumerate(rows):
         if i == header_idx:
@@ -62,6 +72,8 @@ def _rebuild_table(rows, header_idx: int, delim_idx: int):
         if i == delim_idx:
             continue
         if _is_table_delimiter_row(r):
+            continue
+        if is_placeholder_row(r):
             continue
         body_rows.append(r)
 
@@ -254,6 +266,23 @@ def canonicalize_generated_markdown(md: str) -> str:
                             # Choose delimiter row with max columns (handles "double header" malformed output)
                             best_delim = max(delim_indices, key=lambda k: len(parsed_rows[k]))
                             header_idx = max(best_delim - 1, 0)
+                            # Special case: some models emit a placeholder header row full of dashes/em-dashes,
+                            # then the delimiter row, then the *real* header. Promote the real header.
+                            try:
+                                hdr = parsed_rows[header_idx] if 0 <= header_idx < len(parsed_rows) else []
+                                hdr_nonempty = [(c or "").strip() for c in (hdr or []) if (c or "").strip()]
+                                hdr_is_placeholder = bool(hdr_nonempty) and all(
+                                    re.fullmatch(r"[—–-]+", c) is not None for c in hdr_nonempty
+                                )
+                                after_delim_idx = best_delim + 1
+                                if hdr_is_placeholder and after_delim_idx < len(parsed_rows):
+                                    candidate = parsed_rows[after_delim_idx]
+                                    cand_nonempty = [(c or "").strip() for c in (candidate or []) if (c or "").strip()]
+                                    cand_has_letters = any(re.search(r"[A-Za-z]", c or "") for c in cand_nonempty)
+                                    if cand_nonempty and cand_has_letters and not _is_table_delimiter_row(candidate):
+                                        header_idx = after_delim_idx
+                            except Exception:
+                                pass
                             rebuilt = _rebuild_table(parsed_rows, header_idx=header_idx, delim_idx=best_delim)
                             out_lines.extend(rebuilt)
                         else:
