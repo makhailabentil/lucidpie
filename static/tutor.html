@@ -1747,13 +1747,12 @@
                         console.log('[PREVIEW DEBUG] innerHTML set successfully');
                         
                         // Render LaTeX-style math using KaTeX if available
-                        // Support multiple delimiter formats: $, $$, \(, \[
+                        // KaTeX: standard for new content is single $ only ($$ normalized above)
                         function renderMath() {
                             if (typeof renderMathInElement === 'function') {
                                 try {
                                     renderMathInElement(editorContent, {
                                         delimiters: [
-                                            { left: "$$", right: "$$", display: true },
                                             { left: "\\[", right: "\\]", display: true },
                                             { left: "$", right: "$", display: false },
                                             { left: "\\(", right: "\\)", display: false }
@@ -2972,7 +2971,7 @@
             if (sender === 'AI' && typeof renderMathInElement === 'function') {
                 try {
                     const contentEl = messageDiv.querySelector('.chat-content');
-                    if (contentEl) renderMathInElement(contentEl, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }], throwOnError: false });
+                    if (contentEl) renderMathInElement(contentEl, { delimiters: [{ left: '$', right: '$', display: false }], throwOnError: false });
                 } catch (e) { console.warn('KaTeX in chat:', e); }
             }
             messages.scrollTop = messages.scrollHeight;

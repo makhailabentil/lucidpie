@@ -121,6 +121,13 @@ class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str
 
+# Single source of truth for math delimiter instructions (notetaking/tutoring; KaTeX uses single $)
+MATH_DELIMITER_RULE = (
+    "Math formulas: Use ONLY single $ as the delimiter. Output $(formula)$ for every equation; NEVER use $$. "
+    "Example: $x^2 + 3x$ or $\\frac{a}{b}$. Wrap the ENTIRE equation in one $...$ pair; never put $ inside the formula."
+)
+MATH_DELIMITER_RULE_SHORT = "Math: Use ONLY single $ as the delimiter: $(formula)$; never use $$. Example: $x^2 + 3x$."
+
 # Set Tesseract path if provided (for Docker/containerized deployments)
 if TESSERACT_CMD:
     try:
@@ -3879,8 +3886,7 @@ async def stream_editor_generation(
                                 "content": (
                                     "You are an expert note-taker. Produce clean, well-structured STUDY NOTES in MARKDOWN. "
                                     "Use headings, subheadings, bullet lists, numbered lists, and short paragraphs. "
-                                    "Math formulas: Use ONLY single $ as the delimiter. Output $(formula)$ for every equation; NEVER use $$. "
-                                    "Example: $x^2 + 3x$ or $\\frac{a}{b}$. Wrap the ENTIRE equation in one $...$ pair; never put $ inside the formula. "
+                                    f"{MATH_DELIMITER_RULE} "
                                     "When creating tables, ALWAYS fill out ALL columns and rows completely - never leave cells empty. "
                                     "Do NOT wrap output in triple-backtick code fences."
                                 )
@@ -3903,7 +3909,7 @@ REQUIREMENTS:
 - For ALL mathematical equations, use ONLY single $ as the delimiter (never $$):
   * Output every formula as $(formula)$ — e.g. $O_w = f_w / (1 - f_w)$ or $\\frac{{a}}{{b}}$.
   * Wrap the ENTIRE equation in exactly one pair of $ ... $. Never put a $ inside the equation {_latex_wrong_correct}.
-  * The render environment uses only $ (single dollar sign); never output $$.
+  * (Render environment uses only single $; never output $$.)
 - When creating tables, you MUST fill out ALL columns and rows completely:
   * Every cell must have a value - never leave cells empty.
   * If data is missing, use "N/A", "—", or "Not available" but always provide something.
@@ -4737,7 +4743,7 @@ RULES:
   <!-- /NOTES_APPEND -->
 - Use NOTES_APPEND when you're adding explanations, details, or structure that belongs in the notes. Do not wrap casual chat or "does that help?" in NOTES_APPEND.
 - Keep markdown inside NOTES_APPEND clean (headings, lists, math).
-- Math: Use ONLY single $ as the delimiter. Output $(formula)$ for every equation; never use $$. Example: $x^2 + 3x$."""
+- """ + MATH_DELIMITER_RULE_SHORT
             system_with_notes = system_prompt + "\n\nCurrent notes (for context, user sees this in the live editor):\n" + (current_notes[:6000] if current_notes else "(No notes yet.)")
             messages = [{"role": "system", "content": system_with_notes}]
             # Last 20 turns to stay under context
@@ -4752,7 +4758,7 @@ RULES:
         else:
             # Notetaking: simpler assistant; optional short history
             system_prompt = """You are a helpful AI assistant for a note-taking application. Users can ask questions about their documents or request updates to their notes. Be concise and focus on educational content.
-Math: Use ONLY single $ as the delimiter for formulas — $(formula)$; never use $$. Example: $x^2 + 3x$."""
+""" + MATH_DELIMITER_RULE_SHORT
             context = (current_notes[:2000] if current_notes else "No existing notes yet.")
             messages = [{"role": "system", "content": system_prompt}]
             for turn in conversation_history[-6:]:
@@ -6919,7 +6925,7 @@ async def start_tutor_lecture(
                     "content": (
                         "You are an expert tutor. Produce clear, concise STUDY NOTES in Markdown. "
                         "Use headings, bullets, short paragraphs. Include brief explanations and examples. "
-                        "Use ONLY single $ for math: $(formula)$; never use $$. Example: $x^2 + 3x$. "
+                        f"{MATH_DELIMITER_RULE_SHORT} "
                         "Do NOT output full LaTeX documents."
                     ),
                 },

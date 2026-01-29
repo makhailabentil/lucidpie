@@ -3663,9 +3663,7 @@ Your role:
 - Suggest related concepts to explore
 
 Formatting Guidelines:
-- For math equations, ALWAYS use LaTeX format:
-  - Inline math: $x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}$
-  - Display math (centered, larger): $$E = mc^2$$
+- For math equations, use ONLY single $ as the delimiter (never $$). Output every formula as $(formula)$ — e.g. $x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}$ or $E = mc^2$. The render environment uses only single $.
 - Write naturally as if explaining on a whiteboard
 - Use clear, step-by-step explanations
 - Include examples and visual descriptions
