@@ -3669,6 +3669,17 @@
                             // Backend sends the complete concatenated content
                             markdownContent = data.content;
                         }
+                        // Adopt backend auto-title if user hasn't set a custom title yet.
+                        try {
+                            const isDefaultDocTitle = (t) => {
+                                const v = (t || '').trim().toLowerCase();
+                                return !v || ['lucidnotes', 'untitled', 'untitled document', 'document', 'notes'].includes(v);
+                            };
+                            const titleEl = document.getElementById('editorTitle');
+                            if (data.title && titleEl && isDefaultDocTitle(titleEl.value)) {
+                                titleEl.value = data.title;
+                            }
+                        } catch (e) { /* ignore */ }
                         updateMarkdownPreview();
                         // Backend already persisted the final document; reflect that locally to avoid redundant autosave.
                         autosaveMarkSaved({ setTime: true });
@@ -3680,6 +3691,7 @@
                         }
                         stopStreaming();
                         updateStatus('idle', 'Ready');
+                        loadConversationsList();
                     } else if (data.type === 'error') {
                         console.error('[STREAM ERROR]', data.message);
                         if (data.details && Array.isArray(data.details)) {
@@ -3727,6 +3739,10 @@
         }
 
         async function saveNotes() {
+            const isDefaultDocTitle = (t) => {
+                const v = (t || '').trim().toLowerCase();
+                return !v || ['lucidnotes', 'untitled', 'untitled document', 'document', 'notes'].includes(v);
+            };
             const title = document.getElementById('editorTitle').value;
             const content = markdownContent;
             
@@ -3782,9 +3798,16 @@
                 if (sessionId) {
                     localStorage.setItem('currentSessionId', sessionId);
                 }
+
+                // Adopt backend auto-title if user hasn't set a custom title yet.
+                const titleEl = document.getElementById('editorTitle');
+                if (data.title && titleEl && isDefaultDocTitle(titleEl.value)) {
+                    titleEl.value = data.title;
+                }
                 
                 autosaveMarkSaved({ setTime: true });
                 updateStatus('idle');
+                loadConversationsList();
                 
             } catch (error) {
                 console.error('Error saving:', error);
@@ -3917,6 +3940,11 @@
             if (!autosaveDirty) return;
             if (isStreaming || isGenerating) return;
 
+            const isDefaultDocTitle = (t) => {
+                const v = (t || '').trim().toLowerCase();
+                return !v || ['lucidnotes', 'untitled', 'untitled document', 'document', 'notes'].includes(v);
+            };
+
             const token = localStorage.getItem('token');
             if (!token) {
                 setAutosaveIndicator('error', 'Sign in to save');
@@ -3960,6 +3988,13 @@
                 const data = await response.json();
                 sessionId = data.session_id;
                 if (sessionId) localStorage.setItem('currentSessionId', sessionId);
+                // Adopt backend auto-title if user hasn't set a custom title yet.
+                try {
+                    const titleEl = document.getElementById('editorTitle');
+                    if (data.title && titleEl && isDefaultDocTitle(titleEl.value)) {
+                        titleEl.value = data.title;
+                    }
+                } catch (e) { /* ignore */ }
                 autosaveMarkSaved();
             } catch (e) {
                 console.warn('Autosave failed:', e);

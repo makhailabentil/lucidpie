@@ -104,6 +104,239 @@ from lucidpie.data_export import (
 tutor_sessions: Dict[str, Dict[str, Any]] = {}
 # No persistence; lightweight for prototype / single-instance usage
 
+_DEFAULT_LUCIDNOTES_TITLES = {
+    "",
+    "lucidnotes",
+    "notes",
+    "untitled",
+    "untitled document",
+    "document",
+    "new document",
+}
+
+_DEFAULT_CONVERSATION_TITLES = {
+    "",
+    "new chat",
+    "chat",
+    "conversation",
+    "untitled",
+}
+
+
+def _is_default_conversation_title(title: Optional[str]) -> bool:
+    t = (title or "").strip()
+    if not t:
+        return True
+    norm = re.sub(r"\s+", " ", t).strip().lower()
+    return norm in _DEFAULT_CONVERSATION_TITLES
+
+
+def _auto_title_conversation_if_needed(user_id: str, conversation_id: str) -> Optional[str]:
+    """
+    Auto-title a conversation once based on its first turns if the title is still default.
+    """
+    try:
+        conv = db_get_conversation(str(user_id), conversation_id)
+        if not conv:
+            return None
+        if conv.get("title_auto"):
+            return conv.get("title")
+        if not _is_default_conversation_title(conv.get("title")):
+            return conv.get("title")
+        msgs = conv.get("messages") or []
+        # Need at least first user message to title well
+        first_user = ""
+        first_assistant = ""
+        for m in msgs:
+            if not first_user and (m.get("role") == "user") and (m.get("content") or "").strip():
+                first_user = (m.get("content") or "").strip()[:500]
+            elif first_user and not first_assistant and (m.get("role") == "assistant") and (m.get("content") or "").strip():
+                first_assistant = (m.get("content") or "").strip()[:300]
+            if first_user and first_assistant:
+                break
+        if not first_user:
+            return conv.get("title")
+
+        from lucidpie.openai_processor import OpenAIProcessor
+
+        processor = OpenAIProcessor()
+        suggested = ""
+        if processor and processor.client:
+            prompt = f"""You are naming a tutoring/chat conversation like ChatGPT.
+Generate ONE short, specific title that reflects the topic.
+
+Rules:
+- 3–8 words
+- Title Case
+- No quotes
+- No trailing punctuation
+- Avoid generic words like Chat, Conversation, New Chat
+
+User: {first_user}
+{f'Assistant (start): {first_assistant}' if first_assistant else ''}"""
+            try:
+                r = processor.client.chat.completions.create(
+                    model=processor.model,
+                    messages=[{"role": "user", "content": prompt}],
+                    max_tokens=24,
+                    temperature=0.4,
+                )
+                suggested = (r.choices[0].message.content or "").strip()
+            except Exception:
+                suggested = ""
+
+        if not suggested:
+            suggested = first_user[:60]
+
+        # Dedupe against existing user-visible titles (conversations + editor sessions)
+        existing_titles: List[str] = []
+        try:
+            existing_titles.extend([c.get("title", "") for c in (db_get_conversations(str(user_id)) or [])])
+        except Exception:
+            pass
+        try:
+            existing_titles.extend([g.get("title", "") for g in (get_user_generations(str(user_id), include_editor_sessions=True) or [])])
+        except Exception:
+            pass
+        new_title = _dedupe_title(_sanitize_short_title(suggested, fallback="New chat"), existing_titles)
+
+        if _is_default_conversation_title(new_title):
+            new_title = "Study Help"
+
+        db_update_conversation(str(user_id), conversation_id, {"title": new_title, "title_auto": True})
+        return new_title
+    except Exception:
+        return None
+
+
+def _is_default_lucidnotes_title(title: Optional[str]) -> bool:
+    t = (title or "").strip()
+    if not t:
+        return True
+    norm = re.sub(r"\s+", " ", t).strip().lower()
+    if norm in _DEFAULT_LUCIDNOTES_TITLES:
+        return True
+    if norm.startswith("notes for "):
+        return True
+    return False
+
+
+def _sanitize_short_title(raw: str, fallback: str = "LucidNotes") -> str:
+    t = (raw or "").strip()
+    t = t.strip('"\'').strip()
+    # Avoid trailing punctuation
+    t = re.sub(r"[.!,:;]+$", "", t).strip()
+    t = re.sub(r"\s+", " ", t).strip()
+    if not t:
+        return fallback
+    # Keep titles reasonably short for UI
+    return t[:80]
+
+
+def _dedupe_title(candidate: str, existing_titles: List[str]) -> str:
+    cand = _sanitize_short_title(candidate)
+    existing_norm = {re.sub(r"\s+", " ", (x or "")).strip().lower() for x in existing_titles if x}
+    if cand.lower() not in existing_norm:
+        return cand
+    i = 2
+    while True:
+        attempt = _sanitize_short_title(f"{cand} ({i})")
+        if attempt.lower() not in existing_norm:
+            return attempt
+        i += 1
+
+
+def _auto_title_lucidnotes_session_if_needed(
+    user_id: str,
+    session_id: str,
+    markdown_text: str,
+    file_names: Optional[List[str]] = None,
+) -> Optional[str]:
+    """
+    Auto-title a LucidNotes editor session once, if its current title is still the default.
+    This is safe to call multiple times (idempotent via title_auto flag).
+    """
+    try:
+        gen = get_generation_by_session_id(user_id, session_id)
+        if not gen:
+            return None
+        if gen.get("title_auto"):
+            return gen.get("title")
+        if not _is_default_lucidnotes_title(gen.get("title")):
+            return gen.get("title")
+        md = (markdown_text or "").strip()
+        if len(md) < 80:
+            return gen.get("title")
+
+        # Keep input short (cost + latency)
+        snippet = md[:3000]
+        files_part = ""
+        if file_names:
+            safe_names = [str(n) for n in file_names if n]
+            if safe_names:
+                files_part = "Files: " + ", ".join(safe_names[:6])
+
+        # AI title
+        from lucidpie.openai_processor import OpenAIProcessor
+
+        processor = OpenAIProcessor()
+        suggested = ""
+        if processor and processor.client:
+            prompt = (
+                "You are naming a study notes document.\n"
+                "Given the excerpt below, propose ONE short, specific, ChatGPT-style title.\n\n"
+                "Rules:\n"
+                "- 3–8 words\n"
+                "- Title Case\n"
+                "- No quotes\n"
+                "- No trailing punctuation\n"
+                "- Avoid generic words like LucidNotes, Notes, Document\n"
+                "- Prefer concrete topic keywords (course, concept, theorem, system, protocol, etc.)\n\n"
+                f"{files_part}\n\n"
+                "Excerpt:\n"
+                f"{snippet}\n"
+            ).strip()
+            try:
+                r = processor.client.chat.completions.create(
+                    model=processor.model,
+                    messages=[{"role": "user", "content": prompt}],
+                    max_tokens=24,
+                    temperature=0.4,
+                )
+                suggested = (r.choices[0].message.content or "").strip()
+            except Exception:
+                suggested = ""
+
+        if not suggested:
+            # Heuristic fallback: first markdown heading or first line
+            m = re.search(r"^\s*#+\s+(.+)$", snippet, flags=re.MULTILINE)
+            suggested = (m.group(1) if m else "").strip()
+            if not suggested:
+                suggested = (snippet.splitlines()[0] if snippet else "").strip()
+
+        new_title = _sanitize_short_title(suggested, fallback="LucidNotes")
+        if _is_default_lucidnotes_title(new_title):
+            # Last fallback: try file name
+            if file_names:
+                base = Path(file_names[0]).stem
+                new_title = _sanitize_short_title(base, fallback="LucidNotes")
+
+        # Dedupe vs existing user-visible titles for the same user (generations + conversations)
+        try:
+            existing = [g.get("title", "") for g in (get_user_generations(user_id, include_editor_sessions=True) or [])]
+        except Exception:
+            existing = []
+        try:
+            existing.extend([c.get("title", "") for c in (db_get_conversations(str(user_id)) or [])])
+        except Exception:
+            pass
+        new_title = _dedupe_title(new_title, existing)
+
+        update_generation(user_id, session_id, {"title": new_title, "title_auto": True})
+        return new_title
+    except Exception:
+        return None
+
 
 class LoginRequest(BaseModel):
     email: str
@@ -4179,6 +4412,16 @@ async def stream_editor_generation(
             import re
             accumulated_output = ""
             accumulated_markdown = ""
+            title_future = None
+            file_names_for_title = []
+            try:
+                file_names_for_title = [
+                    (c.get("metadata") or {}).get("file_name")
+                    for c in (parsed_contents or [])
+                    if (c.get("metadata") or {}).get("file_name")
+                ]
+            except Exception:
+                file_names_for_title = []
             
             yield f"data: {json.dumps({'type': 'status', 'message': 'AI is writing notes... Generating content...'})}\n\n"
             
@@ -4293,6 +4536,23 @@ REQUIREMENTS:
 
                             accumulated_markdown += markdown_chunk
 
+                            # Kick off auto-title in parallel once we have enough signal.
+                            if (
+                                title_future is None
+                                and processor.client
+                                and _is_default_lucidnotes_title(title)
+                                and len(accumulated_markdown) >= 900
+                            ):
+                                seed = accumulated_markdown[:2500]
+                                title_future = stream_loop.run_in_executor(
+                                    None,
+                                    _auto_title_lucidnotes_session_if_needed,
+                                    user_id,
+                                    session_id,
+                                    seed,
+                                    file_names_for_title,
+                                )
+
                             # Stream immediately to frontend
                             if markdown_chunk.strip():
                                 yield f"data: {json.dumps({'type': 'chunk', 'content': markdown_chunk})}\n\n"
@@ -4346,8 +4606,19 @@ REQUIREMENTS:
             # Track which files have been processed
             updated_processed_files = list(set(processed_set.union(set(new_file_names))))
 
+            # Finalize auto-title (best effort). This also updates DB via helper.
+            auto_title = None
+            if title_future is not None:
+                try:
+                    auto_title = await asyncio.wait_for(title_future, timeout=0.8)
+                except Exception:
+                    auto_title = None
+
             # Send completion with full markdown (including existing if any) and session_id
-            yield f"data: {json.dumps({'type': 'complete', 'content': final_markdown, 'session_id': session_id})}\n\n"
+            complete_payload = {"type": "complete", "content": final_markdown, "session_id": session_id}
+            if auto_title:
+                complete_payload["title"] = auto_title
+            yield f"data: {json.dumps(complete_payload)}\n\n"
 
             # Update generation record (async file write)
             output_file = OUTPUT_DIR / f"{session_id}.tex"
@@ -4369,6 +4640,20 @@ REQUIREMENTS:
                     "processed_files": updated_processed_files
                 }
             )
+
+            # If title wasn't computed during streaming, try once quickly after persistence.
+            if not auto_title and _is_default_lucidnotes_title(title):
+                try:
+                    await stream_loop.run_in_executor(
+                        None,
+                        _auto_title_lucidnotes_session_if_needed,
+                        user_id,
+                        session_id,
+                        final_markdown[:2500],
+                        file_names_for_title,
+                    )
+                except Exception:
+                    pass
                 
         except Exception as e:
             import traceback
@@ -5138,6 +5423,15 @@ async def update_conversation_route(conversation_id: str, request: Request, auth
         updates["session_id"] = body["session_id"]
     if updates:
         db_update_conversation(str(user_id), conversation_id, updates)
+        # If the client is only saving messages/session linkage and never sets a title,
+        # auto-title once (ChatGPT-style) after the first real turns exist.
+        if ("messages" in updates) and ("title" not in updates):
+            try:
+                # Fire-and-forget so we don't slow down chat saving.
+                loop = asyncio.get_event_loop()
+                asyncio.create_task(loop.run_in_executor(None, _auto_title_conversation_if_needed, str(user_id), conversation_id))
+            except Exception:
+                pass
     conv = db_get_conversation(str(user_id), conversation_id)
     return JSONResponse(conv)
 
@@ -5164,6 +5458,7 @@ async def generate_conversation_title(request: Request, authorization: Optional[
     payload = verify_token(authorization.replace("Bearer ", ""))
     if not payload:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
+    user_id = payload.get("user_id")
     try:
         body = await request.json()
     except Exception:
@@ -5176,7 +5471,15 @@ async def generate_conversation_title(request: Request, authorization: Optional[
     processor = OpenAIProcessor()
     if not processor.client:
         return JSONResponse({"title": first_user[:50] or "New chat"})
-    prompt = f"""Given this first user message in a chat, suggest a very short conversation title (3–8 words) that clearly identifies what was discussed. Reply with ONLY the title, no quotes or punctuation.
+    prompt = f"""You are naming a tutoring/chat conversation like ChatGPT.
+Generate ONE short, specific title that reflects the topic.
+
+Rules:
+- 3–8 words
+- Title Case
+- No quotes
+- No trailing punctuation
+- Avoid generic words like Chat, Conversation, New Chat
 
 User: {first_user}
 {f'Assistant (start): {first_assistant}' if first_assistant else ''}"""
@@ -5187,11 +5490,25 @@ User: {first_user}
             max_tokens=30,
             temperature=0.3,
         )
-        title = (r.choices[0].message.content or "").strip()[:80].strip('"\'')
-        if not title:
-            title = first_user[:50] or "New chat"
+        raw = (r.choices[0].message.content or "").strip()
+        title = _sanitize_short_title(raw, fallback=(first_user[:50] or "New chat"))
     except Exception:
         title = first_user[:50] or "New chat"
+    # Dedupe against existing titles so lists look clean.
+    try:
+        existing_titles: List[str] = []
+        if user_id:
+            try:
+                existing_titles.extend([c.get("title", "") for c in (db_get_conversations(str(user_id)) or [])])
+            except Exception:
+                pass
+            try:
+                existing_titles.extend([g.get("title", "") for g in (get_user_generations(str(user_id), include_editor_sessions=True) or [])])
+            except Exception:
+                pass
+        title = _dedupe_title(title, existing_titles)
+    except Exception:
+        pass
     return JSONResponse({"title": title})
 
 
@@ -5254,10 +5571,39 @@ async def save_editor_content(
             if isinstance(file_metadata, list):
                 updates["file_metadata"] = file_metadata
             update_generation(user_id, session_id, updates)
+
+        # If request links a conversation, persist the linkage too.
+        conversation_id = body.get("conversation_id")
+        if conversation_id:
+            try:
+                db_update_conversation(str(user_id), str(conversation_id), {"session_id": session_id})
+            except Exception:
+                pass
+
+        # Auto-title once if user hasn't set a real title yet.
+        auto_title = None
+        try:
+            auto_title = await asyncio.get_event_loop().run_in_executor(
+                None,
+                _auto_title_lucidnotes_session_if_needed,
+                user_id,
+                session_id,
+                content[:2500] if isinstance(content, str) else "",
+                (files if isinstance(files, list) else None),
+            )
+        except Exception:
+            auto_title = None
+        # Reload to reflect any updates (title, etc.)
+        try:
+            updated_gen = get_generation_by_session_id(user_id, session_id) or {}
+        except Exception:
+            updated_gen = {}
         
         return JSONResponse({
             "session_id": session_id,
-            "status": "saved"
+            "status": "saved",
+            "title": (updated_gen.get("title") if updated_gen else None) or (auto_title if auto_title else None),
+            "title_auto": bool((updated_gen.get("title_auto") if updated_gen else False) or bool(auto_title)),
         })
         
     except Exception as e:
