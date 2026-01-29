@@ -1517,9 +1517,11 @@
                         <button type="button" class="btn-open-chat-menu" id="btnOpenChatMenu" onclick="toggleChatSidebarMenu()" title="Open menu">
                             <span class="menu-icon" aria-hidden="true">☰</span>
                         </button>
-                        <button type="button" class="btn-new-chat-top" id="btnNewChatTop" onclick="startNewChat(); closeChatSidebarMenu();" title="Start a new conversation">+ New Chat</button>
                     </div>
                     <div class="chat-sidebar-menu" id="chatSidebarMenu" aria-hidden="true">
+                        <div class="chat-menu-new-chat-wrap">
+                            <button type="button" class="btn-new-chat-in-menu" onclick="startNewChat(); closeChatSidebarMenu();" title="Start a new conversation">+ New Chat</button>
+                        </div>
                         <div class="conversation-list-section" id="conversationListSection">
                             <div class="conversation-list-label">Previous chats</div>
                             <div class="conversation-list" id="conversationList"></div>
