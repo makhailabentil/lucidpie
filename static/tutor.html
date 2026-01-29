@@ -442,7 +442,7 @@
             position: relative;
         }
         
-        /* Chat menu: menu button only; + New Chat appears beside it when menu open */
+        /* Chat panel top bar: menu + mode switcher */
         .chat-panel-top {
             display: flex;
             align-items: center;
@@ -454,6 +454,10 @@
             border-bottom: 1px solid #e0e0e0;
             background: #f5f5f5;
             flex-shrink: 0;
+        }
+        /* Place Notes/Tutor toggle to the right */
+        .chat-panel-top .mode-switcher {
+            margin-left: auto;
         }
         .btn-open-chat-menu {
             display: flex;
@@ -1517,7 +1521,11 @@
                         <button type="button" class="btn-open-chat-menu" id="btnOpenChatMenu" onclick="toggleChatSidebarMenu()" title="Open menu">
                             <span class="menu-icon" aria-hidden="true">☰</span>
                         </button>
+                        <div class="mode-switcher" role="group" aria-label="Notes or Tutor mode">
+                            <button type="button" class="mode-switcher-btn active" id="modeNotetakingBtn" onclick="setAppMode('notetaking')" title="Notes – generate and edit notes">Notes</button>
+                            <button type="button" class="mode-switcher-btn" id="modeTutorBtn" onclick="setAppMode('tutor')" title="Tutor – AI speaks as it writes, chat and mic">Tutor</button>
                         </div>
+                    </div>
                     <div class="chat-sidebar-menu" id="chatSidebarMenu" aria-hidden="true">
                         <div class="chat-menu-new-chat-wrap">
                             <button type="button" class="btn-new-chat-in-menu" onclick="startNewChat(); closeChatSidebarMenu();" title="Start a new conversation">+ New Chat</button>
@@ -1577,10 +1585,6 @@
             <div class="editor-header">
                 <input type="text" class="editor-title" id="editorTitle" placeholder="Untitled Document" value="LucidNotes">
                 <div class="editor-actions">
-                    <div class="mode-switcher" role="group" aria-label="Notes or Tutor mode">
-                        <button type="button" class="mode-switcher-btn active" id="modeNotetakingBtn" onclick="setAppMode('notetaking')" title="Notes – generate and edit notes">Notes</button>
-                        <button type="button" class="mode-switcher-btn" id="modeTutorBtn" onclick="setAppMode('tutor')" title="Tutor – AI speaks as it writes, chat and mic">Tutor</button>
-            </div>
                     <div class="status-badge ready" id="statusBadge">
                         <span class="status-dot ready" id="statusDot"></span>
                         <span id="statusText">Ready</span>
