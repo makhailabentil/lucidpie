@@ -1971,7 +1971,7 @@
         }
         
         // App mode: notetaking | tutor (synced with header switcher and chat 🎓 button)
-        function setAppMode(mode) {
+        function setAppMode(mode, { suppressAutosave = false } = {}) {
             const wantTutor = (mode === 'tutor');
             if (tutorModeEnabled === wantTutor) return;
             tutorModeEnabled = wantTutor;
@@ -1994,6 +1994,9 @@
                 if (micBtn) micBtn.remove();
             }
             initializeMic();
+            // Persist mode as part of the session state on next autosave/save.
+            // (but avoid triggering a save when we're just restoring a session.)
+            if (!suppressAutosave) autosaveMarkDirty();
         }
         
         function toggleTutorMode() {
@@ -2883,6 +2886,20 @@
                 localStorage.setItem('currentSessionId', sessionId);
             }
 
+                // If the user already has an active conversation (started before upload),
+                // link it to this newly created session so it resumes as one unified state.
+                if (sessionId && currentConversationId) {
+                    try {
+                        await fetch(`/api/editor/conversations/${currentConversationId}`, {
+                            method: 'PATCH',
+                            headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ session_id: sessionId })
+                        });
+                    } catch (e) {
+                        console.warn('[UPLOAD] Failed to link conversation to session:', e);
+                    }
+                }
+
                 // Add AI message about the document
                 addChatMessage('AI', `I've received "${file.name}". I'm analyzing it and will start taking notes right away!`);
                 
@@ -3162,22 +3179,26 @@
             try {
                 const [convRes, genRes] = await Promise.all([
                     fetch('/api/editor/conversations', { headers: { 'Authorization': `Bearer ${token}` } }),
-                    fetch('/api/user/generations', { headers: { 'Authorization': `Bearer ${token}` } })
+                    fetch('/api/user/generations?include_editor_sessions=true', { headers: { 'Authorization': `Bearer ${token}` } })
                 ]);
                 const convs = convRes.ok ? ((await convRes.json()).conversations || []) : [];
                 const gens = genRes.ok ? ((await genRes.json()).generations || []) : [];
+                const convSessionIds = new Set(convs.map(c => c.session_id).filter(Boolean));
                 const convItems = convs.map(c => ({
                     type: 'conversation',
                     id: c.id,
                     title: (c.title || 'New chat').substring(0, 40),
                     date: c.updated_at || c.created_at || ''
                 }));
-                const genItems = gens.map(g => ({
-                    type: 'generation',
-                    session_id: g.session_id,
-                    title: (g.title || 'Untitled').substring(0, 40),
-                    date: g.created_at || ''
-                }));
+                // Avoid duplicates when a conversation already exists for the same session.
+                const genItems = gens
+                    .filter(g => !g.session_id || !convSessionIds.has(g.session_id))
+                    .map(g => ({
+                        type: 'generation',
+                        session_id: g.session_id,
+                        title: (g.title || 'Untitled').substring(0, 40),
+                        date: g.updated_at || g.created_at || ''
+                    }));
                 const combined = [...convItems, ...genItems].sort((a, b) => {
                     const dA = a.date ? new Date(a.date).getTime() : 0;
                     const dB = b.date ? new Date(b.date).getTime() : 0;
@@ -3229,7 +3250,7 @@
             updateChatEmptyState();
         }
         
-        async function selectConversation(id) {
+        async function selectConversation(id, { skipSessionLoad = false } = {}) {
             const token = localStorage.getItem('token');
             if (!token) return;
             try {
@@ -3250,6 +3271,13 @@
                     addChatMessage(sender, msg.content || '');
                 });
                 if (conversationHistory.length > 0) messagesEl.classList.remove('empty');
+
+                // If this conversation is linked to a LucidNotes session, also restore the editor.
+                if (!skipSessionLoad && conv.session_id) {
+                    sessionId = conv.session_id;
+                    localStorage.setItem('currentSessionId', sessionId);
+                    await loadSession(sessionId, { skipConversationLoad: true });
+                }
                 loadConversationsList();
                 updateChatEmptyState();
             } catch (e) {
@@ -3263,7 +3291,7 @@
             if (!token) return;
             const url = `/api/editor/conversations/${currentConversationId}`;
             // Persist full chat transcript (user + AI messages), not just document metadata
-            const payload = JSON.stringify({ messages: conversationHistory });
+            const payload = JSON.stringify({ messages: conversationHistory, session_id: sessionId || null });
             const doSave = async () => {
                 const res = await fetch(url, {
                     method: 'PATCH',
@@ -3689,7 +3717,14 @@
                         session_id: sessionId,
                         content: markdownContent,
                         text: markdownContent,
-                        title: title
+                        title: title,
+                        mode: tutorModeEnabled ? 'tutor' : 'notetaking',
+                        files: (uploadedFiles || []).map(f => f && f.name).filter(Boolean),
+                        file_metadata: (uploadedFiles || []).map(f => ({
+                            filename: f && f.name,
+                            file_size: (f && typeof f.size === 'number') ? f.size : 0
+                        })).filter(m => m.filename),
+                        conversation_id: currentConversationId
                     })
                 });
                 
@@ -3867,7 +3902,14 @@
                         session_id: sessionId,
                         content: content,
                         text: content,
-                        title: title || 'LucidNotes'
+                        title: title || 'LucidNotes',
+                        mode: tutorModeEnabled ? 'tutor' : 'notetaking',
+                        files: (uploadedFiles || []).map(f => f && f.name).filter(Boolean),
+                        file_metadata: (uploadedFiles || []).map(f => ({
+                            filename: f && f.name,
+                            file_size: (f && typeof f.size === 'number') ? f.size : 0
+                        })).filter(m => m.filename),
+                        conversation_id: currentConversationId
                     })
                 });
                 if (!response.ok) {
@@ -4050,7 +4092,7 @@
             });
         });
         
-        async function loadSession(loadedSessionId) {
+        async function loadSession(loadedSessionId, { skipConversationLoad = false } = {}) {
             const token = localStorage.getItem('token');
             if (!token) return;
             
@@ -4073,24 +4115,64 @@
                     }
                     // Set global session so chat and save use this session
                     sessionId = loadedSessionId;
-                    // Load conversation (chat history) linked to this session, if any
+                    localStorage.setItem('currentSessionId', sessionId);
+
+                    // Restore mode (tutor/notetaking) if available
+                    if (data.mode) {
+                        setAppMode(data.mode, { suppressAutosave: true });
+                    }
+
+                    // Restore uploaded documents list so the Documents tray matches saved session state
                     try {
-                        const r = await fetch('/api/editor/conversations', { headers: { 'Authorization': `Bearer ${token}` } });
-                        if (r.ok) {
-                            const listData = await r.json();
-                            const convs = listData.conversations || [];
-                            const linked = convs.find(c => c.session_id === loadedSessionId);
-                            if (linked) {
-                                await selectConversation(linked.id);
-                            } else {
-                                // No existing chat for this session: show new chat with list refreshed
-                                startNewChat();
-                                loadConversationsList();
-                            }
-                        }
+                        const byMeta = Array.isArray(data.file_metadata) ? data.file_metadata : [];
+                        const byFiles = Array.isArray(data.files) ? data.files : [];
+                        const metaItems = byMeta
+                            .map(m => ({
+                                name: m && (m.filename || m.name || m.file_name),
+                                size: (m && (m.file_size || m.size)) ? Number(m.file_size || m.size) : 0
+                            }))
+                            .filter(x => x.name);
+                        const fileItems = byFiles
+                            .map(p => {
+                                const s = String(p || '');
+                                const base = s.split('/').pop().split('\\').pop();
+                                return base ? { name: base, size: 0 } : null;
+                            })
+                            .filter(Boolean);
+                        const merged = [...metaItems, ...fileItems];
+                        const uniq = [];
+                        const seen = new Set();
+                        merged.forEach(it => {
+                            const key = `${it.name}|${it.size || 0}`;
+                            if (seen.has(key)) return;
+                            seen.add(key);
+                            uniq.push(it);
+                        });
+                        uploadedFiles = uniq;
+                        updateDocumentsList();
                     } catch (e) {
-                        console.warn('Load conversation for session failed:', e);
-                        loadConversationsList();
+                        console.warn('Restore documents list failed:', e);
+                    }
+                    // Load conversation (chat history) linked to this session, if any
+                    if (!skipConversationLoad) {
+                        try {
+                            const r = await fetch('/api/editor/conversations', { headers: { 'Authorization': `Bearer ${token}` } });
+                            if (r.ok) {
+                                const listData = await r.json();
+                                const convs = listData.conversations || [];
+                                const linked = convs.find(c => c.session_id === loadedSessionId);
+                                if (linked) {
+                                    await selectConversation(linked.id, { skipSessionLoad: true });
+                                } else {
+                                    // No existing chat for this session: show new chat with list refreshed
+                                    startNewChat();
+                                    loadConversationsList();
+                                }
+                            }
+                        } catch (e) {
+                            console.warn('Load conversation for session failed:', e);
+                            loadConversationsList();
+                        }
                     }
                 } else if (response.status === 401) {
                     // Handle 401 (Unauthorized) - token expired or invalid

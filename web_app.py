@@ -2131,7 +2131,10 @@ async def get_current_user_info(authorization: Optional[str] = Header(None)):
 
 
 @app.get("/api/user/generations")
-async def get_generations(authorization: Optional[str] = Header(None)):
+async def get_generations(
+    include_editor_sessions: bool = Query(False),
+    authorization: Optional[str] = Header(None),
+):
     """Get user's cheatsheet generation history."""
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Authentication required")
@@ -2154,7 +2157,7 @@ async def get_generations(authorization: Optional[str] = Header(None)):
     print(f"[API] /api/user/generations - User: {email}, DB User ID: {db_user_id}, Token User ID: {user_id}")
     
     try:
-        generations = get_user_generations(db_user_id)
+        generations = get_user_generations(db_user_id, include_editor_sessions=include_editor_sessions)
         # Ensure we always return a list, even if empty
         if not isinstance(generations, list):
             generations = []
@@ -4952,6 +4955,13 @@ async def editor_chat(
         
         if not message:
             raise HTTPException(status_code=400, detail="Message is required")
+
+        # Persist last-used mode on the session so resume restores it.
+        if session_id:
+            try:
+                update_generation(user_id, session_id, {"mode": mode})
+            except Exception:
+                pass
         
         # Fallback: get notes from DB if current_notes not provided
         if not current_notes and session_id:
@@ -5207,6 +5217,9 @@ async def save_editor_content(
         content = body.get("content", "")
         text = body.get("text", "")
         title = body.get("title", "LucidNotes")
+        mode = body.get("mode")
+        files = body.get("files")
+        file_metadata = body.get("file_metadata")
         
         if not session_id:
             # Create new session; source=editor so dashboard Generation History excludes it
@@ -5214,21 +5227,33 @@ async def save_editor_content(
             create_generation(
                 user_id=user_id,
                 title=title,
-                files=[],
+                files=files or [],
                 max_pages=1,
                 output_file="",
                 session_id=session_id,
                 is_optimal=False,
                 latex_content=content,
-                file_metadata=[],
+                file_metadata=file_metadata or [],
                 source="editor",
             )
+            if mode:
+                try:
+                    update_generation(user_id, session_id, {"mode": mode})
+                except Exception:
+                    pass
         else:
             # Update existing session
-            update_generation(user_id, session_id, {
+            updates: Dict[str, Any] = {
                 "latex_content": content,
                 "title": title
-            })
+            }
+            if mode:
+                updates["mode"] = mode
+            if isinstance(files, list):
+                updates["files"] = files
+            if isinstance(file_metadata, list):
+                updates["file_metadata"] = file_metadata
+            update_generation(user_id, session_id, updates)
         
         return JSONResponse({
             "session_id": session_id,
@@ -5281,7 +5306,11 @@ async def load_editor_session(
         return JSONResponse({
             "session_id": session_id,
             "content": content,
-            "title": generation.get("title", "LucidNotes")
+            "title": generation.get("title", "LucidNotes"),
+            "mode": generation.get("mode"),
+            "files": generation.get("files") or [],
+            "file_metadata": generation.get("file_metadata") or [],
+            "processed_files": generation.get("processed_files") or [],
         })
         
     except HTTPException:
