@@ -478,10 +478,12 @@
             font-size: 1.1rem;
             line-height: 1;
         }
-        .btn-new-chat-top {
-            display: none;
-            align-items: center;
-            justify-content: center;
+        .chat-menu-new-chat-wrap {
+            padding: 0.5rem 1rem 0;
+            flex-shrink: 0;
+        }
+        .btn-new-chat-in-menu {
+            width: 100%;
             padding: 0.5rem 1rem;
             border: 2px solid #000;
             border-radius: 6px;
@@ -493,10 +495,7 @@
             font-family: 'Lato', sans-serif;
             transition: background 0.2s, border-color 0.2s, color 0.2s;
         }
-        .chat-panel-top.menu-open .btn-new-chat-top {
-            display: flex;
-        }
-        .btn-new-chat-top:hover {
+        .btn-new-chat-in-menu:hover {
             background: #333;
             border-color: #333;
             color: #fff;
@@ -3044,19 +3043,15 @@
         
         async function toggleChatSidebarMenu() {
             const menu = document.getElementById('chatSidebarMenu');
-            const topBar = document.getElementById('chatPanelTop');
             if (!menu) return;
             const isOpen = menu.classList.toggle('open');
-            if (topBar) topBar.classList.toggle('menu-open', isOpen);
             menu.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
             if (isOpen) await loadConversationsList();
         }
         function closeChatSidebarMenu() {
             const menu = document.getElementById('chatSidebarMenu');
-            const topBar = document.getElementById('chatPanelTop');
             if (!menu) return;
             menu.classList.remove('open');
-            if (topBar) topBar.classList.remove('menu-open');
             menu.setAttribute('aria-hidden', 'true');
         }
         async function loadConversationsList() {
