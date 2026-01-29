@@ -926,25 +926,26 @@
             align-items: center;
         }
 
-        /* Autosave label is anchored under the Save button (no layout impact) */
-        .save-btn-wrap {
-            position: relative;
-            display: inline-flex;
+        /* Autosave indicator lives in the toolbar-right slot (same place as progress bubble) */
+        .autosave-indicator {
+            display: none;
             align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            padding: 0.5rem 1rem;
+            background: transparent;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            color: #666;
+            margin-left: auto;
+            flex-shrink: 0;
+            box-sizing: border-box;
             height: 2.5rem;
             min-height: 2.5rem;
-        }
-        .autosave-status {
-            position: absolute;
-            top: calc(100% + 4px);
-            left: 50%;
-            transform: translateX(-50%);
-            font-size: 0.75rem;
-            line-height: 1;
-            color: #666;
             white-space: nowrap;
-            pointer-events: none;
         }
+        .autosave-indicator.active { display: flex; }
         .autosave-status.hidden { display: none; }
         .autosave-status.saving { color: #1e40af; }
         .autosave-status.saved { color: #166534; }
@@ -1616,12 +1617,9 @@
                     <button class="action-btn" id="cancelBtn" onclick="cancelGeneration()" style="display: none;">
                         <span>Cancel</span>
                     </button>
-                    <div class="save-btn-wrap">
-                        <button class="action-btn primary" onclick="saveNotes()">
-                            <span>Save</span>
-                        </button>
-                        <span class="autosave-status hidden" id="autosaveStatus" title="Autosave status"></span>
-                    </div>
+                    <button class="action-btn primary" onclick="saveNotes()">
+                        <span>Save</span>
+                    </button>
                 </div>
             </div>
             
@@ -1645,6 +1643,9 @@
                     <button class="toolbar-btn" onclick="insertBlockquote()" title="Blockquote">“</button>
                     <button class="toolbar-btn toolbar-btn-mono" onclick="insertCode()" title="Inline code">`</button>
                     <button class="toolbar-btn toolbar-btn-label" onclick="insertLink()" title="Insert link">Link</button>
+                </div>
+                <div class="autosave-indicator" id="autosaveIndicator" aria-hidden="true">
+                    <span class="autosave-status hidden" id="autosaveStatus" title="Autosave status"></span>
                 </div>
                 <div class="processing-indicator" id="processingIndicator">
                     <div class="spinner"></div>
@@ -3257,6 +3258,7 @@
             if (cancelBtn) {
                 cancelBtn.style.display = show ? 'flex' : 'none';
             }
+            updateAutosaveToolbarVisibility();
         }
         
         function updateStatus(status, _ignoredText) {
@@ -3682,6 +3684,32 @@
             el.textContent = `Saved • ${ago}`;
         }
 
+        function updateAutosaveToolbarVisibility() {
+            const el = document.getElementById('autosaveStatus');
+            const wrap = document.getElementById('autosaveIndicator');
+            const processing = document.getElementById('processingIndicator');
+            if (!wrap || !el) return;
+
+            const processingActive = !!(processing && processing.classList.contains('active'));
+            const hasMeaningfulLabel = !el.classList.contains('hidden') && !!(el.textContent && el.textContent.trim());
+
+            // If processing is active, hide autosave indicator so the progress bubble owns the slot.
+            if (processingActive) {
+                wrap.classList.remove('active');
+                wrap.setAttribute('aria-hidden', 'true');
+                return;
+            }
+
+            // Otherwise show only if we have something to display (after first save/generation).
+            if (hasMeaningfulLabel) {
+                wrap.classList.add('active');
+                wrap.setAttribute('aria-hidden', 'false');
+            } else {
+                wrap.classList.remove('active');
+                wrap.setAttribute('aria-hidden', 'true');
+            }
+        }
+
         function setAutosaveIndicator(state, text) {
             const el = document.getElementById('autosaveStatus');
             if (!el) return;
@@ -3690,6 +3718,7 @@
                 el.classList.add('hidden');
                 el.classList.remove('saving', 'saved', 'error');
                 el.textContent = '';
+                updateAutosaveToolbarVisibility();
                 return;
             }
             el.classList.remove('hidden');
@@ -3697,6 +3726,7 @@
             if (state) el.classList.add(state);
             if (text) el.textContent = text;
             renderAutosaveLabel();
+            updateAutosaveToolbarVisibility();
         }
 
         function autosaveMarkDirty() {
@@ -3803,6 +3833,7 @@
             if (autosaveLabelTimer) clearInterval(autosaveLabelTimer);
             autosaveLabelTimer = setInterval(() => {
                 renderAutosaveLabel();
+                updateAutosaveToolbarVisibility();
             }, 30000);
         }
         
