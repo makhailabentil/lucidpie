@@ -4,6 +4,7 @@ Database module for storing cheatsheet generations and user data.
 
 import json
 import threading
+import time
 from pathlib import Path
 from datetime import datetime
 from typing import Dict, List, Optional
@@ -257,6 +258,63 @@ def update_generation(user_id: str, session_id: str, updates: Dict) -> bool:
                 save_generations(generations, caller_holds_lock=True)
                 return True
         
+        return False
+
+
+# ==================== LucidNotes Stream Lock ====================
+def acquire_stream_lock(user_id: str, session_id: str, owner_id: str, ttl_seconds: int = 15 * 60) -> bool:
+    """
+    Acquire a per-session lock stored in the generation record.
+    Prevents multiple concurrent streams from generating/appending notes twice.
+    """
+    now = time.time()
+    with _generations_lock:
+        if not GENERATIONS_DB.exists():
+            return False
+        try:
+            with open(GENERATIONS_DB, "r") as f:
+                generations = json.load(f)
+        except Exception:
+            return False
+        if user_id not in generations:
+            return False
+        for i, gen in enumerate(generations[user_id]):
+            if gen.get("session_id") != session_id:
+                continue
+            lock = gen.get("_stream_lock") or {}
+            lock_owner = lock.get("owner_id")
+            lock_ts = float(lock.get("ts") or 0)
+            if lock_owner and (now - lock_ts) < ttl_seconds and lock_owner != owner_id:
+                return False
+            generations[user_id][i]["_stream_lock"] = {"owner_id": owner_id, "ts": now}
+            generations[user_id][i]["updated_at"] = datetime.utcnow().isoformat()
+            save_generations(generations, caller_holds_lock=True)
+            return True
+        return False
+
+
+def release_stream_lock(user_id: str, session_id: str, owner_id: str) -> bool:
+    """Release the per-session stream lock if owned by owner_id."""
+    with _generations_lock:
+        if not GENERATIONS_DB.exists():
+            return False
+        try:
+            with open(GENERATIONS_DB, "r") as f:
+                generations = json.load(f)
+        except Exception:
+            return False
+        if user_id not in generations:
+            return False
+        for i, gen in enumerate(generations[user_id]):
+            if gen.get("session_id") != session_id:
+                continue
+            lock = gen.get("_stream_lock") or {}
+            if lock.get("owner_id") != owner_id:
+                return False
+            generations[user_id][i].pop("_stream_lock", None)
+            generations[user_id][i]["updated_at"] = datetime.utcnow().isoformat()
+            save_generations(generations, caller_holds_lock=True)
+            return True
         return False
 
 

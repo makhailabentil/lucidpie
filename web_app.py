@@ -12,6 +12,7 @@ import asyncio
 import json
 import zipfile
 import concurrent.futures
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import List, Optional, Dict, Any
@@ -55,6 +56,7 @@ from lucidpie.database import (
     get_conversations as db_get_conversations, get_conversation as db_get_conversation,
     create_conversation as db_create_conversation, update_conversation as db_update_conversation,
     delete_conversation as db_delete_conversation,
+    acquire_stream_lock, release_stream_lock,
 )
 from lucidpie.payments import get_pricing_plans, create_paypal_order, process_payment
 # Import academic_resources_service - try multiple methods for compatibility
@@ -3780,8 +3782,11 @@ async def stream_editor_generation(
     async def generate_stream():
         print(f"[STREAM] ========== STARTING STREAM FOR SESSION {session_id} ==========")
         detailed_errors = []  # Track all errors for detailed reporting
+        stream_run_id = str(uuid.uuid4())
+        lock_owner_id = f"{user_id}:{stream_run_id}"
+        lock_acquired = False
         # Send immediate status so user sees activity right away (ChatGPT-like)
-        yield f"data: {json.dumps({'type': 'status', 'message': 'Opening document...'})}\n\n"
+        yield f"data: {json.dumps({'type': 'status', 'message': 'Opening document...', 'debug': {'run_id': stream_run_id}})}\n\n"
         try:
             from lucidpie.openai_processor import OpenAIProcessor
             processor = OpenAIProcessor()
@@ -3859,8 +3864,49 @@ async def stream_editor_generation(
             
             print(f"[STREAM] Step 2 SUCCESS: Found {len(files)} file(s)")
             
+            # Acquire stream lock to prevent concurrent duplicate generations/appends
+            try:
+                lock_acquired = await stream_loop.run_in_executor(
+                    None,
+                    acquire_stream_lock,
+                    user_id,
+                    session_id,
+                    lock_owner_id,
+                )
+            except Exception as e:
+                print(f"[STREAM] Failed to acquire stream lock (continuing): {e}")
+                lock_acquired = True  # best-effort; don't dead-end users if lock fails
+
+            if not lock_acquired:
+                # Another stream is already generating; follow along instead of generating again.
+                yield f"data: {json.dumps({'type': 'status', 'message': 'Generation already running. Waiting for existing notes...', 'debug': {'run_id': stream_run_id, 'follower': True}})}\n\n"
+                start_wait = time.time()
+                while time.time() - start_wait < 10 * 60:
+                    await asyncio.sleep(1.0)
+                    current_generation = await stream_loop.run_in_executor(
+                        None,
+                        get_generation_by_session_id,
+                        user_id,
+                        session_id
+                    )
+                    if not current_generation:
+                        break
+                    lock = (current_generation.get("_stream_lock") or {})
+                    # If lock is gone, generation finished
+                    if not lock:
+                        break
+                current_generation = await stream_loop.run_in_executor(
+                    None,
+                    get_generation_by_session_id,
+                    user_id,
+                    session_id
+                )
+                existing_notes = (current_generation or {}).get("latex_content", "") or ""
+                yield f"data: {json.dumps({'type': 'complete', 'content': existing_notes, 'session_id': session_id, 'debug': {'run_id': stream_run_id, 'follower_complete': True}})}\n\n"
+                return
+
             # Send initial status message
-            yield f"data: {json.dumps({'type': 'status', 'message': f'Found {len(files)} file(s). Processing...'})}\n\n"
+            yield f"data: {json.dumps({'type': 'status', 'message': f'Found {len(files)} file(s). Processing...', 'debug': {'run_id': stream_run_id}})}\n\n"
             
             # Convert relative paths to absolute
             print(f"[STREAM] Step 3: Resolving file paths...")
@@ -3960,7 +4006,7 @@ async def stream_editor_generation(
 
             if not absolute_file_paths:
                 if existing_notes.strip():
-                    yield f"data: {json.dumps({'type': 'status', 'message': 'No new files to process. Using existing notes.'})}\n\n"
+                    yield f"data: {json.dumps({'type': 'status', 'message': 'No new files to process. Using existing notes.', 'debug': {'run_id': stream_run_id, 'processed_files': list(processed_set), 'new_files': []}})}\n\n"
                     yield f"data: {json.dumps({'type': 'complete', 'content': existing_notes, 'session_id': session_id})}\n\n"
                     return
                 # Edge case: processed_files says done but notes empty — fall back to regenerating from all files.
@@ -3996,7 +4042,7 @@ async def stream_editor_generation(
                         "metadata": {"file_name": name}
                     })
                 print(f"[STREAM] Using cached parsed content for {len(parsed_contents)} file(s) (skip re-parse)")
-                yield f"data: {json.dumps({'type': 'status', 'message': f'Using cached content for {len(parsed_contents)} file(s). Starting AI...'})}\n\n"
+                yield f"data: {json.dumps({'type': 'status', 'message': f'Using cached content for {len(parsed_contents)} file(s). Starting AI...', 'debug': {'run_id': stream_run_id, 'processed_files': list(processed_set), 'new_files': new_file_names}})}\n\n"
             
             if not parsed_contents:
                 # Parse files in parallel using executor to avoid blocking
@@ -4339,6 +4385,18 @@ REQUIREMENTS:
             safe_error_msg = error_msg.replace('{', '{{').replace('}', '}}')
             safe_details = [d.replace('{', '{{').replace('}', '}}') for d in detailed_errors]
             yield f"data: {json.dumps({'type': 'error', 'message': f'Error generating notes: {safe_error_msg}', 'details': safe_details})}\n\n"
+        finally:
+            if lock_acquired:
+                try:
+                    await stream_loop.run_in_executor(
+                        None,
+                        release_stream_lock,
+                        user_id,
+                        session_id,
+                        lock_owner_id,
+                    )
+                except Exception as e:
+                    print(f"[STREAM] Failed to release stream lock: {e}")
     
     return StreamingResponse(
         generate_stream(),

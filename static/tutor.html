@@ -1666,6 +1666,21 @@
     <script src="/static/app.js"></script>
     <script src="/static/preview-editor/preview.js"></script>
     <script>
+        // ===========================
+        // DevTools debugging helpers
+        // ===========================
+        window.__lucidDebug = window.__lucidDebug || { enabled: true, events: [] };
+        function debugEvent(name, data) {
+            try {
+                const evt = { ts: new Date().toISOString(), name, data };
+                window.__lucidDebug.events.push(evt);
+                if (window.__lucidDebug.events.length > 500) window.__lucidDebug.events.shift();
+                if (window.__lucidDebug.enabled) {
+                    console.debug(`[LUCID DEBUG] ${name}`, data || {});
+                }
+            } catch (e) { /* ignore */ }
+        }
+
         // Markdown content state
         let markdownContent = '';
         let isStreaming = false;
@@ -3399,6 +3414,20 @@
             const token = localStorage.getItem('token');
             if (!token || !sessionId) return;
 
+            // Guard: avoid opening multiple streams for the same session in this tab.
+            if (window.__activeStreamSessionId === sessionId && eventSource && eventSource.readyState !== EventSource.CLOSED) {
+                debugEvent('stream.already_open', { sessionId, readyState: eventSource.readyState });
+                return;
+            }
+            // Close any previous stream before starting a new one.
+            if (eventSource && eventSource.readyState !== EventSource.CLOSED) {
+                debugEvent('stream.closing_previous', { prevSessionId: window.__activeStreamSessionId, readyState: eventSource.readyState });
+                try { eventSource.close(); } catch (e) {}
+            }
+            window.__activeStreamSessionId = sessionId;
+            window.__activeStreamRunId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(16).slice(2)}`;
+            debugEvent('stream.start', { sessionId, runId: window.__activeStreamRunId });
+
             // SSE diagnostics
             let sseOpened = false;
             let sseReceivedAnyMessage = false;
@@ -3445,6 +3474,7 @@
             // Connect to SSE stream
             const streamUrl = `/api/editor/stream/${sessionId}?token=${encodeURIComponent(token)}`;
             addDebugLog(`[SSE] Connecting: ${streamUrl}`, 'info');
+            debugEvent('sse.connect', { sessionId, runId: window.__activeStreamRunId, url: streamUrl });
             eventSource = new EventSource(streamUrl);
             window.eventSource = eventSource;
 
@@ -3452,6 +3482,7 @@
                 sseOpened = true;
                 const ms = Date.now() - sseStartTs;
                 addDebugLog(`[SSE] Connection opened (${ms}ms)`, 'success');
+                debugEvent('sse.open', { sessionId, runId: window.__activeStreamRunId, ms });
                 // If backend never sends status, at least show that transport is connected
                 showProcessing(true, 'Connected. Waiting for first note chunk...');
             };
@@ -3490,6 +3521,14 @@
             eventSource.onmessage = function(event) {
                 try {
                     const data = JSON.parse(event.data);
+                    debugEvent('sse.message', {
+                        sessionId,
+                        runId: window.__activeStreamRunId,
+                        type: data && data.type,
+                        message: data && data.message,
+                        contentLen: (data && typeof data.content === 'string') ? data.content.length : undefined,
+                        debug: data && data.debug
+                    });
                     // Stream message received
                     sseReceivedAnyMessage = true;
                     if (sseHandshakeTimeout) clearTimeout(sseHandshakeTimeout);
@@ -3520,6 +3559,7 @@
                         updateMarkdownPreview();
                         // Backend already persisted the final document; reflect that locally to avoid redundant autosave.
                         autosaveMarkSaved({ setTime: true });
+                        debugEvent('sse.complete', { sessionId, runId: window.__activeStreamRunId, finalLen: markdownContent ? markdownContent.length : 0 });
                         // Clear timeout since we completed successfully
                         if (eventSource && eventSource._timeout) {
                             clearTimeout(eventSource._timeout);
@@ -3540,6 +3580,7 @@
                         stopStreaming();
                     }
                 } catch (error) {
+                    debugEvent('sse.message_parse_error', { sessionId, runId: window.__activeStreamRunId, error: error && (error.message || String(error)), raw: String(event && event.data || '').slice(0, 500) });
                     console.error('Error parsing stream data:', error, event.data);
                 }
             };
@@ -3553,6 +3594,7 @@
                 // Log diagnostic state
                 try {
                     addDebugLog(`[SSE] onerror: readyState=${eventSource.readyState} opened=${sseOpened} anyMessage=${sseReceivedAnyMessage}`, 'warning');
+                    debugEvent('sse.onerror', { sessionId, runId: window.__activeStreamRunId, readyState: eventSource.readyState, opened: sseOpened, anyMessage: sseReceivedAnyMessage });
                 } catch (e) {
                     // ignore
                 }
