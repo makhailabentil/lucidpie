@@ -926,12 +926,23 @@
             align-items: center;
         }
 
+        /* Autosave label is anchored under the Save button (no layout impact) */
+        .save-btn-wrap {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            height: 2.5rem;
+            min-height: 2.5rem;
+        }
         .autosave-status {
-            font-size: 0.85rem;
+            position: absolute;
+            top: calc(100% + 4px);
+            right: 0;
+            font-size: 0.75rem;
+            line-height: 1;
             color: #666;
-            margin-left: 0.25rem;
-            margin-right: 0.25rem;
             white-space: nowrap;
+            pointer-events: none;
         }
         .autosave-status.saving { color: #1e40af; }
         .autosave-status.saved { color: #166534; }
@@ -1600,13 +1611,15 @@
                         <span class="status-dot ready" id="statusDot"></span>
                         <span id="statusText">Ready</span>
             </div>
-                    <span class="autosave-status saved" id="autosaveStatus" title="Autosave status">Saved</span>
                     <button class="action-btn" id="cancelBtn" onclick="cancelGeneration()" style="display: none;">
                         <span>Cancel</span>
                     </button>
-                    <button class="action-btn primary" onclick="saveNotes()">
-                        <span>Save</span>
-                    </button>
+                    <div class="save-btn-wrap">
+                        <button class="action-btn primary" onclick="saveNotes()">
+                            <span>Save</span>
+                        </button>
+                        <span class="autosave-status saved" id="autosaveStatus" title="Autosave status">Saved</span>
+                    </div>
                 </div>
             </div>
             
