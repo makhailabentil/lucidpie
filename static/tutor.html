@@ -1573,7 +1573,7 @@
                         </div>
                         <div class="chat-drop-hint" id="chatDropHint">
                             <img src="/static/lucidpie (4).png" alt="LucidPie" class="drop-hint-image">
-                            Drop files here or click to upload<br>
+                            Drop files here or click + to upload<br>
                             <span style="font-size: 0.8rem; color: #999;">PDF, DOCX, PPTX, Images, Text</span>
                         </div>
                     </div>
@@ -3234,9 +3234,12 @@
             closeChatSidebarMenu();
         }
         
-        function startNewChat() {
+        function startNewChat({ fullReset = true } = {}) {
+            // Always reset chat state
             currentConversationId = null;
             conversationHistory = [];
+
+            // Reset chat UI (messages area shows the initial drop hint)
             const messagesEl = document.getElementById('chatMessages');
             if (messagesEl) {
                 const viewer = document.getElementById('documentViewer');
@@ -3246,6 +3249,40 @@
                 if (hint) messagesEl.appendChild(hint);
                 messagesEl.classList.add('empty');
             }
+
+            if (fullReset) {
+                // Stop any in-progress streaming/polling and clear session association
+                stopStreaming();
+                stopStatusPolling();
+                closeDocumentViewer();
+
+                // Clear uploads/documents
+                uploadQueue = [];
+                isUploading = false;
+                uploadedFiles = [];
+                updateDocumentsList();
+
+                // Clear session id so the next upload starts a brand-new session
+                sessionId = null;
+                localStorage.removeItem('currentSessionId');
+
+                // Clear editor content (fresh live preview)
+                markdownContent = '';
+                const titleEl = document.getElementById('editorTitle');
+                if (titleEl) titleEl.value = 'LucidNotes';
+                updateMarkdownPreview();
+
+                // Hide autosave label until something is saved/generated
+                autosaveDirty = false;
+                autosaveLastSavedAt = null;
+                autosaveLastSeenSig = notesSignature();
+                autosaveLastSavedSig = autosaveLastSeenSig;
+                setAutosaveIndicator(null);
+
+                updateStatus('idle');
+                updateChatEmptyState();
+            }
+
             loadConversationsList();
             updateChatEmptyState();
         }
@@ -4164,8 +4201,8 @@
                                 if (linked) {
                                     await selectConversation(linked.id, { skipSessionLoad: true });
                                 } else {
-                                    // No existing chat for this session: show new chat with list refreshed
-                                    startNewChat();
+                                    // No existing chat for this session: reset chat UI only (keep loaded notes/files/session)
+                                    startNewChat({ fullReset: false });
                                     loadConversationsList();
                                 }
                             }
