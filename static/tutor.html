@@ -66,7 +66,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.css">
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/contrib/auto-render.min.js"></script>
-    <link rel="stylesheet" href="/static/preview-editor/preview.css">
+    <!-- React preview styles: rely on KaTeX CDN CSS above (avoid broken local KaTeX font paths) -->
     <style>
         :root {
             --primary: #000000;
@@ -1551,7 +1551,7 @@
                             <button type="button" class="mode-switcher-btn" id="modeTutorBtn" onclick="setAppMode('tutor')" title="Tutor – AI speaks as it writes, chat and mic">Tutor</button>
                         </div>
                     </div>
-                    <div class="chat-sidebar-menu" id="chatSidebarMenu" aria-hidden="true">
+                    <div class="chat-sidebar-menu" id="chatSidebarMenu" aria-hidden="true" inert>
                         <div class="chat-menu-new-chat-wrap">
                             <button type="button" class="btn-new-chat-in-menu" onclick="startNewChat(); closeChatSidebarMenu();" title="Start a new conversation">+ New Chat</button>
                         </div>
@@ -2644,6 +2644,10 @@
         let statusPollInterval = null;
         let statusPollFailures = 0;
         const MAX_POLL_FAILURES = 5; // Stop polling after 5 consecutive failures
+        let statusPollController = null;
+        let statusPollSeq = 0;
+        let statusPollStartedAt = 0;
+        let statusPollNoStatusCount = 0;
         
         async function pollProcessingStatus() {
             if (!sessionId) {
@@ -2658,12 +2662,21 @@
             }
 
             try {
-                // Use AbortController with shorter timeout - endpoint should be fast now
+                // Ensure only the latest poll response can update the UI (avoid out-of-order responses stopping polling)
+                const mySeq = ++statusPollSeq;
+
+                // Abort the previous in-flight poll (prevents late responses from flipping state)
+                if (statusPollController) {
+                    try { statusPollController.abort(); } catch (e) {}
+                }
+
+                // Use AbortController with a sane timeout for production networks
                 const controller = new AbortController();
+                statusPollController = controller;
                 const timeoutId = setTimeout(() => {
-                    console.warn('[STATUS POLL DEBUG] Request timeout after 3 seconds');
+                    console.warn('[STATUS POLL DEBUG] Request timeout after 10 seconds');
                     controller.abort();
-                }, 3000); // Reduced to 3 seconds since endpoint should be fast
+                }, 10000);
                 
                 console.log('[STATUS POLL DEBUG] Polling status for session:', sessionId);
                 const response = await fetch(`/api/editor/processing-status/${sessionId}`, {
@@ -2674,6 +2687,9 @@
                 });
                 
                 clearTimeout(timeoutId);
+
+                // Ignore stale responses (a newer poll started after this one)
+                if (mySeq !== statusPollSeq) return;
                 
                 console.log('[STATUS POLL DEBUG] Response received, status:', response.status);
                 
@@ -2687,10 +2703,17 @@
                         console.log('[STATUS POLL DEBUG] Showing status:', data.status);
                         showProcessing(true, data.status);
                         updateStatus('generating');
+                        statusPollNoStatusCount = 0;
                     } else {
-                        console.log('[STATUS POLL DEBUG] No status, stopping polling');
-                        // Status cleared, stop polling
-                        stopStatusPolling();
+                        statusPollNoStatusCount++;
+                        const elapsed = statusPollStartedAt ? (Date.now() - statusPollStartedAt) : 0;
+                        const keepPolling = isUploading || (uploadQueue && uploadQueue.length > 0) || elapsed < 30000 || isStreaming || isGenerating;
+                        if (keepPolling || statusPollNoStatusCount < 3) {
+                            console.log('[STATUS POLL DEBUG] No status yet; keep polling', { keepPolling, noStatusCount: statusPollNoStatusCount, elapsedMs: elapsed });
+                        } else {
+                            console.log('[STATUS POLL DEBUG] No status repeatedly; stopping polling');
+                            stopStatusPolling();
+                        }
                     }
                 } else if (response.status === 401) {
                     console.error('[STATUS POLL DEBUG] Auth error, stopping polling');
@@ -2746,6 +2769,8 @@
             }
             // Reset failure counter
             statusPollFailures = 0;
+            statusPollNoStatusCount = 0;
+            statusPollStartedAt = Date.now();
             // Poll every 2 seconds (reduced from 1 second to reduce load and errors)
             statusPollInterval = setInterval(pollProcessingStatus, 2000);
         }
@@ -2756,6 +2781,12 @@
                 statusPollInterval = null;
             }
             statusPollFailures = 0;
+            statusPollNoStatusCount = 0;
+            statusPollStartedAt = 0;
+            if (statusPollController) {
+                try { statusPollController.abort(); } catch (e) {}
+                statusPollController = null;
+            }
         }
         
         async function processDocument(file, options = {}) {
@@ -3095,15 +3126,32 @@
         async function toggleChatSidebarMenu() {
             const menu = document.getElementById('chatSidebarMenu');
             if (!menu) return;
-            const isOpen = menu.classList.toggle('open');
-            menu.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
-            if (isOpen) await loadConversationsList();
+
+            const willOpen = !menu.classList.contains('open');
+            if (!willOpen) {
+                closeChatSidebarMenu();
+                return;
+            }
+
+            menu.classList.add('open');
+            menu.setAttribute('aria-hidden', 'false');
+            menu.removeAttribute('inert');
+            await loadConversationsList();
         }
         function closeChatSidebarMenu() {
             const menu = document.getElementById('chatSidebarMenu');
             if (!menu) return;
+
+            // Avoid aria-hidden warnings by moving focus out before hiding.
+            const opener = document.getElementById('btnOpenChatMenu');
+            if (menu.contains(document.activeElement)) {
+                if (opener && typeof opener.focus === 'function') opener.focus();
+                else if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+            }
+
             menu.classList.remove('open');
             menu.setAttribute('aria-hidden', 'true');
+            menu.setAttribute('inert', '');
         }
         async function loadConversationsList() {
             const token = localStorage.getItem('token');
