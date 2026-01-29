@@ -19,18 +19,38 @@ except ImportError:
     JWT_AVAILABLE = False
     jwt = None
 
-# JWT secret key (in production, use environment variable)
-JWT_SECRET = os.getenv("JWT_SECRET", secrets.token_urlsafe(32))
-JWT_ALGORITHM = "HS256"
-JWT_EXPIRATION_HOURS = 24 * 365  # 365 days (1 year) - users stay logged in unless they explicitly log out
-
 # User database file (inside lucidpie folder)
 DB_DIR = Path(__file__).parent / "data"
 DB_DIR.mkdir(exist_ok=True)
+JWT_SECRET_FILE = DB_DIR / "jwt_secret.txt"
 USERS_DB = DB_DIR / "users.json"
 CREDITS_DB = DB_DIR / "credits.json"
 RESET_TOKENS_DB = DB_DIR / "reset_tokens.json"
 VERIFICATION_TOKENS_DB = DB_DIR / "verification_tokens.json"
+
+# JWT secret: env wins; else persist in file so restarts don't log everyone out.
+# For ephemeral deploys (e.g. new container each push), set JWT_SECRET in the environment so it's stable.
+def _load_jwt_secret() -> str:
+    secret = os.getenv("JWT_SECRET")
+    if secret:
+        return secret.strip()
+    if JWT_SECRET_FILE.exists():
+        try:
+            return JWT_SECRET_FILE.read_text().strip()
+        except Exception:
+            pass
+    new_secret = secrets.token_urlsafe(32)
+    try:
+        JWT_SECRET_FILE.write_text(new_secret)
+        if hasattr(os, "chmod"):
+            JWT_SECRET_FILE.chmod(0o600)
+    except Exception:
+        pass
+    return new_secret
+
+JWT_SECRET = _load_jwt_secret()
+JWT_ALGORITHM = "HS256"
+JWT_EXPIRATION_HOURS = 24 * 365  # 365 days (1 year) - users stay logged in unless they explicitly log out
 
 # Thread-safe locks for file operations
 _users_lock = threading.Lock()

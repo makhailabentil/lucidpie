@@ -442,13 +442,13 @@
             position: relative;
         }
         
-        /* Chat panel top bar: menu button to reveal New chat + Previous chats */
+        /* Chat panel top bar: menu button to reveal New Chat + Previous chats; aligns with .conversation-list-header below */
         .chat-panel-top {
             display: flex;
             align-items: center;
-            padding: 0.5rem 0.75rem;
+            padding: 0.5rem 1rem;
             border-bottom: 1px solid #e0e0e0;
-            background: #fff;
+            background: #f5f5f5;
             flex-shrink: 0;
         }
         .btn-open-chat-menu {
@@ -487,20 +487,21 @@
             max-height: 320px;
             overflow-y: auto;
         }
-        /* New chat: primary CTA inside sidebar menu */
+        /* New Chat: primary CTA; same horizontal padding as .chat-panel-top so edges align (continuous lines) */
         .conversation-list-header {
             display: flex;
-            align-items: center;
-            padding: 0.75rem 1rem;
+            align-items: stretch;
+            padding: 0 1rem 0.75rem;
+            padding-top: 0;
             border-bottom: 1px solid #e0e0e0;
-            background: #fff;
+            background: #f5f5f5;
             flex-shrink: 0;
         }
         .btn-new-chat {
             width: 100%;
             padding: 0.5rem 1rem;
             border: 2px solid #000000;
-            border-radius: 6px;
+            border-radius: 0 0 6px 6px;
             background: #000000;
             color: #ffffff;
             font-size: 0.9rem;
@@ -1521,7 +1522,7 @@
                     </div>
                     <div class="chat-sidebar-menu" id="chatSidebarMenu" aria-hidden="true">
                         <div class="conversation-list-header">
-                            <button type="button" class="btn-new-chat" id="btnNewChat" onclick="startNewChat(); closeChatSidebarMenu();" title="Start a new conversation">+ New chat</button>
+                            <button type="button" class="btn-new-chat" id="btnNewChat" onclick="startNewChat(); closeChatSidebarMenu();" title="Start a new conversation">+ New Chat</button>
                         </div>
                         <div class="conversation-list-section" id="conversationListSection">
                             <div class="conversation-list-label">Previous chats</div>
