@@ -31,6 +31,7 @@ from lucidpie.security_middleware import SecurityHeadersMiddleware
 from lucidpie.rate_limiter import RateLimitMiddleware
 from lucidpie.background_tasks import get_task_queue
 from lucidpie.markdown_finalizer import canonicalize_generated_markdown
+from lucidpie import title_utils
 
 from lucidpie.api import CheatsheetGenerator
 from lucidpie.config import GeneratorConfig
@@ -157,6 +158,42 @@ def _auto_title_conversation_if_needed(user_id: str, conversation_id: str) -> Op
         if not first_user:
             return conv.get("title")
 
+        # Gather existing titles to avoid exact duplicates.
+        existing_titles: List[str] = []
+        try:
+            existing_titles.extend([c.get("title", "") for c in (db_get_conversations(str(user_id)) or [])])
+        except Exception:
+            pass
+        try:
+            existing_titles.extend(
+                [g.get("title", "") for g in (get_user_generations(str(user_id), include_editor_sessions=True) or [])]
+            )
+        except Exception:
+            pass
+        existing_prompt_lines: List[str] = []
+        try:
+            seen_norm = set()
+            for t in existing_titles:
+                tt = (t or "").strip()
+                if not tt:
+                    continue
+                norm = re.sub(r"\s+", " ", tt).strip().lower()
+                if not norm or norm in seen_norm:
+                    continue
+                seen_norm.add(norm)
+                existing_prompt_lines.append(tt)
+                if len(existing_prompt_lines) >= 15:
+                    break
+        except Exception:
+            existing_prompt_lines = []
+        existing_part = ""
+        if existing_prompt_lines:
+            existing_part = (
+                "Avoid these existing titles (do NOT output them exactly):\n- "
+                + "\n- ".join(existing_prompt_lines)
+                + "\n\n"
+            )
+
         from lucidpie.openai_processor import OpenAIProcessor
 
         processor = OpenAIProcessor()
@@ -171,15 +208,16 @@ Rules:
 - No quotes
 - No trailing punctuation
 - Avoid generic words like Chat, Conversation, New Chat
+- If a similar title already exists, choose a different angle/wording
 
-User: {first_user}
+{existing_part}User: {first_user}
 {f'Assistant (start): {first_assistant}' if first_assistant else ''}"""
             try:
                 r = processor.client.chat.completions.create(
                     model=processor.model,
                     messages=[{"role": "user", "content": prompt}],
                     max_tokens=24,
-                    temperature=0.4,
+                    temperature=0.6,
                 )
                 suggested = (r.choices[0].message.content or "").strip()
             except Exception:
@@ -188,17 +226,12 @@ User: {first_user}
         if not suggested:
             suggested = first_user[:60]
 
-        # Dedupe against existing user-visible titles (conversations + editor sessions)
-        existing_titles: List[str] = []
-        try:
-            existing_titles.extend([c.get("title", "") for c in (db_get_conversations(str(user_id)) or [])])
-        except Exception:
-            pass
-        try:
-            existing_titles.extend([g.get("title", "") for g in (get_user_generations(str(user_id), include_editor_sessions=True) or [])])
-        except Exception:
-            pass
-        new_title = _dedupe_title(_sanitize_short_title(suggested, fallback="New chat"), existing_titles)
+        new_title = _dedupe_title(
+            _sanitize_short_title(suggested, fallback="New chat"),
+            existing_titles,
+            hints=title_utils.title_hints_from_text(f"{first_user}\n{first_assistant}".strip()),
+            unique_hint=conversation_id,
+        )
 
         if _is_default_conversation_title(new_title):
             new_title = "Study Help"
@@ -222,28 +255,17 @@ def _is_default_lucidnotes_title(title: Optional[str]) -> bool:
 
 
 def _sanitize_short_title(raw: str, fallback: str = "LucidNotes") -> str:
-    t = (raw or "").strip()
-    t = t.strip('"\'').strip()
-    # Avoid trailing punctuation
-    t = re.sub(r"[.!,:;]+$", "", t).strip()
-    t = re.sub(r"\s+", " ", t).strip()
-    if not t:
-        return fallback
-    # Keep titles reasonably short for UI
-    return t[:80]
+    return title_utils.sanitize_short_title(raw, fallback=fallback)
 
 
-def _dedupe_title(candidate: str, existing_titles: List[str]) -> str:
-    cand = _sanitize_short_title(candidate)
-    existing_norm = {re.sub(r"\s+", " ", (x or "")).strip().lower() for x in existing_titles if x}
-    if cand.lower() not in existing_norm:
-        return cand
-    i = 2
-    while True:
-        attempt = _sanitize_short_title(f"{cand} ({i})")
-        if attempt.lower() not in existing_norm:
-            return attempt
-        i += 1
+def _dedupe_title(
+    candidate: str,
+    existing_titles: List[str],
+    *,
+    hints: Optional[List[str]] = None,
+    unique_hint: Optional[str] = None,
+) -> str:
+    return title_utils.dedupe_title(candidate, existing_titles, hints=hints, unique_hint=unique_hint)
 
 
 def _auto_title_lucidnotes_session_if_needed(
@@ -276,6 +298,42 @@ def _auto_title_lucidnotes_session_if_needed(
             if safe_names:
                 files_part = "Files: " + ", ".join(safe_names[:6])
 
+        # Gather a short list of existing titles to avoid exact duplicates.
+        existing_titles_for_prompt: List[str] = []
+        try:
+            existing_titles_for_prompt.extend(
+                [g.get("title", "") for g in (get_user_generations(user_id, include_editor_sessions=True) or [])]
+            )
+        except Exception:
+            pass
+        try:
+            existing_titles_for_prompt.extend([c.get("title", "") for c in (db_get_conversations(str(user_id)) or [])])
+        except Exception:
+            pass
+        existing_prompt_lines: List[str] = []
+        try:
+            seen_norm = set()
+            for t in existing_titles_for_prompt:
+                tt = (t or "").strip()
+                if not tt:
+                    continue
+                norm = re.sub(r"\s+", " ", tt).strip().lower()
+                if not norm or norm in seen_norm:
+                    continue
+                seen_norm.add(norm)
+                existing_prompt_lines.append(tt)
+                if len(existing_prompt_lines) >= 15:
+                    break
+        except Exception:
+            existing_prompt_lines = []
+        existing_part = ""
+        if existing_prompt_lines:
+            existing_part = (
+                "Avoid these existing titles (do NOT output them exactly):\n- "
+                + "\n- ".join(existing_prompt_lines)
+                + "\n\n"
+            )
+
         # AI title
         from lucidpie.openai_processor import OpenAIProcessor
 
@@ -291,8 +349,10 @@ def _auto_title_lucidnotes_session_if_needed(
                 "- No quotes\n"
                 "- No trailing punctuation\n"
                 "- Avoid generic words like LucidNotes, Notes, Document\n"
-                "- Prefer concrete topic keywords (course, concept, theorem, system, protocol, etc.)\n\n"
+                "- Prefer concrete topic keywords (course, concept, theorem, dataset, system, protocol, etc.)\n"
+                "- If a similar title already exists, choose a different angle/wording\n\n"
                 f"{files_part}\n\n"
+                f"{existing_part}"
                 "Excerpt:\n"
                 f"{snippet}\n"
             ).strip()
@@ -301,7 +361,7 @@ def _auto_title_lucidnotes_session_if_needed(
                     model=processor.model,
                     messages=[{"role": "user", "content": prompt}],
                     max_tokens=24,
-                    temperature=0.4,
+                    temperature=0.6,
                 )
                 suggested = (r.choices[0].message.content or "").strip()
             except Exception:
@@ -322,15 +382,16 @@ def _auto_title_lucidnotes_session_if_needed(
                 new_title = _sanitize_short_title(base, fallback="LucidNotes")
 
         # Dedupe vs existing user-visible titles for the same user (generations + conversations)
-        try:
-            existing = [g.get("title", "") for g in (get_user_generations(user_id, include_editor_sessions=True) or [])]
-        except Exception:
-            existing = []
-        try:
-            existing.extend([c.get("title", "") for c in (db_get_conversations(str(user_id)) or [])])
-        except Exception:
-            pass
-        new_title = _dedupe_title(new_title, existing)
+        existing = existing_titles_for_prompt or []
+        new_title = _dedupe_title(
+            new_title,
+            existing,
+            hints=(
+                title_utils.title_hints_from_file_names(file_names, max_hints=3)
+                + title_utils.title_hints_from_text(snippet, max_hints=3)
+            ),
+            unique_hint=session_id,
+        )
 
         update_generation(user_id, session_id, {"title": new_title, "title_auto": True})
         return new_title
@@ -5471,6 +5532,43 @@ async def generate_conversation_title(request: Request, authorization: Optional[
     processor = OpenAIProcessor()
     if not processor.client:
         return JSONResponse({"title": first_user[:50] or "New chat"})
+    # Gather existing titles to avoid exact duplicates (keep short for prompt).
+    existing_titles: List[str] = []
+    if user_id:
+        try:
+            existing_titles.extend([c.get("title", "") for c in (db_get_conversations(str(user_id)) or [])])
+        except Exception:
+            pass
+        try:
+            existing_titles.extend(
+                [g.get("title", "") for g in (get_user_generations(str(user_id), include_editor_sessions=True) or [])]
+            )
+        except Exception:
+            pass
+    existing_prompt_lines: List[str] = []
+    try:
+        seen_norm = set()
+        for t in existing_titles:
+            tt = (t or "").strip()
+            if not tt:
+                continue
+            norm = re.sub(r"\s+", " ", tt).strip().lower()
+            if not norm or norm in seen_norm:
+                continue
+            seen_norm.add(norm)
+            existing_prompt_lines.append(tt)
+            if len(existing_prompt_lines) >= 15:
+                break
+    except Exception:
+        existing_prompt_lines = []
+    existing_part = ""
+    if existing_prompt_lines:
+        existing_part = (
+            "Avoid these existing titles (do NOT output them exactly):\n- "
+            + "\n- ".join(existing_prompt_lines)
+            + "\n\n"
+        )
+
     prompt = f"""You are naming a tutoring/chat conversation like ChatGPT.
 Generate ONE short, specific title that reflects the topic.
 
@@ -5480,15 +5578,16 @@ Rules:
 - No quotes
 - No trailing punctuation
 - Avoid generic words like Chat, Conversation, New Chat
+- If a similar title already exists, choose a different angle/wording
 
-User: {first_user}
+{existing_part}User: {first_user}
 {f'Assistant (start): {first_assistant}' if first_assistant else ''}"""
     try:
         r = processor.client.chat.completions.create(
             model=processor.model,
             messages=[{"role": "user", "content": prompt}],
             max_tokens=30,
-            temperature=0.3,
+            temperature=0.6,
         )
         raw = (r.choices[0].message.content or "").strip()
         title = _sanitize_short_title(raw, fallback=(first_user[:50] or "New chat"))
@@ -5496,17 +5595,11 @@ User: {first_user}
         title = first_user[:50] or "New chat"
     # Dedupe against existing titles so lists look clean.
     try:
-        existing_titles: List[str] = []
-        if user_id:
-            try:
-                existing_titles.extend([c.get("title", "") for c in (db_get_conversations(str(user_id)) or [])])
-            except Exception:
-                pass
-            try:
-                existing_titles.extend([g.get("title", "") for g in (get_user_generations(str(user_id), include_editor_sessions=True) or [])])
-            except Exception:
-                pass
-        title = _dedupe_title(title, existing_titles)
+        title = _dedupe_title(
+            title,
+            existing_titles,
+            hints=title_utils.title_hints_from_text(f"{first_user}\n{first_assistant}".strip(), max_hints=3),
+        )
     except Exception:
         pass
     return JSONResponse({"title": title})
