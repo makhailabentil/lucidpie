@@ -3730,7 +3730,28 @@ async def stream_editor_generation(
                     file_name = Path(file_path).name
                     try:
                         print(f"[STREAM] Parsing file: {file_name} ({file_path})")
-                        parsed = processor.parse_file(file_path)
+                        # Fast local parsing for common formats (avoid extra OpenAI parsing pass).
+                        # This significantly reduces time-to-first-note-chunk; OpenAI is used later for note generation.
+                        ext = Path(file_path).suffix.lower()
+                        parsed = None
+                        if ext == ".pdf":
+                            from lucidpie.parsers import PDFParser
+                            parsed = PDFParser().parse(file_path)
+                        elif ext == ".docx":
+                            from lucidpie.parsers import DOCXParser
+                            parsed = DOCXParser().parse(file_path)
+                        elif ext == ".pptx":
+                            from lucidpie.parsers import PPTXParser
+                            parsed = PPTXParser().parse(file_path)
+                        elif ext in [".txt", ".md", ".markdown"]:
+                            with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+                                text = f.read()
+                            parsed = {"text": text, "sections": [], "metadata": {"file_name": file_name}}
+                        elif ext in [".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tiff", ".tif"]:
+                            # Images require OCR/vision; keep using the processor for this case.
+                            parsed = processor.parse_file(file_path)
+                        else:
+                            raise ValueError(f"Unsupported file type for parsing: {ext}")
                         
                         text_len = len(parsed.get('text', ''))
                         sections_count = len(parsed.get('sections', []))
@@ -4132,11 +4153,26 @@ async def _process_document_background(user_id: str, session_id: str, file_path:
         # Run file parsing in executor to avoid blocking event loop
         print(f"[BACKGROUND TASK] Calling parse_file({file_path})...")
         try:
-            parsed = await loop.run_in_executor(
-                None,  # Use default thread pool executor
-                processor.parse_file,
-                str(file_path)
-            )
+            def _parse_for_stream(fp: Path):
+                ext = fp.suffix.lower()
+                # Use fast local parsers for common formats; reserve OpenAI/Vision for images.
+                if ext == ".pdf":
+                    from lucidpie.parsers import PDFParser
+                    return PDFParser().parse(str(fp))
+                if ext == ".docx":
+                    from lucidpie.parsers import DOCXParser
+                    return DOCXParser().parse(str(fp))
+                if ext == ".pptx":
+                    from lucidpie.parsers import PPTXParser
+                    return PPTXParser().parse(str(fp))
+                if ext in [".txt", ".md", ".markdown"]:
+                    with open(fp, "r", encoding="utf-8", errors="ignore") as f:
+                        text = f.read()
+                    return {"text": text, "sections": [], "metadata": {"file_name": fp.name}}
+                # Images (OCR/vision)
+                return processor.parse_file(str(fp))
+
+            parsed = await loop.run_in_executor(None, _parse_for_stream, file_path)
             print(f"[BACKGROUND TASK] Parse completed. Result keys: {parsed.keys() if parsed else 'None'}")
         except Exception as e:
             error_msg = f"Error parsing file {file_name}: {str(e)}"
