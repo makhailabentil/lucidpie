@@ -1,3 +1,8 @@
 # Auth: do not commit JWT secret (use JWT_SECRET env in production for stable logins across deploys)
 data/jwt_secret.txt
 jwt_secret.txt
+
+# Python bytecode / caches
+__pycache__/
+*.pyc
+*.pyo

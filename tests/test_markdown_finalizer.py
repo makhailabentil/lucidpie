@@ -1,0 +1,147 @@
+import unittest
+
+
+from lucidpie.markdown_finalizer import canonicalize_generated_markdown
+
+
+class TestMarkdownFinalizerTables(unittest.TestCase):
+    def test_rebuilds_malformed_table_columns(self):
+        md = "\n".join(
+            [
+                "## Example",
+                "| A | B | C |",
+                "|---|---|---|",
+                "| 1 | 2 |",
+                "| 3 | 4 | 5 | 6 |",
+            ]
+        )
+        out = canonicalize_generated_markdown(md)
+        # Should include a normalized delimiter row with consistent columns
+        self.assertIn("| --- | --- | --- |", out)
+        # Body rows should be padded/truncated to 3 cols
+        self.assertIn("| 1 | 2 | — |", out)
+        self.assertIn("| 3 | 4 | 5 |", out)
+
+    def test_unrolls_single_line_table(self):
+        # Simulates the common “all in one line” table output.
+        md = (
+            "| Top Republican Words | Score | Top Democrat Words | Scores ||"
+            "----------------------|-------|-------------------|--------||"
+            "spending | -66.26 | obamacare | -59.90 ||"
+            "republican | 56.63 | wealthiest | 40.78 |"
+        )
+        out = canonicalize_generated_markdown(md)
+        # Should be multi-line after canonicalization
+        self.assertGreaterEqual(out.count("\n"), 2)
+        # Should have a valid GFM delimiter row
+        self.assertIn("| --- | --- | --- | --- |", out)
+        # Should not keep the raw inline delimiter format
+        self.assertNotIn("||----------------", out)
+
+    def test_user_examples_1_word_odds_ratio_inline(self):
+        md = (
+            "Example Table: | Word | Odds-Ratio | Frequency in Republican Speech | Frequency in Democratic Speech | "
+            "|---------------|------------|-------------------------------|-------------------------------| "
+            "| government | -4.902392 | 50 | 200 | "
+            "| capandtax | -4.984774 | 30 | 150 | "
+            "| partialbirth | -4.69971 | 20 | 100 | "
+            "| kansan | -4.4731 | 10 | 80 | "
+            "| corinthian | 5.261217 | 200 | 10 | "
+            "| antihunger | 5.081180 | 180 | 20 | "
+            "| trayvon | 4.871146 | 150 | 30 | "
+            "| vermonters | 4.814554 | 160 | 40 |"
+        )
+        out = canonicalize_generated_markdown(md)
+        self.assertIn("Example Table:", out)
+        self.assertIn("| Word | Odds-Ratio | Frequency in Republican Speech | Frequency in Democratic Speech |", out)
+        self.assertIn("| --- | --- | --- | --- |", out)
+        self.assertIn("| government | -4.902392 | 50 | 200 |", out)
+
+    def test_user_examples_2_multiple_prefixed_tables_not_merged(self):
+        md = "\n".join(
+            [
+                "AND: | x1 | x2 | y | |----|----|---| | 0 | 0 | 0 | | 0 | 1 | 0 | | 1 | 0 | 0 | | 1 | 1 | 1 |",
+                "OR: | x1 | x2 | y | |----|----|---| | 0 | 0 | 0 | | 0 | 1 | 1 | | 1 | 0 | 1 | | 1 | 1 | 1 |",
+                "XOR: | x1 | x2 | y | |----|----|---| | 0 | 0 | 0 | | 0 | 1 | 1 | | 1 | 0 | 1 | | 1 | 1 | 0 |",
+            ]
+        )
+        out = canonicalize_generated_markdown(md)
+        # Expect 3 separate delimiter rows (one per table)
+        self.assertGreaterEqual(out.count("| --- | --- | --- |"), 3)
+        self.assertIn("AND:", out)
+        self.assertIn("OR:", out)
+        self.assertIn("XOR:", out)
+
+    def test_user_examples_3_top_words_table_multiline(self):
+        md = (
+            "| Top Republican Words | Score | Top Democrat Words | Scores | "
+            "|----------------------|--------|--------------------|---------| "
+            "| spending | -66.26 | republican | 56.63 | "
+            "| obamacare | -59.90 | wealthiest | 40.78 | "
+            "| government | -47.92 | rhode | 39.43 | "
+            "| going | -45.33 | women | 38.16 | "
+            "| that | -44.58 | pollution | 33.66 | "
+            "| trillion | -43.43 | republicans | 32.86 | "
+            "| taxes | -42.39 | you | 40.85 | "
+            "| gun | 32.45 | investments | 32.22 | "
+            "| administration | -39.07 | families | 31.93 | "
+            "| debt | -38.92 | violence | 30.88 |"
+        )
+        out = canonicalize_generated_markdown(md)
+        self.assertIn("| --- | --- | --- | --- |", out)
+        self.assertIn("| spending | -66.26 | republican | 56.63 |", out)
+
+    def test_user_examples_4_word_odds_ratio_variant(self):
+        md = (
+            "| Word | Odds-Ratio | Frequency in Republican Speech | Frequency in Democratic Speech | "
+            "|-----------------|------------|-------------------------------|-------------------------------| "
+            "| government | -4.902392 | 150 | 200 | "
+            "| capandtax | -4.984774 | 50 | 120 | "
+            "| partialbirth | -4.69971 | 30 | 80 | "
+            "| kansan | -4.4731 | 20 | 60 | "
+            "| corinthian | 5.261217 | 100 | 10 | "
+            "| antihunger | 5.081180 | 90 | 15 | "
+            "| trayvon | 4.871146 | 80 | 20 | "
+            "| vermonters | 4.814554 | 70 | 25 |"
+        )
+        out = canonicalize_generated_markdown(md)
+        self.assertIn("| --- | --- | --- | --- |", out)
+        self.assertIn("| government | -4.902392 | 150 | 200 |", out)
+
+    def test_user_examples_5_top_words_ordering(self):
+        md = (
+            "| Top Republican Words | Score | Top Democrat Words | Scores | "
+            "|----------------------|--------|--------------------|---------| "
+            "| spending | -66.26 | republican | 56.63 | "
+            "| obamacare | -59.90 | wealthiest | 40.78 | "
+            "| government | -47.92 | rhode | 39.43 | "
+            "| going | -45.33 | women | 38.16 | "
+            "| that | -44.58 | pollution | 33.66 | "
+            "| trillion | -43.43 | republicans | 32.86 | "
+            "| taxes | -42.39 | gun | 32.45 | "
+            "| you | -40.85 | investments | 32.22 | "
+            "| administration | -39.07 | families | 31.93 | "
+            "| debt | -38.92 | violence | 30.88 |"
+        )
+        out = canonicalize_generated_markdown(md)
+        self.assertIn("| --- | --- | --- | --- |", out)
+        self.assertIn("| taxes | -42.39 | gun | 32.45 |", out)
+        self.assertIn("| you | -40.85 | investments | 32.22 |", out)
+
+    def test_does_not_rewrite_code_fences(self):
+        md = "\n".join(
+            [
+                "```",
+                "| A | B |",
+                "|---|---|",
+                "| 1 | 2 |",
+                "```",
+            ]
+        )
+        out = canonicalize_generated_markdown(md)
+        self.assertEqual(md, out)
+
+
+if __name__ == "__main__":
+    unittest.main()
+

@@ -14,11 +14,13 @@ if sys.platform == 'win32':
     sys.stdout = codecs.getwriter('utf-8')(sys.stdout.buffer, 'strict')
     sys.stderr = codecs.getwriter('utf-8')(sys.stderr.buffer, 'strict')
 
-# Set API key before importing
-os.environ['OPENAI_API_KEY'] = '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'
-os.environ['USE_OPENAI_OCR'] = 'true'
-os.environ['OPENAI_MODEL'] = 'gpt-4o-mini'
-os.environ['OPENAI_DETAIL'] = 'low'
+# IMPORTANT: Never hardcode API keys. This script expects OPENAI_API_KEY to be set externally.
+#
+# Example (PowerShell):
+#   $env:OPENAI_API_KEY="sk-..."; python tests/test_backend_direct.py
+os.environ.setdefault('USE_OPENAI_OCR', 'true')
+os.environ.setdefault('OPENAI_MODEL', 'gpt-4o-mini')
+os.environ.setdefault('OPENAI_DETAIL', 'low')
 
 # Add lucidpie to path
 sys.path.insert(0, str(Path(__file__).parent))

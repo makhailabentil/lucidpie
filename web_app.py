@@ -29,6 +29,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from lucidpie.security_middleware import SecurityHeadersMiddleware
 from lucidpie.rate_limiter import RateLimitMiddleware
 from lucidpie.background_tasks import get_task_queue
+from lucidpie.markdown_finalizer import canonicalize_generated_markdown
 
 from lucidpie.api import CheatsheetGenerator
 from lucidpie.config import GeneratorConfig
@@ -130,6 +131,7 @@ MATH_DELIMITER_RULE_SHORT = "Math: Use ONLY single $ as the delimiter: $(formula
 
 _LATEX_HINT_RE = re.compile(r"(\\[a-zA-Z]+|\\frac|\\log|\\left|\\right|[_^])")
 _TABLE_DELIM_CELL_RE = re.compile(r"^\s*:?-{3,}:?\s*$")
+_INLINE_TABLE_DELIM_ROW_RE = re.compile(r"\|\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|")
 
 
 def _looks_like_latex(expr: str) -> bool:
@@ -137,7 +139,13 @@ def _looks_like_latex(expr: str) -> bool:
 
 
 def _is_table_delimiter_row(cells) -> bool:
-    return bool(cells) and all(_TABLE_DELIM_CELL_RE.match((c or "").strip()) for c in cells)
+    if not cells:
+        return False
+    # Ignore empty cells created by '||' or leading/trailing pipes
+    nonempty = [(c or "").strip() for c in cells if (c or "").strip() != ""]
+    if not nonempty:
+        return False
+    return all(_TABLE_DELIM_CELL_RE.match(c) for c in nonempty)
 
 
 def _split_table_row(line: str):
@@ -200,6 +208,72 @@ def _rebuild_table(rows, header_idx: int, delim_idx: int):
 
     out = [fmt_row(header), fmt_row(delim)]
     out.extend(fmt_row(r) for r in body_rows)
+    return out
+
+
+def _unroll_inline_table(part: str):
+    """
+    If an LLM outputs a whole table in a single line (common when table parsing is missing),
+    try to split it into header + delimiter + body rows so downstream repair can rebuild it.
+
+    Example (single line):
+      | A | B ||---|---|| 1 | 2 || 3 | 4 |
+    """
+    if not part:
+        return None
+    s = part.strip()
+    if not s.startswith("|"):
+        return None
+    # Only attempt when it's truly single-line table markup that includes a delimiter row.
+    m = _INLINE_TABLE_DELIM_ROW_RE.search(s)
+    if not m:
+        return None
+
+    header_str = s[: m.start()].rstrip()
+    delim_str = s[m.start() : m.end()]
+    rest_str = s[m.end() :].lstrip()
+
+    header_cells = _split_table_row(header_str if header_str.endswith("|") else (header_str + "|"))
+    delim_cells = _split_table_row(delim_str)
+    if not header_cells or not delim_cells:
+        return None
+
+    # Column count from delimiter row (includes empty cells if present).
+    target_cols = max(len(delim_cells), len(header_cells), 1)
+
+    out = []
+    out.append("| " + " | ".join(header_cells) + " |")
+    out.append("| " + " | ".join(["---"] * target_cols) + " |")
+
+    if not rest_str:
+        return out
+    if not rest_str.startswith("|"):
+        # Can't safely parse body rows without row starts.
+        return out
+
+    body_cells = _split_table_row(rest_str)
+    if body_cells is None:
+        return out
+
+    rows = []
+    cur = []
+    for c in body_cells:
+        # When rows are concatenated, end-of-row + next-row-start becomes '||',
+        # which manifests as an empty cell when splitting.
+        if c == "" and len(cur) >= target_cols:
+            if cur:
+                rows.append(cur)
+            cur = []
+            continue
+        if len(cur) >= target_cols:
+            rows.append(cur)
+            cur = []
+        cur.append(c)
+    if cur:
+        rows.append(cur)
+
+    for r in rows:
+        out.append("| " + " | ".join(r) + " |")
     return out
 
 
@@ -271,7 +345,15 @@ def _canonicalize_generated_markdown(md: str) -> str:
                             out_lines.append(pfx)
 
                     parsed_rows = []
+                    expanded_parts = []
                     for part in parts:
+                        unrolled = _unroll_inline_table(part)
+                        if unrolled:
+                            expanded_parts.extend(unrolled)
+                        else:
+                            expanded_parts.append(part)
+
+                    for part in expanded_parts:
                         cells = _split_table_row(part)
                         if cells is not None:
                             parsed_rows.append(cells)
@@ -292,7 +374,7 @@ def _canonicalize_generated_markdown(md: str) -> str:
                             out_lines.extend(rebuilt)
                     else:
                         # Not enough rows to be a real table; emit original parts
-                        out_lines.extend(parts)
+                        out_lines.extend(expanded_parts)
 
                     i = j
                     continue
@@ -4183,7 +4265,7 @@ REQUIREMENTS:
             markdown_doc = markdown_doc.replace("\\(", "").replace("\\)", "").replace("$$", "$")
             markdown_doc = re.sub(r'\n{3,}', '\n\n', markdown_doc).strip()
             # Deterministic finalization: fix common AI formatting issues (tables, bracket-math) for clean rendering
-            markdown_doc = _canonicalize_generated_markdown(markdown_doc)
+            markdown_doc = canonicalize_generated_markdown(markdown_doc)
 
             # If there are existing notes, append new notes to them
             final_markdown = markdown_doc
