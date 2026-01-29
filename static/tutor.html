@@ -1517,7 +1517,7 @@
                         <button type="button" class="btn-open-chat-menu" id="btnOpenChatMenu" onclick="toggleChatSidebarMenu()" title="Open menu">
                             <span class="menu-icon" aria-hidden="true">☰</span>
                         </button>
-                    </div>
+                        </div>
                     <div class="chat-sidebar-menu" id="chatSidebarMenu" aria-hidden="true">
                         <div class="chat-menu-new-chat-wrap">
                             <button type="button" class="btn-new-chat-in-menu" onclick="startNewChat(); closeChatSidebarMenu();" title="Start a new conversation">+ New Chat</button>
@@ -3089,11 +3089,10 @@
                 listEl.innerHTML = combined.map(item => {
                     const shortDate = item.date ? new Date(item.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: item.date.length > 10 ? 'numeric' : undefined }) : '';
                     const active = item.type === 'conversation' && item.id === currentConversationId ? ' active' : '';
-                    const badge = item.type === 'conversation' ? '<span class="item-type-badge">Chat</span>' : '<span class="item-type-badge">Doc</span>';
                     const dataAttrs = item.type === 'conversation'
                         ? `data-type="conversation" data-id="${escapeHtml(item.id)}"`
                         : `data-type="generation" data-session-id="${escapeHtml(item.session_id)}"`;
-                    return `<div class="conversation-item${active}" ${dataAttrs}><span class="conversation-item-title">${badge}${escapeHtml(item.title)}</span><div class="conversation-item-date">${escapeHtml(shortDate)}</div></div>`;
+                    return `<div class="conversation-item${active}" ${dataAttrs}><span class="conversation-item-title">${escapeHtml(item.title)}</span><div class="conversation-item-date">${escapeHtml(shortDate)}</div></div>`;
                 }).join('');
                 if (sectionEl) sectionEl.classList.toggle('empty', combined.length === 0);
                 listEl.removeEventListener('click', handleConversationListClick);
@@ -3166,6 +3165,7 @@
             const token = localStorage.getItem('token');
             if (!token) return;
             const url = `/api/editor/conversations/${currentConversationId}`;
+            // Persist full chat transcript (user + AI messages), not just document metadata
             const payload = JSON.stringify({ messages: conversationHistory });
             const doSave = async () => {
                 const res = await fetch(url, {
