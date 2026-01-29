@@ -3937,16 +3937,39 @@ async def stream_editor_generation(
                 yield f"data: {json.dumps({'type': 'status', 'message': f'Found {len(absolute_file_paths)} file(s). Starting analysis...'})}\n\n"
             
             print(f"[STREAM] Step 3 SUCCESS: Resolved {len(absolute_file_paths)} file path(s)")
-            
-            # Use cached parsed content from background task when available to start notes sooner
-            parsed_contents = []
-            parse_errors = []
+
+            # Prevent duplicate note blocks:
+            # Only generate notes for files that have not been processed yet.
+            # This protects against (a) multi-upload sessions where a new file is added later and
+            # (b) multiple stream connections/retries that would otherwise append again.
+            processed_files = (current_generation or {}).get("processed_files") or []
+            processed_set = {str(n) for n in processed_files if n}
+            all_file_names = [Path(fp).name for fp in absolute_file_paths]
+            new_file_names = [n for n in all_file_names if n and n not in processed_set]
+            absolute_file_paths_all = list(absolute_file_paths)
+            absolute_file_paths = [fp for fp in absolute_file_paths_all if Path(fp).name in set(new_file_names)]
+
+            # Reload existing notes after any background updates
             current_generation = await stream_loop.run_in_executor(
                 None,
                 get_generation_by_session_id,
                 user_id,
                 session_id
             )
+            existing_notes = (current_generation or {}).get("latex_content", "") or ""
+
+            if not absolute_file_paths:
+                if existing_notes.strip():
+                    yield f"data: {json.dumps({'type': 'status', 'message': 'No new files to process. Using existing notes.'})}\n\n"
+                    yield f"data: {json.dumps({'type': 'complete', 'content': existing_notes, 'session_id': session_id})}\n\n"
+                    return
+                # Edge case: processed_files says done but notes empty — fall back to regenerating from all files.
+                absolute_file_paths = absolute_file_paths_all
+                new_file_names = all_file_names
+            
+            # Use cached parsed content from background task when available to start notes sooner
+            parsed_contents = []
+            parse_errors = []
             cached_list = (current_generation or {}).get("parsed_content") or []
             # Give background task a moment to write cache (it parses right after upload)
             if not cached_list and absolute_file_paths:
@@ -4083,10 +4106,6 @@ async def stream_editor_generation(
             max_pages = current_generation.get("max_pages", 10)
             
             yield f"data: {json.dumps({'type': 'status', 'message': 'AI is working... Organizing information into notes...'})}\n\n"
-            
-            # Check for existing notes to append to
-            existing_notes = current_generation.get("latex_content", "")
-            processed_files = current_generation.get("processed_files", [])
             
             # Use OpenAI to generate with streaming
             print(f"[STREAM] Step 5: Preparing AI generation...")
@@ -4276,14 +4295,7 @@ REQUIREMENTS:
                     final_markdown = existing_notes + "\n\n" + markdown_doc
 
             # Track which files have been processed
-            current_file_names = []
-            for f in files:
-                if isinstance(f, dict):
-                    current_file_names.append(f.get('name', ''))
-                else:
-                    current_file_names.append(Path(f).name)
-
-            updated_processed_files = list(set((processed_files or []) + current_file_names))
+            updated_processed_files = list(set(processed_set.union(set(new_file_names))))
 
             # Send completion with full markdown (including existing if any) and session_id
             yield f"data: {json.dumps({'type': 'complete', 'content': final_markdown, 'session_id': session_id})}\n\n"
