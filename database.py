@@ -99,7 +99,8 @@ def create_generation(
     is_optimal: bool = False,
     selected_books: Optional[List[str]] = None,
     latex_content: Optional[str] = None,
-    file_metadata: Optional[List[Dict]] = None  # Detailed metadata about uploaded files
+    file_metadata: Optional[List[Dict]] = None,  # Detailed metadata about uploaded files
+    source: Optional[str] = "api",  # "api" = cheatsheet (show in dashboard); "editor" = LucidNotes (exclude from dashboard)
 ) -> Dict:
     """Create a new generation record (thread-safe read-modify-write)."""
     print(f"[DB] create_generation ENTRY for user_id={user_id} session_id={session_id}", flush=True)
@@ -137,7 +138,8 @@ def create_generation(
             "session_id": session_id,
             "latex_content": latex_content,  # Store LaTeX content for regeneration
             "created_at": datetime.utcnow().isoformat(),
-            "status": "completed"
+            "status": "completed",
+            "source": source or "api",  # "editor" = LucidNotes session (excluded from dashboard Generation History)
         }
         
         # Store by user_id for easy lookup
@@ -168,8 +170,15 @@ def create_generation(
         return generation
 
 
-def get_user_generations(user_id: str, limit: Optional[int] = None) -> List[Dict]:
-    """Get all generations for a user, sorted by most recent first."""
+def get_user_generations(
+    user_id: str,
+    limit: Optional[int] = None,
+    include_editor_sessions: bool = False,
+) -> List[Dict]:
+    """Get all generations for a user, sorted by most recent first.
+    By default excludes LucidNotes/editor sessions (source=='editor') so dashboard
+    Generation History shows only cheatsheet generations.
+    """
     generations = load_generations()
     print(f"[DB] get_user_generations - Looking for user_id: {user_id}")
     print(f"[DB] get_user_generations - Available user_ids in DB: {list(generations.keys())}")
@@ -178,7 +187,9 @@ def get_user_generations(user_id: str, limit: Optional[int] = None) -> List[Dict
         print(f"[DB] get_user_generations - User ID {user_id} not found in generations DB")
         return []
     
-    user_generations = generations[user_id]
+    user_generations = list(generations[user_id])
+    if not include_editor_sessions:
+        user_generations = [g for g in user_generations if g.get("source") != "editor"]
     print(f"[DB] get_user_generations - Found {len(user_generations)} generations for user {user_id}")
     # Sort by created_at descending (most recent first)
     user_generations.sort(key=lambda x: x.get("created_at", ""), reverse=True)

@@ -562,6 +562,13 @@
             font-weight: 500;
             color: #111;
         }
+        .conversation-item .item-type-badge {
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            color: #888;
+            margin-right: 0.35rem;
+        }
         .conversation-item-date {
             font-size: 0.72rem;
             color: #999;
@@ -3057,22 +3064,58 @@
             const sectionEl = document.getElementById('conversationListSection');
             if (!listEl) return;
             try {
-                const r = await fetch('/api/editor/conversations', { headers: { 'Authorization': `Bearer ${token}` } });
-                if (!r.ok) return;
-                const data = await r.json();
-                const convs = data.conversations || [];
-                listEl.innerHTML = convs.map(c => {
-                    const dateStr = c.updated_at || c.created_at || '';
-                    const shortDate = dateStr ? new Date(dateStr).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: dateStr.length > 10 ? 'numeric' : undefined }) : '';
-                    const title = (c.title || 'New chat').substring(0, 40);
-                    const active = c.id === currentConversationId ? ' active' : '';
-                    return `<div class="conversation-item${active}" data-id="${escapeHtml(c.id)}" onclick="selectConversation('${escapeHtml(c.id)}'); closeChatSidebarMenu();"><span class="conversation-item-title">${escapeHtml(title)}</span><div class="conversation-item-date">${escapeHtml(shortDate)}</div></div>`;
+                const [convRes, genRes] = await Promise.all([
+                    fetch('/api/editor/conversations', { headers: { 'Authorization': `Bearer ${token}` } }),
+                    fetch('/api/user/generations', { headers: { 'Authorization': `Bearer ${token}` } })
+                ]);
+                const convs = convRes.ok ? ((await convRes.json()).conversations || []) : [];
+                const gens = genRes.ok ? ((await genRes.json()).generations || []) : [];
+                const convItems = convs.map(c => ({
+                    type: 'conversation',
+                    id: c.id,
+                    title: (c.title || 'New chat').substring(0, 40),
+                    date: c.updated_at || c.created_at || ''
+                }));
+                const genItems = gens.map(g => ({
+                    type: 'generation',
+                    session_id: g.session_id,
+                    title: (g.title || 'Untitled').substring(0, 40),
+                    date: g.created_at || ''
+                }));
+                const combined = [...convItems, ...genItems].sort((a, b) => {
+                    const dA = a.date ? new Date(a.date).getTime() : 0;
+                    const dB = b.date ? new Date(b.date).getTime() : 0;
+                    return dB - dA;
+                });
+                listEl.innerHTML = combined.map(item => {
+                    const shortDate = item.date ? new Date(item.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: item.date.length > 10 ? 'numeric' : undefined }) : '';
+                    const active = item.type === 'conversation' && item.id === currentConversationId ? ' active' : '';
+                    const badge = item.type === 'conversation' ? '<span class="item-type-badge">Chat</span>' : '<span class="item-type-badge">Doc</span>';
+                    const dataAttrs = item.type === 'conversation'
+                        ? `data-type="conversation" data-id="${escapeHtml(item.id)}"`
+                        : `data-type="generation" data-session-id="${escapeHtml(item.session_id)}"`;
+                    return `<div class="conversation-item${active}" ${dataAttrs}><span class="conversation-item-title">${badge}${escapeHtml(item.title)}</span><div class="conversation-item-date">${escapeHtml(shortDate)}</div></div>`;
                 }).join('');
-                if (sectionEl) sectionEl.classList.toggle('empty', convs.length === 0);
+                if (sectionEl) sectionEl.classList.toggle('empty', combined.length === 0);
+                listEl.removeEventListener('click', handleConversationListClick);
+                listEl.addEventListener('click', handleConversationListClick);
             } catch (e) {
                 console.warn('Load conversations list failed:', e);
                 if (sectionEl) sectionEl.classList.add('empty');
             }
+        }
+        function handleConversationListClick(e) {
+            const item = e.target.closest('.conversation-item[data-type]');
+            if (!item) return;
+            const type = item.getAttribute('data-type');
+            if (type === 'conversation') {
+                const id = item.getAttribute('data-id');
+                if (id) selectConversation(id);
+            } else if (type === 'generation') {
+                const sessionId = item.getAttribute('data-session-id');
+                if (sessionId) loadSession(sessionId);
+            }
+            closeChatSidebarMenu();
         }
         
         function startNewChat() {

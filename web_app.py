@@ -3450,7 +3450,7 @@ async def start_editor_generation(
         # Create session ID
         session_id = str(uuid.uuid4())
         
-        # Store generation metadata (will be updated as content streams)
+        # Store generation metadata (will be updated as content streams); source=editor so dashboard Generation History excludes it
         create_generation(
             user_id=user_id,
             title=title,
@@ -3460,7 +3460,8 @@ async def start_editor_generation(
             session_id=session_id,
             is_optimal=True,
             latex_content="",  # Will be streamed
-            file_metadata=[]
+            file_metadata=[],
+            source="editor",
         )
         
         return JSONResponse({
@@ -4430,7 +4431,7 @@ async def process_document(
                         None,
                         lambda: create_generation(
                             user_id, "LucidNotes", [str(relative_path)], 10, "",
-                            session_id, True, "", []
+                            session_id, True, "", [], source="editor",
                         ),
                     ),
                     timeout=30.0,
@@ -4965,7 +4966,7 @@ async def save_editor_content(
         title = body.get("title", "LucidNotes")
         
         if not session_id:
-            # Create new session
+            # Create new session; source=editor so dashboard Generation History excludes it
             session_id = str(uuid.uuid4())
             create_generation(
                 user_id=user_id,
@@ -4976,7 +4977,8 @@ async def save_editor_content(
                 session_id=session_id,
                 is_optimal=False,
                 latex_content=content,
-                file_metadata=[]
+                file_metadata=[],
+                source="editor",
             )
         else:
             # Update existing session
