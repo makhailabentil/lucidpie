@@ -925,6 +925,17 @@
             gap: 0.5rem;
             align-items: center;
         }
+
+        .autosave-status {
+            font-size: 0.85rem;
+            color: #666;
+            margin-left: 0.25rem;
+            margin-right: 0.25rem;
+            white-space: nowrap;
+        }
+        .autosave-status.saving { color: #1e40af; }
+        .autosave-status.saved { color: #166534; }
+        .autosave-status.error { color: #b91c1c; }
         
         .mode-switcher {
             display: flex;
@@ -1589,6 +1600,7 @@
                         <span class="status-dot ready" id="statusDot"></span>
                         <span id="statusText">Ready</span>
             </div>
+                    <span class="autosave-status saved" id="autosaveStatus" title="Autosave status">Saved</span>
                     <button class="action-btn" id="cancelBtn" onclick="cancelGeneration()" style="display: none;">
                         <span>Cancel</span>
                     </button>
@@ -2999,6 +3011,8 @@
             console.log('[NOTES DEBUG] Calling updateMarkdownPreview()');
             updateLastAction('Updating markdown preview');
             updateMarkdownPreview();
+            // Autosave: mark dirty on user-visible edits
+            autosaveMarkDirty();
             
             // Visual feedback
             const editor = document.getElementById('editor');
@@ -3487,6 +3501,8 @@
                             markdownContent = data.content;
                         }
                         updateMarkdownPreview();
+                        // Backend already persisted the final document; reflect that locally to avoid redundant autosave.
+                        autosaveMarkSaved({ setTime: true });
                         // Clear timeout since we completed successfully
                         if (eventSource && eventSource._timeout) {
                             clearTimeout(eventSource._timeout);
@@ -3555,8 +3571,9 @@
             }
             
             try {
-            const response = await fetch('/api/editor/save', {
-                method: 'POST',
+                setAutosaveIndicator('saving');
+                const response = await fetch('/api/editor/save', {
+                    method: 'POST',
                     headers: {
                         'Authorization': `Bearer ${token}`,
                         'Content-Type': 'application/json'
@@ -3581,18 +3598,187 @@
                     throw new Error('Failed to save');
                 }
                 
-            const data = await response.json();
+                const data = await response.json();
                 sessionId = data.session_id;
                 if (sessionId) {
                     localStorage.setItem('currentSessionId', sessionId);
                 }
                 
+                autosaveMarkSaved({ setTime: true });
                 updateStatus('idle');
                 
             } catch (error) {
                 console.error('Error saving:', error);
+                setAutosaveIndicator('error', 'Save failed');
                 alert('Failed to save notes: ' + error.message);
             }
+        }
+
+        // ===========================
+        // Autosave (Google Docs-like)
+        // ===========================
+        let autosaveTimer = null;
+        let autosavePollTimer = null;
+        let autosaveLabelTimer = null;
+        let autosaveInFlight = false;
+        let autosaveDirty = false;
+        let autosaveLastSavedSig = '';
+        let autosaveLastSeenSig = '';
+        let autosaveLastSavedAt = null; // ms since epoch
+
+        function notesSignature() {
+            const title = (document.getElementById('editorTitle')?.value || '').trim();
+            const md = markdownContent || '';
+            const tail = md.slice(-200);
+            return `${title}|${md.length}|${tail}`;
+        }
+
+        function formatTimeAgo(ms) {
+            const seconds = Math.max(0, Math.floor(ms / 1000));
+            if (seconds < 10) return 'just now';
+            if (seconds < 60) return `${seconds}s ago`;
+            const minutes = Math.floor(seconds / 60);
+            if (minutes < 60) return `${minutes}m ago`;
+            const hours = Math.floor(minutes / 60);
+            if (hours < 24) return `${hours}h ago`;
+            const days = Math.floor(hours / 24);
+            return `${days}d ago`;
+        }
+
+        function renderAutosaveLabel() {
+            const el = document.getElementById('autosaveStatus');
+            if (!el) return;
+            if (el.classList.contains('saving')) {
+                el.textContent = 'Saving…';
+                return;
+            }
+            if (el.classList.contains('error')) {
+                // Keep existing error text
+                if (!el.textContent || el.textContent.trim() === '') el.textContent = 'Save failed';
+                return;
+            }
+            // saved
+            if (!autosaveLastSavedAt) {
+                el.textContent = 'Saved';
+                return;
+            }
+            const ago = formatTimeAgo(Date.now() - autosaveLastSavedAt);
+            el.textContent = `Saved • ${ago}`;
+        }
+
+        function setAutosaveIndicator(state, text) {
+            const el = document.getElementById('autosaveStatus');
+            if (!el) return;
+            el.classList.remove('saving', 'saved', 'error');
+            if (state) el.classList.add(state);
+            if (text) el.textContent = text;
+            renderAutosaveLabel();
+        }
+
+        function autosaveMarkDirty() {
+            // Don’t autosave during AI streaming; backend persists at completion.
+            if (isStreaming || isGenerating) return;
+            autosaveDirty = true;
+            scheduleAutosave();
+        }
+
+        function autosaveMarkSaved({ setTime = true } = {}) {
+            autosaveDirty = false;
+            autosaveLastSavedSig = notesSignature();
+            if (setTime) autosaveLastSavedAt = Date.now();
+            setAutosaveIndicator('saved');
+        }
+
+        function scheduleAutosave() {
+            if (autosaveTimer) clearTimeout(autosaveTimer);
+            autosaveTimer = setTimeout(() => {
+                autosaveNow();
+            }, 1500);
+        }
+
+        async function autosaveNow() {
+            if (autosaveInFlight) return;
+            if (!autosaveDirty) return;
+            if (isStreaming || isGenerating) return;
+
+            const token = localStorage.getItem('token');
+            if (!token) {
+                setAutosaveIndicator('error', 'Sign in to save');
+                return;
+            }
+            const title = (document.getElementById('editorTitle')?.value || '').trim();
+            const content = markdownContent || '';
+            if (!content.trim()) return;
+
+            autosaveInFlight = true;
+            setAutosaveIndicator('saving');
+            try {
+                const response = await fetch('/api/editor/save', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        session_id: sessionId,
+                        content: content,
+                        text: content,
+                        title: title || 'LucidNotes'
+                    })
+                });
+                if (!response.ok) {
+                    if (response.status === 401) {
+                        localStorage.removeItem('token');
+                        setAutosaveIndicator('error', 'Sign in to save');
+                        return;
+                    }
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                const data = await response.json();
+                sessionId = data.session_id;
+                if (sessionId) localStorage.setItem('currentSessionId', sessionId);
+                autosaveMarkSaved();
+            } catch (e) {
+                console.warn('Autosave failed:', e);
+                setAutosaveIndicator('error', 'Save failed');
+            } finally {
+                autosaveInFlight = false;
+            }
+        }
+
+        function startAutosave() {
+            autosaveLastSeenSig = notesSignature();
+            autosaveLastSavedSig = autosaveLastSeenSig;
+            setAutosaveIndicator('saved');
+
+            // Debounced autosave on title edits
+            const titleEl = document.getElementById('editorTitle');
+            if (titleEl) {
+                titleEl.addEventListener('input', () => {
+                    autosaveMarkDirty();
+                });
+            }
+
+            // Poll for any content changes (covers programmatic updates, chat appends, toolbar buttons, etc.)
+            if (autosavePollTimer) clearInterval(autosavePollTimer);
+            autosavePollTimer = setInterval(() => {
+                if (isStreaming || isGenerating) return;
+                const sig = notesSignature();
+                if (sig !== autosaveLastSeenSig) {
+                    autosaveLastSeenSig = sig;
+                    // Only mark dirty if it differs from what we last saved.
+                    if (sig !== autosaveLastSavedSig) {
+                        autosaveDirty = true;
+                        scheduleAutosave();
+                    }
+                }
+            }, 2000);
+
+            // Refresh “Saved • Xm ago” label periodically
+            if (autosaveLabelTimer) clearInterval(autosaveLabelTimer);
+            autosaveLabelTimer = setInterval(() => {
+                renderAutosaveLabel();
+            }, 30000);
         }
         
         // Sidebar resize functionality
@@ -3676,6 +3862,9 @@
             if (localStorage.getItem('token')) {
                 setTimeout(loadConversationsList, 500);
             }
+
+            // Start autosave (debounced + periodic)
+            startAutosave();
             
             document.addEventListener('visibilitychange', function() {
                 if (document.visibilityState === 'visible' && localStorage.getItem('token')) {
@@ -3731,6 +3920,8 @@
                     // Convert HTML to markdown if needed, or use as-is
                     markdownContent = data.content || '';
                     updateMarkdownPreview();
+                    // Loading an existing session should not trigger an autosave loop
+                    autosaveMarkSaved({ setTime: false });
                     if (data.title) {
                         document.getElementById('editorTitle').value = data.title;
                     }
@@ -3786,6 +3977,7 @@
             if (wrap) {
                 markdownContent += (markdownContent && !markdownContent.endsWith('\n') ? '\n' : '') + wrap + wrap;
                 updateMarkdownPreview();
+                autosaveMarkDirty();
             }
         }
         
@@ -3793,27 +3985,32 @@
             const heading = '#'.repeat(level) + ' ';
             markdownContent += '\n\n' + heading;
             updateMarkdownPreview();
+            autosaveMarkDirty();
         }
         
         function insertList(type) {
             const listItem = type === 'bullet' ? '- ' : '1. ';
             markdownContent += '\n' + listItem;
             updateMarkdownPreview();
+            autosaveMarkDirty();
         }
         
         function insertBlockquote() {
             markdownContent += '\n\n> ';
             updateMarkdownPreview();
+            autosaveMarkDirty();
         }
         
         function insertCode() {
             markdownContent += '`';
             updateMarkdownPreview();
+            autosaveMarkDirty();
         }
         
         function insertLink() {
             markdownContent += '\n[link text](url)';
             updateMarkdownPreview();
+            autosaveMarkDirty();
         }
         
         // Debug helpers (no-op; debug panel removed)
