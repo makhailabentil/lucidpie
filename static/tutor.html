@@ -937,13 +937,15 @@
         .autosave-status {
             position: absolute;
             top: calc(100% + 4px);
-            right: 0;
+            left: 50%;
+            transform: translateX(-50%);
             font-size: 0.75rem;
             line-height: 1;
             color: #666;
             white-space: nowrap;
             pointer-events: none;
         }
+        .autosave-status.hidden { display: none; }
         .autosave-status.saving { color: #1e40af; }
         .autosave-status.saved { color: #166534; }
         .autosave-status.error { color: #b91c1c; }
@@ -1618,7 +1620,7 @@
                         <button class="action-btn primary" onclick="saveNotes()">
                             <span>Save</span>
                         </button>
-                        <span class="autosave-status saved" id="autosaveStatus" title="Autosave status">Saved</span>
+                        <span class="autosave-status hidden" id="autosaveStatus" title="Autosave status"></span>
                     </div>
                 </div>
             </div>
@@ -3661,6 +3663,7 @@
         function renderAutosaveLabel() {
             const el = document.getElementById('autosaveStatus');
             if (!el) return;
+            if (el.classList.contains('hidden')) return;
             if (el.classList.contains('saving')) {
                 el.textContent = 'Saving…';
                 return;
@@ -3682,6 +3685,14 @@
         function setAutosaveIndicator(state, text) {
             const el = document.getElementById('autosaveStatus');
             if (!el) return;
+            // Hide when we have nothing meaningful to show yet (fresh doc, no save/generation).
+            if (!state && !text) {
+                el.classList.add('hidden');
+                el.classList.remove('saving', 'saved', 'error');
+                el.textContent = '';
+                return;
+            }
+            el.classList.remove('hidden');
             el.classList.remove('saving', 'saved', 'error');
             if (state) el.classList.add(state);
             if (text) el.textContent = text;
@@ -3762,7 +3773,8 @@
         function startAutosave() {
             autosaveLastSeenSig = notesSignature();
             autosaveLastSavedSig = autosaveLastSeenSig;
-            setAutosaveIndicator('saved');
+            // Don’t show “Saved” until something is actually saved/generated.
+            setAutosaveIndicator(null);
 
             // Debounced autosave on title edits
             const titleEl = document.getElementById('editorTitle');
