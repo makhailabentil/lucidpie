@@ -4344,44 +4344,39 @@
             }
             pdfDbg('html2pdf.ready', { ok: true });
 
+            // Build an export DOM that matches the live preview structure/CSS.
+            // We intentionally reuse the same `.editor-content` + `#editor` selectors so styling matches.
             const exportNode = document.createElement('div');
+            exportNode.className = 'editor-content';
             exportNode.style.background = '#ffffff';
             exportNode.style.color = '#000000';
-            exportNode.style.padding = '24px';
-            exportNode.style.width = '800px';
             exportNode.style.boxSizing = 'border-box';
-            exportNode.style.fontFamily = "'Lato', system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif";
 
-            const h = document.createElement('h1');
-            h.textContent = (titleEl && titleEl.value && titleEl.value.trim()) ? titleEl.value.trim() : 'Notes';
-            h.style.fontSize = '20px';
-            h.style.margin = '0 0 16px 0';
-            exportNode.appendChild(h);
-
-            const body = document.createElement('div');
-            // Prefer the rendered HTML in #editor, but fall back to rendering markdown if needed.
+            // Prefer the rendered HTML in the live #editor, but fall back to markdown render if needed.
             const editor = document.getElementById('editor');
             const editorHtml = (editor && typeof editor.innerHTML === 'string') ? editor.innerHTML.trim() : '';
+            const exportEditor = document.createElement('div');
+            exportEditor.id = 'editor'; // duplicates the id briefly; keeps exact CSS behavior for PDF export
             if (editorHtml) {
-                body.innerHTML = editorHtml;
+                exportEditor.innerHTML = editorHtml;
             } else if (typeof marked !== 'undefined' && typeof marked.parse === 'function') {
-                body.innerHTML = marked.parse(content);
+                exportEditor.innerHTML = marked.parse(content);
             } else {
-                body.innerHTML = `<pre style="white-space: pre-wrap; margin: 0;">${escapeHtml(content)}</pre>`;
+                exportEditor.innerHTML = `<pre style="white-space: pre-wrap; margin: 0;">${escapeHtml(content)}</pre>`;
             }
-            exportNode.appendChild(body);
+            exportNode.appendChild(exportEditor);
             pdfDbg('content.prepared', {
                 hasEditor: !!editor,
                 editorHtmlLen: editorHtml.length,
                 usedMarked: (!editorHtml && typeof marked !== 'undefined' && typeof marked.parse === 'function'),
-                exportHtmlLen: (body.innerHTML || '').length,
-                exportTextLen: (body.textContent || '').length
+                exportHtmlLen: (exportEditor.innerHTML || '').length,
+                exportTextLen: (exportEditor.textContent || '').length
             });
 
             // Re-render KaTeX in export container if available
             if (typeof renderMathInElement === 'function') {
                 try {
-                    renderMathInElement(body, { delimiters: [{ left: '$', right: '$', display: false }], throwOnError: false });
+                    renderMathInElement(exportEditor, { delimiters: [{ left: '$', right: '$', display: false }], throwOnError: false });
                     pdfDbg('katex.rendered', {});
                 } catch (e) { /* ignore */ }
             } else {
@@ -4416,7 +4411,7 @@
 
                 // Preflight: use html2pdf's pipeline to produce a canvas and sample pixels.
                 try {
-                    const exportW = Math.max(1, exportNode.scrollWidth || exportNode.offsetWidth || 800);
+                    const exportW = Math.max(1, exportNode.scrollWidth || exportNode.offsetWidth || 900);
                     const exportH = Math.max(1, exportNode.scrollHeight || exportNode.offsetHeight || 1);
                     pdfDbg('export.dimensions', { exportW, exportH });
                     const preflightOpt = {
@@ -4492,6 +4487,9 @@
                             markdown: content,
                             pdfDbg
                         });
+                        try {
+                            alert('Could not render a preview-style PDF in this browser/session. Downloaded a simplified text PDF instead.');
+                        } catch (e) { /* ignore */ }
                         return;
                     }
                 } catch (e) {
