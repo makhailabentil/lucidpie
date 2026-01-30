@@ -1820,6 +1820,126 @@
         // Current conversation id (null = new chat, not yet saved)
         let currentConversationId = null;
 
+        // ---------------------------
+        // Continuity (refresh restore)
+        // ---------------------------
+        const UI_STATE_KEY = 'lucidnotes_ui_state_v1';
+        let __uiStateSaveTimer = null;
+
+        function _readUiState() {
+            try {
+                const raw = (sessionStorage.getItem(UI_STATE_KEY) || localStorage.getItem(UI_STATE_KEY) || '').trim();
+                if (!raw) return null;
+                const st = JSON.parse(raw);
+                return (st && typeof st === 'object') ? st : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function _writeUiState(state) {
+            try {
+                const raw = JSON.stringify(state || {});
+                try { sessionStorage.setItem(UI_STATE_KEY, raw); } catch (e) { /* ignore */ }
+                try { localStorage.setItem(UI_STATE_KEY, raw); } catch (e) { /* ignore */ }
+            } catch (e) {
+                // ignore
+            }
+        }
+
+        function captureUiState() {
+            const wrapper = document.querySelector('.editor-content-wrapper');
+            const chat = document.getElementById('chatMessages');
+            return {
+                v: 1,
+                ts: Date.now(),
+                path: window.location.pathname,
+                sessionId: sessionId || null,
+                conversationId: currentConversationId || null,
+                mode: tutorModeEnabled ? 'tutor' : 'notetaking',
+                editorScrollTop: wrapper ? Math.max(0, Math.round(wrapper.scrollTop || 0)) : 0,
+                chatScrollTop: chat ? Math.max(0, Math.round(chat.scrollTop || 0)) : 0,
+            };
+        }
+
+        function persistUiState(reason = '') {
+            const st = captureUiState();
+            _writeUiState(st);
+            try { debugEvent('ui.persist', { reason, ...st }); } catch (e) { /* ignore */ }
+        }
+
+        function schedulePersistUiState(reason = '') {
+            if (__uiStateSaveTimer) clearTimeout(__uiStateSaveTimer);
+            __uiStateSaveTimer = setTimeout(() => persistUiState(reason), 250);
+        }
+
+        function _clampScrollTop(el, top) {
+            if (!el) return 0;
+            const maxTop = Math.max(0, (el.scrollHeight || 0) - (el.clientHeight || 0));
+            const t = Math.max(0, Math.min(maxTop, Number(top) || 0));
+            return Math.round(t);
+        }
+
+        async function restoreUiState({ preferSessionId = null, preferConversationId = null } = {}) {
+            const token = localStorage.getItem('token');
+            if (!token) return;
+
+            const st = _readUiState();
+            // If a session is explicitly preferred (e.g. via ?session=), don't override it by restoring a
+            // different saved conversation id.
+            const targetConversationId = preferConversationId || ((!preferSessionId) ? ((st && st.conversationId) || null) : null);
+            const targetSessionId = preferSessionId || (st && st.sessionId) || localStorage.getItem('currentSessionId') || null;
+            const targetMode = (st && st.mode) || null;
+
+            // Prevent the editor preview from auto-scrolling to bottom while we restore scroll positions.
+            userScrolledUp = true;
+
+            try {
+                if (targetConversationId) {
+                    await selectConversation(targetConversationId);
+                } else if (targetSessionId) {
+                    await loadSession(targetSessionId);
+                }
+            } catch (e) {
+                // ignore restore failures (stale IDs, auth, etc.)
+            }
+
+            // Restore mode last (avoid triggering autosave)
+            try {
+                if (targetMode === 'tutor' || targetMode === 'notetaking') {
+                    setAppMode(targetMode, { suppressAutosave: true });
+                }
+            } catch (e) { /* ignore */ }
+
+            // Restore scroll positions (best-effort, retry a few frames until content is laid out)
+            const desiredEditorTop = st && typeof st.editorScrollTop === 'number' ? st.editorScrollTop : null;
+            const desiredChatTop = st && typeof st.chatScrollTop === 'number' ? st.chatScrollTop : null;
+            const wrapper = document.querySelector('.editor-content-wrapper');
+            const chat = document.getElementById('chatMessages');
+
+            const applyOnce = () => {
+                try {
+                    if (wrapper && desiredEditorTop !== null) wrapper.scrollTop = _clampScrollTop(wrapper, desiredEditorTop);
+                    if (chat && desiredChatTop !== null) chat.scrollTop = _clampScrollTop(chat, desiredChatTop);
+                } catch (e) { /* ignore */ }
+            };
+
+            for (let i = 0; i < 12; i++) {
+                applyOnce();
+                await new Promise(r => requestAnimationFrame(r));
+            }
+
+            // Recompute userScrolledUp after restoration so future auto-scroll behaves.
+            try {
+                if (wrapper) {
+                    const isAtBottom = wrapper.scrollHeight - wrapper.scrollTop - wrapper.clientHeight < 100;
+                    userScrolledUp = !isAtBottom;
+                }
+            } catch (e) { /* ignore */ }
+
+            schedulePersistUiState('restore');
+        }
+
         // Initialize markdown renderer
         function initializeMarkdownRenderer() {
             if (typeof marked !== 'undefined') {
@@ -2056,6 +2176,14 @@
                 wrapper.addEventListener('scroll', function() {
                     const isAtBottom = wrapper.scrollHeight - wrapper.scrollTop - wrapper.clientHeight < 100;
                     userScrolledUp = !isAtBottom;
+                    schedulePersistUiState('editor.scroll');
+                });
+            }
+
+            const chat = document.getElementById('chatMessages');
+            if (chat) {
+                chat.addEventListener('scroll', function() {
+                    schedulePersistUiState('chat.scroll');
                 });
             }
         });
@@ -2106,6 +2234,7 @@
             // Persist mode as part of the session state on next autosave/save.
             // (but avoid triggering a save when we're just restoring a session.)
             if (!suppressAutosave) autosaveMarkDirty();
+            schedulePersistUiState('mode');
         }
         
         function toggleTutorMode() {
@@ -3528,6 +3657,7 @@
 
             loadConversationsList();
             updateChatEmptyState();
+            schedulePersistUiState('new_chat');
         }
         
         async function selectConversation(id, { skipSessionLoad = false } = {}) {
@@ -3560,6 +3690,7 @@
                 }
                 loadConversationsList();
                 updateChatEmptyState();
+                schedulePersistUiState('select_conversation');
             } catch (e) {
                 console.warn('Select conversation failed:', e);
             }
@@ -4169,11 +4300,11 @@
             // Extremely large offscreen offsets can also cause blank captures, so keep it "nearby".
             exportNode.style.position = 'fixed';
             exportNode.style.left = '0';
-            exportNode.style.transform = 'translateX(calc(-100% - 20px))';
             exportNode.style.top = '0';
             exportNode.style.opacity = '1';
             exportNode.style.pointerEvents = 'none';
-            exportNode.style.zIndex = '2147483647';
+            // Keep it behind the app to avoid visual flicker, but still "in viewport" for capture.
+            exportNode.style.zIndex = '-1';
             document.body.appendChild(exportNode);
 
             try {
@@ -4188,6 +4319,55 @@
                     });
                 } catch (e) {
                     pdfDbg('mounted.measure_failed', { error: e && (e.message || String(e)) });
+                }
+
+                // Preflight: capture a canvas and sample pixels to confirm we're not generating a blank image.
+                try {
+                    const hasH2C = typeof window.html2canvas === 'function';
+                    pdfDbg('html2canvas.check', { hasHtml2canvas: hasH2C });
+                    if (hasH2C) {
+                        const canvas = await window.html2canvas(exportNode, { scale: 1, useCORS: true, backgroundColor: '#ffffff' });
+                        const w = canvas.width || 0;
+                        const h = canvas.height || 0;
+                        let blank = null;
+                        let sample = null;
+                        try {
+                            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                            const points = [
+                                [Math.floor(w * 0.1), Math.floor(h * 0.1)],
+                                [Math.floor(w * 0.5), Math.floor(h * 0.5)],
+                                [Math.floor(w * 0.9), Math.floor(h * 0.9)],
+                                [Math.floor(w * 0.9), Math.floor(h * 0.1)],
+                                [Math.floor(w * 0.1), Math.floor(h * 0.9)],
+                            ].map(([x, y]) => [Math.max(0, Math.min(w - 1, x)), Math.max(0, Math.min(h - 1, y))]);
+                            sample = points.map(([x, y]) => {
+                                const d = ctx.getImageData(x, y, 1, 1).data;
+                                return { x, y, r: d[0], g: d[1], b: d[2], a: d[3] };
+                            });
+                            blank = sample.every(p => (p.a === 0) || (p.r === 255 && p.g === 255 && p.b === 255));
+                        } catch (e) {
+                            pdfDbg('canvas.sample_error', { error: e && (e.message || String(e)) });
+                        }
+                        try {
+                            const blobUrl = await new Promise((resolve) => {
+                                try {
+                                    canvas.toBlob((b) => {
+                                        if (!b) return resolve(null);
+                                        resolve(URL.createObjectURL(b));
+                                    }, 'image/png');
+                                } catch (e) { resolve(null); }
+                            });
+                            if (blobUrl) {
+                                window.__lastPdfCanvasUrl = blobUrl;
+                                window.__openLastPdfCanvas = () => { try { window.open(window.__lastPdfCanvasUrl); } catch (e) {} };
+                            }
+                        } catch (e) {
+                            // ignore
+                        }
+                        pdfDbg('canvas.preflight', { w, h, blank, sample, canvasUrl: window.__lastPdfCanvasUrl || null });
+                    }
+                } catch (e) {
+                    pdfDbg('html2canvas.preflight_failed', { error: e && (e.message || String(e)) });
                 }
                 const opt = {
                     margin: 10,
@@ -4682,12 +4862,35 @@
             const urlParams = new URLSearchParams(window.location.search);
             const sessionParam = urlParams.get('session');
             
-            if (sessionParam) {
-                loadSession(sessionParam);
-            }
+            // Save scroll position for chat pane as user moves around
+            try {
+                const chat = document.getElementById('chatMessages');
+                if (chat) {
+                    chat.addEventListener('scroll', () => schedulePersistUiState('chat.scroll'));
+                }
+            } catch (e) { /* ignore */ }
+
+            // Restore continuity after refresh:
+            // - If URL has ?session=..., respect it
+            // - Otherwise restore previous conversation/session + scroll positions
+            (async () => {
+                try {
+                    if (sessionParam) {
+                        await loadSession(sessionParam);
+                        // If we also have saved scroll for the same session, apply it.
+                        await restoreUiState({ preferSessionId: sessionParam, preferConversationId: null });
+                    } else {
+                        await restoreUiState();
+                    }
+                } catch (e) {
+                    // ignore
+                }
+            })();
             
             // Warn user before refreshing if generation is in progress
             window.addEventListener('beforeunload', function(e) {
+                // Persist UI state regardless (best effort)
+                try { persistUiState('beforeunload'); } catch (e) { /* ignore */ }
                 // Check if generation is active
                 const streaming = window.isStreaming || isStreaming;
                 const generating = window.isGenerating || isGenerating;
@@ -4787,6 +4990,7 @@
                             loadConversationsList();
                         }
                     }
+                    schedulePersistUiState('load_session');
                 } else if (response.status === 401) {
                     // Handle 401 (Unauthorized) - token expired or invalid
                     console.error('[ERROR] Authentication failed - token expired or invalid');
