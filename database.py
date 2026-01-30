@@ -10,6 +10,8 @@ from datetime import datetime
 from typing import Dict, List, Optional
 from uuid import uuid4
 
+from lucidpie.note_formatting import join_note_batches
+
 # Database directory (inside lucidpie folder)
 DB_DIR = Path(__file__).parent / "data"
 DB_DIR.mkdir(exist_ok=True)
@@ -282,6 +284,40 @@ def update_generation(user_id: str, session_id: str, updates: Dict) -> bool:
                 if append_entry is not None:
                     current = user_generations[i].get("parsed_content") or []
                     user_generations[i]["parsed_content"] = current + [append_entry]
+                # Append-safe upsert for notes_by_file (prevents partial saves/autosaves from clobbering).
+                # If the incoming text appears to be a full replacement (contains existing), replace.
+                # If it appears partial (is contained by existing), keep existing.
+                # Otherwise, append with a divider.
+                upsert_notes = updates_copy.pop("_upsert_notes_by_file", None)
+                if upsert_notes is not None and isinstance(upsert_notes, dict):
+                    current_notes = user_generations[i].get("notes_by_file") or {}
+                    if not isinstance(current_notes, dict):
+                        current_notes = {}
+                    for k, v in upsert_notes.items():
+                        kk = str(k or "").strip()
+                        if not kk:
+                            continue
+                        existing = (current_notes.get(kk) or "").strip()
+                        incoming = (v or "").strip()
+                        if not incoming:
+                            # Never wipe notes via upsert.
+                            if kk not in current_notes:
+                                current_notes[kk] = ""
+                            continue
+                        if not existing:
+                            current_notes[kk] = incoming
+                            continue
+                        if incoming == existing:
+                            continue
+                        # If the incoming content already includes existing, treat it as a replacement.
+                        if existing in incoming:
+                            current_notes[kk] = incoming
+                            continue
+                        # If the incoming looks like a partial snapshot of existing, keep existing.
+                        if incoming in existing:
+                            continue
+                        current_notes[kk] = join_note_batches(existing, incoming)
+                    user_generations[i]["notes_by_file"] = current_notes
                 # Atomic merge for notes_by_file (avoids race between stream + saves)
                 merge_notes = updates_copy.pop("_merge_notes_by_file", None)
                 if merge_notes is not None and isinstance(merge_notes, dict):

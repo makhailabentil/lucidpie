@@ -5833,7 +5833,9 @@ async def save_editor_content(
                     if section_order:
                         updates["file_order"] = section_order
                     if merge_notes:
-                        updates["_merge_notes_by_file"] = merge_notes
+                        # Append-safe upsert: prevents partial saves/autosaves from clobbering existing notes.
+                        # (Full content replacements still overwrite safely.)
+                        updates["_upsert_notes_by_file"] = merge_notes
             except Exception:
                 pass
             if not (_is_default_lucidnotes_title(title) and existing_title and not _is_default_lucidnotes_title(existing_title)):
