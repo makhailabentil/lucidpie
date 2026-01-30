@@ -1684,6 +1684,9 @@
                     <button class="action-btn primary" onclick="saveNotes()">
                         <span>Save</span>
                     </button>
+                    <button class="action-btn" id="downloadBtn" onclick="downloadNotes()" title="Download your notes as a Markdown file">
+                        <span>Download</span>
+                    </button>
                 </div>
             </div>
             
@@ -3940,6 +3943,44 @@
                 }
             } catch (e) {
                 // ignore
+            }
+        }
+
+        function sanitizeFilename(name) {
+            const s = String(name || '').trim();
+            if (!s) return 'notes';
+            // Replace characters invalid on Windows/macOS/Linux file systems
+            const cleaned = s
+                .replace(/[<>:"/\\|?*\u0000-\u001F]/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            return cleaned || 'notes';
+        }
+
+        function downloadNotes() {
+            try {
+                const content = (markdownContent || '').trim();
+                if (!content) {
+                    alert('No notes to download yet.');
+                    return;
+                }
+
+                const titleEl = document.getElementById('editorTitle');
+                const baseName = sanitizeFilename(titleEl ? titleEl.value : '');
+                const filename = `${baseName}.md`;
+
+                const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 0);
+            } catch (e) {
+                console.warn('Download failed:', e);
+                alert('Download failed. Please try again.');
             }
         }
 
