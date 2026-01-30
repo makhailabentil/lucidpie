@@ -4135,14 +4135,15 @@
                 } catch (e) { /* ignore */ }
             }
 
-            // Mount in-viewport (but invisible) during render.
-            // html2canvas/html2pdf can produce blank output for far-offscreen nodes.
+            // Mount just offscreen during render.
+            // NOTE: If opacity is 0, html2canvas will capture transparency (blank).
+            // Extremely large offscreen offsets can also cause blank captures, so keep it "nearby".
             exportNode.style.position = 'fixed';
-            exportNode.style.left = '0';
+            exportNode.style.left = '-10000px';
             exportNode.style.top = '0';
-            exportNode.style.opacity = '0';
+            exportNode.style.opacity = '1';
             exportNode.style.pointerEvents = 'none';
-            exportNode.style.zIndex = '-1';
+            exportNode.style.zIndex = '2147483647';
             document.body.appendChild(exportNode);
 
             try {
