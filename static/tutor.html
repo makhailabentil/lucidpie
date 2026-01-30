@@ -2382,6 +2382,11 @@
             const menu = document.getElementById('downloadMenu');
             const btn = document.getElementById('downloadBtn');
             if (menu) {
+                // Avoid aria-hidden warnings by moving focus out before hiding.
+                if (menu.contains(document.activeElement)) {
+                    if (btn && typeof btn.focus === 'function') btn.focus();
+                    else if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+                }
                 menu.classList.remove('show');
                 menu.setAttribute('aria-hidden', 'true');
             }
@@ -4181,6 +4186,94 @@
             return __html2pdfLoader;
         }
 
+        let __jspdfLoader = null;
+        function ensureJsPdfLoaded() {
+            // html2pdf bundle usually includes jsPDF, but it may not be exposed on window in all builds.
+            const has = !!((window.jspdf && window.jspdf.jsPDF) || window.jsPDF);
+            if (has) return Promise.resolve(true);
+            if (__jspdfLoader) return __jspdfLoader;
+            __jspdfLoader = new Promise((resolve) => {
+                try {
+                    const s = document.createElement('script');
+                    s.src = 'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js';
+                    s.async = true;
+                    s.onload = () => resolve(true);
+                    s.onerror = () => resolve(false);
+                    document.head.appendChild(s);
+                } catch (e) {
+                    resolve(false);
+                }
+            });
+            return __jspdfLoader;
+        }
+
+        function _getJsPdfCtor() {
+            return (window.jspdf && window.jspdf.jsPDF) || window.jsPDF || null;
+        }
+
+        function markdownToPlainText(md) {
+            try {
+                const s = String(md || '').trim();
+                if (!s) return '';
+                if (typeof marked !== 'undefined' && typeof marked.parse === 'function') {
+                    const tmp = document.createElement('div');
+                    tmp.innerHTML = marked.parse(s);
+                    return (tmp.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
+                }
+                // Minimal fallback: strip some markdown syntax
+                return s
+                    .replace(/```[\s\S]*?```/g, '')
+                    .replace(/`([^`]+)`/g, '$1')
+                    .replace(/\*\*([^*]+)\*\*/g, '$1')
+                    .replace(/[_*~]/g, '')
+                    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+                    .replace(/\n{3,}/g, '\n\n')
+                    .trim();
+            } catch (e) {
+                return String(md || '');
+            }
+        }
+
+        async function downloadNotesPdfTextFallback({ filename, titleText, markdown, pdfDbg }) {
+            const ok = await ensureJsPdfLoaded();
+            const JsPdf = _getJsPdfCtor();
+            if (!ok || !JsPdf) {
+                try { pdfDbg && pdfDbg('fallback.no_jspdf', { ok, has: !!JsPdf }); } catch (e) {}
+                alert('PDF export failed. Please use Download → Markdown, or browser Print → Save as PDF.');
+                return;
+            }
+
+            const doc = new JsPdf({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+            const pageW = doc.internal.pageSize.getWidth();
+            const pageH = doc.internal.pageSize.getHeight();
+            const margin = 12;
+            const maxW = pageW - margin * 2;
+
+            const title = (titleText || 'Notes').trim() || 'Notes';
+            const text = markdownToPlainText(markdown);
+
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(14);
+            doc.text(title, margin, 18);
+
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(10);
+            const lines = doc.splitTextToSize(text || '(empty)', maxW);
+            let y = 26;
+            const lineH = 5;
+            for (let i = 0; i < lines.length; i++) {
+                if (y > pageH - margin) {
+                    doc.addPage();
+                    y = margin;
+                }
+                doc.text(String(lines[i]), margin, y);
+                y += lineH;
+            }
+
+            try { pdfDbg && pdfDbg('fallback.saved_text_pdf', { lines: lines.length }); } catch (e) {}
+            doc.save(filename);
+        }
+
         function downloadNotes(format = 'md') {
             closeDownloadMenu();
             const f = String(format || 'md').toLowerCase();
@@ -4299,8 +4392,8 @@
             // NOTE: If opacity is 0, html2canvas will capture transparency (blank).
             // Extremely large offscreen offsets can also cause blank captures, so keep it "nearby".
             exportNode.style.position = 'fixed';
-            // Place just off the right edge so it doesn't flash, but stays close enough to render reliably.
-            exportNode.style.left = `${(window.innerWidth || 1200) + 20}px`;
+            // Keep within normal layout coordinate space for renderers
+            exportNode.style.left = '0';
             exportNode.style.top = '0';
             exportNode.style.opacity = '1';
             exportNode.style.pointerEvents = 'none';
@@ -4322,13 +4415,26 @@
                 }
 
                 // Preflight: use html2pdf's pipeline to produce a canvas and sample pixels.
-                // (html2canvas is not guaranteed to be exposed on window in all builds.)
                 try {
+                    const exportW = Math.max(1, exportNode.scrollWidth || exportNode.offsetWidth || 800);
+                    const exportH = Math.max(1, exportNode.scrollHeight || exportNode.offsetHeight || 1);
+                    pdfDbg('export.dimensions', { exportW, exportH });
                     const preflightOpt = {
                         margin: 10,
                         filename,
                         image: { type: 'jpeg', quality: 0.98 },
-                        html2canvas: { scale: 1, useCORS: true, backgroundColor: '#ffffff' },
+                        html2canvas: {
+                            scale: 1,
+                            useCORS: true,
+                            backgroundColor: '#ffffff',
+                            // Force a stable capture box to avoid zero-height canvases.
+                            width: exportW,
+                            height: exportH,
+                            windowWidth: exportW,
+                            windowHeight: exportH,
+                            scrollX: 0,
+                            scrollY: 0,
+                        },
                         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
                         pagebreak: { mode: ['css', 'legacy'] }
                     };
@@ -4375,14 +4481,39 @@
                         }
                     } catch (e) { /* ignore */ }
                     pdfDbg('canvas.preflight', { w, h, blank, sample, canvasUrl: window.__lastPdfCanvasUrl || null });
+
+                    // If the underlying renderer is producing a blank/zero-height canvas, fall back to a text-PDF
+                    // so the user still gets a usable PDF instead of a blank file.
+                    if (!h || blank === true) {
+                        pdfDbg('fallback.trigger', { reason: (!h ? 'canvas_height_0' : 'canvas_blank'), w, h, blank });
+                        await downloadNotesPdfTextFallback({
+                            filename,
+                            titleText: (titleEl && titleEl.value) ? titleEl.value : 'Notes',
+                            markdown: content,
+                            pdfDbg
+                        });
+                        return;
+                    }
                 } catch (e) {
                     pdfDbg('canvas.preflight_failed', { error: e && (e.message || String(e)), stack: e && e.stack ? String(e.stack).slice(0, 1000) : null });
                 }
+                const exportW2 = Math.max(1, exportNode.scrollWidth || exportNode.offsetWidth || 800);
+                const exportH2 = Math.max(1, exportNode.scrollHeight || exportNode.offsetHeight || 1);
                 const opt = {
                     margin: 10,
                     filename,
                     image: { type: 'jpeg', quality: 0.98 },
-                    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+                    html2canvas: {
+                        scale: 2,
+                        useCORS: true,
+                        backgroundColor: '#ffffff',
+                        width: exportW2,
+                        height: exportH2,
+                        windowWidth: exportW2,
+                        windowHeight: exportH2,
+                        scrollX: 0,
+                        scrollY: 0,
+                    },
                     jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
                     pagebreak: { mode: ['css', 'legacy'] }
                 };
