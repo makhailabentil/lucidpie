@@ -4085,8 +4085,16 @@
         }
 
         async function downloadNotesPdf() {
+            const pdfRunId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(16).slice(2)}`;
+            const pdfDbg = (stage, data) => {
+                try { console.log(`[PDF][${pdfRunId}] ${stage}`, data || {}); } catch (e) {}
+                try { debugEvent(`pdf.${stage}`, { runId: pdfRunId, ...(data || {}) }); } catch (e) {}
+                try { window.__lastPdfExportDebug = { runId: pdfRunId, stage, data, ts: new Date().toISOString() }; } catch (e) {}
+            };
+
             const content = (markdownContent || '').trim();
             if (!content) {
+                pdfDbg('abort.no_content', { sessionId: sessionId || null, conversationId: currentConversationId || null });
                 alert('No notes to download yet.');
                 return;
             }
@@ -4095,11 +4103,22 @@
             const baseName = sanitizeFilename(titleEl ? titleEl.value : '');
             const filename = `${baseName}.pdf`;
 
+            pdfDbg('start', {
+                sessionId: sessionId || null,
+                conversationId: currentConversationId || null,
+                filename,
+                mdLen: content.length,
+                ua: (navigator && navigator.userAgent) ? navigator.userAgent : '',
+                viewport: { w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio || 1 }
+            });
+
             const ok = await ensureHtml2PdfLoaded();
             if (!ok || !(window.html2pdf && typeof window.html2pdf === 'function')) {
+                pdfDbg('abort.html2pdf_unavailable', { ok, hasHtml2pdf: !!window.html2pdf });
                 alert('PDF download is not available right now. Please try again, or use your browser Print → Save as PDF.');
                 return;
             }
+            pdfDbg('html2pdf.ready', { ok: true });
 
             const exportNode = document.createElement('div');
             exportNode.style.background = '#ffffff';
@@ -4127,19 +4146,30 @@
                 body.innerHTML = `<pre style="white-space: pre-wrap; margin: 0;">${escapeHtml(content)}</pre>`;
             }
             exportNode.appendChild(body);
+            pdfDbg('content.prepared', {
+                hasEditor: !!editor,
+                editorHtmlLen: editorHtml.length,
+                usedMarked: (!editorHtml && typeof marked !== 'undefined' && typeof marked.parse === 'function'),
+                exportHtmlLen: (body.innerHTML || '').length,
+                exportTextLen: (body.textContent || '').length
+            });
 
             // Re-render KaTeX in export container if available
             if (typeof renderMathInElement === 'function') {
                 try {
                     renderMathInElement(body, { delimiters: [{ left: '$', right: '$', display: false }], throwOnError: false });
+                    pdfDbg('katex.rendered', {});
                 } catch (e) { /* ignore */ }
+            } else {
+                pdfDbg('katex.unavailable', { hasRenderMathInElement: false });
             }
 
             // Mount just offscreen during render.
             // NOTE: If opacity is 0, html2canvas will capture transparency (blank).
             // Extremely large offscreen offsets can also cause blank captures, so keep it "nearby".
             exportNode.style.position = 'fixed';
-            exportNode.style.left = '-10000px';
+            exportNode.style.left = '0';
+            exportNode.style.transform = 'translateX(calc(-100% - 20px))';
             exportNode.style.top = '0';
             exportNode.style.opacity = '1';
             exportNode.style.pointerEvents = 'none';
@@ -4149,6 +4179,16 @@
             try {
                 // Give the browser a moment to layout fonts/images before capture
                 await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+                try {
+                    const rect = exportNode.getBoundingClientRect();
+                    pdfDbg('mounted', {
+                        rect: { x: rect.x, y: rect.y, w: rect.width, h: rect.height },
+                        offset: { w: exportNode.offsetWidth, h: exportNode.offsetHeight },
+                        scroll: { w: exportNode.scrollWidth, h: exportNode.scrollHeight }
+                    });
+                } catch (e) {
+                    pdfDbg('mounted.measure_failed', { error: e && (e.message || String(e)) });
+                }
                 const opt = {
                     margin: 10,
                     filename,
@@ -4157,12 +4197,16 @@
                     jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
                     pagebreak: { mode: ['css', 'legacy'] }
                 };
+                pdfDbg('html2pdf.begin', { opt });
                 await window.html2pdf().set(opt).from(exportNode).save();
+                pdfDbg('html2pdf.saved', {});
             } catch (e) {
+                pdfDbg('error', { error: e && (e.message || String(e)), stack: e && e.stack ? String(e.stack).slice(0, 1000) : null });
                 console.warn('PDF download failed:', e);
                 alert('PDF download failed. Please try again.');
             } finally {
                 try { exportNode.remove(); } catch (e) { /* ignore */ }
+                pdfDbg('cleanup', {});
             }
         }
 
