@@ -32,6 +32,7 @@ from lucidpie.rate_limiter import RateLimitMiddleware
 from lucidpie.background_tasks import get_task_queue
 from lucidpie.markdown_finalizer import canonicalize_generated_markdown
 from lucidpie import title_utils
+from lucidpie.note_formatting import prepare_new_generation_markdown, join_note_batches
 
 from lucidpie.api import CheatsheetGenerator
 from lucidpie.config import GeneratorConfig
@@ -4553,7 +4554,7 @@ SOURCE CONTENT:
 
 REQUIREMENTS:
 - Output MARKDOWN format.
-- Start with a top-level title heading like: # {title}
+- Do NOT add a document-level title heading like "# LucidNotes" or "# {title}". Start directly with sections (## / ###).
 - Use ## / ### for structure, and bullet/numbered lists for details.
 - Use **bold** for key terms, and inline code for variable names or symbols where helpful.
 - For ALL mathematical equations, use ONLY single $ as the delimiter (never $$):
@@ -4657,12 +4658,9 @@ REQUIREMENTS:
             markdown_doc = canonicalize_generated_markdown(markdown_doc)
 
             # If there are existing notes, append new notes to them
-            final_markdown = markdown_doc
-            if existing_notes and existing_notes.strip():
-                if not existing_notes.rstrip().endswith('---') and not markdown_doc.startswith('---'):
-                    final_markdown = existing_notes + "\n\n---\n\n" + markdown_doc
-                else:
-                    final_markdown = existing_notes + "\n\n" + markdown_doc
+            append_mode = bool(existing_notes and existing_notes.strip())
+            markdown_doc = prepare_new_generation_markdown(markdown_doc, title=title, appending=append_mode)
+            final_markdown = join_note_batches(existing_notes or "", markdown_doc)
 
             # Track which files have been processed
             updated_processed_files = list(set(processed_set.union(set(new_file_names))))
