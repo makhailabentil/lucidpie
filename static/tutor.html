@@ -4101,7 +4101,6 @@
                 return;
             }
 
-            const editor = document.getElementById('editor');
             const exportNode = document.createElement('div');
             exportNode.style.background = '#ffffff';
             exportNode.style.color = '#000000';
@@ -4117,21 +4116,43 @@
             exportNode.appendChild(h);
 
             const body = document.createElement('div');
-            body.innerHTML = editor ? editor.innerHTML : '';
+            // Prefer the rendered HTML in #editor, but fall back to rendering markdown if needed.
+            const editor = document.getElementById('editor');
+            const editorHtml = (editor && typeof editor.innerHTML === 'string') ? editor.innerHTML.trim() : '';
+            if (editorHtml) {
+                body.innerHTML = editorHtml;
+            } else if (typeof marked !== 'undefined' && typeof marked.parse === 'function') {
+                body.innerHTML = marked.parse(content);
+            } else {
+                body.innerHTML = `<pre style="white-space: pre-wrap; margin: 0;">${escapeHtml(content)}</pre>`;
+            }
             exportNode.appendChild(body);
 
-            // Mount offscreen during render
+            // Re-render KaTeX in export container if available
+            if (typeof renderMathInElement === 'function') {
+                try {
+                    renderMathInElement(body, { delimiters: [{ left: '$', right: '$', display: false }], throwOnError: false });
+                } catch (e) { /* ignore */ }
+            }
+
+            // Mount in-viewport (but invisible) during render.
+            // html2canvas/html2pdf can produce blank output for far-offscreen nodes.
             exportNode.style.position = 'fixed';
-            exportNode.style.left = '-99999px';
+            exportNode.style.left = '0';
             exportNode.style.top = '0';
+            exportNode.style.opacity = '0';
+            exportNode.style.pointerEvents = 'none';
+            exportNode.style.zIndex = '-1';
             document.body.appendChild(exportNode);
 
             try {
+                // Give the browser a moment to layout fonts/images before capture
+                await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
                 const opt = {
                     margin: 10,
                     filename,
                     image: { type: 'jpeg', quality: 0.98 },
-                    html2canvas: { scale: 2, useCORS: true },
+                    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
                     jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
                     pagebreak: { mode: ['css', 'legacy'] }
                 };
