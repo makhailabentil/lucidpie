@@ -4365,7 +4365,7 @@
             });
 
             try {
-                showProcessing(true, 'Preparing exact PDF...');
+                showProcessing(true, 'Preparing PDF...');
                 updateStatus('generating');
                 const response = await fetch('/api/editor/pdf', {
                     method: 'POST',
