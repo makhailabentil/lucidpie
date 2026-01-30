@@ -4383,16 +4383,16 @@
                 pdfDbg('katex.unavailable', { hasRenderMathInElement: false });
             }
 
-            // Mount just offscreen during render.
+            // Mount for render, but keep it out of the user's way.
             // NOTE: If opacity is 0, html2canvas will capture transparency (blank).
-            // Extremely large offscreen offsets can also cause blank captures, so keep it "nearby".
             exportNode.style.position = 'fixed';
-            // Keep within normal layout coordinate space for renderers
             exportNode.style.left = '0';
             exportNode.style.top = '0';
+            exportNode.style.right = '0';
             exportNode.style.opacity = '1';
             exportNode.style.pointerEvents = 'none';
-            exportNode.style.zIndex = '2147483647';
+            // Hide behind the app UI (we capture this node itself, not what's above/below it).
+            exportNode.style.zIndex = '-1';
             document.body.appendChild(exportNode);
 
             try {
@@ -4409,17 +4409,54 @@
                     pdfDbg('mounted.measure_failed', { error: e && (e.message || String(e)) });
                 }
 
-                // Preflight: use html2pdf's pipeline to produce a canvas and sample pixels.
+                // Preflight: use html2pdf's pipeline to produce a canvas and verify it isn't blank.
                 try {
                     const exportW = Math.max(1, exportNode.scrollWidth || exportNode.offsetWidth || 900);
                     const exportH = Math.max(1, exportNode.scrollHeight || exportNode.offsetHeight || 1);
                     pdfDbg('export.dimensions', { exportW, exportH });
+                    const isCanvasBlank = (canvas) => {
+                        try {
+                            const w = canvas && canvas.width ? canvas.width : 0;
+                            const h = canvas && canvas.height ? canvas.height : 0;
+                            if (!w || !h) return { w, h, blank: true, nonWhite: 0 };
+                            const smallW = Math.min(96, w);
+                            const smallH = Math.min(96, h);
+                            const off = document.createElement('canvas');
+                            off.width = smallW;
+                            off.height = smallH;
+                            const octx = off.getContext('2d', { willReadFrequently: true });
+                            octx.drawImage(canvas, 0, 0, smallW, smallH);
+                            const data = octx.getImageData(0, 0, smallW, smallH).data;
+                            let nonWhite = 0;
+                            for (let i = 0; i < data.length; i += 4) {
+                                const a = data[i + 3];
+                                if (a === 0) continue;
+                                const r = data[i];
+                                const g = data[i + 1];
+                                const b = data[i + 2];
+                                // treat near-white as empty
+                                if (r > 250 && g > 250 && b > 250) continue;
+                                nonWhite++;
+                                if (nonWhite >= 4) break; // threshold
+                            }
+                            return { w, h, blank: nonWhite === 0, nonWhite };
+                        } catch (e) {
+                            return {
+                                w: (canvas && canvas.width) ? canvas.width : 0,
+                                h: (canvas && canvas.height) ? canvas.height : 0,
+                                blank: null,
+                                nonWhite: null,
+                                error: e && (e.message || String(e))
+                            };
+                        }
+                    };
+
                     const preflightOpt = {
                         margin: 10,
                         filename,
                         image: { type: 'jpeg', quality: 0.98 },
                         html2canvas: {
-                            scale: 1,
+                            scale: 2,
                             useCORS: true,
                             backgroundColor: '#ffffff',
                             // Force a stable capture box to avoid zero-height canvases.
@@ -4433,29 +4470,22 @@
                         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
                         pagebreak: { mode: ['css', 'legacy'] }
                     };
-                    const worker = window.html2pdf().set(preflightOpt).from(exportNode);
-                    await worker.toCanvas();
-                    const canvas = await worker.get('canvas');
-                    const w = canvas && canvas.width ? canvas.width : 0;
-                    const h = canvas && canvas.height ? canvas.height : 0;
-                    let blank = null;
-                    let sample = null;
-                    try {
-                        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-                        const points = [
-                            [Math.floor(w * 0.1), Math.floor(h * 0.1)],
-                            [Math.floor(w * 0.5), Math.floor(h * 0.5)],
-                            [Math.floor(w * 0.9), Math.floor(h * 0.9)],
-                            [Math.floor(w * 0.9), Math.floor(h * 0.1)],
-                            [Math.floor(w * 0.1), Math.floor(h * 0.9)],
-                        ].map(([x, y]) => [Math.max(0, Math.min(w - 1, x)), Math.max(0, Math.min(h - 1, y))]);
-                        sample = points.map(([x, y]) => {
-                            const d = ctx.getImageData(x, y, 1, 1).data;
-                            return { x, y, r: d[0], g: d[1], b: d[2], a: d[3] };
-                        });
-                        blank = sample.every(p => (p.a === 0) || (p.r === 255 && p.g === 255 && p.b === 255));
-                    } catch (e) {
-                        pdfDbg('canvas.sample_error', { error: e && (e.message || String(e)) });
+                    const runPreflight = async (opt, tag) => {
+                        const worker = window.html2pdf().set(opt).from(exportNode);
+                        await worker.toCanvas();
+                        const canvas = await worker.get('canvas');
+                        const check = isCanvasBlank(canvas);
+                        pdfDbg(`canvas.preflight.${tag}`, check);
+                        return { canvas, check };
+                    };
+
+                    let { canvas, check } = await runPreflight(preflightOpt, 'primary');
+                    if (check && (check.w === 0 || check.h === 0 || check.blank === true)) {
+                        const retryOpt = {
+                            ...preflightOpt,
+                            html2canvas: { ...preflightOpt.html2canvas, foreignObjectRendering: true }
+                        };
+                        ({ canvas, check } = await runPreflight(retryOpt, 'retry_foreignObject'));
                     }
                     try {
                         if (window.__lastPdfCanvasUrl) {
@@ -4475,12 +4505,14 @@
                             window.__openLastPdfCanvas = () => { try { window.open(window.__lastPdfCanvasUrl); } catch (e) {} };
                         }
                     } catch (e) { /* ignore */ }
-                    pdfDbg('canvas.preflight', { w, h, blank, sample, canvasUrl: window.__lastPdfCanvasUrl || null });
+                    pdfDbg('canvas.preflight', { ...(check || {}), canvasUrl: window.__lastPdfCanvasUrl || null });
 
                     // If the underlying renderer is producing a blank/zero-height canvas, fall back to a text-PDF
                     // so the user still gets a usable PDF instead of a blank file.
-                    if (!h || blank === true) {
-                        pdfDbg('fallback.trigger', { reason: (!h ? 'canvas_height_0' : 'canvas_blank'), w, h, blank });
+                    const hardFail = !check || !check.w || !check.h;
+                    const blankFail = !!check && check.blank === true;
+                    if (hardFail || blankFail) {
+                        pdfDbg('fallback.trigger', { reason: hardFail ? 'canvas_size_0' : 'canvas_blank', check });
                         await downloadNotesPdfTextFallback({
                             filename,
                             titleText: (titleEl && titleEl.value) ? titleEl.value : 'Notes',
