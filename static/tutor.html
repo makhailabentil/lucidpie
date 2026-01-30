@@ -147,7 +147,8 @@
         .sidebar {
             width: 520px;
             min-width: 280px;
-            max-width: 720px;
+            /* Allow the chat sidebar to expand significantly for document previews */
+            max-width: min(2000px, 90vw);
             background: #f8f9fa;
             border-right: 1px solid #e0e0e0;
             display: flex;
@@ -155,6 +156,11 @@
             overflow: hidden;
             position: relative;
             transition: width 0.1s ease;
+        }
+
+        /* Avoid jitter while actively dragging the resize handle */
+        .sidebar.is-resizing {
+            transition: none;
         }
         
         /* Resize handle */
@@ -539,17 +545,17 @@
             padding: 0.25rem 1rem 0.5rem;
         }
         .conversation-item {
-            padding: 0.5rem 0;
+            padding: 0.5rem 0.5rem;
             font-size: 0.85rem;
             cursor: pointer;
-            border-radius: 4px;
+            border-radius: 8px;
             margin: 0;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
             color: #333;
             font-family: 'Lato', sans-serif;
             transition: background 0.15s;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
         }
         .conversation-item:hover {
             background: #eeeeee;
@@ -570,6 +576,56 @@
             font-size: 0.72rem;
             color: #999;
             margin-top: 0.15rem;
+        }
+
+        .conversation-item-main {
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 0.15rem;
+            flex: 1;
+        }
+
+        .conversation-item-title {
+            display: block;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .conversation-item-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+            flex-shrink: 0;
+            opacity: 0;
+            transition: opacity 0.15s ease;
+        }
+        .conversation-item:hover .conversation-item-actions,
+        .conversation-item.active .conversation-item-actions {
+            opacity: 1;
+        }
+
+        .conversation-action-btn {
+            appearance: none;
+            border: 1px solid rgba(0,0,0,0.25);
+            background: #ffffff;
+            color: #111;
+            font-size: 0.72rem;
+            padding: 0.25rem 0.45rem;
+            border-radius: 6px;
+            cursor: pointer;
+            line-height: 1.1;
+        }
+        .conversation-action-btn:hover {
+            border-color: rgba(0,0,0,0.55);
+        }
+        .conversation-action-btn.danger {
+            border-color: rgba(185, 28, 28, 0.55);
+            color: #b91c1c;
+        }
+        .conversation-action-btn.danger:hover {
+            border-color: rgba(185, 28, 28, 0.9);
         }
         
         .chat-messages {
@@ -1419,6 +1475,13 @@
         @media (max-width: 1024px) {
             .sidebar {
                 width: 280px;
+                /* On smaller viewports, avoid any vw-based max-width constraints */
+                max-width: none;
+            }
+
+            /* Disable resizing on smaller viewports (tablet/mobile) */
+            .sidebar-resize-handle {
+                display: none;
             }
         }
         
@@ -1608,7 +1671,8 @@
         <!-- Main Editor -->
         <div class="main-editor">
             <div class="editor-header">
-                <input type="text" class="editor-title" id="editorTitle" placeholder="Untitled Document" value="LucidNotes">
+                <!-- Start blank; backend will auto-title once content exists -->
+                <input type="text" class="editor-title" id="editorTitle" placeholder="Untitled Document" value="">
                 <div class="editor-actions">
                     <div class="status-badge ready" id="statusBadge">
                         <span class="status-dot ready" id="statusDot"></span>
@@ -3139,6 +3203,15 @@
             div.textContent = text;
             return div.innerHTML;
         }
+
+        function escapeAttr(text) {
+            return String(text ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
         
         async function toggleChatSidebarMenu() {
             const menu = document.getElementById('chatSidebarMenu');
@@ -3187,6 +3260,7 @@
                 const convItems = convs.map(c => ({
                     type: 'conversation',
                     id: c.id,
+                    raw_title: (c.title || 'New chat'),
                     title: (c.title || 'New chat').substring(0, 40),
                     date: c.updated_at || c.created_at || ''
                 }));
@@ -3208,9 +3282,30 @@
                     const shortDate = item.date ? new Date(item.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: item.date.length > 10 ? 'numeric' : undefined }) : '';
                     const active = item.type === 'conversation' && item.id === currentConversationId ? ' active' : '';
                     const dataAttrs = item.type === 'conversation'
-                        ? `data-type="conversation" data-id="${escapeHtml(item.id)}"`
+                        ? `data-type="conversation" data-id="${escapeAttr(item.id)}" data-title="${escapeAttr(item.raw_title || item.title || '')}"`
                         : `data-type="generation" data-session-id="${escapeHtml(item.session_id)}"`;
-                    return `<div class="conversation-item${active}" ${dataAttrs}><span class="conversation-item-title">${escapeHtml(item.title)}</span><div class="conversation-item-date">${escapeHtml(shortDate)}</div></div>`;
+                    if (item.type === 'conversation') {
+                        return `
+                            <div class="conversation-item${active}" ${dataAttrs}>
+                                <div class="conversation-item-main">
+                                    <span class="conversation-item-title">${escapeHtml(item.title)}</span>
+                                    <div class="conversation-item-date">${escapeHtml(shortDate)}</div>
+                                </div>
+                                <div class="conversation-item-actions" aria-label="Chat actions">
+                                    <button type="button" class="conversation-action-btn" data-action="rename" title="Rename chat">Rename</button>
+                                    <button type="button" class="conversation-action-btn danger" data-action="delete" title="Delete chat">Delete</button>
+                                </div>
+                            </div>
+                        `.trim();
+                    }
+                    return `
+                        <div class="conversation-item${active}" ${dataAttrs}>
+                            <div class="conversation-item-main">
+                                <span class="conversation-item-title">${escapeHtml(item.title)}</span>
+                                <div class="conversation-item-date">${escapeHtml(shortDate)}</div>
+                            </div>
+                        </div>
+                    `.trim();
                 }).join('');
                 if (sectionEl) sectionEl.classList.toggle('empty', combined.length === 0);
                 listEl.removeEventListener('click', handleConversationListClick);
@@ -3221,6 +3316,22 @@
             }
         }
         function handleConversationListClick(e) {
+            const actionBtn = e.target.closest('button[data-action]');
+            if (actionBtn) {
+                e.preventDefault();
+                e.stopPropagation();
+                const item = actionBtn.closest('.conversation-item[data-type="conversation"]');
+                const id = item?.getAttribute('data-id');
+                if (!id) return;
+                const action = actionBtn.getAttribute('data-action');
+                const currentTitle = item?.getAttribute('data-title') || '';
+                if (action === 'rename') {
+                    renameConversation(id, currentTitle);
+                } else if (action === 'delete') {
+                    deleteConversation(id, currentTitle);
+                }
+                return;
+            }
             const item = e.target.closest('.conversation-item[data-type]');
             if (!item) return;
             const type = item.getAttribute('data-type');
@@ -3232,6 +3343,61 @@
                 if (sessionId) loadSession(sessionId);
             }
             closeChatSidebarMenu();
+        }
+
+        async function renameConversation(conversationId, currentTitle) {
+            try {
+                const token = localStorage.getItem('token');
+                if (!token) return;
+                const proposed = prompt('Rename chat', (currentTitle || '').trim() || 'New chat');
+                if (proposed === null) return; // cancelled
+                const newTitle = String(proposed || '').trim();
+                if (!newTitle) return;
+                const r = await fetch(`/api/editor/conversations/${encodeURIComponent(conversationId)}`, {
+                    method: 'PATCH',
+                    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ title: newTitle })
+                });
+                if (!r.ok) return;
+                await loadConversationsList();
+            } catch (e) {
+                console.warn('Rename conversation failed:', e);
+            }
+        }
+
+        async function deleteConversation(conversationId, currentTitle) {
+            try {
+                const token = localStorage.getItem('token');
+                if (!token) return;
+                const name = (currentTitle || '').trim() || 'this chat';
+                const ok = confirm(`Delete "${name}"?\n\nThis will remove the chat history from your sidebar. (Your notes document is not deleted.)`);
+                if (!ok) return;
+                const r = await fetch(`/api/editor/conversations/${encodeURIComponent(conversationId)}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (!r.ok) return;
+
+                // If the user deleted the active chat, clear chat UI but keep notes/session as-is.
+                if (currentConversationId === conversationId) {
+                    currentConversationId = null;
+                    conversationHistory = [];
+                    const messagesEl = document.getElementById('chatMessages');
+                    if (messagesEl) {
+                        const viewer = document.getElementById('documentViewer');
+                        const hint = document.getElementById('chatDropHint');
+                        messagesEl.innerHTML = '';
+                        if (viewer) messagesEl.appendChild(viewer);
+                        if (hint) messagesEl.appendChild(hint);
+                        messagesEl.classList.add('empty');
+                    }
+                    updateChatEmptyState();
+                }
+
+                await loadConversationsList();
+            } catch (e) {
+                console.warn('Delete conversation failed:', e);
+            }
         }
         
         function startNewChat({ fullReset = true } = {}) {
@@ -3269,7 +3435,7 @@
                 // Clear editor content (fresh live preview)
                 markdownContent = '';
                 const titleEl = document.getElementById('editorTitle');
-                if (titleEl) titleEl.value = 'LucidNotes';
+                if (titleEl) titleEl.value = '';
                 updateMarkdownPreview();
 
                 // Hide autosave label until something is saved/generated
@@ -3679,6 +3845,11 @@
                             if (data.title && titleEl && isDefaultDocTitle(titleEl.value)) {
                                 titleEl.value = data.title;
                             }
+                            // If the stream completed before backend could attach the auto-title,
+                            // fetch it once from the server (best-effort).
+                            if ((!data.title) && titleEl && isDefaultDocTitle(titleEl.value) && sessionId) {
+                                maybeAutoTitleFromServer(sessionId);
+                            }
                         } catch (e) { /* ignore */ }
                         updateMarkdownPreview();
                         // Backend already persisted the final document; reflect that locally to avoid redundant autosave.
@@ -3736,6 +3907,40 @@
                 }
                 // If readyState is OPEN (1), connection is fine, just a transient error
             };
+        }
+
+        async function maybeAutoTitleFromServer(targetSessionId) {
+            try {
+                const token = localStorage.getItem('token');
+                if (!token) return;
+                if (!targetSessionId) return;
+
+                const titleEl = document.getElementById('editorTitle');
+                const isDefaultDocTitle = (t) => {
+                    const v = (t || '').trim().toLowerCase();
+                    return !v || ['lucidnotes', 'untitled', 'untitled document', 'document', 'notes'].includes(v);
+                };
+                if (!titleEl || !isDefaultDocTitle(titleEl.value)) return;
+
+                const payload = {
+                    seed: (markdownContent || '').slice(0, 2500),
+                    files: (uploadedFiles || []).map(f => f && f.name).filter(Boolean)
+                };
+
+                const r = await fetch(`/api/editor/auto-title/${encodeURIComponent(String(targetSessionId))}`, {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (!r.ok) return;
+                const data = await r.json();
+                const newTitle = (data && data.title) ? String(data.title) : '';
+                if (newTitle && isDefaultDocTitle(titleEl.value)) {
+                    titleEl.value = newTitle;
+                }
+            } catch (e) {
+                // ignore
+            }
         }
 
         async function saveNotes() {
@@ -3967,7 +4172,8 @@
                         session_id: sessionId,
                         content: content,
                         text: content,
-                        title: title || 'LucidNotes',
+                        // Keep blank/untitled; backend will auto-title from content/files.
+                        title: title || '',
                         mode: tutorModeEnabled ? 'tutor' : 'notetaking',
                         files: (uploadedFiles || []).map(f => f && f.name).filter(Boolean),
                         file_metadata: (uploadedFiles || []).map(f => ({
@@ -4048,15 +4254,61 @@
             
             if (!sidebar || !resizeHandle) return;
             
+            const MIN_WIDTH = 280;            // keep chat usable
+            const MIN_EDITOR_WIDTH = 420;     // don't collapse notes editor too far
+            const MAX_ABSOLUTE_WIDTH = 2000;  // allow much wider doc previews on large screens
+            const MAX_VIEWPORT_RATIO = 0.90;  // allow up to ~90% of viewport (still keeps editor min width)
+
+            function isResizableViewport() {
+                // Match the CSS breakpoint where resizing is disabled.
+                return window.matchMedia('(min-width: 1025px)').matches;
+            }
+
+            function computeMaxWidth() {
+                const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+                const maxByViewport = Math.floor(vw * MAX_VIEWPORT_RATIO);
+                const maxByEditor = vw - MIN_EDITOR_WIDTH;
+                const max = Math.min(MAX_ABSOLUTE_WIDTH, maxByViewport, maxByEditor);
+                return Math.max(MIN_WIDTH, max);
+            }
+
+            function clampWidth(px) {
+                const n = Number(px);
+                if (!Number.isFinite(n)) return MIN_WIDTH;
+                return Math.max(MIN_WIDTH, Math.min(computeMaxWidth(), Math.round(n)));
+            }
+
+            function applySidebarWidth(px) {
+                sidebar.style.width = clampWidth(px) + 'px';
+            }
+
+            function clearSidebarWidth() {
+                sidebar.style.width = '';
+            }
+
+            // Restore last width (desktop only)
+            try {
+                if (isResizableViewport()) {
+                    const saved = parseInt(localStorage.getItem('sidebarWidthPx') || '', 10);
+                    if (Number.isFinite(saved)) applySidebarWidth(saved);
+                } else {
+                    clearSidebarWidth();
+                }
+            } catch (e) {
+                // ignore storage errors
+            }
+
             let isResizing = false;
             let startX = 0;
             let startWidth = 0;
             
             resizeHandle.addEventListener('mousedown', (e) => {
+                if (!isResizableViewport()) return;
                 isResizing = true;
                 startX = e.clientX;
                 startWidth = sidebar.offsetWidth;
                 resizeHandle.classList.add('resizing');
+                sidebar.classList.add('is-resizing');
                 document.body.style.cursor = 'col-resize';
                 document.body.style.userSelect = 'none';
                 e.preventDefault();
@@ -4066,21 +4318,43 @@
                 if (!isResizing) return;
                 
                 const diff = e.clientX - startX;
-                const newWidth = startWidth + diff;
-                const minWidth = 200;
-                const maxWidth = 600;
-                
-                if (newWidth >= minWidth && newWidth <= maxWidth) {
-                    sidebar.style.width = newWidth + 'px';
-                }
+                applySidebarWidth(startWidth + diff);
             });
             
             document.addEventListener('mouseup', () => {
                 if (isResizing) {
                     isResizing = false;
                     resizeHandle.classList.remove('resizing');
+                    sidebar.classList.remove('is-resizing');
                     document.body.style.cursor = '';
-                document.body.style.userSelect = '';
+                    document.body.style.userSelect = '';
+
+                    // Persist width for next visit (desktop only)
+                    try {
+                        if (isResizableViewport()) {
+                            const current = parseInt(String(sidebar.offsetWidth || ''), 10);
+                            if (Number.isFinite(current)) localStorage.setItem('sidebarWidthPx', String(clampWidth(current)));
+                        } else {
+                            localStorage.removeItem('sidebarWidthPx');
+                        }
+                    } catch (e) {
+                        // ignore storage errors
+                    }
+                }
+            });
+
+            // Keep sidebar width valid when viewport changes
+            window.addEventListener('resize', () => {
+                try {
+                    if (!isResizableViewport()) {
+                        clearSidebarWidth();
+                        return;
+                    }
+                    // If we have an active inline width, clamp it to the new max.
+                    const current = parseInt(String(sidebar.offsetWidth || ''), 10);
+                    if (Number.isFinite(current)) applySidebarWidth(current);
+                } catch (e) {
+                    // ignore
                 }
             });
         }

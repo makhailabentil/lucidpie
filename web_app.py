@@ -351,6 +351,7 @@ def _auto_title_lucidnotes_session_if_needed(
                 "- No trailing punctuation\n"
                 "- Avoid generic words like LucidNotes, Notes, Document\n"
                 "- Prefer concrete topic keywords (course, concept, theorem, dataset, system, protocol, etc.)\n"
+                "- If multiple files cover different topics, choose an umbrella title or combine the top 2 topics with '&'\n"
                 "- If a similar title already exists, choose a different angle/wording\n\n"
                 f"{files_part}\n\n"
                 f"{existing_part}"
@@ -4446,7 +4447,22 @@ async def stream_editor_generation(
             yield f"data: {json.dumps({'type': 'status', 'message': 'Analyzing content... Thinking about key concepts...'})}\n\n"
             
             # Generate content with streaming
+            # Use the saved session title for persistence checks, but provide a helpful
+            # title hint in the LLM prompt even when the saved title is still default/blank.
             title = current_generation.get("title", "LucidNotes")
+            title_for_prompt = title
+            try:
+                if _is_default_lucidnotes_title(title_for_prompt):
+                    name_hints = title_utils.title_hints_from_file_names(
+                        [Path(fp).name for fp in (absolute_file_paths or [])],
+                        max_hints=2,
+                    )
+                    if name_hints:
+                        title_for_prompt = " & ".join(name_hints[:2])
+                    else:
+                        title_for_prompt = "Study Notes"
+            except Exception:
+                title_for_prompt = title or "Study Notes"
             max_pages = current_generation.get("max_pages", 10)
             
             yield f"data: {json.dumps({'type': 'status', 'message': 'AI is working... Organizing information into notes...'})}\n\n"
@@ -4546,7 +4562,7 @@ async def stream_editor_generation(
                                 "role": "user",
                                 "content": f"""Create comprehensive study notes in Markdown.
 
-TITLE: {title}
+TITLE: {title_for_prompt}
 TARGET DEPTH: {max_pages} page(s) worth of dense, readable notes (use headings + bullets, not huge paragraphs).
 
 SOURCE CONTENT:
@@ -4603,7 +4619,7 @@ REQUIREMENTS:
                                 title_future is None
                                 and processor.client
                                 and _is_default_lucidnotes_title(title)
-                                and len(accumulated_markdown) >= 900
+                                and len(accumulated_markdown) >= 500
                             ):
                                 seed = accumulated_markdown[:2500]
                                 title_future = stream_loop.run_in_executor(
@@ -4669,7 +4685,7 @@ REQUIREMENTS:
             auto_title = None
             if title_future is not None:
                 try:
-                    auto_title = await asyncio.wait_for(title_future, timeout=0.8)
+                    auto_title = await asyncio.wait_for(title_future, timeout=2.5)
                 except Exception:
                     auto_title = None
 
@@ -5651,10 +5667,19 @@ async def save_editor_content(
                     pass
         else:
             # Update existing session
+            # Don't let a default/blank client title overwrite a meaningful auto-title already stored.
+            existing_gen: Dict[str, Any] = {}
+            try:
+                existing_gen = get_generation_by_session_id(user_id, session_id) or {}
+            except Exception:
+                existing_gen = {}
+            existing_title = (existing_gen.get("title") or "").strip()
+
             updates: Dict[str, Any] = {
                 "latex_content": content,
-                "title": title
             }
+            if not (_is_default_lucidnotes_title(title) and existing_title and not _is_default_lucidnotes_title(existing_title)):
+                updates["title"] = title
             if mode:
                 updates["mode"] = mode
             if isinstance(files, list):
@@ -5757,6 +5782,102 @@ async def load_editor_session(
         print(f"Error loading editor session: {str(e)}")
         print(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
+
+
+@app.post("/api/editor/auto-title/{session_id}")
+async def auto_title_editor_session(
+    session_id: str,
+    request: Request,
+    authorization: Optional[str] = Header(None),
+):
+    """
+    Best-effort auto-title for a LucidNotes editor session.
+    Intended for the frontend to call after generation when the SSE completion payload
+    couldn't include the auto-title in time.
+    """
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    user_id = payload["user_id"]
+
+    gen = get_generation_by_session_id(user_id, session_id)
+    if not gen:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    # If title is already non-default, just return it.
+    existing_title = gen.get("title") or ""
+    if existing_title and not _is_default_lucidnotes_title(existing_title):
+        return JSONResponse(
+            {
+                "session_id": session_id,
+                "title": existing_title,
+                "title_auto": bool(gen.get("title_auto")),
+            }
+        )
+
+    body: Dict[str, Any] = {}
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    seed = (body.get("seed") or "").strip()
+    files = body.get("files")
+
+    # Prefer explicit file list, then saved generation files/metadata.
+    file_names: List[str] = []
+    try:
+        if isinstance(files, list):
+            file_names = [str(x) for x in files if x]
+        elif isinstance(gen.get("files"), list):
+            file_names = [str(x) for x in (gen.get("files") or []) if x]
+        else:
+            meta = gen.get("file_metadata") or []
+            if isinstance(meta, list):
+                for m in meta:
+                    name = (m or {}).get("filename") or (m or {}).get("file_name") or (m or {}).get("name")
+                    if name:
+                        file_names.append(str(name))
+    except Exception:
+        file_names = []
+
+    md_for_title = seed or (gen.get("latex_content") or "")
+    if not isinstance(md_for_title, str):
+        md_for_title = ""
+
+    # Trigger auto-title (may call OpenAI; run off-thread).
+    auto_title = None
+    try:
+        auto_title = await asyncio.get_event_loop().run_in_executor(
+            None,
+            _auto_title_lucidnotes_session_if_needed,
+            user_id,
+            session_id,
+            md_for_title[:3000],
+            (file_names if file_names else None),
+        )
+    except Exception:
+        auto_title = None
+
+    # Reload to return the persisted title.
+    try:
+        gen2 = get_generation_by_session_id(user_id, session_id) or {}
+    except Exception:
+        gen2 = {}
+
+    title = (gen2.get("title") if gen2 else None) or (auto_title if auto_title else None) or existing_title or "LucidNotes"
+    return JSONResponse(
+        {
+            "session_id": session_id,
+            "title": title,
+            "title_auto": bool((gen2.get("title_auto") if gen2 else False) or bool(auto_title)),
+        }
+    )
 
 
 @app.get("/api/editor/processing-status/{session_id}")
