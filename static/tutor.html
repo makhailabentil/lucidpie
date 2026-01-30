@@ -1077,6 +1077,41 @@
         .action-btn.primary:hover {
             background: #333333;
         }
+
+        /* Download menu (Markdown / PDF) */
+        .download-wrap {
+            position: relative;
+            display: inline-flex;
+        }
+        .download-menu {
+            position: absolute;
+            top: calc(100% + 6px);
+            right: 0;
+            background: #ffffff;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+            padding: 0.35rem;
+            min-width: 180px;
+            display: none;
+            z-index: 200;
+        }
+        .download-menu.show { display: block; }
+        .download-menu-item {
+            width: 100%;
+            text-align: left;
+            padding: 0.55rem 0.65rem;
+            border: none;
+            background: transparent;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-family: inherit;
+            color: #111;
+        }
+        .download-menu-item:hover {
+            background: #f5f5f5;
+        }
         
         .status-badge {
             display: flex;
@@ -1684,9 +1719,16 @@
                     <button class="action-btn primary" onclick="saveNotes()">
                         <span>Save</span>
                     </button>
-                    <button class="action-btn" id="downloadBtn" onclick="downloadNotes()" title="Download your notes as a Markdown file">
-                        <span>Download</span>
-                    </button>
+                    <div class="download-wrap" id="downloadWrap">
+                        <button class="action-btn" id="downloadBtn" type="button" onclick="toggleDownloadMenu()" aria-haspopup="true" aria-expanded="false" title="Download notes">
+                            <span>Download</span>
+                            <span aria-hidden="true">▾</span>
+                        </button>
+                        <div class="download-menu" id="downloadMenu" role="menu" aria-hidden="true">
+                            <button type="button" class="download-menu-item" role="menuitem" onclick="downloadNotes('md')">Markdown (.md)</button>
+                            <button type="button" class="download-menu-item" role="menuitem" onclick="downloadNotes('pdf')">PDF (.pdf)</button>
+                        </div>
+                    </div>
                 </div>
             </div>
             
@@ -2192,6 +2234,32 @@
             const menu = document.getElementById('attachMenu');
             menu.classList.remove('show');
         }
+
+        function toggleDownloadMenu() {
+            const menu = document.getElementById('downloadMenu');
+            const btn = document.getElementById('downloadBtn');
+            if (!menu || !btn) return;
+            const willShow = !menu.classList.contains('show');
+            if (willShow) {
+                menu.classList.add('show');
+                menu.setAttribute('aria-hidden', 'false');
+                btn.setAttribute('aria-expanded', 'true');
+            } else {
+                closeDownloadMenu();
+            }
+        }
+
+        function closeDownloadMenu() {
+            const menu = document.getElementById('downloadMenu');
+            const btn = document.getElementById('downloadBtn');
+            if (menu) {
+                menu.classList.remove('show');
+                menu.setAttribute('aria-hidden', 'true');
+            }
+            if (btn) {
+                btn.setAttribute('aria-expanded', 'false');
+            }
+        }
         
         // Close attach menu when clicking outside
         document.addEventListener('click', function(event) {
@@ -2199,6 +2267,12 @@
             const attachMenu = document.getElementById('attachMenu');
             if (attachMenu && attachBtn && !attachMenu.contains(event.target) && !attachBtn.contains(event.target)) {
                 closeAttachMenu();
+            }
+
+            const downloadBtn = document.getElementById('downloadBtn');
+            const downloadMenu = document.getElementById('downloadMenu');
+            if (downloadMenu && downloadBtn && !downloadMenu.contains(event.target) && !downloadBtn.contains(event.target)) {
+                closeDownloadMenu();
             }
         });
         
@@ -3957,7 +4031,33 @@
             return cleaned || 'notes';
         }
 
-        function downloadNotes() {
+        let __html2pdfLoader = null;
+        function ensureHtml2PdfLoaded() {
+            if (window.html2pdf && typeof window.html2pdf === 'function') return Promise.resolve(true);
+            if (__html2pdfLoader) return __html2pdfLoader;
+            __html2pdfLoader = new Promise((resolve) => {
+                try {
+                    const s = document.createElement('script');
+                    s.src = 'https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js';
+                    s.async = true;
+                    s.onload = () => resolve(true);
+                    s.onerror = () => resolve(false);
+                    document.head.appendChild(s);
+                } catch (e) {
+                    resolve(false);
+                }
+            });
+            return __html2pdfLoader;
+        }
+
+        function downloadNotes(format = 'md') {
+            closeDownloadMenu();
+            const f = String(format || 'md').toLowerCase();
+            if (f === 'pdf') return downloadNotesPdf();
+            return downloadNotesMarkdown();
+        }
+
+        function downloadNotesMarkdown() {
             try {
                 const content = (markdownContent || '').trim();
                 if (!content) {
@@ -3981,6 +4081,66 @@
             } catch (e) {
                 console.warn('Download failed:', e);
                 alert('Download failed. Please try again.');
+            }
+        }
+
+        async function downloadNotesPdf() {
+            const content = (markdownContent || '').trim();
+            if (!content) {
+                alert('No notes to download yet.');
+                return;
+            }
+
+            const titleEl = document.getElementById('editorTitle');
+            const baseName = sanitizeFilename(titleEl ? titleEl.value : '');
+            const filename = `${baseName}.pdf`;
+
+            const ok = await ensureHtml2PdfLoaded();
+            if (!ok || !(window.html2pdf && typeof window.html2pdf === 'function')) {
+                alert('PDF download is not available right now. Please try again, or use your browser Print → Save as PDF.');
+                return;
+            }
+
+            const editor = document.getElementById('editor');
+            const exportNode = document.createElement('div');
+            exportNode.style.background = '#ffffff';
+            exportNode.style.color = '#000000';
+            exportNode.style.padding = '24px';
+            exportNode.style.width = '800px';
+            exportNode.style.boxSizing = 'border-box';
+            exportNode.style.fontFamily = "'Lato', system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif";
+
+            const h = document.createElement('h1');
+            h.textContent = (titleEl && titleEl.value && titleEl.value.trim()) ? titleEl.value.trim() : 'Notes';
+            h.style.fontSize = '20px';
+            h.style.margin = '0 0 16px 0';
+            exportNode.appendChild(h);
+
+            const body = document.createElement('div');
+            body.innerHTML = editor ? editor.innerHTML : '';
+            exportNode.appendChild(body);
+
+            // Mount offscreen during render
+            exportNode.style.position = 'fixed';
+            exportNode.style.left = '-99999px';
+            exportNode.style.top = '0';
+            document.body.appendChild(exportNode);
+
+            try {
+                const opt = {
+                    margin: 10,
+                    filename,
+                    image: { type: 'jpeg', quality: 0.98 },
+                    html2canvas: { scale: 2, useCORS: true },
+                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                    pagebreak: { mode: ['css', 'legacy'] }
+                };
+                await window.html2pdf().set(opt).from(exportNode).save();
+            } catch (e) {
+                console.warn('PDF download failed:', e);
+                alert('PDF download failed. Please try again.');
+            } finally {
+                try { exportNode.remove(); } catch (e) { /* ignore */ }
             }
         }
 
