@@ -4299,12 +4299,12 @@
             // NOTE: If opacity is 0, html2canvas will capture transparency (blank).
             // Extremely large offscreen offsets can also cause blank captures, so keep it "nearby".
             exportNode.style.position = 'fixed';
-            exportNode.style.left = '0';
+            // Place just off the right edge so it doesn't flash, but stays close enough to render reliably.
+            exportNode.style.left = `${(window.innerWidth || 1200) + 20}px`;
             exportNode.style.top = '0';
             exportNode.style.opacity = '1';
             exportNode.style.pointerEvents = 'none';
-            // Keep it behind the app to avoid visual flicker, but still "in viewport" for capture.
-            exportNode.style.zIndex = '-1';
+            exportNode.style.zIndex = '2147483647';
             document.body.appendChild(exportNode);
 
             try {
@@ -4321,53 +4321,62 @@
                     pdfDbg('mounted.measure_failed', { error: e && (e.message || String(e)) });
                 }
 
-                // Preflight: capture a canvas and sample pixels to confirm we're not generating a blank image.
+                // Preflight: use html2pdf's pipeline to produce a canvas and sample pixels.
+                // (html2canvas is not guaranteed to be exposed on window in all builds.)
                 try {
-                    const hasH2C = typeof window.html2canvas === 'function';
-                    pdfDbg('html2canvas.check', { hasHtml2canvas: hasH2C });
-                    if (hasH2C) {
-                        const canvas = await window.html2canvas(exportNode, { scale: 1, useCORS: true, backgroundColor: '#ffffff' });
-                        const w = canvas.width || 0;
-                        const h = canvas.height || 0;
-                        let blank = null;
-                        let sample = null;
-                        try {
-                            const ctx = canvas.getContext('2d', { willReadFrequently: true });
-                            const points = [
-                                [Math.floor(w * 0.1), Math.floor(h * 0.1)],
-                                [Math.floor(w * 0.5), Math.floor(h * 0.5)],
-                                [Math.floor(w * 0.9), Math.floor(h * 0.9)],
-                                [Math.floor(w * 0.9), Math.floor(h * 0.1)],
-                                [Math.floor(w * 0.1), Math.floor(h * 0.9)],
-                            ].map(([x, y]) => [Math.max(0, Math.min(w - 1, x)), Math.max(0, Math.min(h - 1, y))]);
-                            sample = points.map(([x, y]) => {
-                                const d = ctx.getImageData(x, y, 1, 1).data;
-                                return { x, y, r: d[0], g: d[1], b: d[2], a: d[3] };
-                            });
-                            blank = sample.every(p => (p.a === 0) || (p.r === 255 && p.g === 255 && p.b === 255));
-                        } catch (e) {
-                            pdfDbg('canvas.sample_error', { error: e && (e.message || String(e)) });
-                        }
-                        try {
-                            const blobUrl = await new Promise((resolve) => {
-                                try {
-                                    canvas.toBlob((b) => {
-                                        if (!b) return resolve(null);
-                                        resolve(URL.createObjectURL(b));
-                                    }, 'image/png');
-                                } catch (e) { resolve(null); }
-                            });
-                            if (blobUrl) {
-                                window.__lastPdfCanvasUrl = blobUrl;
-                                window.__openLastPdfCanvas = () => { try { window.open(window.__lastPdfCanvasUrl); } catch (e) {} };
-                            }
-                        } catch (e) {
-                            // ignore
-                        }
-                        pdfDbg('canvas.preflight', { w, h, blank, sample, canvasUrl: window.__lastPdfCanvasUrl || null });
+                    const preflightOpt = {
+                        margin: 10,
+                        filename,
+                        image: { type: 'jpeg', quality: 0.98 },
+                        html2canvas: { scale: 1, useCORS: true, backgroundColor: '#ffffff' },
+                        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                        pagebreak: { mode: ['css', 'legacy'] }
+                    };
+                    const worker = window.html2pdf().set(preflightOpt).from(exportNode);
+                    await worker.toCanvas();
+                    const canvas = await worker.get('canvas');
+                    const w = canvas && canvas.width ? canvas.width : 0;
+                    const h = canvas && canvas.height ? canvas.height : 0;
+                    let blank = null;
+                    let sample = null;
+                    try {
+                        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                        const points = [
+                            [Math.floor(w * 0.1), Math.floor(h * 0.1)],
+                            [Math.floor(w * 0.5), Math.floor(h * 0.5)],
+                            [Math.floor(w * 0.9), Math.floor(h * 0.9)],
+                            [Math.floor(w * 0.9), Math.floor(h * 0.1)],
+                            [Math.floor(w * 0.1), Math.floor(h * 0.9)],
+                        ].map(([x, y]) => [Math.max(0, Math.min(w - 1, x)), Math.max(0, Math.min(h - 1, y))]);
+                        sample = points.map(([x, y]) => {
+                            const d = ctx.getImageData(x, y, 1, 1).data;
+                            return { x, y, r: d[0], g: d[1], b: d[2], a: d[3] };
+                        });
+                        blank = sample.every(p => (p.a === 0) || (p.r === 255 && p.g === 255 && p.b === 255));
+                    } catch (e) {
+                        pdfDbg('canvas.sample_error', { error: e && (e.message || String(e)) });
                     }
+                    try {
+                        if (window.__lastPdfCanvasUrl) {
+                            try { URL.revokeObjectURL(window.__lastPdfCanvasUrl); } catch (e) { /* ignore */ }
+                            window.__lastPdfCanvasUrl = null;
+                        }
+                        const blobUrl = await new Promise((resolve) => {
+                            try {
+                                canvas.toBlob((b) => {
+                                    if (!b) return resolve(null);
+                                    resolve(URL.createObjectURL(b));
+                                }, 'image/png');
+                            } catch (e) { resolve(null); }
+                        });
+                        if (blobUrl) {
+                            window.__lastPdfCanvasUrl = blobUrl;
+                            window.__openLastPdfCanvas = () => { try { window.open(window.__lastPdfCanvasUrl); } catch (e) {} };
+                        }
+                    } catch (e) { /* ignore */ }
+                    pdfDbg('canvas.preflight', { w, h, blank, sample, canvasUrl: window.__lastPdfCanvasUrl || null });
                 } catch (e) {
-                    pdfDbg('html2canvas.preflight_failed', { error: e && (e.message || String(e)) });
+                    pdfDbg('canvas.preflight_failed', { error: e && (e.message || String(e)), stack: e && e.stack ? String(e.stack).slice(0, 1000) : null });
                 }
                 const opt = {
                     margin: 10,
