@@ -32,3 +32,6 @@ resend>=2.0.0
 
 
 python-dotenv>=1.0.0
+
+# PDF export (Chromium print-to-PDF for exact live preview rendering)
+playwright>=1.40.0

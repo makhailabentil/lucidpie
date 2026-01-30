@@ -13,6 +13,7 @@ import json
 import zipfile
 import concurrent.futures
 import time
+import html as html_lib
 from datetime import datetime
 from pathlib import Path
 from typing import List, Optional, Dict, Any
@@ -425,6 +426,14 @@ class ForgotPasswordRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str
+
+
+class PdfExportRequest(BaseModel):
+    session_id: str
+    title: Optional[str] = None
+    rendered_html: str
+    width_px: Optional[int] = None
+    background: Optional[str] = None
 
 # Single source of truth for math delimiter instructions (notetaking/tutoring; KaTeX uses single $)
 MATH_DELIMITER_RULE = (
@@ -5887,6 +5896,222 @@ async def save_editor_content(
         print(f"Error saving editor content: {str(e)}")
         print(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
+
+
+def _sanitize_pdf_filename(title: str, fallback: str = "LucidNotes") -> str:
+    t = (title or "").strip()
+    if not t:
+        t = fallback
+    # Keep it filesystem-friendly across OSes
+    t = re.sub(r"[^\w\s.\-()]+", "", t, flags=re.UNICODE)
+    t = re.sub(r"\s+", " ", t).strip()
+    if not t:
+        t = fallback
+    # Avoid trailing dots/spaces (Windows)
+    t = t.rstrip(" .")
+    return (t[:120] or fallback).strip()
+
+
+def _load_tutor_inline_css_for_pdf() -> str:
+    """
+    Reuse the main inline <style> block from tutor.html so the PDF matches the live editor preview.
+    """
+    try:
+        tutor_path = Path(__file__).parent / "static" / "tutor.html"
+        raw = tutor_path.read_text(encoding="utf-8", errors="ignore")
+        m = re.search(r"<style>([\s\S]*?)</style>", raw, flags=re.IGNORECASE)
+        if not m:
+            return ""
+        return m.group(1)
+    except Exception:
+        return ""
+
+
+def _load_styles_css_for_pdf() -> str:
+    try:
+        styles_path = Path(__file__).parent / "static" / "styles.css"
+        return styles_path.read_text(encoding="utf-8", errors="ignore")
+    except Exception:
+        return ""
+
+
+def _build_pdf_html(*, rendered_html: str, width_px: int, background: str) -> str:
+    # The HTML comes from our own preview renderer; still treat it as untrusted and avoid injecting into attributes.
+    safe_bg = (background or "").strip() or "#ffffff"
+    try:
+        # Basic guard: keep it a single token, prevent breaking out of CSS
+        safe_bg = safe_bg.replace(";", "").replace("\n", " ").strip()[:64] or "#ffffff"
+    except Exception:
+        safe_bg = "#ffffff"
+
+    # Pull the same CSS used by the live preview.
+    styles_css = _load_styles_css_for_pdf()
+    tutor_css = _load_tutor_inline_css_for_pdf()
+
+    # Ensure we don't inherit layout rules (navbars, padding-top, overflow hidden, etc.)
+    # but keep the editor/content styling intact.
+    overrides = f"""
+@page {{
+  margin: 0;
+  size: {max(1, width_px) / 96.0:.4f}in 11in;
+}}
+html, body {{
+  margin: 0 !important;
+  padding: 0 !important;
+  background: {safe_bg} !important;
+  overflow: visible !important;
+  height: auto !important;
+}}
+body {{
+  padding-top: 0 !important;
+}}
+.navbar, .sidebar, .sidebar-header, .sidebar-content, .sidebar-resize-handle {{
+  display: none !important;
+}}
+.editor-wrapper {{
+  display: block !important;
+  height: auto !important;
+}}
+.editor-content-wrapper {{
+  overflow: visible !important;
+}}
+.editor-content {{
+  width: {width_px}px !important;
+  max-width: {width_px}px !important;
+  margin: 0 !important;
+  background: {safe_bg} !important;
+}}
+"""
+
+    # NOTE: We intentionally do NOT load marked/katex JS here. We print the already-rendered preview HTML.
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.css" />
+  <style>
+{styles_css}
+  </style>
+  <style>
+{tutor_css}
+  </style>
+  <style>
+{overrides}
+  </style>
+</head>
+<body>
+  <div class="editor-wrapper">
+    <div class="editor-content-wrapper">
+      <div class="editor-content" style="background:{safe_bg};">
+        <div id="editor">{rendered_html}</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>"""
+
+
+@app.post("/api/editor/pdf")
+async def export_editor_pdf(payload: PdfExportRequest, authorization: Optional[str] = Header(None)):
+    """
+    Generate a PDF that matches the live editor preview by printing the already-rendered preview HTML
+    through Chromium's print-to-PDF pipeline (Playwright).
+    """
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+
+    token = authorization.replace("Bearer ", "")
+    user_payload = verify_token(token)
+    if not user_payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    user_id = user_payload["user_id"]
+
+    session_id = (payload.session_id or "").strip()
+    if not session_id:
+        raise HTTPException(status_code=400, detail="session_id is required")
+
+    gen = get_generation_by_session_id(user_id, session_id)
+    if not gen:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    rendered_html = payload.rendered_html or ""
+    if not rendered_html.strip():
+        raise HTTPException(status_code=400, detail="rendered_html is required")
+
+    width_px = int(payload.width_px or 0)
+    if width_px <= 0:
+        width_px = 820
+    width_px = max(320, min(2200, width_px))
+
+    bg = (payload.background or "").strip() or "#ffffff"
+
+    title = (payload.title or "").strip() or (gen.get("title") or "LucidNotes")
+    filename_base = _sanitize_pdf_filename(title, fallback="LucidNotes")
+    filename = f"{filename_base}.pdf"
+
+    html_doc = _build_pdf_html(rendered_html=rendered_html, width_px=width_px, background=bg)
+
+    try:
+        from playwright.async_api import async_playwright
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"PDF renderer unavailable (Playwright not installed): {e}",
+        )
+
+    # Render via Chromium print-to-PDF so the output matches browser preview.
+    try:
+        async with async_playwright() as p:
+            browser = await p.chromium.launch(args=["--no-sandbox"])
+            context = await browser.new_context(
+                viewport={"width": width_px, "height": 900},
+                device_scale_factor=1,
+            )
+            page = await context.new_page()
+            await page.set_content(html_doc, wait_until="networkidle")
+            # Wait for fonts/images to settle (best-effort)
+            try:
+                await page.evaluate("document.fonts && document.fonts.ready")
+            except Exception:
+                pass
+            try:
+                await page.evaluate(
+                    """async () => {
+                      const imgs = Array.from(document.images || []);
+                      await Promise.race([
+                        Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(res => {
+                          img.addEventListener('load', res, { once: true });
+                          img.addEventListener('error', res, { once: true });
+                        }))),
+                        new Promise(res => setTimeout(res, 2500))
+                      ]);
+                    }"""
+                )
+            except Exception:
+                pass
+
+            pdf_bytes = await page.pdf(
+                print_background=True,
+                prefer_css_page_size=True,
+                margin={"top": "0in", "right": "0in", "bottom": "0in", "left": "0in"},
+            )
+            await context.close()
+            await browser.close()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"PDF generation failed: {str(e)}")
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{html_lib.escape(filename, quote=True)}"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @app.get("/api/editor/load/{session_id}")

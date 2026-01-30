@@ -18,6 +18,9 @@ COPY requirements.txt .
 # Install Python dependencies
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Install Chromium for Playwright (exact PDF export)
+RUN python -m playwright install --with-deps chromium
+
 # Copy application code to /app/lucidpie (maintaining package structure)
 COPY . /app/lucidpie/
 

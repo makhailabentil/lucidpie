@@ -4309,6 +4309,7 @@
         }
 
         async function downloadNotesPdf() {
+            // Exact PDF export: send the already-rendered preview HTML to the backend and let Chromium print it.
             const pdfRunId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}_${Math.random().toString(16).slice(2)}`;
             const pdfDbg = (stage, data) => {
                 try { console.log(`[PDF][${pdfRunId}] ${stage}`, data || {}); } catch (e) {}
@@ -4316,10 +4317,24 @@
                 try { window.__lastPdfExportDebug = { runId: pdfRunId, stage, data, ts: new Date().toISOString() }; } catch (e) {}
             };
 
-            const content = (markdownContent || '').trim();
-            if (!content) {
-                pdfDbg('abort.no_content', { sessionId: sessionId || null, conversationId: currentConversationId || null });
+            const editor = document.getElementById('editor');
+            const renderedHtml = (editor && typeof editor.innerHTML === 'string') ? editor.innerHTML.trim() : '';
+            if (!renderedHtml) {
+                pdfDbg('abort.no_rendered_html', {});
                 alert('No notes to download yet.');
+                return;
+            }
+
+            const token = localStorage.getItem('token');
+            if (!token) {
+                alert('Please login to download PDF');
+                window.location.href = '/login?return=' + encodeURIComponent('/lucidnotes');
+                return;
+            }
+
+            if (!sessionId) {
+                // The backend needs a session to verify permissions; force a save first.
+                alert('Please save your notes first, then download PDF.');
                 return;
             }
 
@@ -4327,303 +4342,74 @@
             const baseName = sanitizeFilename(titleEl ? titleEl.value : '');
             const filename = `${baseName}.pdf`;
 
+            const liveContainer = document.querySelector('.editor-content') || editor;
+            let widthPx = 820;
+            let bg = '#ffffff';
+            try {
+                const rect = liveContainer ? liveContainer.getBoundingClientRect() : null;
+                if (rect && rect.width) widthPx = Math.round(rect.width);
+            } catch (e) { /* ignore */ }
+            try {
+                const cs = liveContainer ? window.getComputedStyle(liveContainer) : null;
+                if (cs && cs.backgroundColor) bg = String(cs.backgroundColor);
+            } catch (e) { /* ignore */ }
+
             pdfDbg('start', {
                 sessionId: sessionId || null,
                 conversationId: currentConversationId || null,
                 filename,
-                mdLen: content.length,
+                widthPx,
+                bg,
                 ua: (navigator && navigator.userAgent) ? navigator.userAgent : '',
                 viewport: { w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio || 1 }
             });
 
-            const ok = await ensureHtml2PdfLoaded();
-            if (!ok || !(window.html2pdf && typeof window.html2pdf === 'function')) {
-                pdfDbg('abort.html2pdf_unavailable', { ok, hasHtml2pdf: !!window.html2pdf });
-                alert('PDF download is not available right now. Please try again, or use your browser Print → Save as PDF.');
-                return;
-            }
-            pdfDbg('html2pdf.ready', { ok: true });
-
-            // Build an export DOM that matches the live preview structure/CSS.
-            // We intentionally reuse the same `.editor-content` + `#editor` selectors so styling matches.
-            const pickEffectiveBg = (el) => {
-                try {
-                    let cur = el;
-                    for (let i = 0; i < 25 && cur; i++) {
-                        const cs = window.getComputedStyle(cur);
-                        const bg = (cs && cs.backgroundColor) ? String(cs.backgroundColor) : '';
-                        // treat fully transparent as unset
-                        if (bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)') return bg;
-                        cur = cur.parentElement;
-                    }
-                } catch (e) { /* ignore */ }
-                return '#ffffff';
-            };
-            const waitForFonts = async (timeoutMs = 2500) => {
-                try {
-                    if (!document.fonts || !document.fonts.ready) return;
-                    await Promise.race([
-                        document.fonts.ready,
-                        new Promise(r => setTimeout(r, timeoutMs)),
-                    ]);
-                } catch (e) { /* ignore */ }
-            };
-            const waitForImages = async (root, timeoutMs = 2500) => {
-                try {
-                    const imgs = Array.from((root || document).querySelectorAll('img') || []);
-                    if (!imgs.length) return;
-                    await Promise.race([
-                        Promise.all(imgs.map(img => {
-                            try {
-                                if (img.complete && img.naturalWidth > 0) return Promise.resolve();
-                                return new Promise(res => {
-                                    const done = () => res();
-                                    img.addEventListener('load', done, { once: true });
-                                    img.addEventListener('error', done, { once: true });
-                                });
-                            } catch (e) {
-                                return Promise.resolve();
-                            }
-                        })),
-                        new Promise(r => setTimeout(r, timeoutMs)),
-                    ]);
-                } catch (e) { /* ignore */ }
-            };
-
-            const liveWrapper = document.querySelector('.editor-content-wrapper');
-            const liveContainer = document.querySelector('.editor-content');
-            const liveEditor = document.getElementById('editor');
-
-            const exportNode = document.createElement('div');
-            exportNode.className = 'editor-content';
-            exportNode.style.boxSizing = 'border-box';
-            // Try to lock export width/padding to the live preview so line breaks match.
             try {
-                const basis = liveContainer || liveWrapper || liveEditor;
-                const rect = basis ? basis.getBoundingClientRect() : null;
-                if (rect && rect.width) exportNode.style.width = `${Math.max(320, Math.round(rect.width))}px`;
-            } catch (e) { /* ignore */ }
-            try {
-                const cs = liveContainer ? window.getComputedStyle(liveContainer) : null;
-                if (cs) {
-                    exportNode.style.padding = cs.padding;
-                    exportNode.style.fontFamily = cs.fontFamily;
-                    exportNode.style.fontSize = cs.fontSize;
-                    exportNode.style.lineHeight = cs.lineHeight;
-                    exportNode.style.color = cs.color;
-                }
-            } catch (e) { /* ignore */ }
-            // Match live background as closely as possible (falls back to white).
-            const exportBg = pickEffectiveBg(liveContainer || liveWrapper || document.body);
-            exportNode.style.backgroundColor = exportBg;
-
-            // Prefer the rendered HTML in the live #editor, but fall back to markdown render if needed.
-            const editor = document.getElementById('editor');
-            const editorHtml = (editor && typeof editor.innerHTML === 'string') ? editor.innerHTML.trim() : '';
-            const exportEditor = document.createElement('div');
-            exportEditor.id = 'editor'; // duplicates the id briefly; keeps exact CSS behavior for PDF export
-            if (editorHtml) {
-                exportEditor.innerHTML = editorHtml;
-            } else if (typeof marked !== 'undefined' && typeof marked.parse === 'function') {
-                exportEditor.innerHTML = marked.parse(content);
-            } else {
-                exportEditor.innerHTML = `<pre style="white-space: pre-wrap; margin: 0;">${escapeHtml(content)}</pre>`;
-            }
-            exportNode.appendChild(exportEditor);
-            pdfDbg('content.prepared', {
-                hasEditor: !!editor,
-                editorHtmlLen: editorHtml.length,
-                usedMarked: (!editorHtml && typeof marked !== 'undefined' && typeof marked.parse === 'function'),
-                exportHtmlLen: (exportEditor.innerHTML || '').length,
-                exportTextLen: (exportEditor.textContent || '').length
-            });
-
-            // Re-render KaTeX in export container if available
-            if (typeof renderMathInElement === 'function') {
-                try {
-                    renderMathInElement(exportEditor, { delimiters: [{ left: '$', right: '$', display: false }], throwOnError: false });
-                    pdfDbg('katex.rendered', {});
-                } catch (e) { /* ignore */ }
-            } else {
-                pdfDbg('katex.unavailable', { hasRenderMathInElement: false });
-            }
-
-            // Mount for render, but keep it out of the user's way.
-            // NOTE: If opacity is 0, html2canvas will capture transparency (blank).
-            exportNode.style.position = 'fixed';
-            exportNode.style.left = '0';
-            exportNode.style.top = '0';
-            exportNode.style.right = '0';
-            exportNode.style.opacity = '1';
-            exportNode.style.pointerEvents = 'none';
-            // Hide behind the app UI (we capture this node itself, not what's above/below it).
-            exportNode.style.zIndex = '-1';
-            document.body.appendChild(exportNode);
-
-            try {
-                // Give the browser a moment to layout fonts/images before capture
-                await waitForFonts(2500);
-                await waitForImages(exportNode, 2500);
-                await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-                try {
-                    const rect = exportNode.getBoundingClientRect();
-                    pdfDbg('mounted', {
-                        rect: { x: rect.x, y: rect.y, w: rect.width, h: rect.height },
-                        offset: { w: exportNode.offsetWidth, h: exportNode.offsetHeight },
-                        scroll: { w: exportNode.scrollWidth, h: exportNode.scrollHeight }
-                    });
-                } catch (e) {
-                    pdfDbg('mounted.measure_failed', { error: e && (e.message || String(e)) });
-                }
-
-                // Preflight: use html2pdf's pipeline to produce a canvas and verify it isn't blank.
-                try {
-                    const exportW = Math.max(1, exportNode.scrollWidth || exportNode.offsetWidth || 900);
-                    const exportH = Math.max(1, exportNode.scrollHeight || exportNode.offsetHeight || 1);
-                    pdfDbg('export.dimensions', { exportW, exportH });
-                    const isCanvasBlank = (canvas) => {
-                        try {
-                            const w = canvas && canvas.width ? canvas.width : 0;
-                            const h = canvas && canvas.height ? canvas.height : 0;
-                            if (!w || !h) return { w, h, blank: true, nonWhite: 0 };
-                            const smallW = Math.min(96, w);
-                            const smallH = Math.min(96, h);
-                            const off = document.createElement('canvas');
-                            off.width = smallW;
-                            off.height = smallH;
-                            const octx = off.getContext('2d', { willReadFrequently: true });
-                            octx.drawImage(canvas, 0, 0, smallW, smallH);
-                            const data = octx.getImageData(0, 0, smallW, smallH).data;
-                            let nonWhite = 0;
-                            for (let i = 0; i < data.length; i += 4) {
-                                const a = data[i + 3];
-                                if (a === 0) continue;
-                                const r = data[i];
-                                const g = data[i + 1];
-                                const b = data[i + 2];
-                                // treat near-white as empty
-                                if (r > 250 && g > 250 && b > 250) continue;
-                                nonWhite++;
-                                if (nonWhite >= 4) break; // threshold
-                            }
-                            return { w, h, blank: nonWhite === 0, nonWhite };
-                        } catch (e) {
-                            return {
-                                w: (canvas && canvas.width) ? canvas.width : 0,
-                                h: (canvas && canvas.height) ? canvas.height : 0,
-                                blank: null,
-                                nonWhite: null,
-                                error: e && (e.message || String(e))
-                            };
-                        }
-                    };
-
-                    const preflightOpt = {
-                        margin: 10,
-                        filename,
-                        image: { type: 'jpeg', quality: 0.98 },
-                        html2canvas: {
-                            scale: 2,
-                            useCORS: true,
-                            backgroundColor: exportBg,
-                            // Force a stable capture box to avoid zero-height canvases.
-                            width: exportW,
-                            height: exportH,
-                            windowWidth: exportW,
-                            windowHeight: exportH,
-                            scrollX: 0,
-                            scrollY: 0,
-                        },
-                        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-                        pagebreak: { mode: ['css', 'legacy'] }
-                    };
-                    const runPreflight = async (opt, tag) => {
-                        const worker = window.html2pdf().set(opt).from(exportNode);
-                        await worker.toCanvas();
-                        const canvas = await worker.get('canvas');
-                        const check = isCanvasBlank(canvas);
-                        pdfDbg(`canvas.preflight.${tag}`, check);
-                        return { canvas, check };
-                    };
-
-                    let { canvas, check } = await runPreflight(preflightOpt, 'primary');
-                    if (check && (check.w === 0 || check.h === 0 || check.blank === true)) {
-                        const retryOpt = {
-                            ...preflightOpt,
-                            html2canvas: { ...preflightOpt.html2canvas, foreignObjectRendering: true }
-                        };
-                        ({ canvas, check } = await runPreflight(retryOpt, 'retry_foreignObject'));
-                    }
-                    try {
-                        if (window.__lastPdfCanvasUrl) {
-                            try { URL.revokeObjectURL(window.__lastPdfCanvasUrl); } catch (e) { /* ignore */ }
-                            window.__lastPdfCanvasUrl = null;
-                        }
-                        const blobUrl = await new Promise((resolve) => {
-                            try {
-                                canvas.toBlob((b) => {
-                                    if (!b) return resolve(null);
-                                    resolve(URL.createObjectURL(b));
-                                }, 'image/png');
-                            } catch (e) { resolve(null); }
-                        });
-                        if (blobUrl) {
-                            window.__lastPdfCanvasUrl = blobUrl;
-                            window.__openLastPdfCanvas = () => { try { window.open(window.__lastPdfCanvasUrl); } catch (e) {} };
-                        }
-                    } catch (e) { /* ignore */ }
-                    pdfDbg('canvas.preflight', { ...(check || {}), canvasUrl: window.__lastPdfCanvasUrl || null });
-
-                    // If the underlying renderer is producing a blank/zero-height canvas, fall back to a text-PDF
-                    // so the user still gets a usable PDF instead of a blank file.
-                    const hardFail = !check || !check.w || !check.h;
-                    const blankFail = !!check && check.blank === true;
-                    if (hardFail || blankFail) {
-                        pdfDbg('fallback.trigger', { reason: hardFail ? 'canvas_size_0' : 'canvas_blank', check });
-                        await downloadNotesPdfTextFallback({
-                            filename,
-                            titleText: (titleEl && titleEl.value) ? titleEl.value : 'Notes',
-                            markdown: content,
-                            pdfDbg
-                        });
-                        try {
-                            alert('Could not render a preview-style PDF in this browser/session. Downloaded a simplified text PDF instead.');
-                        } catch (e) { /* ignore */ }
-                        return;
-                    }
-                } catch (e) {
-                    pdfDbg('canvas.preflight_failed', { error: e && (e.message || String(e)), stack: e && e.stack ? String(e.stack).slice(0, 1000) : null });
-                }
-                const exportW2 = Math.max(1, exportNode.scrollWidth || exportNode.offsetWidth || 800);
-                const exportH2 = Math.max(1, exportNode.scrollHeight || exportNode.offsetHeight || 1);
-                const opt = {
-                    margin: 10,
-                    filename,
-                    image: { type: 'jpeg', quality: 0.98 },
-                    html2canvas: {
-                        scale: 2,
-                        useCORS: true,
-                        backgroundColor: exportBg,
-                        width: exportW2,
-                        height: exportH2,
-                        windowWidth: exportW2,
-                        windowHeight: exportH2,
-                        scrollX: 0,
-                        scrollY: 0,
+                showProcessing(true, 'Preparing exact PDF...');
+                updateStatus('generating');
+                const response = await fetch('/api/editor/pdf', {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
                     },
-                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-                    pagebreak: { mode: ['css', 'legacy'] }
-                };
-                pdfDbg('html2pdf.begin', { opt });
-                await window.html2pdf().set(opt).from(exportNode).save();
-                pdfDbg('html2pdf.saved', {});
+                    body: JSON.stringify({
+                        session_id: sessionId,
+                        title: (titleEl && titleEl.value) ? titleEl.value : '',
+                        rendered_html: renderedHtml,
+                        width_px: widthPx,
+                        background: bg
+                    })
+                });
+
+                if (!response.ok) {
+                    const text = await response.text().catch(() => '');
+                    pdfDbg('error.http', { status: response.status, statusText: response.statusText, body: text.slice(0, 500) });
+                    throw new Error(`PDF export failed (HTTP ${response.status})`);
+                }
+
+                const blob = await response.blob();
+                if (!blob || blob.size === 0) {
+                    pdfDbg('error.empty_blob', {});
+                    throw new Error('PDF export returned an empty file');
+                }
+
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 0);
+                pdfDbg('saved', { bytes: blob.size });
             } catch (e) {
                 pdfDbg('error', { error: e && (e.message || String(e)), stack: e && e.stack ? String(e.stack).slice(0, 1000) : null });
-                console.warn('PDF download failed:', e);
+                console.warn('Exact PDF download failed:', e);
                 alert('PDF download failed. Please try again.');
             } finally {
-                try { exportNode.remove(); } catch (e) { /* ignore */ }
-                pdfDbg('cleanup', {});
+                showProcessing(false);
+                updateStatus('idle');
             }
         }
 
