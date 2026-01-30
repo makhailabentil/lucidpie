@@ -9,15 +9,16 @@ def validate_syntax(filepath):
         with open(filepath, 'r', encoding='utf-8') as f:
             source = f.read()
         ast.parse(source)
-        print(f"✓ {filepath} has valid syntax")
+        # Avoid non-ASCII checkmarks (can crash on Windows cp1252 consoles)
+        print(f"OK: {filepath} has valid syntax")
         return True
     except SyntaxError as e:
-        print(f"✗ Syntax error in {filepath}:")
+        print(f"ERROR: Syntax error in {filepath}:")
         print(f"  Line {e.lineno}: {e.text}")
         print(f"  Error: {e.msg}")
         return False
     except Exception as e:
-        print(f"✗ Error reading {filepath}: {e}")
+        print(f"ERROR: Error reading {filepath}: {e}")
         return False
 
 if __name__ == "__main__":

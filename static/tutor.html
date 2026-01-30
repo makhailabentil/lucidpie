@@ -4346,11 +4346,76 @@
 
             // Build an export DOM that matches the live preview structure/CSS.
             // We intentionally reuse the same `.editor-content` + `#editor` selectors so styling matches.
+            const pickEffectiveBg = (el) => {
+                try {
+                    let cur = el;
+                    for (let i = 0; i < 25 && cur; i++) {
+                        const cs = window.getComputedStyle(cur);
+                        const bg = (cs && cs.backgroundColor) ? String(cs.backgroundColor) : '';
+                        // treat fully transparent as unset
+                        if (bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)') return bg;
+                        cur = cur.parentElement;
+                    }
+                } catch (e) { /* ignore */ }
+                return '#ffffff';
+            };
+            const waitForFonts = async (timeoutMs = 2500) => {
+                try {
+                    if (!document.fonts || !document.fonts.ready) return;
+                    await Promise.race([
+                        document.fonts.ready,
+                        new Promise(r => setTimeout(r, timeoutMs)),
+                    ]);
+                } catch (e) { /* ignore */ }
+            };
+            const waitForImages = async (root, timeoutMs = 2500) => {
+                try {
+                    const imgs = Array.from((root || document).querySelectorAll('img') || []);
+                    if (!imgs.length) return;
+                    await Promise.race([
+                        Promise.all(imgs.map(img => {
+                            try {
+                                if (img.complete && img.naturalWidth > 0) return Promise.resolve();
+                                return new Promise(res => {
+                                    const done = () => res();
+                                    img.addEventListener('load', done, { once: true });
+                                    img.addEventListener('error', done, { once: true });
+                                });
+                            } catch (e) {
+                                return Promise.resolve();
+                            }
+                        })),
+                        new Promise(r => setTimeout(r, timeoutMs)),
+                    ]);
+                } catch (e) { /* ignore */ }
+            };
+
+            const liveWrapper = document.querySelector('.editor-content-wrapper');
+            const liveContainer = document.querySelector('.editor-content');
+            const liveEditor = document.getElementById('editor');
+
             const exportNode = document.createElement('div');
             exportNode.className = 'editor-content';
-            exportNode.style.background = '#ffffff';
-            exportNode.style.color = '#000000';
             exportNode.style.boxSizing = 'border-box';
+            // Try to lock export width/padding to the live preview so line breaks match.
+            try {
+                const basis = liveContainer || liveWrapper || liveEditor;
+                const rect = basis ? basis.getBoundingClientRect() : null;
+                if (rect && rect.width) exportNode.style.width = `${Math.max(320, Math.round(rect.width))}px`;
+            } catch (e) { /* ignore */ }
+            try {
+                const cs = liveContainer ? window.getComputedStyle(liveContainer) : null;
+                if (cs) {
+                    exportNode.style.padding = cs.padding;
+                    exportNode.style.fontFamily = cs.fontFamily;
+                    exportNode.style.fontSize = cs.fontSize;
+                    exportNode.style.lineHeight = cs.lineHeight;
+                    exportNode.style.color = cs.color;
+                }
+            } catch (e) { /* ignore */ }
+            // Match live background as closely as possible (falls back to white).
+            const exportBg = pickEffectiveBg(liveContainer || liveWrapper || document.body);
+            exportNode.style.backgroundColor = exportBg;
 
             // Prefer the rendered HTML in the live #editor, but fall back to markdown render if needed.
             const editor = document.getElementById('editor');
@@ -4397,6 +4462,8 @@
 
             try {
                 // Give the browser a moment to layout fonts/images before capture
+                await waitForFonts(2500);
+                await waitForImages(exportNode, 2500);
                 await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
                 try {
                     const rect = exportNode.getBoundingClientRect();
@@ -4458,7 +4525,7 @@
                         html2canvas: {
                             scale: 2,
                             useCORS: true,
-                            backgroundColor: '#ffffff',
+                            backgroundColor: exportBg,
                             // Force a stable capture box to avoid zero-height canvases.
                             width: exportW,
                             height: exportH,
@@ -4536,7 +4603,7 @@
                     html2canvas: {
                         scale: 2,
                         useCORS: true,
-                        backgroundColor: '#ffffff',
+                        backgroundColor: exportBg,
                         width: exportW2,
                         height: exportH2,
                         windowWidth: exportW2,

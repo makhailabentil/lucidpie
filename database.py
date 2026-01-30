@@ -124,6 +124,33 @@ def create_generation(
         print(f"[DB] Loaded generations, current keys: {list(generations.keys())}")
         
         generation_id = str(uuid4())
+        # LucidNotes: keep a stable, parseable per-file notes structure.
+        # This lets us reliably append notes for each file across multiple uploads/runs.
+        inferred_file_order: List[str] = []
+        try:
+            raw_meta = file_metadata or []
+            if isinstance(raw_meta, list) and raw_meta:
+                for m in raw_meta:
+                    if not isinstance(m, dict):
+                        continue
+                    n = (m.get("filename") or m.get("name") or m.get("file_name") or "").strip()
+                    if n:
+                        inferred_file_order.append(n)
+            if not inferred_file_order:
+                for p in (files or []):
+                    try:
+                        n = Path(str(p)).name
+                    except Exception:
+                        n = str(p)
+                    n = (n or "").strip()
+                    if n:
+                        inferred_file_order.append(n)
+            # Dedupe while preserving order
+            _seen = set()
+            inferred_file_order = [n for n in inferred_file_order if not (n in _seen or _seen.add(n))]
+        except Exception:
+            inferred_file_order = []
+
         generation = {
             "generation_id": generation_id,
             "user_id": user_id,
@@ -138,6 +165,9 @@ def create_generation(
             "output_file": output_file,
             "session_id": session_id,
             "latex_content": latex_content,  # Store LaTeX content for regeneration
+            # LucidNotes/editor: structured notes state
+            "file_order": inferred_file_order,
+            "notes_by_file": {},  # filename -> markdown (without the file heading line)
             "created_at": datetime.utcnow().isoformat(),
             "status": "completed",
             "source": source or "api",  # "editor" = LucidNotes session (excluded from dashboard Generation History)
@@ -252,6 +282,29 @@ def update_generation(user_id: str, session_id: str, updates: Dict) -> bool:
                 if append_entry is not None:
                     current = user_generations[i].get("parsed_content") or []
                     user_generations[i]["parsed_content"] = current + [append_entry]
+                # Atomic merge for notes_by_file (avoids race between stream + saves)
+                merge_notes = updates_copy.pop("_merge_notes_by_file", None)
+                if merge_notes is not None and isinstance(merge_notes, dict):
+                    current_notes = user_generations[i].get("notes_by_file") or {}
+                    if not isinstance(current_notes, dict):
+                        current_notes = {}
+                    # Merge/overwrite keys provided (caller is responsible for appending logic)
+                    current_notes.update(merge_notes)
+                    user_generations[i]["notes_by_file"] = current_notes
+                # Atomic append for file_order (dedupe, preserve existing order)
+                append_order = updates_copy.pop("_append_file_order", None)
+                if append_order is not None and isinstance(append_order, list):
+                    current_order = user_generations[i].get("file_order") or []
+                    if not isinstance(current_order, list):
+                        current_order = []
+                    seen = set(str(x) for x in current_order if x)
+                    for n in append_order:
+                        s = str(n or "").strip()
+                        if not s or s in seen:
+                            continue
+                        current_order.append(s)
+                        seen.add(s)
+                    user_generations[i]["file_order"] = current_order
                 # Update the generation
                 user_generations[i].update(updates_copy)
                 user_generations[i]["updated_at"] = datetime.utcnow().isoformat()

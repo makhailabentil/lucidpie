@@ -32,7 +32,13 @@ from lucidpie.rate_limiter import RateLimitMiddleware
 from lucidpie.background_tasks import get_task_queue
 from lucidpie.markdown_finalizer import canonicalize_generated_markdown
 from lucidpie import title_utils
-from lucidpie.note_formatting import prepare_new_generation_markdown, join_note_batches
+from lucidpie.note_formatting import (
+    prepare_new_generation_markdown,
+    join_note_batches,
+    split_markdown_by_file_sections,
+    build_combined_markdown_from_notes_by_file,
+    extract_file_section_order,
+)
 
 from lucidpie.api import CheatsheetGenerator
 from lucidpie.config import GeneratorConfig
@@ -85,10 +91,10 @@ except ImportError:
                 spec.loader.exec_module(academic_resources_service)
                 AcademicResourcesService = academic_resources_service.AcademicResourcesService
             else:
-                print(f"⚠ Warning: academic_resources_service.py not found at {file_path}. Academic resources feature will be disabled.")
+                print(f"Warning: academic_resources_service.py not found at {file_path}. Academic resources feature will be disabled.")
         except Exception as e:
             # If all else fails, log warning but don't crash
-            print(f"⚠ Warning: Could not import AcademicResourcesService: {e}. Academic resources feature will be disabled.")
+            print(f"Warning: Could not import AcademicResourcesService: {e}. Academic resources feature will be disabled.")
             AcademicResourcesService = None
 from lucidpie.production_config import (
     PRODUCTION, HOST, PORT, MAX_UPLOAD_SIZE,
@@ -733,9 +739,9 @@ app.add_middleware(RequestLoggingMiddleware)
 try:
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    print(f"✓ Created directories: UPLOAD_DIR={UPLOAD_DIR}, OUTPUT_DIR={OUTPUT_DIR}")
+    print(f"Created directories: UPLOAD_DIR={UPLOAD_DIR}, OUTPUT_DIR={OUTPUT_DIR}")
 except Exception as e:
-    print(f"⚠ Warning: Could not create directories: {e}")
+    print(f"Warning: Could not create directories: {e}")
     # Try to continue anyway - directories might already exist
 
 # Initialize background task queue on startup
@@ -743,7 +749,7 @@ except Exception as e:
 async def startup_event():
     """Initialize background services on startup."""
     task_queue = get_task_queue()
-    print(f"✓ Background task queue initialized (max concurrent: {task_queue.max_concurrent})")
+    print(f"Background task queue initialized (max concurrent: {task_queue.max_concurrent})")
 
 # Security
 security = HTTPBearer(auto_error=False)
@@ -759,7 +765,7 @@ def _load_html_file(filename: str) -> str:
         try:
             return html_path.read_text(encoding="utf-8")
         except Exception as e:
-            print(f"✗ Error reading {filename}: {e}")
+            print(f"Error reading {filename}: {e}")
             return f"<html><body><h1>Error loading {filename}</h1></body></html>"
     return f"<html><body><h1>File {filename} not found</h1></body></html>"
 
@@ -771,7 +777,7 @@ _html_cache["pricing"] = _load_html_file("pricing.html")
 _html_cache["dashboard"] = _load_html_file("dashboard.html")
 _html_cache["about"] = _load_html_file("about.html")
 _html_cache["generate"] = _load_html_file("generate.html")
-print(f"✓ Loaded {len(_html_cache)} HTML files")
+print(f"Loaded {len(_html_cache)} HTML files")
 
 # Authentication dependency
 async def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] = Depends(security)):
@@ -1309,7 +1315,7 @@ async def generate_cheatsheet(
                     else:
                         # Fallback: try original path
                         absolute_file_paths.append(file_path)
-                        print(f"⚠ Warning: File not found at {absolute_path}, trying original path: {file_path}")
+                        print(f"Warning: File not found at {absolute_path}, trying original path: {file_path}")
             
             print(f"Generating cheatsheet from {len(absolute_file_paths)} files...")
             print(f"Files to process: {[Path(f).name for f in absolute_file_paths]}")
@@ -1393,10 +1399,10 @@ async def generate_cheatsheet(
                 latex_content=latex_content,  # Store LaTeX content for regeneration
                 file_metadata=file_metadata  # Detailed upload metadata for analytics
             )
-            print(f"[SAVE] ✓ Generation history saved successfully for user {user_id}")
+            print(f"[SAVE] Generation history saved successfully for user {user_id}")
             print(f"[SAVE] Generation ID: {generation_record.get('generation_id', 'N/A')}")
         except Exception as e:
-            print(f"[SAVE] ✗ ERROR: Could not save generation history: {str(e)}")
+            print(f"[SAVE] ERROR: Could not save generation history: {str(e)}")
             import traceback
             traceback.print_exc()
         
@@ -1496,11 +1502,11 @@ async def compile_latex_to_pdf(tex_file: Path) -> Optional[Path]:
         
         # Check if PDF was created (even if pdflatex returned non-zero, PDF might still be valid)
         if pdf_file.exists() and pdf_file.stat().st_size > 0:
-            print(f"✓ PDF compiled successfully: {pdf_file.name} ({pdf_file.stat().st_size} bytes)")
+            print(f"PDF compiled successfully: {pdf_file.name} ({pdf_file.stat().st_size} bytes)")
             return pdf_file
         else:
             # PDF not created - check for common issues
-            print(f"✗ PDF file not created or is empty at {pdf_file}")
+            print(f"ERROR: PDF file not created or is empty at {pdf_file}")
             # Check if there are LaTeX error files
             log_file = tex_file.with_suffix('.log')
             if log_file.exists():
@@ -1684,9 +1690,9 @@ async def download_cheatsheet(
             tex_file.parent.mkdir(parents=True, exist_ok=True)
             with open(tex_file, 'w', encoding='utf-8') as f:
                 f.write(latex_content)
-            print(f"[DOWNLOAD] ✓ Regenerated LaTeX file from database")
+            print(f"[DOWNLOAD] Regenerated LaTeX file from database")
         except Exception as e:
-            print(f"[DOWNLOAD] ✗ Error regenerating file: {str(e)}")
+            print(f"[DOWNLOAD] ERROR regenerating file: {str(e)}")
             raise HTTPException(
                 status_code=500,
                 detail="Could not regenerate cheatsheet. Please try generating it again."
@@ -1898,7 +1904,7 @@ async def api_signup(request: SignupRequest):
             verification_token = generate_verification_token(email)
             email_sent = send_email_verification_email(email, user.get("name", "User"), verification_token)
             if email_sent:
-                print(f"[Signup] ✓ Verification email sent successfully to {email}")
+                print(f"[Signup] Verification email sent successfully to {email}")
             else:
                 print(f"[Signup] ❌ Failed to send verification email to {email}. Check Resend configuration.")
         except Exception as e:
@@ -2085,7 +2091,7 @@ async def resend_verification_email(authorization: Optional[str] = Header(None))
         try:
             success = send_email_verification_email(email, user.get("name", "User"), verification_token)
             if success:
-                print(f"[Resend Verification] ✓ Email sent successfully to {email}")
+                print(f"[Resend Verification] Email sent successfully to {email}")
                 return JSONResponse({
                     "message": "Verification email sent successfully. Please check your inbox."
                 })
@@ -4503,16 +4509,32 @@ async def stream_editor_generation(
             
             yield f"data: {json.dumps({'type': 'status', 'message': 'AI is writing notes... Generating content...'})}\n\n"
             
-            # Build the prompt (same as process_and_generate_cheatsheet)
-            print(f"[STREAM] Building combined text from {len(parsed_contents)} parsed files...")
+            # Build a file-scoped prompt so we can persist notes per file (append-safe across runs).
+            print(f"[STREAM] Building file-scoped text from {len(parsed_contents)} parsed files...")
             try:
-                combined_text = '\n\n'.join([
-                    content.get('text', '') + '\n\n' + '\n\n'.join([
-                        f"## {s.get('title', '')}\n{s.get('content', '')}" 
-                        for s in content.get('sections', [])
-                    ])
-                    for content in parsed_contents
-                ])
+                file_blocks: List[str] = []
+                for content in (parsed_contents or []):
+                    meta = content.get("metadata") or {}
+                    file_name = (meta.get("file_name") or "Unknown").strip()
+                    text_part = (content.get("text") or "").strip()
+                    sections_part = ""
+                    try:
+                        sections_part = "\n\n".join([
+                            f"[SECTION] {s.get('title', '')}\n{s.get('content', '')}"
+                            for s in (content.get("sections") or [])
+                            if isinstance(s, dict)
+                        ]).strip()
+                    except Exception:
+                        sections_part = ""
+                    block = "\n\n".join([p for p in [
+                        f"=== FILE: {file_name} ===",
+                        text_part,
+                        sections_part,
+                        f"=== END FILE: {file_name} ===",
+                    ] if p and p.strip()])
+                    file_blocks.append(block)
+
+                combined_text = "\n\n".join([b for b in file_blocks if b.strip()]).strip()
                 combined_text_len = len(combined_text)
                 print(f"[STREAM] Combined text length: {combined_text_len} characters")
                 
@@ -4562,17 +4584,25 @@ async def stream_editor_generation(
                                 "role": "user",
                                 "content": f"""Create comprehensive study notes in Markdown.
 
-TITLE: {title_for_prompt}
-TARGET DEPTH: {max_pages} page(s) worth of dense, readable notes (use headings + bullets, not huge paragraphs).
+TITLE (hint only): {title_for_prompt}
+TARGET DEPTH: {max_pages} page(s) worth of dense, readable notes.
 
-SOURCE CONTENT:
+SOURCE FILES (each file is delimited exactly; DO NOT mix files):
 {combined_text_limited}
 
-REQUIREMENTS:
+ABSOLUTE OUTPUT FORMAT (MUST FOLLOW EXACTLY):
+- For EACH file in SOURCE FILES, output a section headed by:
+  ## FILE: <exact filename>
+- Under that heading, write notes ONLY about that file.
+- Preserve file order as given in SOURCE FILES.
+- Do NOT add any text before the first file heading.
+- Do NOT use any other H2 headings besides the file headings. Use ### / #### under each file.
+
+GENERAL REQUIREMENTS:
 - Output MARKDOWN format.
-- Do NOT add a document-level title heading like "# LucidNotes" or "# {title}". Start directly with sections (## / ###).
-- Use ## / ### for structure, and bullet/numbered lists for details.
-- Use **bold** for key terms, and inline code for variable names or symbols where helpful.
+- Do NOT add a document-level title heading like "# LucidNotes" or "# {title}". Start with "## FILE: ...".
+- Use bullet/numbered lists for details; keep paragraphs short.
+- Use **bold** for key terms, and inline code for variable names/symbols where helpful.
 - For ALL mathematical equations, use ONLY single $ as the delimiter (never $$):
   * Output every formula as $(formula)$ — e.g. $O_w = f_w / (1 - f_w)$ or $\\frac{{a}}{{b}}$.
   * Wrap the ENTIRE equation in exactly one pair of $ ... $. Never put a $ inside the equation {_latex_wrong_correct}.
@@ -4581,12 +4611,9 @@ REQUIREMENTS:
   * Every cell must have a value - never leave cells empty.
   * If data is missing, use "N/A", "—", or "Not available" but always provide something.
   * All table rows must have the same number of columns as the header.
-  * Example of a complete table:
-    | Word | Odds-Ratio | Freq Republican | Freq Democrat |
-    |------|------------|-----------------|---------------|
-    | government | -4.90 | 150 | 200 |
-    | capandtax | -4.98 | 50 | 120 |
-- Do NOT use triple backticks at all."""
+- Do NOT use triple backticks at all.
+
+If a file has little/no extractable content, still include its "## FILE: ..." heading and write "(Not enough content extracted)". """
                             }
                     ],
                     max_tokens=max_tokens_for_generation,
@@ -4673,10 +4700,69 @@ REQUIREMENTS:
             # Deterministic finalization: fix common AI formatting issues (tables, bracket-math) for clean rendering
             markdown_doc = canonicalize_generated_markdown(markdown_doc)
 
-            # If there are existing notes, append new notes to them
-            append_mode = bool(existing_notes and existing_notes.strip())
-            markdown_doc = prepare_new_generation_markdown(markdown_doc, title=title, appending=append_mode)
-            final_markdown = join_note_batches(existing_notes or "", markdown_doc)
+            # Normalize a freshly generated batch before persisting.
+            # (We do NOT rely on document-level appending here; we persist per-file and then rebuild the full doc.)
+            markdown_doc = prepare_new_generation_markdown(markdown_doc, title=title, appending=False)
+
+            # File-scoped persistence: ensure every file has a stable notes bucket that we can append to,
+            # regardless of upload timing (before/after).
+            existing_notes_by_file = (current_generation or {}).get("notes_by_file") or {}
+            if not isinstance(existing_notes_by_file, dict):
+                existing_notes_by_file = {}
+
+            file_order = (current_generation or {}).get("file_order") or []
+            if not isinstance(file_order, list):
+                file_order = []
+
+            # Back-compat: if this session has legacy notes but no structured notes yet, preserve them.
+            if (not existing_notes_by_file) and isinstance(existing_notes, str) and existing_notes.strip():
+                existing_notes_by_file["General"] = existing_notes.strip()
+                if "General" not in file_order:
+                    file_order = ["General"] + list(file_order)
+
+            # Ensure file_order includes all known files for the session (preserve existing order, append new).
+            try:
+                for n in (all_file_names or []):
+                    if n and n not in file_order:
+                        file_order.append(n)
+            except Exception:
+                pass
+
+            # Parse the model output into per-file sections.
+            new_notes_by_file, remainder = split_markdown_by_file_sections(markdown_doc)
+            if remainder and remainder.strip():
+                prev = (existing_notes_by_file.get("General") or "").strip()
+                existing_notes_by_file["General"] = join_note_batches(prev, remainder) if prev else remainder.strip()
+                if "General" not in file_order:
+                    file_order = ["General"] + list(file_order)
+
+            if new_notes_by_file:
+                for fname, body in new_notes_by_file.items():
+                    fname = (fname or "").strip()
+                    if not fname:
+                        continue
+                    prev = (existing_notes_by_file.get(fname) or "").strip()
+                    body = (body or "").strip()
+                    if not body and fname not in existing_notes_by_file:
+                        existing_notes_by_file[fname] = ""
+                    elif prev:
+                        existing_notes_by_file[fname] = join_note_batches(prev, body) if body else prev
+                    else:
+                        existing_notes_by_file[fname] = body
+                    if fname not in file_order:
+                        file_order.append(fname)
+            else:
+                # If the model didn't follow the required file format, preserve the batch rather than dropping it.
+                prev = (existing_notes_by_file.get("General") or "").strip()
+                existing_notes_by_file["General"] = join_note_batches(prev, markdown_doc) if prev else markdown_doc
+                if "General" not in file_order:
+                    file_order = ["General"] + list(file_order)
+
+            final_markdown = build_combined_markdown_from_notes_by_file(
+                existing_notes_by_file,
+                file_order,
+                include_empty_files=True,
+            )
 
             # Track which files have been processed
             updated_processed_files = list(set(processed_set.union(set(new_file_names))))
@@ -4712,7 +4798,9 @@ REQUIREMENTS:
                 {
                     "latex_content": final_markdown,
                     "output_file": str(output_file),
-                    "processed_files": updated_processed_files
+                    "processed_files": updated_processed_files,
+                    "file_order": file_order,
+                    "_merge_notes_by_file": existing_notes_by_file,
                 }
             )
 
@@ -5027,7 +5115,15 @@ async def process_document(
                     await asyncio.wait_for(
                         loop.run_in_executor(
                             None,
-                            lambda: update_generation(user_id, session_id, {"files": files}),
+                            lambda: update_generation(
+                                user_id,
+                                session_id,
+                                {
+                                    "files": files,
+                                    # Preserve upload order for per-file notes rendering
+                                    "_append_file_order": [file.filename],
+                                },
+                            ),
                         ),
                         timeout=30.0,
                     )
@@ -5036,8 +5132,17 @@ async def process_document(
                     loop.run_in_executor(
                         None,
                         lambda: create_generation(
-                            user_id, "LucidNotes", [str(relative_path)], 10, "",
-                            session_id, True, "", [], source="editor",
+                            user_id=user_id,
+                            title="LucidNotes",
+                            files=[str(relative_path)],
+                            max_pages=10,
+                            output_file="",
+                            session_id=session_id,
+                            is_optimal=True,
+                            selected_books=None,
+                            latex_content="",
+                            file_metadata=[{"filename": file.filename, "file_size": int(file.size or 0)}],
+                            source="editor",
                         ),
                     ),
                     timeout=30.0,
@@ -5678,6 +5783,59 @@ async def save_editor_content(
             updates: Dict[str, Any] = {
                 "latex_content": content,
             }
+            # If the document uses file-scoped headings ("## FILE: ..."), keep structured notes in sync
+            # so future generations can append into the correct file buckets.
+            try:
+                existing_notes_by_file = existing_gen.get("notes_by_file") or {}
+                if not isinstance(existing_notes_by_file, dict):
+                    existing_notes_by_file = {}
+                existing_file_order = existing_gen.get("file_order") or []
+                if not isinstance(existing_file_order, list):
+                    existing_file_order = []
+
+                section_order = extract_file_section_order(content)
+                notes_by_file, remainder = split_markdown_by_file_sections(content)
+                if (notes_by_file and isinstance(notes_by_file, dict)) or (remainder and remainder.strip()):
+                    if remainder and remainder.strip():
+                        notes_by_file = dict(notes_by_file or {})
+                        notes_by_file["General"] = remainder.strip()
+                        if "General" not in section_order:
+                            section_order = ["General"] + list(section_order or [])
+
+                    # Saving can happen while notes are still generating; avoid clobbering already-generated
+                    # per-file notes when the client sends partial content.
+                    merge_notes: Dict[str, str] = {}
+                    if isinstance(notes_by_file, dict):
+                        for k, v in notes_by_file.items():
+                            kk = (str(k) or "").strip()
+                            if not kk:
+                                continue
+                            vv = (v or "").strip()
+                            if vv:
+                                merge_notes[kk] = vv
+                            else:
+                                if kk not in existing_notes_by_file:
+                                    merge_notes[kk] = ""
+                    # Ensure any uploaded file names are represented in the order list
+                    if isinstance(files, list):
+                        for n in files:
+                            nn = (str(n) or "").strip()
+                            if nn and nn not in section_order:
+                                section_order.append(nn)
+                    # Preserve previously-known file buckets even if they're absent from current content.
+                    try:
+                        for n in (existing_file_order or []):
+                            nn = (str(n) or "").strip()
+                            if nn and nn not in section_order:
+                                section_order.append(nn)
+                    except Exception:
+                        pass
+                    if section_order:
+                        updates["file_order"] = section_order
+                    if merge_notes:
+                        updates["_merge_notes_by_file"] = merge_notes
+            except Exception:
+                pass
             if not (_is_default_lucidnotes_title(title) and existing_title and not _is_default_lucidnotes_title(existing_title)):
                 updates["title"] = title
             if mode:
@@ -7340,70 +7498,70 @@ async def test_all_emails(
     # Test 1: Welcome Email
     try:
         result = send_welcome_email(test_email, "Test User")
-        results["welcome_email"] = "✓ Sent" if result else "✗ Failed"
+        results["welcome_email"] = "Sent" if result else "Failed"
     except Exception as e:
-        results["welcome_email"] = f"✗ Error: {str(e)}"
+        results["welcome_email"] = f"Error: {str(e)}"
     
     # Test 2: Password Reset Email
     try:
         test_token = secrets.token_urlsafe(32)
         result = send_password_reset_email(test_email, test_token)
-        results["password_reset_email"] = "✓ Sent" if result else "✗ Failed"
+        results["password_reset_email"] = "Sent" if result else "Failed"
     except Exception as e:
-        results["password_reset_email"] = f"✗ Error: {str(e)}"
+        results["password_reset_email"] = f"Error: {str(e)}"
     
     # Test 3: Email Verification Email
     try:
         test_token = secrets.token_urlsafe(32)
         result = send_email_verification_email(test_email, "Test User", test_token)
-        results["email_verification_email"] = "✓ Sent" if result else "✗ Failed"
+        results["email_verification_email"] = "Sent" if result else "Failed"
     except Exception as e:
-        results["email_verification_email"] = f"✗ Error: {str(e)}"
+        results["email_verification_email"] = f"Error: {str(e)}"
     
     # Test 4: Cheatsheet Complete Email
     try:
         test_session_id = str(uuid.uuid4())
         result = send_cheatsheet_complete_email(test_email, "Test User", "Test Cheatsheet", test_session_id, 5)
-        results["cheatsheet_complete_email"] = "✓ Sent" if result else "✗ Failed"
+        results["cheatsheet_complete_email"] = "Sent" if result else "Failed"
     except Exception as e:
-        results["cheatsheet_complete_email"] = f"✗ Error: {str(e)}"
+        results["cheatsheet_complete_email"] = f"Error: {str(e)}"
     
     # Test 5: Credit Low Warning Email
     try:
         result = send_credit_low_warning_email(test_email, "Test User", 2)
-        results["credit_low_warning_email"] = "✓ Sent" if result else "✗ Failed"
+        results["credit_low_warning_email"] = "Sent" if result else "Failed"
     except Exception as e:
-        results["credit_low_warning_email"] = f"✗ Error: {str(e)}"
+        results["credit_low_warning_email"] = f"Error: {str(e)}"
     
     # Test 6: Password Changed Email
     try:
         result = send_password_changed_email(test_email, "Test User")
-        results["password_changed_email"] = "✓ Sent" if result else "✗ Failed"
+        results["password_changed_email"] = "Sent" if result else "Failed"
     except Exception as e:
-        results["password_changed_email"] = f"✗ Error: {str(e)}"
+        results["password_changed_email"] = f"Error: {str(e)}"
     
     # Test 7: Upgrade Confirmation Email
     try:
         result = send_upgrade_confirmation_email(test_email, "Test User", "Pro Plan", 19.99, 20, "TEST_ORDER_123")
-        results["upgrade_confirmation_email"] = "✓ Sent" if result else "✗ Failed"
+        results["upgrade_confirmation_email"] = "Sent" if result else "Failed"
     except Exception as e:
-        results["upgrade_confirmation_email"] = f"✗ Error: {str(e)}"
+        results["upgrade_confirmation_email"] = f"Error: {str(e)}"
     
     # Test 8: Subscription Cancelled Email
     try:
         from datetime import datetime, timedelta
         access_until = (datetime.utcnow() + timedelta(days=30)).isoformat()
         result = send_subscription_cancelled_email(test_email, "Test User", "Pro Plan", access_until)
-        results["subscription_cancelled_email"] = "✓ Sent" if result else "✗ Failed"
+        results["subscription_cancelled_email"] = "Sent" if result else "Failed"
     except Exception as e:
-        results["subscription_cancelled_email"] = f"✗ Error: {str(e)}"
+        results["subscription_cancelled_email"] = f"Error: {str(e)}"
     
     # Test 9: Inactive User Reminder Email
     try:
         result = send_inactive_user_reminder_email(test_email, "Test User", 35)
-        results["inactive_user_reminder_email"] = "✓ Sent" if result else "✗ Failed"
+        results["inactive_user_reminder_email"] = "Sent" if result else "Failed"
     except Exception as e:
-        results["inactive_user_reminder_email"] = f"✗ Error: {str(e)}"
+        results["inactive_user_reminder_email"] = f"Error: {str(e)}"
     
     return JSONResponse({
         "message": f"Test emails sent to {test_email}",
