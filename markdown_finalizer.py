@@ -19,6 +19,120 @@ def _looks_like_latex(expr: str) -> bool:
     return bool(_LATEX_HINT_RE.search(expr or ""))
 
 
+def _is_escaped(s: str, idx: int) -> bool:
+    return idx > 0 and s[idx - 1] == "\\"
+
+
+def _unescaped_dollar_positions(s: str) -> list[int]:
+    pos: list[int] = []
+    for i, ch in enumerate(s or ""):
+        if ch == "$" and not _is_escaped(s, i):
+            pos.append(i)
+    return pos
+
+
+def _remove_unescaped_dollars(s: str) -> str:
+    if not s:
+        return s
+    out = []
+    for i, ch in enumerate(s):
+        if ch == "$" and not _is_escaped(s, i):
+            continue
+        out.append(ch)
+    return "".join(out)
+
+
+def _brace_balance(s: str) -> int:
+    """
+    Rough heuristic for "math chunk looks truncated".
+    Counts '{' minus '}' while ignoring escaped braces like '\\{'.
+    """
+    if not s:
+        return 0
+    bal = 0
+    i = 0
+    while i < len(s):
+        ch = s[i]
+        if ch == "\\" and i + 1 < len(s) and s[i + 1] in "{}$":
+            i += 2
+            continue
+        if ch == "{":
+            bal += 1
+        elif ch == "}":
+            bal -= 1
+        i += 1
+    return bal
+
+
+def _outermost_dollar_fix(line: str, start: int, end: int) -> str:
+    """
+    If a line contains too many '$' (e.g. '$\\frac{a$}{b}$'),
+    keep the outermost pair and remove unescaped '$' inside.
+    """
+    inner = _remove_unescaped_dollars(line[start + 1 : end])
+    return line[: start + 1] + inner + line[end:]
+
+
+def _sanitize_dollar_math_line(line: str) -> str:
+    """
+    Best-effort repair for common malformed single-$ math:
+    - '$\\frac{a$}{b}$' -> '$\\frac{a}{b}$'
+    - '$$...$$' should already be handled before calling this
+    This is intentionally conservative to avoid touching currency like '$5'.
+    """
+    if not line or "$" not in line:
+        return line
+
+    pos = _unescaped_dollar_positions(line)
+    if len(pos) < 3:
+        return line
+
+    # Odd counts often come from a stray '$' inside a formula; outermost fix usually repairs it.
+    if len(pos) % 2 == 1:
+        return _outermost_dollar_fix(line, pos[0], pos[-1])
+
+    # Even counts > 2: could be multiple math segments, or one segment with stray '$'.
+    # Try sequential pairing; if any segment looks "broken", fall back to outermost fix.
+    suspicious = False
+    pairs = list(zip(pos[0::2], pos[1::2]))
+    for a, b in pairs:
+        seg = line[a + 1 : b]
+        if not seg.strip():
+            suspicious = True
+            break
+        bal = _brace_balance(seg)
+        # Many LaTeX-heavy segments should have balanced braces.
+        if bal != 0 and (_looks_like_latex(seg) or "\\frac" in seg):
+            suspicious = True
+            break
+
+    if suspicious:
+        return _outermost_dollar_fix(line, pos[0], pos[-1])
+
+    return line
+
+
+def _tighten_single_dollar_math_spacing(line: str) -> str:
+    """
+    Normalize '$ ... $' -> '$...$' for single-$ math spans.
+    Safe for our environment because we render math using single-$ delimiters.
+    """
+    if not line or "$" not in line:
+        return line
+    pos = _unescaped_dollar_positions(line)
+    if len(pos) < 2 or (len(pos) % 2 == 1):
+        return line
+    out = []
+    last = 0
+    for a, b in zip(pos[0::2], pos[1::2]):
+        out.append(line[last:a])
+        seg = line[a + 1 : b].strip()
+        out.append("$" + seg + "$")
+        last = b + 1
+    out.append(line[last:])
+    return "".join(out)
+
+
 def _split_table_row(line: str):
     """
     Split a markdown table row into cells.
@@ -171,7 +285,7 @@ def _unroll_inline_table(part: str):
 def canonicalize_generated_markdown(md: str) -> str:
     """
     Deterministic finalization for AI-generated markdown:
-    - Convert standalone bracketed LaTeX lines like `[ ... ]` -> `\\[ ... \\]` (display math)
+    - Normalize math to single-$ delimiters (repairs $$...$$, \\( ... \\), \\[ ... \\], and some stray-$ cases)
     - Repair common malformed GFM tables (mismatched column counts / delimiter rows)
     - Attempt to unroll single-line tables into multi-line GFM tables
     """
@@ -196,13 +310,63 @@ def canonicalize_generated_markdown(md: str) -> str:
             continue
 
         if not in_fence:
-            # Standalone bracketed LaTeX -> display math
+            # Normalize $$...$$ blocks (single or multi-line) to single-$
+            if "$$" in line:
+                start = line.find("$$")
+                end = line.find("$$", start + 2)
+                if end != -1:
+                    inner = line[start + 2 : end]
+                    inner = _remove_unescaped_dollars(inner)
+                    inner = re.sub(r"\s+", " ", inner).strip()
+                    line = line[:start] + "$" + inner + "$" + line[end + 2 :]
+                    stripped = (line or "").strip()
+                else:
+                    # Multi-line $$ block: consume until closing $$
+                    prefix = line[:start]
+                    inner_parts = [line[start + 2 :]]
+                    j = i + 1
+                    found_end = False
+                    while j < len(lines):
+                        ln = lines[j]
+                        e = ln.find("$$")
+                        if e != -1:
+                            inner_parts.append(ln[:e])
+                            suffix = ln[e + 2 :]
+                            found_end = True
+                            break
+                        inner_parts.append(ln)
+                        j += 1
+                    if found_end:
+                        inner = "\n".join(inner_parts)
+                        inner = _remove_unescaped_dollars(inner)
+                        inner = re.sub(r"\s+", " ", inner).strip()
+                        line = prefix + "$" + inner + "$" + suffix
+                        stripped = (line or "").strip()
+                        i = j  # we'll advance once at bottom
+
+            # Normalize LaTeX-style delimiters to single-$
+            if "\\(" in line or "\\)" in line or "\\[" in line or "\\]" in line:
+                line = (
+                    line.replace("\\(", "$")
+                    .replace("\\)", "$")
+                    .replace("\\[", "$")
+                    .replace("\\]", "$")
+                )
+                stripped = (line or "").strip()
+
+            # Standalone bracketed LaTeX -> single-$
             if stripped.startswith("[") and stripped.endswith("]") and "](" not in stripped:
                 inner = stripped[1:-1].strip()
                 if _looks_like_latex(inner):
-                    out_lines.append(r"\[" + inner + r"\]")
+                    inner = _remove_unescaped_dollars(inner)
+                    inner = re.sub(r"\s+", " ", inner).strip()
+                    out_lines.append("$" + inner + "$")
                     i += 1
                     continue
+
+            # Fix common stray-$ patterns within single-$ math spans
+            line = _sanitize_dollar_math_line(line)
+            line = _tighten_single_dollar_math_spacing(line)
 
             # Table blocks (including lines with a prefix before the first pipe, e.g. "AND: | a | b |")
             if "|" in line and line.count("|") >= 2:

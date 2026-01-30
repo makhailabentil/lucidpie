@@ -160,6 +160,60 @@ class TestMarkdownFinalizerTables(unittest.TestCase):
         self.assertEqual(md, out)
 
 
+class TestMarkdownFinalizerMath(unittest.TestCase):
+    def test_bracketed_latex_line_to_single_dollar(self):
+        md = "[ \\frac{a}{b} ]"
+        out = canonicalize_generated_markdown(md)
+        self.assertEqual("$\\frac{a}{b}$", out)
+
+    def test_does_not_convert_markdown_links(self):
+        md = "[x](https://example.com)"
+        out = canonicalize_generated_markdown(md)
+        self.assertEqual(md, out)
+
+    def test_converts_latex_paren_delimiters(self):
+        md = "Inline: \\(x^2 + 3x\\)"
+        out = canonicalize_generated_markdown(md)
+        self.assertEqual("Inline: $x^2 + 3x$", out)
+
+    def test_converts_latex_bracket_delimiters(self):
+        md = "Display-ish: \\[ \\frac{a}{b} \\]"
+        out = canonicalize_generated_markdown(md)
+        self.assertEqual("Display-ish: $\\frac{a}{b}$", out)
+
+    def test_converts_double_dollar_single_line(self):
+        md = "Energy: $$E=mc^2$$."
+        out = canonicalize_generated_markdown(md)
+        self.assertEqual("Energy: $E=mc^2$.", out)
+
+    def test_converts_double_dollar_multiline(self):
+        md = "\n".join(["$$", "\\frac{a}{b}", "$$"])
+        out = canonicalize_generated_markdown(md)
+        self.assertEqual("$\\frac{a}{b}$", out)
+
+    def test_repairs_stray_dollar_inside_math(self):
+        md = "Bad: $\\frac{a$}{b}$"
+        out = canonicalize_generated_markdown(md)
+        self.assertEqual("Bad: $\\frac{a}{b}$", out)
+
+    def test_does_not_rewrite_code_fences_math(self):
+        md = "\n".join(
+            [
+                "```",
+                "Bad: $\\frac{a$}{b}$",
+                "Also: $$E=mc^2$$",
+                "```",
+            ]
+        )
+        out = canonicalize_generated_markdown(md)
+        self.assertEqual(md, out)
+
+    def test_leaves_multiple_math_segments_alone(self):
+        md = "Two vars: $a$ and $b$."
+        out = canonicalize_generated_markdown(md)
+        self.assertEqual(md, out)
+
+
 if __name__ == "__main__":
     unittest.main()
 
