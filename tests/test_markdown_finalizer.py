@@ -179,7 +179,7 @@ class TestMarkdownFinalizerMath(unittest.TestCase):
     def test_converts_latex_bracket_delimiters(self):
         md = "Display-ish: \\[ \\frac{a}{b} \\]"
         out = canonicalize_generated_markdown(md)
-        self.assertEqual("Display-ish: $\\frac{a}{b}$", out)
+        self.assertEqual(md, out)
 
     def test_converts_double_dollar_single_line(self):
         md = "Energy: $$E=mc^2$$."
@@ -190,6 +190,21 @@ class TestMarkdownFinalizerMath(unittest.TestCase):
         md = "\n".join(["$$", "\\frac{a}{b}", "$$"])
         out = canonicalize_generated_markdown(md)
         self.assertEqual("$\\frac{a}{b}$", out)
+
+    def test_upgrades_multiline_derivation_to_aligned_display(self):
+        md = "\n".join(
+            [
+                "$PMI(x,y)=\\log(\\frac{P(x,y)}{P(x)P(y)})$",
+                "$=\\log P(x,y)-\\log P(x)-\\log P(y)$",
+            ]
+        )
+        out = canonicalize_generated_markdown(md)
+        self.assertIn("\\\\[", out)
+        self.assertIn("\\\\begin{aligned}", out)
+        self.assertIn("\\\\end{aligned}", out)
+        self.assertIn("\\\\]", out)
+        # Should include an alignment column
+        self.assertIn("&=", out)
 
     def test_repairs_stray_dollar_inside_math(self):
         md = "Bad: $\\frac{a$}{b}$"

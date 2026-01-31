@@ -15,6 +15,130 @@ _TABLE_DELIM_CELL_RE = re.compile(r"^\s*:?-{3,}:?\s*$")
 _INLINE_TABLE_DELIM_ROW_RE = re.compile(r"\|\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|")
 
 
+def _is_math_only_line(line: str) -> bool:
+    """
+    True when the (non-list) line is exactly a single-$ math span: $...$
+    This is the most reliable signal for "standalone equation" from the model.
+    """
+    if not line:
+        return False
+    s = line.strip()
+    if not (s.startswith("$") and s.endswith("$") and len(s) >= 2):
+        return False
+    inner = s[1:-1].strip()
+    # Require some LaTeX-ish signal so we don't treat currency as math.
+    if not _looks_like_latex(inner) and "=" not in inner:
+        return False
+    return True
+
+
+def _to_aligned_display(math_lines: list[str]) -> str:
+    """
+    Convert multiple standalone $...$ lines into a single display-math aligned block.
+    Output uses double-backslash delimiters so Markdown keeps the backslash for KaTeX auto-render:
+      \\[
+      \\begin{aligned}
+      ...
+      \\end{aligned}
+      \\]
+    """
+    exprs: list[str] = []
+    for ln in math_lines:
+        s = (ln or "").strip()
+        if s.startswith("$") and s.endswith("$") and len(s) >= 2:
+            exprs.append(s[1:-1].strip())
+        else:
+            exprs.append(s.strip())
+
+    aligned_rows: list[str] = []
+    for idx, expr in enumerate(exprs):
+        e = (expr or "").strip()
+        if not e:
+            continue
+        # Avoid double-processing if the model already produced alignment.
+        if "&" in e or "\\begin{aligned}" in e or "\\end{aligned}" in e:
+            aligned_rows.append(e)
+            continue
+
+        # Align at the first '=' if present.
+        if "=" in e:
+            left, right = e.split("=", 1)
+            left = left.strip()
+            right = right.strip()
+            if idx == 0 and left:
+                aligned_rows.append(f"{left} &= {right}")
+            else:
+                # Subsequent lines usually omit the left side; keep alignment column.
+                if left:
+                    aligned_rows.append(f"{left} &= {right}")
+                else:
+                    aligned_rows.append(f"&= {right}")
+        else:
+            # No '=': keep as-is but align subsequent lines under the alignment column.
+            if idx == 0:
+                aligned_rows.append(e)
+            else:
+                aligned_rows.append(f"&\\quad {e}")
+
+    # Use '\\\\' in LaTeX for line breaks; in Markdown we need '\\\\\\\\' so the rendered text contains '\\\\'.
+    joiner = " \\\\\\\\\n"
+    body = joiner.join(aligned_rows).strip()
+    return "\n".join(
+        [
+            "\\\\[",
+            "\\\\begin{aligned}",
+            body,
+            "\\\\end{aligned}",
+            "\\\\]",
+        ]
+    ).strip()
+
+
+def _upgrade_derivation_blocks(md: str) -> str:
+    """
+    Upgrade consecutive standalone math lines like:
+      $a=b$
+      $=c$
+    into a single aligned display block.
+
+    We only do this outside code fences.
+    """
+    if not md:
+        return md
+    text = md.replace("\r\n", "\n").replace("\r", "\n")
+    lines = text.split("\n")
+    out: list[str] = []
+    in_fence = False
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        stripped = (line or "").strip()
+        if stripped.startswith("```"):
+            in_fence = not in_fence
+            out.append(line)
+            i += 1
+            continue
+        if in_fence:
+            out.append(line)
+            i += 1
+            continue
+
+        if _is_math_only_line(line):
+            block = [line]
+            j = i + 1
+            while j < len(lines) and _is_math_only_line(lines[j]):
+                block.append(lines[j])
+                j += 1
+            if len(block) >= 2:
+                out.append(_to_aligned_display(block))
+                i = j
+                continue
+        out.append(line)
+        i += 1
+
+    return "\n".join(out).strip()
+
+
 def _looks_like_latex(expr: str) -> bool:
     return bool(_LATEX_HINT_RE.search(expr or ""))
 
@@ -293,6 +417,8 @@ def canonicalize_generated_markdown(md: str) -> str:
         return md
 
     md = md.replace("\r\n", "\n").replace("\r", "\n")
+    # First pass: upgrade multi-line derivations into aligned display blocks
+    md = _upgrade_derivation_blocks(md)
     lines = md.split("\n")
     out_lines = []
 
@@ -344,14 +470,10 @@ def canonicalize_generated_markdown(md: str) -> str:
                         stripped = (line or "").strip()
                         i = j  # we'll advance once at bottom
 
-            # Normalize LaTeX-style delimiters to single-$
-            if "\\(" in line or "\\)" in line or "\\[" in line or "\\]" in line:
-                line = (
-                    line.replace("\\(", "$")
-                    .replace("\\)", "$")
-                    .replace("\\[", "$")
-                    .replace("\\]", "$")
-                )
+            # Normalize LaTeX-style inline delimiters to single-$.
+            # IMPORTANT: keep '\\[' '\\]' intact because we use it for display math (doc-like layout).
+            if "\\(" in line or "\\)" in line:
+                line = line.replace("\\(", "$").replace("\\)", "$")
                 stripped = (line or "").strip()
 
             # Standalone bracketed LaTeX -> single-$

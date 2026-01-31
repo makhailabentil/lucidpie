@@ -2050,15 +2050,33 @@
                         
                         // Wrap other LaTeX commands (single-token or single-brace) in $ if not already wrapped
                         function wrapLatexInMarkdown(mdText) {
+                            // IMPORTANT: Don't mutate LaTeX inside display blocks (\\[ ... \\]) or code fences.
+                            // The backend may emit aligned derivation blocks using \\[ ... \\] delimiters.
+                            let inFence = false;
+                            let inDisplay = false;
                             return mdText.split('\n').map(line => {
-                                if (line.trim().startsWith('```') || line.trim().startsWith('$$')) {
+                                const t = (line || '').trim();
+                                if (t.startsWith('```')) {
+                                    inFence = !inFence;
                                     return line;
                                 }
+                                if (inFence) return line;
+                                if (t.includes('\\\\[')) {
+                                    inDisplay = true;
+                                    return line;
+                                }
+                                if (t.includes('\\\\]')) {
+                                    inDisplay = false;
+                                    return line;
+                                }
+                                if (inDisplay) return line;
+                                if (t.startsWith('$$')) return line;
+
                                 return line.replace(/([^$\\]|^)(\\[a-zA-Z]+\{[^}]*\}|\\[a-zA-Z]+|\\[^a-zA-Z\s$])/g, (match, before, latex) => {
                                     const beforeText = line.substring(0, line.indexOf(match));
                                     const dollarCount = (beforeText.match(/\$/g) || []).length;
                                     const inMath = dollarCount % 2 !== 0;
-                                    if (!inMath && !latex.startsWith('\\$') && !latex.startsWith('\\(') && !latex.startsWith('\\[')) {
+                                    if (!inMath && !latex.startsWith('\\$') && !latex.startsWith('\\(') && !latex.startsWith('\\[') && !latex.startsWith('\\]')) {
                                         return before + '$' + latex + '$';
                                     }
                                     return match;
