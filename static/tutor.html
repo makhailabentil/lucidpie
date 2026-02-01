@@ -4851,47 +4851,114 @@
             let isResizing = false;
             let startX = 0;
             let startWidth = 0;
-            
-            resizeHandle.addEventListener('mousedown', (e) => {
-                if (!isResizableViewport()) return;
+            let dragOverlay = null;
+            let activePointerId = null;
+
+            function beginResize(clientX) {
                 isResizing = true;
-                startX = e.clientX;
+                startX = clientX;
                 startWidth = sidebar.offsetWidth;
                 resizeHandle.classList.add('resizing');
                 sidebar.classList.add('is-resizing');
                 document.body.style.cursor = 'col-resize';
                 document.body.style.userSelect = 'none';
+
+                // Fullscreen overlay to prevent iframes/object embeds (PDF viewer) from stealing pointer events.
+                try {
+                    dragOverlay = document.createElement('div');
+                    dragOverlay.style.position = 'fixed';
+                    dragOverlay.style.left = '0';
+                    dragOverlay.style.top = '0';
+                    dragOverlay.style.right = '0';
+                    dragOverlay.style.bottom = '0';
+                    dragOverlay.style.zIndex = '2147483647';
+                    dragOverlay.style.cursor = 'col-resize';
+                    dragOverlay.style.background = 'transparent';
+                    dragOverlay.style.pointerEvents = 'auto';
+                    dragOverlay.style.touchAction = 'none';
+                    document.body.appendChild(dragOverlay);
+                } catch (e) {
+                    dragOverlay = null;
+                }
+            }
+
+            function endResize() {
+                if (!isResizing) return;
+                isResizing = false;
+                activePointerId = null;
+                resizeHandle.classList.remove('resizing');
+                sidebar.classList.remove('is-resizing');
+                document.body.style.cursor = '';
+                document.body.style.userSelect = '';
+                try { if (dragOverlay) dragOverlay.remove(); } catch (e) { /* ignore */ }
+                dragOverlay = null;
+
+                // Persist width for next visit (desktop only)
+                try {
+                    if (isResizableViewport()) {
+                        const current = parseInt(String(sidebar.offsetWidth || ''), 10);
+                        if (Number.isFinite(current)) localStorage.setItem('sidebarWidthPx', String(clampWidth(current)));
+                    } else {
+                        localStorage.removeItem('sidebarWidthPx');
+                    }
+                } catch (e) {
+                    // ignore storage errors
+                }
+            }
+            
+            // Prefer Pointer Events so we can capture the pointer even when dragging over document previews.
+            resizeHandle.addEventListener('pointerdown', (e) => {
+                if (!isResizableViewport()) return;
+                activePointerId = e.pointerId;
+                beginResize(e.clientX);
+                // Capture the pointer so we still get move/up even if leaving the handle.
+                try { resizeHandle.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
                 e.preventDefault();
             });
             
-            document.addEventListener('mousemove', (e) => {
+            // Use window-level listeners (capture phase) + overlay + pointer capture to ensure we always stop resizing.
+            window.addEventListener('pointermove', (e) => {
                 if (!isResizing) return;
-                
+                if (activePointerId !== null && e.pointerId !== activePointerId) return;
                 const diff = e.clientX - startX;
                 applySidebarWidth(startWidth + diff);
-            });
-            
-            document.addEventListener('mouseup', () => {
-                if (isResizing) {
-                    isResizing = false;
-                    resizeHandle.classList.remove('resizing');
-                    sidebar.classList.remove('is-resizing');
-                    document.body.style.cursor = '';
-                    document.body.style.userSelect = '';
+                e.preventDefault();
+            }, { capture: true });
 
-                    // Persist width for next visit (desktop only)
-                    try {
-                        if (isResizableViewport()) {
-                            const current = parseInt(String(sidebar.offsetWidth || ''), 10);
-                            if (Number.isFinite(current)) localStorage.setItem('sidebarWidthPx', String(clampWidth(current)));
-                        } else {
-                            localStorage.removeItem('sidebarWidthPx');
-                        }
-                    } catch (e) {
-                        // ignore storage errors
-                    }
-                }
+            window.addEventListener('pointerup', (e) => {
+                if (!isResizing) return;
+                if (activePointerId !== null && e.pointerId !== activePointerId) return;
+                try { if (activePointerId !== null) resizeHandle.releasePointerCapture(activePointerId); } catch (err) { /* ignore */ }
+                endResize();
+            }, { capture: true });
+
+            window.addEventListener('pointercancel', () => {
+                try { if (activePointerId !== null) resizeHandle.releasePointerCapture(activePointerId); } catch (err) { /* ignore */ }
+                endResize();
+            }, { capture: true });
+
+            // If the window loses focus mid-drag, end cleanly.
+            window.addEventListener('blur', () => {
+                try { if (activePointerId !== null) resizeHandle.releasePointerCapture(activePointerId); } catch (err) { /* ignore */ }
+                endResize();
             });
+
+            // Fallback for browsers without Pointer Events.
+            resizeHandle.addEventListener('mousedown', (e) => {
+                if (!isResizableViewport()) return;
+                if (window.PointerEvent) return; // pointerdown handler will run
+                beginResize(e.clientX);
+                e.preventDefault();
+            });
+            window.addEventListener('mousemove', (e) => {
+                if (!isResizing) return;
+                const diff = e.clientX - startX;
+                applySidebarWidth(startWidth + diff);
+            }, true);
+            window.addEventListener('mouseup', () => {
+                if (!isResizing) return;
+                endResize();
+            }, true);
 
             // Keep sidebar width valid when viewport changes
             window.addEventListener('resize', () => {
