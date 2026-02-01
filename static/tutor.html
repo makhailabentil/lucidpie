@@ -667,6 +667,11 @@
             align-items: center;
             gap: 1rem;
         }
+
+        /* Only show the drop hint when chat is empty. */
+        .chat-messages:not(.empty) .chat-drop-hint {
+            display: none;
+        }
         
         .chat-messages.has-documents .chat-drop-hint {
             display: none;
@@ -3724,12 +3729,18 @@
                 const hint = document.getElementById('chatDropHint');
                 messagesEl.innerHTML = '';
                 if (viewer) messagesEl.appendChild(viewer);
-                if (hint) messagesEl.appendChild(hint);
                 conversationHistory.forEach(msg => {
                     const sender = msg.role === 'user' ? 'User' : 'AI';
                     addChatMessage(sender, msg.content || '');
                 });
-                if (conversationHistory.length > 0) messagesEl.classList.remove('empty');
+                // Only include the drop hint when chat is actually empty.
+                if (conversationHistory.length > 0) {
+                    messagesEl.classList.remove('empty');
+                } else {
+                    if (hint) messagesEl.appendChild(hint);
+                    messagesEl.classList.add('empty');
+                }
+                updateChatEmptyState();
 
                 // If this conversation is linked to a LucidNotes session, also restore the editor.
                 if (!skipSessionLoad && conv.session_id) {
