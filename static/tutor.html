@@ -1792,6 +1792,10 @@
 
         // Markdown content state
         let markdownContent = '';
+        // If the user appends notes via chat while the main generation stream is still running,
+        // the stream "complete" message can overwrite markdownContent. Buffer these appends and
+        // re-apply them after completion so the UI (and saved notes) reflect the chat update.
+        let pendingChatNoteAppends = [];
         let isStreaming = false;
         let streamingTimeout = null;
         let sessionId = null;
@@ -3368,6 +3372,18 @@
                 return;
             }
 
+            // Buffer this append if the main generation stream is running; otherwise the stream's
+            // final "complete" payload can overwrite local edits.
+            try {
+                const seg = (contentToAdd || '').trim();
+                if (seg && (isStreaming || isGenerating)) {
+                    pendingChatNoteAppends = Array.isArray(pendingChatNoteAppends) ? pendingChatNoteAppends : [];
+                    const last = pendingChatNoteAppends.length ? pendingChatNoteAppends[pendingChatNoteAppends.length - 1] : '';
+                    if (seg !== last) pendingChatNoteAppends.push(seg);
+                    console.log('[NOTES DEBUG] Buffered chat append during streaming. pendingChatNoteAppends:', pendingChatNoteAppends.length);
+                }
+            } catch (e) { /* ignore */ }
+
             // Add separator if there's existing content
             const separator = markdownContent && markdownContent.trim() ? '\n\n---\n\n' : '';
             
@@ -4062,10 +4078,28 @@
                     } else if (data.type === 'complete') {
                         // Final content - backend already includes existing notes, so use it directly
                         // But preserve frontend's markdownContent if it has more recent updates
+                        let appliedBufferedAppends = false;
                         if (data.content) {
-                            // Backend sends the complete concatenated content
+                            // Backend sends the complete concatenated content (authoritative for the generation run)
                             markdownContent = data.content;
                         }
+                        // Re-apply any chat-driven appends that happened mid-stream (avoid losing updates).
+                        try {
+                            const pending = Array.isArray(pendingChatNoteAppends) ? pendingChatNoteAppends : [];
+                            if (pending.length) {
+                                let base = (markdownContent || '').trim();
+                                for (const segRaw of pending) {
+                                    const seg = (segRaw || '').trim();
+                                    if (!seg) continue;
+                                    // Avoid double-appending if the stream already incorporated it.
+                                    if (base && base.includes(seg)) continue;
+                                    base = (base ? (base + '\n\n---\n\n' + seg) : seg).trim();
+                                    appliedBufferedAppends = true;
+                                }
+                                markdownContent = base;
+                                pendingChatNoteAppends = [];
+                            }
+                        } catch (e) { /* ignore */ }
                         // Adopt backend auto-title if user hasn't set a custom title yet.
                         try {
                             const isDefaultDocTitle = (t) => {
@@ -4083,8 +4117,7 @@
                             }
                         } catch (e) { /* ignore */ }
                         updateMarkdownPreview();
-                        // Backend already persisted the final document; reflect that locally to avoid redundant autosave.
-                        autosaveMarkSaved({ setTime: true });
+                        // Stop streaming before autosave decisions so autosaveMarkDirty doesn't early-return.
                         debugEvent('sse.complete', { sessionId, runId: window.__activeStreamRunId, finalLen: markdownContent ? markdownContent.length : 0 });
                         // Clear timeout since we completed successfully
                         if (eventSource && eventSource._timeout) {
@@ -4092,6 +4125,14 @@
                             eventSource._timeout = null;
                         }
                         stopStreaming();
+                        // If we applied buffered appends, they are NOT persisted by the backend stream complete.
+                        // Mark dirty so autosave persists them now that streaming has ended.
+                        if (appliedBufferedAppends) {
+                            autosaveMarkDirty();
+                        } else {
+                            // Backend already persisted the final document; reflect that locally to avoid redundant autosave.
+                            autosaveMarkSaved({ setTime: true });
+                        }
                         updateStatus('idle', 'Ready');
                         loadConversationsList();
                     } else if (data.type === 'error') {
