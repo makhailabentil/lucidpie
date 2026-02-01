@@ -605,6 +605,16 @@
         .conversation-item.active .conversation-item-actions {
             opacity: 1;
         }
+        /* Mobile/touch: no hover, so always show actions */
+        @media (hover: none), (pointer: coarse) {
+            .conversation-item-actions {
+                opacity: 1;
+            }
+        }
+        /* Keyboard accessibility */
+        .conversation-item:focus-within .conversation-item-actions {
+            opacity: 1;
+        }
 
         .conversation-action-btn {
             appearance: none;
