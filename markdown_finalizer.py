@@ -557,7 +557,9 @@ def canonicalize_generated_markdown(md: str) -> str:
                             try:
                                 hdr = parsed_rows[header_idx] if 0 <= header_idx < len(parsed_rows) else []
                                 hdr_nonempty = [(c or "").strip() for c in (hdr or []) if (c or "").strip()]
-                                hdr_is_placeholder = bool(hdr_nonempty) and all(
+                                # Treat an all-empty header row as placeholder too (models sometimes emit a blank row
+                                # before the delimiter, which we previously normalized into "—" cells).
+                                hdr_is_placeholder = (not hdr_nonempty) or all(
                                     re.fullmatch(r"[—–-]+", c) is not None for c in hdr_nonempty
                                 )
                                 after_delim_idx = best_delim + 1

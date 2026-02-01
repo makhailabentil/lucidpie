@@ -90,6 +90,22 @@ class TestMarkdownFinalizerTables(unittest.TestCase):
         # Body should contain at least one expected row.
         self.assertIn("| 0 | 1 | 0 | 1 | 1 |", out)
 
+    def test_promotes_real_header_when_placeholder_header_is_empty(self):
+        # Production failure: model emitted an empty header row, then delimiter,
+        # then the real header. The finalizer should promote the real header.
+        md = "\n".join(
+            [
+                "|  |  |  |  |",
+                "|---|---|---|---|",
+                "| Word | Odds-Ratio | Frequency in Republican Speech | Frequency in Democratic Speech |",
+                "| government | -4.902 | 392 | 0 |",
+            ]
+        )
+        out = canonicalize_generated_markdown(md)
+        self.assertIn("| Word | Odds-Ratio | Frequency in Republican Speech | Frequency in Democratic Speech |", out)
+        # Placeholder header should not survive as em-dashes
+        self.assertNotIn("| — | — | — | — |", out)
+
     def test_user_examples_3_top_words_table_multiline(self):
         md = (
             "| Top Republican Words | Score | Top Democrat Words | Scores | "
