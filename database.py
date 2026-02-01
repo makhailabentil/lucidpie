@@ -71,16 +71,16 @@ def save_generations(generations: Dict, caller_holds_lock: bool = False):
             # Verify file was created
             if GENERATIONS_DB.exists():
                 file_size = GENERATIONS_DB.stat().st_size
-                print(f"[DB] save_generations: ✓ File written successfully ({file_size} bytes)")
+                print(f"[DB] save_generations: File written successfully ({file_size} bytes)")
             else:
-                print(f"[DB] save_generations: ✗ WARNING: File does not exist after write!")
+                print(f"[DB] save_generations: WARNING: File does not exist after write!")
         except PermissionError as e:
-            print(f"[DB] save_generations: ✗ PERMISSION ERROR: {str(e)}")
+            print(f"[DB] save_generations: PERMISSION ERROR: {str(e)}")
             import traceback
             traceback.print_exc()
             raise
         except Exception as e:
-            print(f"[DB] save_generations: ✗ ERROR writing file: {str(e)}")
+            print(f"[DB] save_generations: ERROR writing file: {str(e)}")
             import traceback
             traceback.print_exc()
             raise
@@ -192,10 +192,10 @@ def create_generation(
                 import os
                 os.fsync(f.fileno())
             
-            print(f"[DB] ✓ Successfully saved generations to {GENERATIONS_DB}")
+            print(f"[DB] Successfully saved generations to {GENERATIONS_DB}")
             print(f"[DB] Verification: {len(generations.get(user_id, []))} generations for user {user_id}")
         except Exception as e:
-            print(f"[DB] ✗ ERROR saving generations: {str(e)}")
+            print(f"[DB] ERROR saving generations: {str(e)}")
             import traceback
             traceback.print_exc()
             raise
@@ -491,7 +491,8 @@ def create_conversation(user_id: str, title: str = "New chat", session_id: Optio
         "updated_at": now,
     }
     with _conversations_lock:
-        data = load_conversations()
+        # IMPORTANT: caller already holds _conversations_lock; do not call load_conversations() (it re-acquires lock).
+        data = _read_conversations_unsafe()
         key = str(user_id)
         if key not in data:
             data[key] = []
@@ -503,7 +504,8 @@ def create_conversation(user_id: str, title: str = "New chat", session_id: Optio
 def update_conversation(user_id: str, conversation_id: str, updates: Dict) -> bool:
     """Update a conversation (append messages, set title, etc.)."""
     with _conversations_lock:
-        data = load_conversations()
+        # IMPORTANT: caller already holds _conversations_lock; do not call load_conversations() (it re-acquires lock).
+        data = _read_conversations_unsafe()
         key = str(user_id)
         if key not in data:
             return False
