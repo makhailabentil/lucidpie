@@ -5769,6 +5769,14 @@ async def save_editor_content(
         mode = body.get("mode")
         files = body.get("files")
         file_metadata = body.get("file_metadata")
+
+        # Canonicalize markdown on save so tables/maths are consistent even when
+        # content originates from user edits or chat appends.
+        try:
+            if isinstance(content, str) and content.strip():
+                content = canonicalize_generated_markdown(content)
+        except Exception:
+            pass
         
         if not session_id:
             # Create new session; source=editor so dashboard Generation History excludes it
@@ -6151,6 +6159,14 @@ async def load_editor_session(
             raise HTTPException(status_code=404, detail="Session not found")
         
         content = generation.get("latex_content", "")
+
+        # Canonicalize markdown on load so legacy sessions (saved before fixes) render correctly.
+        # (Avoid touching LaTeX content that starts with "\" and is converted below.)
+        try:
+            if isinstance(content, str) and content.strip() and not content.lstrip().startswith("\\"):
+                content = canonicalize_generated_markdown(content)
+        except Exception:
+            pass
         
         # If content is LaTeX, convert to HTML for editor
         if content and content.startswith("\\"):
