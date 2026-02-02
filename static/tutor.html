@@ -3294,7 +3294,16 @@
                 }
 
                 // Add AI message about the document
-                addChatMessage('AI', `I've received "${file.name}". I'm analyzing it and will start taking notes right away!`);
+                const uploadMsg = `I've received "${file.name}". I'm analyzing it and will start taking notes right away!`;
+                addChatMessage('AI', uploadMsg);
+                // Persist this message so it shows up when reopening a session.
+                try {
+                    const convId = await ensureConversationForCurrentSession({ createIfMissing: true });
+                    if (convId) {
+                        conversationHistory.push({ role: 'assistant', content: uploadMsg });
+                        await saveConversationMessages();
+                    }
+                } catch (e) { /* ignore */ }
                 
                 // Update empty state
                 updateChatEmptyState();
@@ -3341,6 +3350,43 @@
         // Chat functionality
         const chatInput = document.getElementById('chatInput');
         const chatSendBtn = document.getElementById('chatSendBtn');
+
+        async function ensureConversationForCurrentSession({ createIfMissing = true } = {}) {
+            const token = localStorage.getItem('token');
+            if (!token) return null;
+            if (currentConversationId) return currentConversationId;
+            const sid = sessionId || localStorage.getItem('currentSessionId') || null;
+            if (!sid) return null;
+            try {
+                const r = await fetch(`/api/editor/conversations/by-session/${encodeURIComponent(sid)}`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (r.ok) {
+                    const conv = await r.json();
+                    if (conv && conv.id) {
+                        currentConversationId = conv.id;
+                        return currentConversationId;
+                    }
+                }
+            } catch (e) { /* ignore */ }
+            if (!createIfMissing) return null;
+            try {
+                const createRes = await fetch('/api/editor/conversations', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ title: 'New chat', session_id: sid })
+                });
+                if (createRes.ok) {
+                    const created = await createRes.json();
+                    if (created && created.id) {
+                        currentConversationId = created.id;
+                        loadConversationsList();
+                        return currentConversationId;
+                    }
+                }
+            } catch (e) { /* ignore */ }
+            return null;
+        }
         
         chatInput.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
@@ -3859,6 +3905,8 @@
                 if (viewer) messagesEl.appendChild(viewer);
                 if (fullReset) {
                     if (hint) messagesEl.appendChild(hint);
+                    // Ensure the drop hint is visible for a brand-new chat.
+                    try { messagesEl.classList.remove('has-documents'); } catch (e) { /* ignore */ }
                 } else {
                     // When docs exist, the drop-hint is hidden; show a friendly empty state instead of a blank panel.
                     const msg = document.createElement('div');

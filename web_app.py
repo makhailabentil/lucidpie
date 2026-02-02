@@ -5611,6 +5611,12 @@ async def create_conversation_route(request: Request, authorization: Optional[st
     title = body.get("title", "New chat")
     session_id = body.get("session_id")
     conv = db_create_conversation(str(user_id), title=title, session_id=session_id)
+    # If this conversation is tied to a session, persist the linkage on the session too (for reliable restore).
+    if session_id:
+        try:
+            update_generation(user_id, session_id, {"conversation_id": conv.get("id")})
+        except Exception:
+            pass
     return JSONResponse(conv)
 
 
@@ -5639,6 +5645,13 @@ async def update_conversation_route(conversation_id: str, request: Request, auth
         updates["session_id"] = body["session_id"]
     if updates:
         db_update_conversation(str(user_id), conversation_id, updates)
+        # Keep the session pointing at the conversation id so loadSession can restore chat reliably.
+        try:
+            sid = updates.get("session_id")
+            if sid:
+                update_generation(user_id, sid, {"conversation_id": conversation_id})
+        except Exception:
+            pass
         # If the client is only saving messages/session linkage and never sets a title,
         # auto-title once (ChatGPT-style) after the first real turns exist.
         if ("messages" in updates) and ("title" not in updates):
