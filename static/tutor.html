@@ -649,10 +649,19 @@
             background: #ffffff;
             color: #111;
             font-size: 0.72rem;
-            padding: 0.25rem 0.45rem;
+            padding: 0.25rem 0.35rem;
             border-radius: 6px;
             cursor: pointer;
             line-height: 1.1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.3rem;
+        }
+        .conversation-action-btn svg {
+            width: 14px;
+            height: 14px;
+            display: block;
         }
         .conversation-action-btn:hover {
             border-color: rgba(0,0,0,0.55);
@@ -3604,6 +3613,16 @@
                     const cls = (convRes.ok && genRes.ok) ? 'conversation-empty' : 'conversation-empty error';
                     listEl.innerHTML = `<div class="${cls}">${escapeHtml(reason)}</div>`;
                 } else {
+                    const ICON_RENAME = `
+                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                          <path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zm2.92 2.83H5v-.92l9.06-9.06.92.92L5.92 20.08zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
+                        </svg>
+                    `.trim();
+                    const ICON_DELETE = `
+                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                          <path fill="currentColor" d="M6 7h12l-1 14H7L6 7zm3-3h6l1 2H8l1-2z"/>
+                        </svg>
+                    `.trim();
                     listEl.innerHTML = combined.map(item => {
                         const dateStr = (item.date == null) ? '' : String(item.date);
                         const shortDate = dateStr ? new Date(dateStr).toLocaleDateString(undefined, {
@@ -3623,17 +3642,32 @@
                                         <div class="conversation-item-date">${escapeHtml(shortDate)}</div>
                                     </div>
                                     <div class="conversation-item-actions" aria-label="Chat actions">
-                                        <button type="button" class="conversation-action-btn" data-action="rename" title="Rename chat">Rename</button>
-                                        <button type="button" class="conversation-action-btn danger" data-action="delete" title="Delete chat">Delete</button>
+                                        <button type="button" class="conversation-action-btn" data-action="rename" title="Rename chat" aria-label="Rename chat">${ICON_RENAME}</button>
+                                        <button type="button" class="conversation-action-btn danger" data-action="delete" title="Delete chat" aria-label="Delete chat">${ICON_DELETE}</button>
+                                    </div>
+                                </div>
+                            `.trim();
+                        }
+                        // Saved note session (generation) entries should also be rename/delete-able.
+                        if (!item.session_id) {
+                            return `
+                                <div class="conversation-item${active}" ${dataAttrs}>
+                                    <div class="conversation-item-main">
+                                        <span class="conversation-item-title">${escapeHtml(item.title)}</span>
+                                        <div class="conversation-item-date">${escapeHtml(shortDate)}</div>
                                     </div>
                                 </div>
                             `.trim();
                         }
                         return `
-                            <div class="conversation-item${active}" ${dataAttrs}>
+                            <div class="conversation-item${active}" ${dataAttrs} data-title="${escapeAttr(item.title || '')}">
                                 <div class="conversation-item-main">
                                     <span class="conversation-item-title">${escapeHtml(item.title)}</span>
                                     <div class="conversation-item-date">${escapeHtml(shortDate)}</div>
+                                </div>
+                                <div class="conversation-item-actions" aria-label="Session actions">
+                                    <button type="button" class="conversation-action-btn" data-action="rename-session" title="Rename" aria-label="Rename">${ICON_RENAME}</button>
+                                    <button type="button" class="conversation-action-btn danger" data-action="delete-session" title="Delete" aria-label="Delete">${ICON_DELETE}</button>
                                 </div>
                             </div>
                         `.trim();
@@ -3655,15 +3689,24 @@
             if (actionBtn) {
                 e.preventDefault();
                 e.stopPropagation();
-                const item = actionBtn.closest('.conversation-item[data-type="conversation"]');
-                const id = item?.getAttribute('data-id');
-                if (!id) return;
+                const item = actionBtn.closest('.conversation-item[data-type]');
+                if (!item) return;
+                const type = item.getAttribute('data-type');
                 const action = actionBtn.getAttribute('data-action');
-                const currentTitle = item?.getAttribute('data-title') || '';
-                if (action === 'rename') {
-                    renameConversation(id, currentTitle);
-                } else if (action === 'delete') {
-                    deleteConversation(id, currentTitle);
+                const currentTitle = item.getAttribute('data-title') || '';
+                if (type === 'conversation') {
+                    const id = item.getAttribute('data-id');
+                    if (!id) return;
+                    if (action === 'rename') renameConversation(id, currentTitle);
+                    else if (action === 'delete') deleteConversation(id, currentTitle);
+                    return;
+                }
+                if (type === 'generation') {
+                    const sid = item.getAttribute('data-session-id');
+                    if (!sid) return;
+                    if (action === 'rename-session') renameEditorSession(sid, currentTitle);
+                    else if (action === 'delete-session') deleteEditorSession(sid, currentTitle);
+                    return;
                 }
                 return;
             }
@@ -3678,6 +3721,54 @@
                 if (sessionId) loadSession(sessionId);
             }
             closeChatSidebarMenu();
+        }
+
+        async function renameEditorSession(sessionId, currentTitle) {
+            try {
+                const token = localStorage.getItem('token');
+                if (!token) return;
+                const proposed = prompt('Rename notes session', (currentTitle || '').trim() || 'Untitled');
+                if (proposed === null) return;
+                const newTitle = String(proposed || '').trim();
+                if (!newTitle) return;
+                const r = await fetch(`/api/editor/sessions/${encodeURIComponent(sessionId)}/rename`, {
+                    method: 'PATCH',
+                    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ title: newTitle })
+                });
+                if (!r.ok) return;
+                await loadConversationsList();
+            } catch (e) {
+                console.warn('Rename session failed:', e);
+            }
+        }
+
+        async function deleteEditorSession(sid, currentTitle) {
+            try {
+                const token = localStorage.getItem('token');
+                if (!token) return;
+                const name = (currentTitle || '').trim() || 'this session';
+                const ok = confirm(`Delete "${name}"?\n\nThis will remove the notes session from your sidebar.`);
+                if (!ok) return;
+                const r = await fetch(`/api/editor/sessions/${encodeURIComponent(sid)}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (!r.ok) return;
+
+                // If the user deleted the currently loaded session, reset to a fresh state.
+                try {
+                    if (sid && (typeof sessionId !== 'undefined') && sid === sessionId) {
+                        localStorage.removeItem('currentSessionId');
+                        sessionId = null;
+                        startNewChat();
+                    }
+                } catch (e) { /* ignore */ }
+
+                await loadConversationsList();
+            } catch (e) {
+                console.warn('Delete session failed:', e);
+            }
         }
 
         async function renameConversation(conversationId, currentTitle) {
