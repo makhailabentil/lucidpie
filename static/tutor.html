@@ -2615,9 +2615,16 @@
             // Add files to UI + queue, but process sequentially so the first upload establishes sessionId
             const newFiles = [];
             files.forEach(file => {
-                const exists = uploadedFiles.find(f => f.name === file.name && f.size === file.size);
+                const exists = uploadedFiles.find(f => (f && f.name) === file.name);
                 if (exists) {
                     console.log('File already exists:', file.name);
+                    // If the existing entry has unknown size (0) and we now have a real size, update it.
+                    try {
+                        if (exists && typeof exists.size === 'number' && exists.size === 0 && typeof file.size === 'number' && file.size > 0) {
+                            exists.size = file.size;
+                            updateDocumentsList();
+                        }
+                    } catch (e) { /* ignore */ }
                     return;
                 }
                 console.log('Adding file:', file.name, file.size);
@@ -3850,7 +3857,17 @@
                 const hint = document.getElementById('chatDropHint');
                 messagesEl.innerHTML = '';
                 if (viewer) messagesEl.appendChild(viewer);
-                if (hint) messagesEl.appendChild(hint);
+                if (fullReset) {
+                    if (hint) messagesEl.appendChild(hint);
+                } else {
+                    // When docs exist, the drop-hint is hidden; show a friendly empty state instead of a blank panel.
+                    const msg = document.createElement('div');
+                    msg.className = 'chat-drop-hint';
+                    msg.style.pointerEvents = 'none';
+                    msg.style.display = 'flex';
+                    msg.innerHTML = 'No chat history for this session yet.<br><span style="font-size: 0.8rem; color: #999;">Send a message below to start.</span>';
+                    messagesEl.appendChild(msg);
+                }
                 messagesEl.classList.add('empty');
             }
 
@@ -5291,16 +5308,18 @@
                                 return base ? { name: base, size: 0 } : null;
                             })
                             .filter(Boolean);
+                        // Dedupe by filename, preferring non-zero size (metadata).
                         const merged = [...metaItems, ...fileItems];
-                        const uniq = [];
-                        const seen = new Set();
+                        const byName = new Map();
                         merged.forEach(it => {
-                            const key = `${it.name}|${it.size || 0}`;
-                            if (seen.has(key)) return;
-                            seen.add(key);
-                            uniq.push(it);
+                            if (!it || !it.name) return;
+                            const key = String(it.name).toLowerCase();
+                            const prev = byName.get(key);
+                            if (!prev || Number(it.size || 0) > Number(prev.size || 0)) {
+                                byName.set(key, { name: it.name, size: Number(it.size || 0) });
+                            }
                         });
-                        uploadedFiles = uniq;
+                        uploadedFiles = Array.from(byName.values());
                         updateDocumentsList();
                     } catch (e) {
                         console.warn('Restore documents list failed:', e);
@@ -5308,21 +5327,28 @@
                     // Load conversation (chat history) linked to this session, if any
                     if (!skipConversationLoad) {
                         try {
-                            const r = await fetch('/api/editor/conversations', { headers: { 'Authorization': `Bearer ${token}` } });
-                            if (r.ok) {
-                                const listData = await r.json();
-                                const convs = listData.conversations || [];
-                                const linked = convs.find(c => c.session_id === loadedSessionId);
-                                if (linked) {
-                                    await selectConversation(linked.id, { skipSessionLoad: true });
+                            // Prefer an explicit conversation id saved on the session (more reliable than scanning a limited list).
+                            if (data.conversation_id) {
+                                await selectConversation(data.conversation_id, { skipSessionLoad: true });
+                            } else {
+                                const r = await fetch(`/api/editor/conversations/by-session/${encodeURIComponent(loadedSessionId)}`, {
+                                    headers: { 'Authorization': `Bearer ${token}` }
+                                });
+                                if (r.ok) {
+                                    const conv = await r.json();
+                                    if (conv && conv.id) {
+                                        await selectConversation(conv.id, { skipSessionLoad: true });
+                                    } else {
+                                        startNewChat({ fullReset: false });
+                                    }
                                 } else {
-                                    // No existing chat for this session: reset chat UI only (keep loaded notes/files/session)
                                     startNewChat({ fullReset: false });
-                                    loadConversationsList();
                                 }
+                                loadConversationsList();
                             }
                         } catch (e) {
                             console.warn('Load conversation for session failed:', e);
+                            startNewChat({ fullReset: false });
                             loadConversationsList();
                         }
                     }

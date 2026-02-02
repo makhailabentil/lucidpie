@@ -477,6 +477,18 @@ def get_conversation(user_id: str, conversation_id: str) -> Optional[Dict]:
     return None
 
 
+def get_conversation_by_session_id(user_id: str, session_id: str) -> Optional[Dict]:
+    """Get the most recently updated conversation linked to a session_id."""
+    if not session_id:
+        return None
+    data = load_conversations()
+    matches = [c for c in (data.get(str(user_id), []) or []) if c.get("session_id") == session_id]
+    if not matches:
+        return None
+    matches.sort(key=lambda c: c.get("updated_at", c.get("created_at", "")), reverse=True)
+    return dict(matches[0])
+
+
 def create_conversation(user_id: str, title: str = "New chat", session_id: Optional[str] = None) -> Dict:
     """Create a new conversation."""
     cid = str(uuid4())

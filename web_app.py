@@ -63,6 +63,7 @@ has_feature_access = auth.has_feature_access
 from lucidpie.database import (
     create_generation, get_user_generations, get_generation_by_session_id, update_generation,
     get_conversations as db_get_conversations, get_conversation as db_get_conversation,
+    get_conversation_by_session_id as db_get_conversation_by_session_id,
     create_conversation as db_create_conversation, update_conversation as db_update_conversation,
     delete_conversation as db_delete_conversation,
     acquire_stream_lock, release_stream_lock,
@@ -5579,6 +5580,21 @@ async def get_conversation_route(conversation_id: str, authorization: Optional[s
     return JSONResponse(conv)
 
 
+@app.get("/api/editor/conversations/by-session/{session_id}")
+async def get_conversation_by_session_route(session_id: str, authorization: Optional[str] = Header(None)):
+    """Get the most recent conversation linked to a session_id (if any)."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    payload = verify_token(authorization.replace("Bearer ", ""))
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    user_id = payload["user_id"]
+    conv = db_get_conversation_by_session_id(str(user_id), session_id)
+    if not conv:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return JSONResponse(conv)
+
+
 @app.post("/api/editor/conversations")
 async def create_conversation_route(request: Request, authorization: Optional[str] = Header(None)):
     """Create a new conversation."""
@@ -5881,6 +5897,11 @@ async def save_editor_content(
         if conversation_id:
             try:
                 db_update_conversation(str(user_id), str(conversation_id), {"session_id": session_id})
+            except Exception:
+                pass
+            # Also store the conversation id on the session for reliable restore.
+            try:
+                update_generation(user_id, session_id, {"conversation_id": str(conversation_id)})
             except Exception:
                 pass
 
@@ -6189,6 +6210,7 @@ async def load_editor_session(
             "files": generation.get("files") or [],
             "file_metadata": generation.get("file_metadata") or [],
             "processed_files": generation.get("processed_files") or [],
+            "conversation_id": generation.get("conversation_id"),
         })
         
     except HTTPException:
