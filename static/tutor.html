@@ -624,7 +624,8 @@
             align-items: center;
             gap: 0.35rem;
             flex-shrink: 0;
-            opacity: 0;
+            /* Always show rename/delete in the chat menu */
+            opacity: 1;
             transition: opacity 0.15s ease;
         }
         .conversation-item:hover .conversation-item-actions,
