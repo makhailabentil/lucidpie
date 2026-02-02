@@ -5523,6 +5523,17 @@ RULES:
         # Notetaking: legacy behavior—expose full response as content for appending if frontend wants
         notes_content = notes_append if notes_append is not None else (ai_response if mode != "tutor" else None)
         update_notes = notes_append is not None or (mode == "notetaking" and any(k in message.lower() for k in ["update", "add", "include", "insert", "modify", "change"]))
+
+        # Canonicalize any markdown that will be appended into the notes doc (tables, math delimiters, etc.).
+        # This prevents malformed LLM tables from producing the wrong header row in the live preview.
+        try:
+            if isinstance(notes_append, str) and notes_append.strip():
+                notes_append = canonicalize_generated_markdown(notes_append)
+            if isinstance(notes_content, str) and notes_content.strip():
+                notes_content = canonicalize_generated_markdown(notes_content)
+        except Exception:
+            # Never fail the chat request due to formatting cleanup.
+            pass
         
         return JSONResponse({
             "response": chat_response,

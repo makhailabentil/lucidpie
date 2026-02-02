@@ -106,6 +106,37 @@ class TestMarkdownFinalizerTables(unittest.TestCase):
         # Placeholder header should not survive as em-dashes
         self.assertNotIn("| — | — | — | — |", out)
 
+    def test_promotes_second_row_header_when_first_row_looks_like_data(self):
+        # Production failure: model emitted a data row first, then the real header row,
+        # but omitted the delimiter row. The finalizer should promote the header-looking row.
+        md = "\n".join(
+            [
+                "| government | -4.902392 | 239 | 2 |",
+                "| Word | Odds-Ratio | Frequency in Republican Speech | Frequency in Democratic Speech |",
+                "| capandtax | -4.984774 | 477 | 0 |",
+            ]
+        )
+        out = canonicalize_generated_markdown(md)
+        self.assertIn("| Word | Odds-Ratio | Frequency in Republican Speech | Frequency in Democratic Speech |", out)
+        self.assertIn("| --- | --- | --- | --- |", out)
+        # The first line should be treated as a body row (not the header).
+        self.assertIn("| government | -4.902392 | 239 | 2 |", out)
+
+    def test_promotes_header_for_gfm_tables_without_outer_pipes(self):
+        # Production failure: model emitted a GFM table without leading/trailing pipes, and put a data row first.
+        md = "\n".join(
+            [
+                "government | -4.90 | 239 | 2",
+                "---|---|---|---",
+                "Word | Odds-Ratio | Frequency in Republican Speech | Frequency in Democratic Speech",
+                "capandtax | -4.98 | 477 | 0",
+            ]
+        )
+        out = canonicalize_generated_markdown(md)
+        self.assertIn("| Word | Odds-Ratio | Frequency in Republican Speech | Frequency in Democratic Speech |", out)
+        self.assertIn("| --- | --- | --- | --- |", out)
+        self.assertIn("| government | -4.90 | 239 | 2 |", out)
+
     def test_user_examples_3_top_words_table_multiline(self):
         md = (
             "| Top Republican Words | Score | Top Democrat Words | Scores | "

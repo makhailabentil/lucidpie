@@ -285,6 +285,62 @@ def _is_table_delimiter_row(cells) -> bool:
     return all(_TABLE_DELIM_CELL_RE.match(c) for c in nonempty)
 
 
+_NUMERIC_LIKE_CELL_RE = re.compile(
+    r"""^[+\-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][+\-]?\d+)?%?$"""
+)
+
+
+def _strip_md_cell(s: str) -> str:
+    # Conservative: used only for heuristics when selecting a header row.
+    return (s or "").replace("**", "").replace("*", "").replace("`", "").strip()
+
+
+def _count_numeric_like_cells(row) -> int:
+    if not row:
+        return 0
+    n = 0
+    for c in row:
+        t = _strip_md_cell(str(c or ""))
+        if not t:
+            continue
+        t = t.replace(" ", "")
+        if _NUMERIC_LIKE_CELL_RE.fullmatch(t):
+            n += 1
+    return n
+
+
+def _count_letter_cells(row) -> int:
+    if not row:
+        return 0
+    n = 0
+    for c in row:
+        t = _strip_md_cell(str(c or ""))
+        if t and re.search(r"[A-Za-z]", t):
+            n += 1
+    return n
+
+
+def _looks_like_data_row(row) -> bool:
+    nonempty = [(c or "").strip() for c in (row or []) if (c or "").strip()]
+    if not nonempty:
+        return False
+    num = _count_numeric_like_cells(nonempty)
+    letters = _count_letter_cells(nonempty)
+    # Data rows often have many numeric cells (odds ratios, counts, etc.)
+    return num >= max(2, (len(nonempty) + 1) // 2) and letters <= max(1, len(nonempty) - num)
+
+
+def _looks_like_header_row(row) -> bool:
+    nonempty = [(c or "").strip() for c in (row or []) if (c or "").strip()]
+    if not nonempty:
+        return False
+    num = _count_numeric_like_cells(nonempty)
+    letters = _count_letter_cells(nonempty)
+    # Headers usually contain mostly words/phrases and few numeric-only cells.
+    return letters >= 2 and num <= 1
+
+
+
 def _rebuild_table(rows, header_idx: int, delim_idx: int):
     """
     Rebuild a GFM table with:
@@ -491,17 +547,48 @@ def canonicalize_generated_markdown(md: str) -> str:
             line = _tighten_single_dollar_math_spacing(line)
 
             # Table blocks (including lines with a prefix before the first pipe, e.g. "AND: | a | b |")
+            # Support both:
+            # - Leading-pipe rows: "| a | b |"
+            # - GFM rows without outer pipes: "a | b"
             if "|" in line and line.count("|") >= 2:
 
                 def table_part(l: str):
                     if "|" not in l:
                         return None, None
-                    idx = l.find("|")
-                    prefix = l[:idx].rstrip()
-                    part = l[idx:]
-                    if part.strip().startswith("|") and part.count("|") >= 2:
-                        return prefix, part
-                    return None, None
+                    s = (l or "").rstrip("\n")
+                    t = s.strip()
+                    if not t:
+                        return None, None
+
+                    idx = s.find("|")
+
+                    # Case 1: already starts with a pipe (may still have a label prefix like "AND: | ... |").
+                    if t.startswith("|"):
+                        prefix = s[:idx].rstrip()
+                        part = s[idx:]
+                        if part.strip().startswith("|") and part.count("|") >= 2:
+                            return prefix, part
+                        return None, None
+
+                    # Case 2: GFM style without outer pipes: "a | b | c"
+                    if s.count("|") < 2:
+                        return None, None
+                    left = s[:idx].rstrip()
+                    right = s[idx + 1 :]
+                    # Treat a leading "LABEL:" as a real prefix; otherwise left is the first cell.
+                    if left.endswith(":"):
+                        norm = "|" + right
+                        norm = norm.strip()
+                        if not norm.startswith("|"):
+                            norm = "|" + norm
+                        if not norm.endswith("|"):
+                            norm = norm + "|"
+                        return left, norm
+
+                    norm = "| " + left.strip() + " | " + right.strip()
+                    if not norm.strip().endswith("|"):
+                        norm = norm.rstrip() + " |"
+                    return "", norm
 
                 prefix0, part0 = table_part(line)
                 if part0 is not None:
@@ -569,12 +656,28 @@ def canonicalize_generated_markdown(md: str) -> str:
                                     cand_has_letters = any(re.search(r"[A-Za-z]", c or "") for c in cand_nonempty)
                                     if cand_nonempty and cand_has_letters and not _is_table_delimiter_row(candidate):
                                         header_idx = after_delim_idx
+                                # Another common LLM bug: it outputs a data row first, then the *real* header row,
+                                # but still includes a delimiter row. If the "header" looks like data and the first
+                                # row after the delimiter looks like labels, promote that row as the header.
+                                if (not hdr_is_placeholder) and after_delim_idx < len(parsed_rows):
+                                    candidate = parsed_rows[after_delim_idx]
+                                    if (candidate is not None) and (not _is_table_delimiter_row(candidate)):
+                                        if _looks_like_data_row(hdr) and _looks_like_header_row(candidate):
+                                            header_idx = after_delim_idx
                             except Exception:
                                 pass
                             rebuilt = _rebuild_table(parsed_rows, header_idx=header_idx, delim_idx=best_delim)
                             out_lines.extend(rebuilt)
                         else:
-                            rebuilt = _rebuild_table(parsed_rows, header_idx=0, delim_idx=-1)
+                            # If there's no delimiter row, assume the first row is the header… unless it clearly
+                            # looks like a data row and the next row looks like column labels.
+                            header_idx = 0
+                            try:
+                                if len(parsed_rows) >= 2 and _looks_like_data_row(parsed_rows[0]) and _looks_like_header_row(parsed_rows[1]):
+                                    header_idx = 1
+                            except Exception:
+                                header_idx = 0
+                            rebuilt = _rebuild_table(parsed_rows, header_idx=header_idx, delim_idx=-1)
                             out_lines.extend(rebuilt)
                     else:
                         # Not enough rows to be a real table; emit original parts
