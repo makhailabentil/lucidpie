@@ -543,7 +543,8 @@
             background: #fafafa;
         }
         .conversation-list-section.empty {
-            display: none;
+            /* Keep the section visible so we can show an empty/error message */
+            display: block;
         }
         .conversation-list-label {
             padding: 0.5rem 1rem 0.25rem;
@@ -558,6 +559,16 @@
             max-height: 200px;
             overflow-y: auto;
             padding: 0.25rem 1rem 0.5rem;
+        }
+
+        .conversation-empty {
+            padding: 0.6rem 0.5rem 0.8rem;
+            font-size: 0.82rem;
+            color: #666;
+            font-family: 'Lato', sans-serif;
+        }
+        .conversation-empty.error {
+            color: #b91c1c;
         }
         .conversation-item {
             padding: 0.5rem 0.5rem;
@@ -3579,40 +3590,62 @@
                     const dB = b.date ? new Date(b.date).getTime() : 0;
                     return dB - dA;
                 });
-                listEl.innerHTML = combined.map(item => {
-                    const shortDate = item.date ? new Date(item.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: item.date.length > 10 ? 'numeric' : undefined }) : '';
-                    const active = item.type === 'conversation' && item.id === currentConversationId ? ' active' : '';
-                    const dataAttrs = item.type === 'conversation'
-                        ? `data-type="conversation" data-id="${escapeAttr(item.id)}" data-title="${escapeAttr(item.raw_title || item.title || '')}"`
-                        : `data-type="generation" data-session-id="${escapeHtml(item.session_id)}"`;
-                    if (item.type === 'conversation') {
+                const hasAny = combined.length > 0;
+                if (!hasAny) {
+                    // Show something instead of hiding the whole section (helps when API fails or no chats exist yet).
+                    const reason = (!convRes.ok && !genRes.ok)
+                        ? `Could not load chats (HTTP ${convRes.status}/${genRes.status}).`
+                        : (!convRes.ok)
+                            ? `Could not load chats (HTTP ${convRes.status}).`
+                            : (!genRes.ok)
+                                ? `Could not load sessions (HTTP ${genRes.status}).`
+                                : 'No previous chats yet.';
+                    const cls = (convRes.ok && genRes.ok) ? 'conversation-empty' : 'conversation-empty error';
+                    listEl.innerHTML = `<div class="${cls}">${escapeHtml(reason)}</div>`;
+                } else {
+                    listEl.innerHTML = combined.map(item => {
+                        const dateStr = (item.date == null) ? '' : String(item.date);
+                        const shortDate = dateStr ? new Date(dateStr).toLocaleDateString(undefined, {
+                            month: 'short',
+                            day: 'numeric',
+                            year: dateStr.length > 10 ? 'numeric' : undefined
+                        }) : '';
+                        const active = item.type === 'conversation' && item.id === currentConversationId ? ' active' : '';
+                        const dataAttrs = item.type === 'conversation'
+                            ? `data-type="conversation" data-id="${escapeAttr(item.id)}" data-title="${escapeAttr(item.raw_title || item.title || '')}"`
+                            : `data-type="generation" data-session-id="${escapeAttr(item.session_id || '')}"`;
+                        if (item.type === 'conversation') {
+                            return `
+                                <div class="conversation-item${active}" ${dataAttrs}>
+                                    <div class="conversation-item-main">
+                                        <span class="conversation-item-title">${escapeHtml(item.title)}</span>
+                                        <div class="conversation-item-date">${escapeHtml(shortDate)}</div>
+                                    </div>
+                                    <div class="conversation-item-actions" aria-label="Chat actions">
+                                        <button type="button" class="conversation-action-btn" data-action="rename" title="Rename chat">Rename</button>
+                                        <button type="button" class="conversation-action-btn danger" data-action="delete" title="Delete chat">Delete</button>
+                                    </div>
+                                </div>
+                            `.trim();
+                        }
                         return `
                             <div class="conversation-item${active}" ${dataAttrs}>
                                 <div class="conversation-item-main">
                                     <span class="conversation-item-title">${escapeHtml(item.title)}</span>
                                     <div class="conversation-item-date">${escapeHtml(shortDate)}</div>
                                 </div>
-                                <div class="conversation-item-actions" aria-label="Chat actions">
-                                    <button type="button" class="conversation-action-btn" data-action="rename" title="Rename chat">Rename</button>
-                                    <button type="button" class="conversation-action-btn danger" data-action="delete" title="Delete chat">Delete</button>
-                                </div>
                             </div>
                         `.trim();
-                    }
-                    return `
-                        <div class="conversation-item${active}" ${dataAttrs}>
-                            <div class="conversation-item-main">
-                                <span class="conversation-item-title">${escapeHtml(item.title)}</span>
-                                <div class="conversation-item-date">${escapeHtml(shortDate)}</div>
-                            </div>
-                        </div>
-                    `.trim();
-                }).join('');
-                if (sectionEl) sectionEl.classList.toggle('empty', combined.length === 0);
+                    }).join('');
+                }
+                if (sectionEl) sectionEl.classList.toggle('empty', !hasAny);
                 listEl.removeEventListener('click', handleConversationListClick);
                 listEl.addEventListener('click', handleConversationListClick);
             } catch (e) {
                 console.warn('Load conversations list failed:', e);
+                try {
+                    listEl.innerHTML = `<div class="conversation-empty error">Failed to load previous chats. Please refresh.</div>`;
+                } catch (err) { /* ignore */ }
                 if (sectionEl) sectionEl.classList.add('empty');
             }
         }
