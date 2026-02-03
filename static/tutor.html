@@ -1905,6 +1905,9 @@
         // Current conversation id (null = new chat, not yet saved)
         let currentConversationId = null;
 
+        // Drop hint content (logo + text) so we can restore it when chat is empty / new chat
+        const DROP_HINT_HTML = '<img src="/static/lucidpie (4).png" alt="LucidPie" class="drop-hint-image">Drop files here or click + to upload<br><span style="font-size: 0.8rem; color: #999;">PDF, DOCX, PPTX, Images, Text</span>';
+
         // ---------------------------
         // Continuity (refresh restore)
         // ---------------------------
@@ -3478,7 +3481,7 @@
                 }
                 await saveConversationMessages();
                 if (conversationHistory.length === 2) {
-                    generateAndSetConversationTitle(conversationHistory[0].content, conversationHistory[1].content);
+                    await generateAndSetConversationTitle(conversationHistory[0].content, conversationHistory[1].content);
                 }
                 // Tutor: append only notes_append to live editor (correlated output). Notetaking: append full response or content.
                 if (data.notes_append) {
@@ -3896,17 +3899,22 @@
             currentConversationId = null;
             conversationHistory = [];
 
-            // Reset chat UI (messages area shows the initial drop hint)
+            // Reset chat UI (messages area shows the initial drop hint with logo)
             const messagesEl = document.getElementById('chatMessages');
             if (messagesEl) {
                 const viewer = document.getElementById('documentViewer');
-                const hint = document.getElementById('chatDropHint');
+                let hint = document.getElementById('chatDropHint');
                 messagesEl.innerHTML = '';
                 if (viewer) messagesEl.appendChild(viewer);
                 if (fullReset) {
-                    if (hint) messagesEl.appendChild(hint);
-                    // Ensure the drop hint is visible for a brand-new chat.
-                    try { messagesEl.classList.remove('has-documents'); } catch (e) { /* ignore */ }
+                    if (!hint) {
+                        hint = document.createElement('div');
+                        hint.id = 'chatDropHint';
+                        hint.className = 'chat-drop-hint';
+                        hint.innerHTML = DROP_HINT_HTML;
+                    }
+                    messagesEl.appendChild(hint);
+                    messagesEl.classList.remove('has-documents');
                 } else {
                     // When docs exist, the drop-hint is hidden; show a friendly empty state instead of a blank panel.
                     const msg = document.createElement('div');
@@ -3935,10 +3943,13 @@
                 sessionId = null;
                 localStorage.removeItem('currentSessionId');
 
-                // Clear editor content (fresh live preview)
+                // Clear editor content (fresh live preview, untitled document)
                 markdownContent = '';
                 const titleEl = document.getElementById('editorTitle');
-                if (titleEl) titleEl.value = '';
+                if (titleEl) {
+                    titleEl.value = '';
+                    titleEl.placeholder = 'Untitled Document';
+                }
                 updateMarkdownPreview();
 
                 // Hide autosave label until something is saved/generated
@@ -3971,18 +3982,24 @@
                 const messagesEl = document.getElementById('chatMessages');
                 if (!messagesEl) return;
                 const viewer = document.getElementById('documentViewer');
-                const hint = document.getElementById('chatDropHint');
+                let hint = document.getElementById('chatDropHint');
                 messagesEl.innerHTML = '';
                 if (viewer) messagesEl.appendChild(viewer);
                 conversationHistory.forEach(msg => {
                     const sender = msg.role === 'user' ? 'User' : 'AI';
                     addChatMessage(sender, msg.content || '');
                 });
-                // Only include the drop hint when chat is actually empty.
+                // When chat is empty, show drop hint with logo and upload text.
                 if (conversationHistory.length > 0) {
                     messagesEl.classList.remove('empty');
                 } else {
-                    if (hint) messagesEl.appendChild(hint);
+                    if (!hint) {
+                        hint = document.createElement('div');
+                        hint.id = 'chatDropHint';
+                        hint.className = 'chat-drop-hint';
+                        hint.innerHTML = DROP_HINT_HTML;
+                    }
+                    messagesEl.appendChild(hint);
                     messagesEl.classList.add('empty');
                 }
                 updateChatEmptyState();
@@ -4030,6 +4047,11 @@
             }
         }
         
+        function isDefaultConversationTitle(title) {
+            const t = (title || '').trim().toLowerCase();
+            return !t || t === 'new chat' || t === 'study help' || t === 'chat' || t === 'conversation';
+        }
+
         async function generateAndSetConversationTitle(firstUserMessage, firstAssistantMessage) {
             if (!currentConversationId) return;
             const token = localStorage.getItem('token');
@@ -4042,15 +4064,21 @@
                 });
                 if (!r.ok) return;
                 const data = await r.json();
-                const title = data.title || 'New chat';
-                await fetch(`/api/editor/conversations/${currentConversationId}`, {
+                const title = (data.title || '').trim() || 'New chat';
+                if (isDefaultConversationTitle(title)) {
+                    // Don't overwrite with default; backend auto-title may have set a good title.
+                    setTimeout(loadConversationsList, 2000);
+                    return;
+                }
+                const patchRes = await fetch(`/api/editor/conversations/${currentConversationId}`, {
                     method: 'PATCH',
                     headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
                     body: JSON.stringify({ title: title })
                 });
-                loadConversationsList();
+                if (patchRes.ok) loadConversationsList();
             } catch (e) {
                 console.warn('Generate title failed:', e);
+                setTimeout(loadConversationsList, 2000);
             }
         }
         
@@ -4401,6 +4429,11 @@
                         }
                         updateStatus('idle', 'Ready');
                         loadConversationsList();
+                        // Upload flow: conversation may have only assistant message; generate title from notes.
+                        if (currentConversationId && conversationHistory.length <= 1 && (markdownContent || '').trim()) {
+                            const firstChunk = (markdownContent || '').trim().slice(0, 300);
+                            generateAndSetConversationTitle('Uploaded document', firstChunk);
+                        }
                     } else if (data.type === 'error') {
                         console.error('[STREAM ERROR]', data.message);
                         if (data.details && Array.isArray(data.details)) {
