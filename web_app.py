@@ -593,9 +593,8 @@ def _unroll_inline_table(part: str):
 
 def _canonicalize_generated_markdown(md: str) -> str:
     """
-    Deterministic finalization for AI-generated markdown:
-    - Convert standalone bracketed LaTeX lines like `[ ... ]` -> `\\[ ... \\]` (display math)
-    - Repair common malformed GFM tables (mismatched column counts / delimiter rows)
+    Legacy local finalizer (UNUSED). All note generation uses markdown_finalizer.canonicalize_generated_markdown
+    for table/header safety net and math normalization. Kept only for reference; do not use in new code.
     """
     if not md:
         return md
