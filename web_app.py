@@ -443,6 +443,15 @@ MATH_DELIMITER_RULE = (
 )
 MATH_DELIMITER_RULE_SHORT = "Math: Use ONLY single $ as the delimiter: $(formula)$; never use $$. Example: $x^2 + 3x$."
 
+# Same quality/style as initial study notes generation—used when chat adds or expands notes
+NOTES_APPEND_QUALITY_RULES = (
+    "When writing content inside NOTES_APPEND, match the SAME style and quality as the initial study notes: "
+    "use ### and #### headings, bullet and numbered lists, short paragraphs; **bold** for key terms, "
+    "inline code for variables/symbols where helpful; single $ for all math (e.g. $x^2$); "
+    "tables must have ALL cells filled (use N/A or — if missing); no triple-backtick code fences. "
+    "Be comprehensive and educational—same depth and clarity as the rest of the document."
+)
+
 _LATEX_HINT_RE = re.compile(r"(\\[a-zA-Z]+|\\frac|\\log|\\left|\\right|[_^])")
 _TABLE_DELIM_CELL_RE = re.compile(r"^\s*:?-{3,}:?\s*$")
 _INLINE_TABLE_DELIM_ROW_RE = re.compile(r"\|\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|")
@@ -5460,20 +5469,19 @@ async def editor_chat(
             })
         
         if mode == "tutor":
-            # Tutor: conversational, can add to notes via NOTES_APPEND block; full context
+            # Tutor: conversational, can add to notes via NOTES_APPEND; same quality as initial generation
             system_prompt = """You are a patient, expert tutor. The user has a live notes document open and can talk to you continuously. They can ask questions, ask for more detail, or ask you to explain something—and you can update their notes to match the conversation.
 
 RULES:
 - Reply in a friendly, conversational way. Answer their questions directly.
-- When your answer should also appear in their live notes (e.g. a clarification, a new section, a worked example), you MUST wrap that content in this exact format so the app can append it to the document. Only the content inside these tags is added to the document—do not write "Notes to Add:" or similar in the chat.
+- When your answer should also appear in their live notes (e.g. a clarification, a new section, a worked example), you MUST wrap that content in this exact format so the app can append it to the document. Only the content inside these tags is added—do not write "Notes to Add:" or similar in the chat.
   <!-- NOTES_APPEND -->
   (markdown content to add to notes)
   <!-- /NOTES_APPEND -->
 - Use NOTES_APPEND whenever the user asks to add or expand notes (e.g. "add more notes about X", "explain X in the notes"). Put the full note content inside the tags. Keep your reply outside the tags brief (e.g. "I've added that to your notes.").
 - Do not write headings like "Notes to Add:" or "Here are the notes:" in your response—the app adds the content inside NOTES_APPEND automatically.
-- Keep markdown inside NOTES_APPEND clean (headings, lists, math).
-- """ + MATH_DELIMITER_RULE_SHORT
-            system_with_notes = system_prompt + "\n\nCurrent notes (for context, user sees this in the live editor):\n" + (current_notes[:6000] if current_notes else "(No notes yet.)")
+- """ + NOTES_APPEND_QUALITY_RULES + "\n- " + MATH_DELIMITER_RULE_SHORT
+            system_with_notes = system_prompt + "\n\nCurrent notes (for context and style—match this quality):\n" + (current_notes[:8000] if current_notes else "(No notes yet.)")
             messages = [{"role": "system", "content": system_with_notes}]
             # Last 20 turns to stay under context
             for turn in conversation_history[-20:]:
@@ -5482,28 +5490,28 @@ RULES:
                 if r in ("user", "assistant") and c:
                     messages.append({"role": r, "content": c})
             messages.append({"role": "user", "content": message})
-            max_tokens = 1500
-            temperature = 0.6
+            max_tokens = 3000
+            temperature = 0.35
         else:
-            # Notetaking: same NOTES_APPEND convention so we append only the note content, not preamble
-            system_prompt = """You are a helpful AI assistant for a note-taking application. Users can ask questions about their documents or request updates to their notes. Be concise and focus on educational content.
+            # Notetaking: same NOTES_APPEND + same quality as initial study notes
+            system_prompt = """You are a helpful AI assistant for a note-taking application. Users can ask questions about their documents or request updates to their notes. When adding to notes, match the style and depth of the existing document.
 
-When the user asks to add or update notes (e.g. "add more about X", "include an explanation of Y"), put the exact markdown to append inside this block. Only the content inside these tags is added to the document—do not write "Notes to Add:" or similar.
+When the user asks to add or update notes (e.g. "add more about X", "include an explanation of Y"), put the exact markdown to append inside this block. Only the content inside these tags is added—do not write "Notes to Add:" or similar.
   <!-- NOTES_APPEND -->
   (markdown content to add to notes)
   <!-- /NOTES_APPEND -->
 You may include a short message before or after the block (e.g. "I've added that below."). Do not write "Notes to Add:" or "Here are the notes:" as plain text.
-""" + MATH_DELIMITER_RULE_SHORT
-            context = (current_notes[:2000] if current_notes else "No existing notes yet.")
+""" + NOTES_APPEND_QUALITY_RULES + "\n" + MATH_DELIMITER_RULE_SHORT
+            context = (current_notes[:8000] if current_notes else "No existing notes yet.")
             messages = [{"role": "system", "content": system_prompt}]
             for turn in conversation_history[-6:]:
                 r = turn.get("role")
                 c = (turn.get("content") or "").strip()
                 if r in ("user", "assistant") and c:
                     messages.append({"role": r, "content": c})
-            messages.append({"role": "user", "content": f"Current notes context:\n{context}\n\nUser message: {message}\n\nRespond helpfully. If they ask to update or add to notes, put the new content inside <!-- NOTES_APPEND -->...<!-- /NOTES_APPEND --> so it is added to the document."})
-            max_tokens = 1000
-            temperature = 0.7
+            messages.append({"role": "user", "content": f"Current notes (match this style and depth):\n{context}\n\nUser message: {message}\n\nIf they ask to update or add to notes, put the new content inside <!-- NOTES_APPEND -->...<!-- /NOTES_APPEND --> so it is added to the document. Be as comprehensive as the existing notes."})
+            max_tokens = 2500
+            temperature = 0.35
         
         response = processor.client.chat.completions.create(
             model=processor.model,
