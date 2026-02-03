@@ -122,6 +122,50 @@ class TestMarkdownFinalizerTables(unittest.TestCase):
         # The first line should be treated as a body row (not the header).
         self.assertIn("| government | -4.902392 | 239 | 2 |", out)
 
+    def test_picks_header_from_third_row_when_first_two_are_data(self):
+        # Robust: header can be in any row; pick the one that best looks like a header.
+        md = "\n".join(
+            [
+                "| spending | -66.26 | republican | 56.63 |",
+                "| government | -4.902 | 392 | N/A |",
+                "| Top Republican Words | Score | Top Democrat Words | Scores |",
+                "| --- | --- | --- | --- |",
+                "| obamacare | -59.90 | wealthiest | 40.78 |",
+                "| government | -47.92 | rhode | 39.43 |",
+            ]
+        )
+        out = canonicalize_generated_markdown(md)
+        self.assertIn("| Top Republican Words | Score | Top Democrat Words | Scores |", out)
+        self.assertIn("| --- | --- | --- | --- |", out)
+        # First two rows should be body rows, not header
+        self.assertIn("| spending | -66.26 | republican | 56.63 |", out)
+        self.assertIn("| government | -4.902 | 392 | N/A |", out)
+        idx_header = out.find("| Top Republican Words | Score | Top Democrat Words | Scores |")
+        idx_delim = out.find("| --- | --- | --- | --- |")
+        self.assertGreater(idx_header, -1)
+        self.assertLess(idx_header, idx_delim, "header row should come before delimiter row")
+
+    def test_delimiter_first_uses_row_after_as_header(self):
+        # Safety net: model sometimes outputs delimiter row first, then header, then data.
+        # We must use the row after the delimiter as header, never the delimiter itself.
+        md = "\n".join(
+            [
+                "| --- | --- | --- | --- |",
+                "| Word | Odds-Ratio | Freq R | Freq D |",
+                "| government | -4.902 | 392 | N/A |",
+                "| cap and tax | -4.984 | 774 | N/A |",
+            ]
+        )
+        out = canonicalize_generated_markdown(md)
+        self.assertIn("| Word | Odds-Ratio | Freq R | Freq D |", out)
+        self.assertIn("| --- | --- | --- | --- |", out)
+        self.assertIn("| government | -4.902 | 392 | N/A |", out)
+        # Header row (column names) must appear before the delimiter row in the table
+        idx_header = out.find("| Word | Odds-Ratio | Freq R | Freq D |")
+        idx_delim = out.find("| --- | --- | --- | --- |")
+        self.assertGreater(idx_header, -1)
+        self.assertLess(idx_header, idx_delim, "header row should come before delimiter row")
+
     def test_promotes_header_for_gfm_tables_without_outer_pipes(self):
         # Production failure: model emitted a GFM table without leading/trailing pipes, and put a data row first.
         md = "\n".join(

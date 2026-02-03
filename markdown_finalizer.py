@@ -340,6 +340,48 @@ def _looks_like_header_row(row) -> bool:
     return letters >= 2 and num <= 1
 
 
+def _is_placeholder_row(r) -> bool:
+    """Row that is empty or only dashes/em-dashes (bogus placeholder from LLMs)."""
+    if not r:
+        return True
+    nonempty = [(c or "").strip() for c in r if (c or "").strip()]
+    if not nonempty:
+        return True
+    return all(re.fullmatch(r"[—–-]+", c) is not None for c in nonempty)
+
+
+def _header_likeness_score(row) -> tuple:
+    """
+    Score how much a row looks like a table header (higher = more header-like).
+    Used to pick the best header row among many when the model puts headers in any row.
+    """
+    if not row:
+        return (False, True, 0, 0)  # (looks_header, not_data, letters, -nums)
+    looks_header = _looks_like_header_row(row)
+    looks_data = _looks_like_data_row(row)
+    letters = _count_letter_cells(row)
+    nums = _count_numeric_like_cells(row)
+    # Prefer: header-like, not data-like, more letters, fewer numerics.
+    return (looks_header, not looks_data, letters, -nums)
+
+
+def _pick_best_header_row(parsed_rows, delim_idx: int) -> int:
+    """
+    Pick the row index that best looks like the table header, from any row.
+    Never picks the delimiter row. Excludes placeholder (dash-only) rows.
+    """
+    candidates = []
+    for i, r in enumerate(parsed_rows):
+        if _is_table_delimiter_row(r):
+            continue
+        if _is_placeholder_row(r):
+            continue
+        candidates.append(i)
+    if not candidates:
+        return 0
+    # Best = highest header-likeness score; tie-break by earlier index.
+    return max(candidates, key=lambda i: (_header_likeness_score(parsed_rows[i]), -i))
+
 
 def _rebuild_table(rows, header_idx: int, delim_idx: int):
     """
@@ -349,16 +391,6 @@ def _rebuild_table(rows, header_idx: int, delim_idx: int):
     - consistent column counts (pad with '—')
     """
     header = rows[header_idx] if 0 <= header_idx < len(rows) else []
-    def is_placeholder_row(r) -> bool:
-        if not r:
-            return True
-        nonempty = [(c or "").strip() for c in r if (c or "").strip()]
-        if not nonempty:
-            return True
-        # Rows that are only dashes/em-dashes are often bogus placeholder headers from LLMs.
-        # Example: "| — | — | — |" preceding the real header.
-        return all(re.fullmatch(r"[—–-]+", c) is not None for c in nonempty)
-
     body_rows = []
     for i, r in enumerate(rows):
         if i == header_idx:
@@ -367,7 +399,7 @@ def _rebuild_table(rows, header_idx: int, delim_idx: int):
             continue
         if _is_table_delimiter_row(r):
             continue
-        if is_placeholder_row(r):
+        if _is_placeholder_row(r):
             continue
         body_rows.append(r)
 
@@ -464,10 +496,13 @@ def _unroll_inline_table(part: str):
 
 def canonicalize_generated_markdown(md: str) -> str:
     """
-    Deterministic finalization for AI-generated markdown:
+    Deterministic finalization for AI-generated markdown (safety net for OpenAI table generation):
     - Normalize math to single-$ delimiters (repairs $$...$$, \\( ... \\), \\[ ... \\], and some stray-$ cases)
     - Repair common malformed GFM tables (mismatched column counts / delimiter rows)
     - Attempt to unroll single-line tables into multi-line GFM tables
+    - Header safety net: scan all table rows and pick the one that best looks like a header (by header-likeness
+      score), so the correct header is used whether it is in row 1, row 2, or any later row; never assumes
+      header is only in the first or second row.
     """
     if not md:
         return md
@@ -638,45 +673,16 @@ def canonicalize_generated_markdown(md: str) -> str:
                         if delim_indices:
                             # Choose delimiter row with max columns (handles "double header" malformed output)
                             best_delim = max(delim_indices, key=lambda k: len(parsed_rows[k]))
-                            header_idx = max(best_delim - 1, 0)
-                            # Special case: some models emit a placeholder header row full of dashes/em-dashes,
-                            # then the delimiter row, then the *real* header. Promote the real header.
-                            try:
-                                hdr = parsed_rows[header_idx] if 0 <= header_idx < len(parsed_rows) else []
-                                hdr_nonempty = [(c or "").strip() for c in (hdr or []) if (c or "").strip()]
-                                # Treat an all-empty header row as placeholder too (models sometimes emit a blank row
-                                # before the delimiter, which we previously normalized into "—" cells).
-                                hdr_is_placeholder = (not hdr_nonempty) or all(
-                                    re.fullmatch(r"[—–-]+", c) is not None for c in hdr_nonempty
-                                )
-                                after_delim_idx = best_delim + 1
-                                if hdr_is_placeholder and after_delim_idx < len(parsed_rows):
-                                    candidate = parsed_rows[after_delim_idx]
-                                    cand_nonempty = [(c or "").strip() for c in (candidate or []) if (c or "").strip()]
-                                    cand_has_letters = any(re.search(r"[A-Za-z]", c or "") for c in cand_nonempty)
-                                    if cand_nonempty and cand_has_letters and not _is_table_delimiter_row(candidate):
-                                        header_idx = after_delim_idx
-                                # Another common LLM bug: it outputs a data row first, then the *real* header row,
-                                # but still includes a delimiter row. If the "header" looks like data and the first
-                                # row after the delimiter looks like labels, promote that row as the header.
-                                if (not hdr_is_placeholder) and after_delim_idx < len(parsed_rows):
-                                    candidate = parsed_rows[after_delim_idx]
-                                    if (candidate is not None) and (not _is_table_delimiter_row(candidate)):
-                                        if _looks_like_data_row(hdr) and _looks_like_header_row(candidate):
-                                            header_idx = after_delim_idx
-                            except Exception:
-                                pass
+                            # Robust: pick the row that best looks like a header from *any* row (not just 1st or 2nd).
+                            header_idx = _pick_best_header_row(parsed_rows, best_delim)
+                            # Final guard: never use delimiter row as header.
+                            if header_idx < len(parsed_rows) and _is_table_delimiter_row(parsed_rows[header_idx]):
+                                header_idx = best_delim + 1 if best_delim + 1 < len(parsed_rows) else max(0, best_delim - 1)
                             rebuilt = _rebuild_table(parsed_rows, header_idx=header_idx, delim_idx=best_delim)
                             out_lines.extend(rebuilt)
                         else:
-                            # If there's no delimiter row, assume the first row is the header… unless it clearly
-                            # looks like a data row and the next row looks like column labels.
-                            header_idx = 0
-                            try:
-                                if len(parsed_rows) >= 2 and _looks_like_data_row(parsed_rows[0]) and _looks_like_header_row(parsed_rows[1]):
-                                    header_idx = 1
-                            except Exception:
-                                header_idx = 0
+                            # No delimiter row: pick the row that best looks like a header from any row.
+                            header_idx = _pick_best_header_row(parsed_rows, delim_idx=-1)
                             rebuilt = _rebuild_table(parsed_rows, header_idx=header_idx, delim_idx=-1)
                             out_lines.extend(rebuilt)
                     else:
