@@ -350,6 +350,17 @@ def _is_placeholder_row(r) -> bool:
     return all(re.fullmatch(r"[—–-]+", c) is not None for c in nonempty)
 
 
+def _looks_like_title_cell(cell) -> bool:
+    """True if cell looks like a table title merged into the header row (e.g. 'Congressional Data Example')."""
+    if not cell:
+        return False
+    c = (cell or "").strip()
+    if len(c) < 5:
+        return False
+    # Title often contains these words; column headers like 'Word', 'Odds-Ratio' do not.
+    return bool(re.search(r"\b(example|table|figure|congressional|data)\b", c, re.IGNORECASE))
+
+
 def _header_likeness_score(row) -> tuple:
     """
     Score how much a row looks like a table header (higher = more header-like).
@@ -402,6 +413,11 @@ def _rebuild_table(rows, header_idx: int, delim_idx: int):
         if _is_placeholder_row(r):
             continue
         body_rows.append(r)
+
+    # If the model merged a title into the first header cell (e.g. "Congressional Data Example| Word | ..."),
+    # strip that column from the header only; body rows already have one column per real header (Word, Odds-Ratio, ...).
+    if len(header) >= 2 and _looks_like_title_cell(header[0]) and _looks_like_header_row(header[1:]):
+        header = header[1:]
 
     # Use header as source of truth for column count so body rows never force extra/misaligned columns.
     max_cols = max(len(header), 1)

@@ -145,6 +145,23 @@ class TestMarkdownFinalizerTables(unittest.TestCase):
         self.assertGreater(idx_header, -1)
         self.assertLess(idx_header, idx_delim, "header row should come before delimiter row")
 
+    def test_strips_title_from_first_header_cell(self):
+        # Model merges title into first header cell: "Congressional Data Example| Word | ..." -> strip so header is Word, Odds-Ratio, ...
+        md = "\n".join(
+            [
+                "Congressional Data Example| Word | Odds-Ratio | Frequency in Republican Speech | Frequency in Democratic Speech |",
+                "|------------------|------------|-------------------------------|-------------------------------|",
+                "| government | -4.902392 | 239 | 2 |",
+                "| capandtax | -4.984774 | 77 | 0 |",
+                "| partialbirth | -4.69971 | 71 | 0 |",
+            ]
+        )
+        out = canonicalize_generated_markdown(md)
+        self.assertIn("| Word | Odds-Ratio | Frequency in Republican Speech | Frequency in Democratic Speech |", out)
+        self.assertIn("| --- | --- | --- | --- |", out)
+        self.assertIn("| government | -4.902392 | 239 | 2 |", out)
+        self.assertNotIn("Congressional Data Example", out)
+
     def test_delimiter_first_uses_row_after_as_header(self):
         # Safety net: model sometimes outputs delimiter row first, then header, then data.
         # We must use the row after the delimiter as header, never the delimiter itself.
