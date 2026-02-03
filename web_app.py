@@ -5465,11 +5465,12 @@ async def editor_chat(
 
 RULES:
 - Reply in a friendly, conversational way. Answer their questions directly.
-- When your answer should also appear in their live notes (e.g. a clarification, a new section, a worked example), wrap that part in this exact format so the app can append it to the document:
+- When your answer should also appear in their live notes (e.g. a clarification, a new section, a worked example), you MUST wrap that content in this exact format so the app can append it to the document. Only the content inside these tags is added to the document—do not write "Notes to Add:" or similar in the chat.
   <!-- NOTES_APPEND -->
   (markdown content to add to notes)
   <!-- /NOTES_APPEND -->
-- Use NOTES_APPEND when you're adding explanations, details, or structure that belongs in the notes. Do not wrap casual chat or "does that help?" in NOTES_APPEND.
+- Use NOTES_APPEND whenever the user asks to add or expand notes (e.g. "add more notes about X", "explain X in the notes"). Put the full note content inside the tags. Keep your reply outside the tags brief (e.g. "I've added that to your notes.").
+- Do not write headings like "Notes to Add:" or "Here are the notes:" in your response—the app adds the content inside NOTES_APPEND automatically.
 - Keep markdown inside NOTES_APPEND clean (headings, lists, math).
 - """ + MATH_DELIMITER_RULE_SHORT
             system_with_notes = system_prompt + "\n\nCurrent notes (for context, user sees this in the live editor):\n" + (current_notes[:6000] if current_notes else "(No notes yet.)")
@@ -5484,8 +5485,14 @@ RULES:
             max_tokens = 1500
             temperature = 0.6
         else:
-            # Notetaking: simpler assistant; optional short history
+            # Notetaking: same NOTES_APPEND convention so we append only the note content, not preamble
             system_prompt = """You are a helpful AI assistant for a note-taking application. Users can ask questions about their documents or request updates to their notes. Be concise and focus on educational content.
+
+When the user asks to add or update notes (e.g. "add more about X", "include an explanation of Y"), put the exact markdown to append inside this block. Only the content inside these tags is added to the document—do not write "Notes to Add:" or similar.
+  <!-- NOTES_APPEND -->
+  (markdown content to add to notes)
+  <!-- /NOTES_APPEND -->
+You may include a short message before or after the block (e.g. "I've added that below."). Do not write "Notes to Add:" or "Here are the notes:" as plain text.
 """ + MATH_DELIMITER_RULE_SHORT
             context = (current_notes[:2000] if current_notes else "No existing notes yet.")
             messages = [{"role": "system", "content": system_prompt}]
@@ -5494,7 +5501,7 @@ RULES:
                 c = (turn.get("content") or "").strip()
                 if r in ("user", "assistant") and c:
                     messages.append({"role": r, "content": c})
-            messages.append({"role": "user", "content": f"Current notes context:\n{context}\n\nUser message: {message}\n\nRespond helpfully. If they ask to update or add to notes, provide the new content in clear markdown."})
+            messages.append({"role": "user", "content": f"Current notes context:\n{context}\n\nUser message: {message}\n\nRespond helpfully. If they ask to update or add to notes, put the new content inside <!-- NOTES_APPEND -->...<!-- /NOTES_APPEND --> so it is added to the document."})
             max_tokens = 1000
             temperature = 0.7
         
@@ -5506,21 +5513,31 @@ RULES:
         )
         ai_response = (response.choices[0].message.content or "").strip()
         
-        # Parse NOTES_APPEND for tutor mode
+        # Parse NOTES_APPEND for both modes so we append only the note content, not "Notes to Add:" etc.
         notes_append = None
         chat_response = ai_response
-        if mode == "tutor":
-            m = re.search(
-                r"<!--\s*NOTES_APPEND\s*-->\s*([\s\S]*?)\s*<!--\s*/NOTES_APPEND\s*-->",
-                ai_response,
-                re.IGNORECASE | re.DOTALL,
-            )
-            if m:
-                notes_append = m.group(1).strip()
-                chat_response = ai_response[: m.start()].strip() + "\n\n" + ai_response[m.end() :].strip()
-                chat_response = chat_response.strip()
+        m = re.search(
+            r"<!--\s*NOTES_APPEND\s*-->\s*([\s\S]*?)\s*<!--\s*/NOTES_APPEND\s*-->",
+            ai_response,
+            re.IGNORECASE | re.DOTALL,
+        )
+        if m:
+            notes_append = m.group(1).strip()
+            chat_response = (ai_response[: m.start()].strip() + "\n\n" + ai_response[m.end() :].strip()).strip()
+            if not chat_response:
+                chat_response = "I've added that to your notes."
+        else:
+            # Fallback: model wrote "Notes to Add:" or similar instead of using tags—strip preamble and use rest as notes
+            add_keywords = ["update", "add", "include", "insert", "modify", "change", "expand", "explain"]
+            if any(k in message.lower() for k in add_keywords):
+                fallback_m = re.search(
+                    r"(?i)(?:notes\s+to\s+add|here(?:'s| are)\s+(?:the\s+)?notes?|add\s+the\s+following|here\s+is\s+what\s+to\s+add)[\s:]*\n+\s*([\s\S]+)",
+                    ai_response,
+                )
+                if fallback_m:
+                    notes_append = fallback_m.group(1).strip()
+                    chat_response = (ai_response[: fallback_m.start()].strip() or "I've added that to your notes.").strip()
         
-        # Notetaking: legacy behavior—expose full response as content for appending if frontend wants
         notes_content = notes_append if notes_append is not None else (ai_response if mode != "tutor" else None)
         update_notes = notes_append is not None or (mode == "notetaking" and any(k in message.lower() for k in ["update", "add", "include", "insert", "modify", "change"]))
 

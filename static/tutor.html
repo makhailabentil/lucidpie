@@ -3487,13 +3487,14 @@
                 if (conversationHistory.length === 2) {
                     await generateAndSetConversationTitle(conversationHistory[0].content, conversationHistory[1].content);
                 }
-                // Tutor: append only notes_append to live editor (correlated output). Notetaking: append full response or content.
+                // Append note content to document: prefer notes_append (content only), else content/response when update_notes.
                 if (data.notes_append) {
-                    updateLastAction('Appending tutor notes to live editor');
+                    updateLastAction('Appending notes to document');
                     appendChatResponseToNotes(data.notes_append, null);
-                } else if (!tutorModeEnabled && data.response) {
+                } else if (data.update_notes && (data.content || data.response)) {
                     updateLastAction('Appending AI response to notes');
-                    appendChatResponseToNotes(data.response, data.content || null);
+                    const raw = data.content || data.response;
+                    appendChatResponseToNotes(stripNotesPreamble(raw), null);
                 }
                 
             } catch (error) {
