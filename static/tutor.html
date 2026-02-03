@@ -4081,6 +4081,28 @@
                 setTimeout(loadConversationsList, 2000);
             }
         }
+
+        async function syncConversationTitleFromDocument() {
+            if (!currentConversationId) return;
+            const titleEl = document.getElementById('editorTitle');
+            if (!titleEl) return;
+            const docTitle = (titleEl.value || '').trim();
+            const isDefaultDocTitle = (t) => {
+                const v = (t || '').trim().toLowerCase();
+                return !v || ['lucidnotes', 'untitled', 'untitled document', 'document', 'notes'].includes(v);
+            };
+            if (!docTitle || isDefaultDocTitle(docTitle)) return;
+            const token = localStorage.getItem('token');
+            if (!token) return;
+            try {
+                const res = await fetch(`/api/editor/conversations/${currentConversationId}`, {
+                    method: 'PATCH',
+                    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ title: docTitle })
+                });
+                if (res.ok) loadConversationsList();
+            } catch (e) { /* ignore */ }
+        }
         
         function showProcessing(show, text = 'Processing document...') {
             const indicator = document.getElementById('processingIndicator');
@@ -4403,6 +4425,7 @@
                             const titleEl = document.getElementById('editorTitle');
                             if (data.title && titleEl && isDefaultDocTitle(titleEl.value)) {
                                 titleEl.value = data.title;
+                                syncConversationTitleFromDocument();
                             }
                             // If the stream completed before backend could attach the auto-title,
                             // fetch it once from the server (best-effort).
@@ -4836,6 +4859,7 @@
                 const titleEl = document.getElementById('editorTitle');
                 if (data.title && titleEl && isDefaultDocTitle(titleEl.value)) {
                     titleEl.value = data.title;
+                    syncConversationTitleFromDocument();
                 }
                 
                 autosaveMarkSaved({ setTime: true });
@@ -5362,6 +5386,7 @@
                     autosaveMarkSaved({ setTime: false });
                     if (data.title) {
                         document.getElementById('editorTitle').value = data.title;
+                        syncConversationTitleFromDocument();
                     }
                     // Set global session so chat and save use this session
                     sessionId = loadedSessionId;
