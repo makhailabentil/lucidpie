@@ -1734,7 +1734,7 @@
                             <button type="button" class="mode-switcher-btn active" id="modeNotetakingBtn" onclick="setAppMode('notetaking')" title="Notes – generate and edit notes">Notes</button>
                             <button type="button" class="mode-switcher-btn" id="modeTutorBtn" onclick="setAppMode('tutor')" title="Tutor – AI speaks as it writes, chat and mic">Tutor</button>
                         </div>
-                    </div>
+                        </div>
                     <div class="chat-sidebar-menu" id="chatSidebarMenu" aria-hidden="true" inert>
                         <div class="chat-menu-new-chat-wrap">
                             <button type="button" class="btn-new-chat-in-menu" onclick="startNewChat(); closeChatSidebarMenu();" title="Start a new conversation">+ New Chat</button>
@@ -1814,7 +1814,7 @@
                             <button type="button" class="download-menu-item" role="menuitem" onclick="downloadNotes('md')">Markdown (.md)</button>
                             <button type="button" class="download-menu-item" role="menuitem" onclick="downloadNotes('pdf')">PDF (.pdf)</button>
                         </div>
-                    </div>
+            </div>
                 </div>
             </div>
             
@@ -4094,6 +4094,7 @@
                     setTimeout(loadConversationsList, 2000);
                     return;
                 }
+                updateSidebarConversationTitle(title);
                 const patchRes = await fetch(`/api/editor/conversations/${currentConversationId}`, {
                     method: 'PATCH',
                     headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -4106,6 +4107,21 @@
             }
         }
 
+        /** Update the current conversation's title in the sidebar DOM immediately (no API call). */
+        function updateSidebarConversationTitle(newTitle) {
+            if (!currentConversationId || !newTitle || typeof newTitle !== 'string') return;
+            const trimmed = newTitle.trim();
+            if (!trimmed) return;
+            try {
+                const sel = `.conversation-item[data-type="conversation"][data-id="${CSS.escape(String(currentConversationId))}"]`;
+                const item = document.querySelector(sel);
+                if (!item) return;
+                const titleSpan = item.querySelector('.conversation-item-title');
+                if (titleSpan) titleSpan.textContent = trimmed.length > 40 ? trimmed.substring(0, 40) : trimmed;
+                item.setAttribute('data-title', trimmed);
+            } catch (e) { /* ignore */ }
+        }
+
         async function syncConversationTitleFromDocument() {
             if (!currentConversationId) return;
             const titleEl = document.getElementById('editorTitle');
@@ -4116,6 +4132,7 @@
                 return !v || ['lucidnotes', 'untitled', 'untitled document', 'document', 'notes'].includes(v);
             };
             if (!docTitle || isDefaultDocTitle(docTitle)) return;
+            updateSidebarConversationTitle(docTitle);
             const token = localStorage.getItem('token');
             if (!token) return;
             try {
@@ -4224,7 +4241,7 @@
                 console.error('[STREAM DEBUG] No content provided!');
                 return;
             }
-            
+
             isStreaming = true;
             window.isStreaming = true;
             const previousContent = markdownContent; // Save existing content
@@ -4555,6 +4572,8 @@
                 const newTitle = (data && data.title) ? String(data.title) : '';
                 if (newTitle && isDefaultDocTitle(titleEl.value)) {
                     titleEl.value = newTitle;
+                    updateSidebarConversationTitle(newTitle);
+                    syncConversationTitleFromDocument();
                 }
             } catch (e) {
                 // ignore
@@ -4868,8 +4887,8 @@
                         localStorage.removeItem('token');
                         alert('Your session has expired. Please login again.');
                         window.location.href = '/login?return=' + encodeURIComponent(window.location.pathname);
-                        return;
-                    }
+                return;
+            }
                     throw new Error('Failed to save');
                 }
                 
@@ -5038,8 +5057,8 @@
             autosaveInFlight = true;
             setAutosaveIndicator('saving');
             try {
-                const response = await fetch('/api/editor/save', {
-                    method: 'POST',
+            const response = await fetch('/api/editor/save', {
+                method: 'POST',
                     headers: {
                         'Authorization': `Bearer ${token}`,
                         'Content-Type': 'application/json'
@@ -5067,7 +5086,7 @@
                     }
                     throw new Error(`HTTP ${response.status}`);
                 }
-                const data = await response.json();
+            const data = await response.json();
                 sessionId = data.session_id;
                 if (sessionId) localStorage.setItem('currentSessionId', sessionId);
                 // Adopt backend auto-title if user hasn't set a custom title yet.
@@ -5075,6 +5094,8 @@
                     const titleEl = document.getElementById('editorTitle');
                     if (data.title && titleEl && isDefaultDocTitle(titleEl.value)) {
                         titleEl.value = data.title;
+                        updateSidebarConversationTitle(data.title);
+                        syncConversationTitleFromDocument();
                     }
                 } catch (e) { /* ignore */ }
                 autosaveMarkSaved();

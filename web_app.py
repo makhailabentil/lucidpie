@@ -443,12 +443,20 @@ MATH_DELIMITER_RULE = (
 )
 MATH_DELIMITER_RULE_SHORT = "Math: Use ONLY single $ as the delimiter: $(formula)$; never use $$. Example: $x^2 + 3x$."
 
+# When reproducing tables from source: copy numbers exactly; do not swap or transpose columns
+TABLE_DATA_RULE = (
+    "When reproducing a table from the source document, copy every number and label EXACTLY as in the source. "
+    "Do NOT swap or transpose columns (e.g. keep 'Frequency in Republican Speech' and 'Frequency in Democratic Speech' in the same order as the source, and put the correct value in each column). "
+    "Preserve exact numerical values; do not guess or approximate."
+)
+
 # Same quality/style as initial study notes generation—used when chat adds or expands notes
 NOTES_APPEND_QUALITY_RULES = (
     "When writing content inside NOTES_APPEND, match the SAME style and quality as the initial study notes: "
     "use ### and #### headings, bullet and numbered lists, short paragraphs; **bold** for key terms, "
     "inline code for variables/symbols where helpful; single $ for all math (e.g. $x^2$); "
     "tables must have ALL cells filled (use N/A or — if missing); no triple-backtick code fences. "
+    "When reproducing tables from the source, copy every number exactly and keep column order (do not swap columns). "
     "Be comprehensive and educational—same depth and clarity as the rest of the document."
 )
 
@@ -4595,6 +4603,7 @@ async def stream_editor_generation(
                                     "Use headings, subheadings, bullet lists, numbered lists, and short paragraphs. "
                                     f"{MATH_DELIMITER_RULE} "
                                     "When creating tables, ALWAYS fill out ALL columns and rows completely - never leave cells empty. "
+                                    f"{TABLE_DATA_RULE} "
                                     "Do NOT wrap output in triple-backtick code fences."
                                 )
                             },
@@ -4629,6 +4638,7 @@ GENERAL REQUIREMENTS:
   * Every cell must have a value - never leave cells empty.
   * If data is missing, use "N/A", "—", or "Not available" but always provide something.
   * All table rows must have the same number of columns as the header.
+  * When reproducing a table from the source, copy every number EXACTLY as in the source. Do NOT swap or transpose columns (e.g. keep "Frequency in Republican Speech" and "Frequency in Democratic Speech" in the same order as the source; put the correct value in each column).
 - Do NOT use triple backticks at all.
 
 If a file has little/no extractable content, still include its "## FILE: ..." heading and write "(Not enough content extracted)". """
