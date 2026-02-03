@@ -403,10 +403,8 @@ def _rebuild_table(rows, header_idx: int, delim_idx: int):
             continue
         body_rows.append(r)
 
-    max_cols = 0
-    for r in [header] + body_rows:
-        max_cols = max(max_cols, len(r))
-    max_cols = max(max_cols, 1)
+    # Use header as source of truth for column count so body rows never force extra/misaligned columns.
+    max_cols = max(len(header), 1)
 
     def norm_row(r):
         r = list(r) if r else []
@@ -418,6 +416,20 @@ def _rebuild_table(rows, header_idx: int, delim_idx: int):
 
     header = norm_row(header)
     body_rows = [norm_row(r) for r in body_rows]
+
+    # Normalize columns that are entirely zeros or empty to "—" so they don't look like real data (e.g. model filled with 0).
+    _ZERO_OR_EMPTY = frozenset({"0", "0.0", ""})
+    for col in range(max_cols):
+        if col >= len(header):
+            continue
+        vals = [(r[col] or "").strip().lower() for r in body_rows if col < len(r)]
+        if not vals:
+            continue
+        if all(v in _ZERO_OR_EMPTY for v in vals):
+            for r in body_rows:
+                if col < len(r):
+                    r[col] = "—"
+
     delim = ["---"] * max_cols
 
     def fmt_row(r):
