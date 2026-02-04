@@ -55,6 +55,106 @@ body.dark-mode {
     background-attachment: fixed;
     color: #ffffff;
 }
+/* All text white in dark mode (overrides inline/page styles) */
+body.dark-mode,
+body.dark-mode *,
+body.dark-mode p,
+body.dark-mode span,
+body.dark-mode h1,
+body.dark-mode h2,
+body.dark-mode h3,
+body.dark-mode h4,
+body.dark-mode a,
+body.dark-mode li,
+body.dark-mode label,
+body.dark-mode .billing-label,
+body.dark-mode .billing-value,
+body.dark-mode .credit-number,
+body.dark-mode .credit-label,
+body.dark-mode .section-title,
+body.dark-mode .history-item-title,
+body.dark-mode .history-item-meta,
+body.dark-mode .account-info p {
+    color: #ffffff !important;
+}
+body.dark-mode a:hover {
+    color: #e0e0e0 !important;
+}
+/* Profile circle inverted in dark mode: white circle, black initial */
+body.dark-mode .profile-circle,
+body.dark-mode #profileCircle,
+body.dark-mode #profileCircleMobile,
+body.dark-mode .profile-container .profile-circle,
+body.dark-mode .profile-container-mobile .profile-circle {
+    background: #ffffff !important;
+    color: #000000 !important;
+    border-color: #ffffff !important;
+}
+body.dark-mode .profile-circle *,
+body.dark-mode #profileCircle *,
+body.dark-mode #profileCircleMobile * {
+    color: #000000 !important;
+}
+body.dark-mode .profile-circle:hover,
+body.dark-mode #profileCircle:hover,
+body.dark-mode #profileCircleMobile:hover {
+    background: #e0e0e0 !important;
+    color: #000000 !important;
+    border-color: #e0e0e0 !important;
+}
+body.dark-mode .profile-circle:hover *,
+body.dark-mode #profileCircle:hover *,
+body.dark-mode #profileCircleMobile:hover * {
+    color: #000000 !important;
+}
+/* Dark mode: outline buttons and form inputs */
+body.dark-mode .btn-outline {
+    border-color: #ffffff !important;
+    color: #ffffff !important;
+}
+body.dark-mode .btn-outline:hover {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+}
+body.dark-mode .btn-outline:hover * {
+    color: #1a1a1a !important;
+}
+body.dark-mode input[type="text"],
+body.dark-mode input[type="email"],
+body.dark-mode input[type="password"],
+body.dark-mode input[type="number"],
+body.dark-mode textarea,
+body.dark-mode select {
+    background: #2a2a2a !important;
+    border-color: #555 !important;
+    color: #ffffff !important;
+}
+body.dark-mode input::placeholder,
+body.dark-mode textarea::placeholder {
+    color: #999 !important;
+}
+/* About page and other content pages */
+body.dark-mode .about-header h1,
+body.dark-mode .about-header p,
+body.dark-mode .about-section h2,
+body.dark-mode .about-section p,
+body.dark-mode .about-section ul,
+body.dark-mode .about-section ol,
+body.dark-mode .about-section li {
+    color: #ffffff !important;
+}
+body.dark-mode .preferences-hint,
+body.dark-mode footer,
+body.dark-mode footer a,
+body.dark-mode footer p {
+    color: #b0b0b0 !important;
+}
+body.dark-mode footer a:hover {
+    color: #ffffff !important;
+}
+body.dark-mode .hamburger-menu span {
+    background: #ffffff !important;
+}
 
 /* Navigation */
 .navbar {
