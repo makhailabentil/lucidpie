@@ -114,9 +114,57 @@ body.dark-mode #profileCircle:hover *,
 body.dark-mode #profileCircleMobile:hover * {
     color: #000000 !important;
 }
-/* Dark mode: outline buttons and form inputs */
-body.dark-mode .btn-outline {
+/* Dark mode: inverted buttons (Google/ChatGPT style - white/light on dark) */
+body.dark-mode .btn-primary,
+body.dark-mode .btn-primary * {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
     border-color: #ffffff !important;
+}
+body.dark-mode .btn-primary:hover,
+body.dark-mode .btn-primary:hover * {
+    background: #e8e8e8 !important;
+    color: #1a1a1a !important;
+    border-color: #e8e8e8 !important;
+}
+body.dark-mode .hero-button {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+    border-color: #ffffff !important;
+}
+body.dark-mode .hero-button:hover {
+    background: #e8e8e8 !important;
+    color: #1a1a1a !important;
+    border-color: #e8e8e8 !important;
+}
+/* Navbar Login/Sign Up inverted in dark mode */
+body.dark-mode .nav-links a#loginLink,
+body.dark-mode .navbar .nav-links a#loginLink {
+    background: transparent !important;
+    border: 2px solid rgba(255, 255, 255, 0.8) !important;
+    color: #ffffff !important;
+}
+body.dark-mode .nav-links a#loginLink:hover,
+body.dark-mode .navbar .nav-links a#loginLink:hover {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+    border-color: #ffffff !important;
+}
+body.dark-mode .nav-links a#signupLink,
+body.dark-mode .navbar .nav-links a#signupLink {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+    border: 2px solid #ffffff !important;
+}
+body.dark-mode .nav-links a#signupLink:hover,
+body.dark-mode .navbar .nav-links a#signupLink:hover {
+    background: #e8e8e8 !important;
+    color: #1a1a1a !important;
+    border-color: #e8e8e8 !important;
+}
+/* Outline buttons (e.g. secondary) */
+body.dark-mode .btn-outline {
+    border-color: rgba(255, 255, 255, 0.8) !important;
     color: #ffffff !important;
 }
 body.dark-mode .btn-outline:hover {
@@ -170,13 +218,39 @@ body.dark-mode .hero-image {
     filter: brightness(0.95) contrast(1.05);
     opacity: 0.95;
 }
-/* Logo section / trusted-by text in dark mode */
-body.dark-mode .logo-section,
-body.dark-mode .logo-section p {
-    color: #e0e0e0 !important;
-}
+/* Logo section / "Trusted by students at" in dark mode */
 body.dark-mode .logo-section {
-    background: #121212;
+    background: #121212 !important;
+    border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+body.dark-mode .logo-section p {
+    color: #e8e8e8 !important;
+    font-weight: 400;
+}
+body.dark-mode .logo-grid {
+    background: transparent;
+}
+body.dark-mode .logo-item {
+    opacity: 1;
+}
+/* Slightly soften university logos in dark mode so they fit the UI */
+body.dark-mode .logo-item img {
+    filter: brightness(0.92) contrast(1.05);
+    opacity: 0.9;
+}
+body.dark-mode .logo-item:hover img {
+    opacity: 1;
+}
+/* Dark mode: subtle elevation like Google/ChatGPT (cards, inputs) */
+body.dark-mode .card,
+body.dark-mode .dashboard-card,
+body.dark-mode .auth-card,
+body.dark-mode .pricing-card {
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+body.dark-mode input:focus,
+body.dark-mode textarea:focus {
+    border-color: rgba(255, 255, 255, 0.3) !important;
 }
 
 /* Navigation */
@@ -207,7 +281,13 @@ body.dark-mode .navbar .nav-links a:not(#loginLink):not(#signupLink):not(.profil
 body.dark-mode .navbar .nav-links a:not(#loginLink):not(#signupLink):not(.profile-circle).active {
     color: #ffffff !important;
 }
-body.dark-mode .nav-logo span {
+/* Nav logo: light mode black, dark mode white (LucidPie text) */
+.navbar .nav-logo span,
+.nav-logo-text {
+    color: #000000;
+}
+body.dark-mode .nav-logo span,
+body.dark-mode .nav-logo-text {
     color: #ffffff !important;
 }
 
@@ -417,6 +497,32 @@ body.dark-mode .nav-links a#signupLink:hover {
     background: #333333 !important;
     border-color: #333333 !important;
     color: #ffffff !important;
+}
+
+/* Dark mode: navbar Login/Sign Up inverted - Google/ChatGPT style */
+body.dark-mode .navbar .nav-links a#loginLink,
+body.dark-mode .nav-links a#loginLink {
+    background: transparent !important;
+    border: 2px solid rgba(255, 255, 255, 0.85) !important;
+    color: #ffffff !important;
+}
+body.dark-mode .navbar .nav-links a#loginLink:hover,
+body.dark-mode .nav-links a#loginLink:hover {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+    border-color: #ffffff !important;
+}
+body.dark-mode .navbar .nav-links a#signupLink,
+body.dark-mode .nav-links a#signupLink {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+    border: 2px solid #ffffff !important;
+}
+body.dark-mode .navbar .nav-links a#signupLink:hover,
+body.dark-mode .nav-links a#signupLink:hover {
+    background: #e8e8e8 !important;
+    color: #1a1a1a !important;
+    border-color: #e8e8e8 !important;
 }
 
 /* Profile Dropdown - Industry Standard UI/UX */
@@ -1240,6 +1346,32 @@ body.dark-mode .nav-links a#signupLink:hover {
     background: #333333 !important;
     border-color: #333333 !important;
     color: #ffffff !important;
+}
+
+/* Dark mode: navbar Login/Sign Up inverted - Google/ChatGPT style */
+body.dark-mode .navbar .nav-links a#loginLink,
+body.dark-mode .nav-links a#loginLink {
+    background: transparent !important;
+    border: 2px solid rgba(255, 255, 255, 0.85) !important;
+    color: #ffffff !important;
+}
+body.dark-mode .navbar .nav-links a#loginLink:hover,
+body.dark-mode .nav-links a#loginLink:hover {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+    border-color: #ffffff !important;
+}
+body.dark-mode .navbar .nav-links a#signupLink,
+body.dark-mode .nav-links a#signupLink {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+    border: 2px solid #ffffff !important;
+}
+body.dark-mode .navbar .nav-links a#signupLink:hover,
+body.dark-mode .nav-links a#signupLink:hover {
+    background: #e8e8e8 !important;
+    color: #1a1a1a !important;
+    border-color: #e8e8e8 !important;
 }
 
 /* Profile Dropdown - Industry Standard UI/UX */
