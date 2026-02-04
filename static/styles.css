@@ -426,11 +426,16 @@ body.dark-mode #generationHistory a:hover {
 body.dark-mode .logo-section {
     background: #121212 !important;
 }
-/* Hero mascot image: in dark mode remove white background (multiply) and make pie pop on dark UI */
+/* Hero mascot: in dark mode show image on top of UI as-is (no darkening) */
 body.dark-mode .hero-image {
-    mix-blend-mode: multiply;
-    filter: brightness(2) contrast(1.15);
+    mix-blend-mode: normal;
+    filter: none;
     opacity: 1;
+}
+/* About page mascot: same – sit on top of dark UI, full visibility */
+body.dark-mode .about-mascot-image {
+    mix-blend-mode: normal !important;
+    filter: none !important;
 }
 /* Logo section / "Trusted by students at" in dark mode */
 body.dark-mode .logo-section {
