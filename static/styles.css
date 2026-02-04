@@ -31,7 +31,7 @@ html {
 
 body {
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-    background: #e8e8e8 url('/static/background-light.png') center center / cover no-repeat fixed;
+    background: #e8e8e8;
     background-size: cover;
     background-position: center center;
     background-attachment: fixed;
@@ -49,7 +49,7 @@ body {
 
 /* Dark mode support */
 body.dark-mode {
-    background: #1a1a1a url('/static/background-dark.png') center center / cover no-repeat fixed;
+    background: #1a1a1a;
     background-size: cover;
     background-position: center center;
     background-attachment: fixed;
@@ -71,8 +71,21 @@ body.dark-mode {
 }
 
 body.dark-mode .navbar {
-    background: #ffffff !important;
-    border-bottom: 1px solid rgba(224, 224, 224, 0.5);
+    background: #1a1a1a !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+body.dark-mode .navbar * {
+    background: #1a1a1a !important;
+}
+body.dark-mode .navbar .nav-links a:not(#loginLink):not(#signupLink):not(.profile-circle) {
+    color: #e0e0e0 !important;
+}
+body.dark-mode .navbar .nav-links a:not(#loginLink):not(#signupLink):not(.profile-circle):hover,
+body.dark-mode .navbar .nav-links a:not(#loginLink):not(#signupLink):not(.profile-circle).active {
+    color: #ffffff !important;
+}
+body.dark-mode .nav-logo span {
+    color: #ffffff !important;
 }
 
 /* Ensure navbar text is always black on white background */

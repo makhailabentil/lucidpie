@@ -180,9 +180,141 @@
             background: #dc2626;
             color: #ffffff;
         }
+        /* Preferences: dark mode toggle */
+        .preferences-row {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+        .dark-mode-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 1rem;
+            cursor: pointer;
+            user-select: none;
+        }
+        .toggle-label {
+            font-weight: 500;
+            color: inherit;
+        }
+        .toggle-input {
+            position: absolute;
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .toggle-slider {
+            position: relative;
+            display: inline-block;
+            width: 48px;
+            height: 26px;
+            background: #e0e0e0;
+            border-radius: 26px;
+            transition: background 0.2s;
+        }
+        .toggle-slider::after {
+            content: '';
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            left: 3px;
+            top: 3px;
+            background: #fff;
+            border-radius: 50%;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+            transition: transform 0.2s;
+        }
+        .toggle-input:checked + .toggle-slider {
+            background: #333;
+        }
+        .toggle-input:checked + .toggle-slider::after {
+            transform: translateX(22px);
+        }
+        .toggle-input:focus-visible + .toggle-slider {
+            outline: 2px solid currentColor;
+            outline-offset: 2px;
+        }
+        .preferences-hint {
+            font-size: 0.9rem;
+            color: #666;
+            margin: 0;
+        }
+        body.dark-mode .preferences-hint {
+            color: #aaa;
+        }
+        /* Dark mode overrides for dashboard inline theme */
+        body.dark-mode {
+            background: #1a1a1a !important;
+            color: #fff !important;
+        }
+        body.dark-mode *:not(.profile-circle):not(#profileCircle):not(#profileCircleMobile):not(.btn-primary):not(.btn-primary *):not(.logout-btn):not(.logout-btn *) {
+            color: inherit !important;
+        }
+        body.dark-mode .container,
+        body.dark-mode .dashboard-header h1,
+        body.dark-mode .dashboard-header .subtitle,
+        body.dark-mode .dashboard-card,
+        body.dark-mode .dashboard-card h3,
+        body.dark-mode .dashboard-card *,
+        body.dark-mode .section-title,
+        body.dark-mode .history-item,
+        body.dark-mode .history-item-title,
+        body.dark-mode .billing-value,
+        body.dark-mode .help-link,
+        body.dark-mode .nav-logo span {
+            color: inherit !important;
+        }
+        body.dark-mode .dashboard-card {
+            background: #252525 !important;
+            border-color: #444 !important;
+        }
+        body.dark-mode .history-item {
+            background: #252525 !important;
+            border-color: #444 !important;
+        }
+        body.dark-mode .history-item:hover {
+            border-color: #888 !important;
+        }
+        body.dark-mode .section-title {
+            border-bottom-color: rgba(255,255,255,0.3) !important;
+        }
+        body.dark-mode .help-link {
+            border-color: #666 !important;
+        }
+        body.dark-mode .help-link:hover {
+            background: #444 !important;
+            border-color: #444 !important;
+        }
+        body.dark-mode .logout-section {
+            border-top-color: #444 !important;
+        }
+        body.dark-mode .billing-row {
+            border-bottom-color: #333 !important;
+        }
+        body.dark-mode .history-item-meta {
+            color: #aaa !important;
+        }
+        body.dark-mode footer,
+        body.dark-mode footer a,
+        body.dark-mode footer p {
+            color: #aaa !important;
+        }
+        body.dark-mode footer a:hover {
+            color: #fff !important;
+        }
+        body.dark-mode .pagination-btn,
+        body.dark-mode #generationHistory a {
+            color: #fff !important;
+            border-color: #666 !important;
+        }
+        body.dark-mode .pagination-btn:hover:not(:disabled) {
+            background: #444 !important;
+            border-color: #888 !important;
+        }
     </style>
 </head>
 <body>
+    <script>(function(){var v=localStorage.getItem('lucidpie-dark-mode');if(v==='1')document.body.classList.add('dark-mode');})();</script>
     <nav class="navbar">
         <div class="nav-container">
             <a href="/" class="nav-logo" style="display: flex; align-items: center;">
@@ -315,6 +447,19 @@
                 <div style="margin-top: 1.5rem;">
                     <a href="/pricing" class="btn btn-primary btn-block" style="color: #ffffff !important;">Upgrade Plan</a>
                 </div>
+            </div>
+        </div>
+
+        <!-- Preferences Section -->
+        <div class="dashboard-card">
+            <h3 class="section-title">Preferences</h3>
+            <div class="preferences-row">
+                <label class="dark-mode-toggle" for="darkModeCheckbox">
+                    <span class="toggle-label">Dark mode</span>
+                    <input type="checkbox" id="darkModeCheckbox" class="toggle-input" aria-label="Toggle dark mode">
+                    <span class="toggle-slider"></span>
+                </label>
+                <p class="preferences-hint">Use dark mode across the whole website.</p>
             </div>
         </div>
 
@@ -546,8 +691,18 @@
         }
     </style>
     
+    <script src="/static/dark-mode.js"></script>
     <script src="/static/app.js"></script>
     <script>
+        (function() {
+            var cb = document.getElementById('darkModeCheckbox');
+            if (cb) {
+                cb.checked = window.isDarkMode && isDarkMode();
+                cb.addEventListener('change', function() {
+                    if (window.setDarkMode) setDarkMode(cb.checked);
+                });
+            }
+        })();
         async function loadDashboard() {
             const token = localStorage.getItem('token');
             if (!token) {
