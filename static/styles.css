@@ -313,7 +313,8 @@ body.dark-mode .intro-box {
     color: #e8e8e8 !important;
 }
 
-/* Pricing badges in dark mode: white background, black text */
+/* Pricing badges in dark mode: white background, black text (override .pricing-card *) */
+body.dark-mode .pricing-card .pricing-badge,
 body.dark-mode .pricing-badge,
 body.dark-mode .pricing-badge.popular {
     background: #ffffff !important;
@@ -610,6 +611,205 @@ body.dark-mode .sidebar-resize-handle:hover,
 body.dark-mode .sidebar-resize-handle.resizing {
     background: rgba(255, 255, 255, 0.3);
 }
+
+/* LucidNotes: + (attach) button */
+body.dark-mode .chat-attach-btn {
+    background: #2a2a2a !important;
+    border-color: rgba(255, 255, 255, 0.2) !important;
+    color: #e8e8e8 !important;
+}
+body.dark-mode .chat-attach-btn:hover {
+    background: rgba(255, 255, 255, 0.12) !important;
+    border-color: rgba(255, 255, 255, 0.4) !important;
+    color: #ffffff !important;
+}
+
+/* LucidNotes: attach menu (+ dropdown) */
+body.dark-mode .attach-menu {
+    background: #252525 !important;
+    border-color: rgba(255, 255, 255, 0.15) !important;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+body.dark-mode .attach-menu-item {
+    color: #e8e8e8 !important;
+}
+body.dark-mode .attach-menu-item:hover:not(.disabled) {
+    background: rgba(255, 255, 255, 0.1) !important;
+    color: #ffffff !important;
+}
+body.dark-mode .attach-menu-item.disabled {
+    color: #888 !important;
+}
+
+/* LucidNotes: uploaded files (document chips above chat input) */
+body.dark-mode .document-item {
+    background: #2a2a2a !important;
+    border-color: rgba(255, 255, 255, 0.15) !important;
+}
+body.dark-mode .document-item:hover {
+    background: rgba(255, 255, 255, 0.1) !important;
+    border-color: rgba(255, 255, 255, 0.3) !important;
+}
+body.dark-mode .document-name {
+    color: #ffffff !important;
+}
+body.dark-mode .document-size {
+    color: #b0b0b0 !important;
+}
+body.dark-mode .document-remove {
+    color: #b0b0b0 !important;
+}
+body.dark-mode .document-remove:hover {
+    color: #f87171 !important;
+    background: rgba(248, 113, 113, 0.15) !important;
+}
+
+/* LucidNotes: status badge (Ready / Generating) and status dot */
+body.dark-mode .status-badge {
+    background: #252525 !important;
+    border-color: rgba(255, 255, 255, 0.15) !important;
+    color: #e8e8e8 !important;
+}
+body.dark-mode .status-dot.ready,
+body.dark-mode .status-dot.idle {
+    background: #22c55e;
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.6);
+}
+body.dark-mode .status-dot.generating {
+    background: #3b82f6;
+    box-shadow: 0 0 8px rgba(59, 130, 246, 0.6);
+}
+body.dark-mode .status-dot.cancelled {
+    background: #ef4444;
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.6);
+}
+
+/* LucidNotes: Save / Download action buttons and download menu */
+body.dark-mode .editor-actions .action-btn {
+    background: rgba(255, 255, 255, 0.1) !important;
+    color: #ffffff !important;
+    border-color: rgba(255, 255, 255, 0.25) !important;
+}
+body.dark-mode .editor-actions .action-btn:hover {
+    background: rgba(255, 255, 255, 0.18) !important;
+    border-color: rgba(255, 255, 255, 0.4) !important;
+}
+body.dark-mode .editor-actions .action-btn.primary {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+    border-color: #ffffff !important;
+}
+body.dark-mode .editor-actions .action-btn.primary:hover {
+    background: #e8e8e8 !important;
+    color: #1a1a1a !important;
+}
+body.dark-mode .download-menu {
+    background: #252525 !important;
+    border-color: rgba(255, 255, 255, 0.15) !important;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+body.dark-mode .download-menu-item {
+    color: #e8e8e8 !important;
+    background: transparent !important;
+}
+body.dark-mode .download-menu-item:hover {
+    background: rgba(255, 255, 255, 0.1) !important;
+    color: #ffffff !important;
+}
+
+/* LucidNotes: autosave status text (Saving / Saved • just now / Error) */
+body.dark-mode .autosave-status.saving {
+    color: #93c5fd !important;
+}
+body.dark-mode .autosave-status.saved {
+    color: #86efac !important;
+}
+body.dark-mode .autosave-status.error {
+    color: #fca5a5 !important;
+}
+
+/* LucidNotes: chat window menu area (messages + drop hint) */
+body.dark-mode .chat-messages {
+    background: #1e1e1e !important;
+    border-color: transparent;
+}
+body.dark-mode .chat-messages.dragover {
+    border-color: rgba(255, 255, 255, 0.4) !important;
+    background: rgba(255, 255, 255, 0.06) !important;
+}
+body.dark-mode .chat-drop-hint {
+    color: #b0b0b0 !important;
+}
+body.dark-mode .chat-drop-hint span {
+    color: #888 !important;
+}
+body.dark-mode .chat-messages.dragover .chat-drop-hint {
+    color: #ffffff !important;
+}
+body.dark-mode .chat-messages.dragover .chat-drop-hint span {
+    color: #e0e0e0 !important;
+}
+body.dark-mode .chat-input-area.no-documents {
+    border-top-color: rgba(255, 255, 255, 0.08) !important;
+}
+body.dark-mode .chat-input::placeholder {
+    color: #888 !important;
+}
+
+/* LucidNotes: document viewer (modal) */
+body.dark-mode .document-viewer {
+    background: #121212 !important;
+}
+body.dark-mode .document-viewer-header {
+    background: #1e1e1e !important;
+    border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+body.dark-mode .document-viewer-title {
+    color: #ffffff !important;
+}
+body.dark-mode .document-viewer-close {
+    color: #b0b0b0 !important;
+}
+body.dark-mode .document-viewer-close:hover {
+    color: #ffffff !important;
+}
+body.dark-mode .document-viewer-content {
+    background: #121212 !important;
+    color: #e8e8e8 !important;
+}
+body.dark-mode .document-viewer-content pre {
+    background: #2a2a2a !important;
+    border-color: rgba(255, 255, 255, 0.1);
+}
+body.dark-mode .document-viewer-content table,
+body.dark-mode .document-viewer-content table th,
+body.dark-mode .document-viewer-content table td {
+    border-color: rgba(255, 255, 255, 0.2) !important;
+}
+body.dark-mode .document-viewer-content table th {
+    background: #252525 !important;
+}
+body.dark-mode .document-viewer-content table tr:nth-child(even) {
+    background: rgba(255, 255, 255, 0.03) !important;
+}
+body.dark-mode .document-viewer-content table tr:hover {
+    background: rgba(255, 255, 255, 0.06) !important;
+}
+body.dark-mode .document-viewer-loading {
+    color: #b0b0b0 !important;
+}
+
+/* LucidNotes: processing indicator (toolbar) */
+body.dark-mode .processing-indicator {
+    background: rgba(59, 130, 246, 0.15) !important;
+    border-color: rgba(59, 130, 246, 0.5) !important;
+    color: #93c5fd !important;
+}
+body.dark-mode .processing-indicator .spinner {
+    border-color: rgba(59, 130, 246, 0.4);
+    border-top-color: transparent;
+}
+
 /* Download/Save buttons in editor header */
 body.dark-mode .editor-actions .btn,
 body.dark-mode .editor-actions a {
