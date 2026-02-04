@@ -45,22 +45,23 @@
         .profile-circle, #profileCircle, #profileCircleMobile {
             color: #ffffff !important;
         }
-        .navbar, .navbar * {
+        body:not(.dark-mode) .navbar,
+        body:not(.dark-mode) .navbar * {
             background: #ffffff !important;
         }
-        .navbar .nav-links a:not(#loginLink):not(#signupLink):not(.profile-circle) {
+        body:not(.dark-mode) .navbar .nav-links a:not(#loginLink):not(#signupLink):not(.profile-circle) {
             color: #000000 !important;
         }
         .navbar .nav-links a.profile-circle,
         .navbar .nav-links .profile-container a.profile-circle {
             color: #ffffff !important;
         }
-        .navbar .nav-links a:not(#loginLink):not(#signupLink).active {
+        body:not(.dark-mode) .navbar .nav-links a:not(#loginLink):not(#signupLink).active {
             color: #000000 !important;
             font-weight: 600;
         }
         /* Consistent login button styling across all pages */
-        .navbar .nav-links a#loginLink {
+        body:not(.dark-mode) .navbar .nav-links a#loginLink {
             padding: 0.5rem 1.25rem !important;
             border: 2px solid #000000 !important;
             border-radius: 6px !important;
