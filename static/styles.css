@@ -56,6 +56,20 @@ body.dark-mode {
     background-attachment: fixed;
     color: #ffffff;
 }
+body.dark-mode ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+}
+body.dark-mode ::-webkit-scrollbar-track {
+    background: #1e1e1e;
+}
+body.dark-mode ::-webkit-scrollbar-thumb {
+    background: #444;
+    border-radius: 6px;
+}
+body.dark-mode ::-webkit-scrollbar-thumb:hover {
+    background: #555;
+}
 /* All text white in dark mode (overrides inline/page styles) */
 body.dark-mode,
 body.dark-mode *,
@@ -121,15 +135,19 @@ body.dark-mode #profileCircle:hover *,
 body.dark-mode #profileCircleMobile:hover * {
     color: #000000 !important;
 }
-/* Dark mode: inverted buttons (Google/ChatGPT style - white/light on dark) */
+/* Dark mode: inverted buttons (white bg, black text) on all pages */
 body.dark-mode .btn-primary,
-body.dark-mode .btn-primary * {
+body.dark-mode .btn-primary *,
+body.dark-mode a.btn:not(.btn-outline):not(.help-link),
+body.dark-mode a.btn:not(.btn-outline):not(.help-link) * {
     background: #ffffff !important;
     color: #1a1a1a !important;
     border-color: #ffffff !important;
 }
 body.dark-mode .btn-primary:hover,
-body.dark-mode .btn-primary:hover * {
+body.dark-mode .btn-primary:hover *,
+body.dark-mode a.btn:not(.btn-outline):not(.help-link):hover,
+body.dark-mode a.btn:not(.btn-outline):not(.help-link):hover * {
     background: #e8e8e8 !important;
     color: #1a1a1a !important;
     border-color: #e8e8e8 !important;
@@ -205,6 +223,137 @@ body.dark-mode .about-section ol,
 body.dark-mode .about-section li {
     color: #ffffff !important;
 }
+
+/* Auth pages (login, signup, verify-email, forgot-password, reset-password) */
+body.dark-mode .auth-container,
+body.dark-mode .auth-card,
+body.dark-mode .auth-header h1,
+body.dark-mode .auth-header .subtitle,
+body.dark-mode .form-group label {
+    color: #ffffff !important;
+}
+body.dark-mode .auth-card {
+    background: #1e1e1e !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+}
+body.dark-mode .auth-footer,
+body.dark-mode .auth-footer p,
+body.dark-mode .auth-footer a {
+    color: #b0b0b0 !important;
+}
+body.dark-mode .auth-footer a:hover {
+    color: #ffffff !important;
+}
+body.dark-mode .error-message {
+    background: rgba(244, 67, 54, 0.2) !important;
+    color: #ff8a80 !important;
+    border-color: rgba(244, 67, 54, 0.4) !important;
+}
+body.dark-mode .success,
+body.dark-mode .success.active {
+    color: #81c784 !important;
+}
+body.dark-mode .btn-secondary {
+    background: transparent !important;
+    color: #ffffff !important;
+    border: 2px solid rgba(255, 255, 255, 0.8) !important;
+}
+body.dark-mode .btn-secondary:hover {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+    border-color: #ffffff !important;
+}
+body.dark-mode .message-box {
+    color: #e8e8e8 !important;
+}
+body.dark-mode .message-box.success {
+    background: rgba(76, 175, 80, 0.2) !important;
+    border-color: rgba(76, 175, 80, 0.5) !important;
+    color: #81c784 !important;
+}
+body.dark-mode .message-box.error {
+    background: rgba(244, 67, 54, 0.2) !important;
+    border-color: rgba(244, 67, 54, 0.5) !important;
+    color: #ff8a80 !important;
+}
+body.dark-mode .message-box.info {
+    background: rgba(33, 150, 243, 0.2) !important;
+    border-color: rgba(33, 150, 243, 0.5) !important;
+    color: #90caf9 !important;
+}
+body.dark-mode .message-box.loading {
+    background: rgba(255, 193, 7, 0.15) !important;
+    border-color: rgba(255, 193, 7, 0.5) !important;
+    color: #ffd54f !important;
+}
+
+/* Privacy & Terms (.content-container) */
+body.dark-mode .content-container,
+body.dark-mode .content-container h1,
+body.dark-mode .content-container h2,
+body.dark-mode .content-container h3,
+body.dark-mode .content-container h4,
+body.dark-mode .content-container p,
+body.dark-mode .content-container li,
+body.dark-mode .content-container strong {
+    color: #e8e8e8 !important;
+}
+body.dark-mode .content-container h2 {
+    border-bottom-color: rgba(255, 255, 255, 0.15) !important;
+}
+body.dark-mode .content-container a {
+    color: #7eb8ff !important;
+}
+body.dark-mode .content-container a:hover {
+    color: #a0c8ff !important;
+}
+body.dark-mode .intro-box {
+    background: #252525 !important;
+    border-left-color: #7eb8ff !important;
+    color: #e8e8e8 !important;
+}
+
+/* Pricing badges in dark mode (keep visible) */
+body.dark-mode .pricing-badge {
+    background: rgba(255, 255, 255, 0.15) !important;
+    color: #ffffff !important;
+}
+
+/* File upload / generate page */
+body.dark-mode .file-upload-area {
+    background: #252525 !important;
+    border-color: rgba(255, 255, 255, 0.25) !important;
+    color: #e8e8e8 !important;
+}
+body.dark-mode .file-upload-area:hover,
+body.dark-mode .file-upload-area.dragover {
+    background: #2a2a2a !important;
+    border-color: rgba(255, 255, 255, 0.4) !important;
+}
+body.dark-mode .file-upload-text {
+    color: #b0b0b0 !important;
+}
+body.dark-mode .file-item {
+    background: #252525 !important;
+    border-color: rgba(255, 255, 255, 0.08);
+    color: #e8e8e8 !important;
+}
+body.dark-mode .btn-primary:disabled {
+    background: #444 !important;
+    color: #888 !important;
+    border-color: #444 !important;
+}
+body.dark-mode .logout-btn {
+    background: transparent !important;
+    border: 2px solid #ef4444 !important;
+    color: #f87171 !important;
+}
+body.dark-mode .logout-btn:hover {
+    background: rgba(239, 68, 68, 0.2) !important;
+    color: #fca5a5 !important;
+    border-color: #ef4444 !important;
+}
+
 body.dark-mode .preferences-hint,
 body.dark-mode footer,
 body.dark-mode footer a,
@@ -275,10 +424,11 @@ body.dark-mode #generationHistory a:hover {
 body.dark-mode .logo-section {
     background: #121212 !important;
 }
-/* Hero mascot image: subtle dark-mode fit (industry standard: don't invert logos, soften for dark UI) */
+/* Hero mascot image: in dark mode remove white background so pie stays visible (mix-blend-mode: multiply) */
 body.dark-mode .hero-image {
-    filter: brightness(0.95) contrast(1.05);
-    opacity: 0.95;
+    mix-blend-mode: multiply;
+    filter: brightness(0.98) contrast(1.02);
+    opacity: 1;
 }
 /* Logo section / "Trusted by students at" in dark mode */
 body.dark-mode .logo-section {

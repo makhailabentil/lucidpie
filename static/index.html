@@ -400,6 +400,14 @@
             text-align: center;
             border-top: 1px solid #e0e0e0;
         }
+        /* Force Trusted-by section dark in dark mode (override above on same page) */
+        body.dark-mode .logo-section {
+            background: #121212 !important;
+            border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+        }
+        body.dark-mode .logo-section p {
+            color: #e8e8e8 !important;
+        }
         
         .logo-section p {
             font-size: 0.9rem;
@@ -817,6 +825,11 @@
         body.dark-mode .hero-section p {
             color: #ffffff;
             text-shadow: none;
+        }
+        /* Pie mascot: remove white background in dark mode so it fits the dark UI */
+        body.dark-mode .hero-image {
+            mix-blend-mode: multiply;
+            filter: brightness(0.98) contrast(1.02);
         }
         
         .main-container {
