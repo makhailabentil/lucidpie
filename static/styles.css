@@ -49,7 +49,7 @@ body {
 
 /* Dark mode support - industry standard: dark surfaces, white text */
 body.dark-mode {
-    background: #121212 !important;
+    background: #050402 !important;
     background-image: none !important;
     background-size: cover;
     background-position: center center;
@@ -424,7 +424,7 @@ body.dark-mode #generationHistory a:hover {
 }
 /* Trusted-by section: force dark (override any page inline) */
 body.dark-mode .logo-section {
-    background: #121212 !important;
+    background: #050402 !important;
 }
 /* Hero mascot: in dark mode show image on top of UI as-is (no darkening) */
 body.dark-mode .hero-image {
@@ -439,7 +439,7 @@ body.dark-mode .about-mascot-image {
 }
 /* Logo section / "Trusted by students at" in dark mode */
 body.dark-mode .logo-section {
-    background: #121212 !important;
+    background: #050402 !important;
     border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 body.dark-mode .logo-section p {
@@ -492,7 +492,7 @@ body.dark-mode textarea:focus {
 
 /* LucidNotes/Tutor app dark mode: sidebar, editor, toolbar */
 body.dark-mode .editor-wrapper {
-    background: #121212;
+    background: #050402;
 }
 body.dark-mode .sidebar {
     background: #1e1e1e !important;
@@ -507,7 +507,7 @@ body.dark-mode .sidebar-content {
     background: #1e1e1e;
 }
 body.dark-mode .main-editor {
-    background: #121212 !important;
+    background: #050402 !important;
 }
 body.dark-mode .editor-header {
     background: #1e1e1e !important;
@@ -546,7 +546,7 @@ body.dark-mode .toolbar-btn.tutor-mode:hover {
 }
 body.dark-mode .editor-content,
 body.dark-mode .editor-content-wrapper {
-    background: #121212;
+    background: #050402;
 }
 body.dark-mode #editor,
 body.dark-mode .editor-content * {
@@ -763,7 +763,7 @@ body.dark-mode .chat-input::placeholder {
 
 /* LucidNotes: document viewer (modal) */
 body.dark-mode .document-viewer {
-    background: #121212 !important;
+    background: #050402 !important;
 }
 body.dark-mode .document-viewer-header {
     background: #1e1e1e !important;
@@ -779,7 +779,7 @@ body.dark-mode .document-viewer-close:hover {
     color: #ffffff !important;
 }
 body.dark-mode .document-viewer-content {
-    background: #121212 !important;
+    background: #050402 !important;
     color: #e8e8e8 !important;
 }
 body.dark-mode .document-viewer-content pre {
@@ -849,11 +849,11 @@ body.dark-mode .editor-actions .btn-primary {
 }
 
 body.dark-mode .navbar {
-    background: #121212 !important;
+    background: #050402 !important;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 body.dark-mode .navbar * {
-    background: #121212 !important;
+    background: #050402 !important;
 }
 body.dark-mode .navbar .nav-links a:not(#loginLink):not(#signupLink):not(.profile-circle) {
     color: #e0e0e0 !important;
