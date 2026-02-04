@@ -47,9 +47,9 @@ body {
     overflow-x: hidden;
 }
 
-/* Dark mode support */
+/* Dark mode support - industry standard: dark surfaces, white text */
 body.dark-mode {
-    background: #1a1a1a;
+    background: #121212;
     background-size: cover;
     background-position: center center;
     background-attachment: fixed;
@@ -80,12 +80,16 @@ body.dark-mode .account-info p {
 body.dark-mode a:hover {
     color: #e0e0e0 !important;
 }
-/* Profile circle inverted in dark mode: white circle, black initial */
+/* Profile circle inverted in dark mode: white circle, black initial (high specificity to override .navbar .profile-circle) */
+body.dark-mode .navbar .profile-circle,
+body.dark-mode .navbar .profile-container .profile-circle,
+body.dark-mode .navbar #profileCircle,
+body.dark-mode .navbar .profile-container-mobile .profile-circle,
+body.dark-mode .navbar #profileCircleMobile,
+body.dark-mode .nav-links .profile-circle,
 body.dark-mode .profile-circle,
 body.dark-mode #profileCircle,
-body.dark-mode #profileCircleMobile,
-body.dark-mode .profile-container .profile-circle,
-body.dark-mode .profile-container-mobile .profile-circle {
+body.dark-mode #profileCircleMobile {
     background: #ffffff !important;
     color: #000000 !important;
     border-color: #ffffff !important;
@@ -95,6 +99,9 @@ body.dark-mode #profileCircle *,
 body.dark-mode #profileCircleMobile * {
     color: #000000 !important;
 }
+body.dark-mode .navbar .profile-circle:hover,
+body.dark-mode .navbar #profileCircle:hover,
+body.dark-mode .navbar #profileCircleMobile:hover,
 body.dark-mode .profile-circle:hover,
 body.dark-mode #profileCircle:hover,
 body.dark-mode #profileCircleMobile:hover {
@@ -149,11 +156,27 @@ body.dark-mode footer a,
 body.dark-mode footer p {
     color: #b0b0b0 !important;
 }
+body.dark-mode footer {
+    border-top-color: rgba(255, 255, 255, 0.08) !important;
+}
 body.dark-mode footer a:hover {
     color: #ffffff !important;
 }
 body.dark-mode .hamburger-menu span {
     background: #ffffff !important;
+}
+/* Hero mascot image: subtle dark-mode fit (industry standard: don't invert logos, soften for dark UI) */
+body.dark-mode .hero-image {
+    filter: brightness(0.95) contrast(1.05);
+    opacity: 0.95;
+}
+/* Logo section / trusted-by text in dark mode */
+body.dark-mode .logo-section,
+body.dark-mode .logo-section p {
+    color: #e0e0e0 !important;
+}
+body.dark-mode .logo-section {
+    background: #121212;
 }
 
 /* Navigation */
@@ -171,11 +194,11 @@ body.dark-mode .hamburger-menu span {
 }
 
 body.dark-mode .navbar {
-    background: #1a1a1a !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+    background: #121212 !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
 }
 body.dark-mode .navbar * {
-    background: #1a1a1a !important;
+    background: #121212 !important;
 }
 body.dark-mode .navbar .nav-links a:not(#loginLink):not(#signupLink):not(.profile-circle) {
     color: #e0e0e0 !important;
@@ -471,6 +494,33 @@ body.dark-mode .nav-links a#signupLink:hover {
     box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.1) !important;
 }
 
+/* Dark mode: profile circle inverted (must come after light-mode .navbar .profile-circle) */
+body.dark-mode .navbar .profile-circle,
+body.dark-mode .navbar .profile-container a.profile-circle,
+body.dark-mode .navbar #profileCircle,
+body.dark-mode .navbar .profile-container-mobile .profile-circle,
+body.dark-mode .navbar #profileCircleMobile {
+    background: #ffffff !important;
+    color: #000000 !important;
+    border-color: #ffffff !important;
+}
+body.dark-mode .navbar .profile-circle *,
+body.dark-mode .navbar #profileCircle *,
+body.dark-mode .navbar #profileCircleMobile * {
+    color: #000000 !important;
+}
+body.dark-mode .navbar .profile-circle:hover,
+body.dark-mode .navbar #profileCircle:hover,
+body.dark-mode .navbar #profileCircleMobile:hover {
+    background: #e0e0e0 !important;
+    color: #000000 !important;
+    border-color: #e0e0e0 !important;
+}
+body.dark-mode .navbar .profile-circle:focus,
+body.dark-mode .navbar #profileCircle:focus {
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.3) !important;
+}
+
 /* Profile menu - slide-in from right, clean and simple */
 .profile-dropdown {
     position: fixed;
@@ -622,8 +672,9 @@ body.dark-mode .nav-links a#signupLink:hover {
 }
 
 body.dark-mode .card {
-    background: #000000;
+    background: #1e1e1e;
     color: #ffffff;
+    border-color: rgba(255,255,255,0.08);
 }
 
 /* Buttons */
@@ -737,8 +788,9 @@ select:focus {
 }
 
 body.dark-mode .auth-card {
-    background: #000000;
+    background: #1e1e1e;
     color: #ffffff;
+    border-color: rgba(255,255,255,0.08);
 }
 
 .auth-header {
@@ -812,8 +864,9 @@ body.dark-mode .auth-card {
 }
 
 body.dark-mode .pricing-card {
-    background: #000000;
+    background: #1e1e1e;
     color: #ffffff;
+    border-color: rgba(255,255,255,0.08);
 }
 
 .pricing-card:hover {
@@ -929,8 +982,9 @@ body.dark-mode .dashboard-header {
 }
 
 body.dark-mode .dashboard-card {
-    background: #000000;
+    background: #1e1e1e;
     color: #ffffff;
+    border-color: rgba(255,255,255,0.08);
 }
 
 .dashboard-card h3 {
@@ -1290,8 +1344,9 @@ body.dark-mode .nav-links a#signupLink:hover {
 }
 
 body.dark-mode .card {
-    background: #000000;
+    background: #1e1e1e;
     color: #ffffff;
+    border-color: rgba(255,255,255,0.08);
 }
 
 /* Buttons */
@@ -1405,8 +1460,9 @@ select:focus {
 }
 
 body.dark-mode .auth-card {
-    background: #000000;
+    background: #1e1e1e;
     color: #ffffff;
+    border-color: rgba(255,255,255,0.08);
 }
 
 .auth-header {
@@ -1480,8 +1536,9 @@ body.dark-mode .auth-card {
 }
 
 body.dark-mode .pricing-card {
-    background: #000000;
+    background: #1e1e1e;
     color: #ffffff;
+    border-color: rgba(255,255,255,0.08);
 }
 
 .pricing-card:hover {
@@ -1597,8 +1654,9 @@ body.dark-mode .dashboard-header {
 }
 
 body.dark-mode .dashboard-card {
-    background: #000000;
+    background: #1e1e1e;
     color: #ffffff;
+    border-color: rgba(255,255,255,0.08);
 }
 
 .dashboard-card h3 {
