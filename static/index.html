@@ -826,10 +826,10 @@
             color: #ffffff;
             text-shadow: none;
         }
-        /* Pie mascot: remove white background in dark mode so it fits the dark UI */
+        /* Pie mascot: remove white background in dark mode, keep as visible as light mode */
         body.dark-mode .hero-image {
             mix-blend-mode: multiply;
-            filter: brightness(0.98) contrast(1.02);
+            filter: brightness(1.45) contrast(1.08);
         }
         
         .main-container {

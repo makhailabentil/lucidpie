@@ -313,10 +313,11 @@ body.dark-mode .intro-box {
     color: #e8e8e8 !important;
 }
 
-/* Pricing badges in dark mode (keep visible) */
-body.dark-mode .pricing-badge {
-    background: rgba(255, 255, 255, 0.15) !important;
-    color: #ffffff !important;
+/* Pricing badges in dark mode: white background, black text */
+body.dark-mode .pricing-badge,
+body.dark-mode .pricing-badge.popular {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
 }
 
 /* File upload / generate page */
@@ -424,10 +425,10 @@ body.dark-mode #generationHistory a:hover {
 body.dark-mode .logo-section {
     background: #121212 !important;
 }
-/* Hero mascot image: in dark mode remove white background so pie stays visible (mix-blend-mode: multiply) */
+/* Hero mascot image: in dark mode remove white background (multiply) and keep pie as visible as light mode */
 body.dark-mode .hero-image {
     mix-blend-mode: multiply;
-    filter: brightness(0.98) contrast(1.02);
+    filter: brightness(1.45) contrast(1.08);
     opacity: 1;
 }
 /* Logo section / "Trusted by students at" in dark mode */
@@ -445,10 +446,13 @@ body.dark-mode .logo-grid {
 body.dark-mode .logo-item {
     opacity: 1;
 }
-/* Slightly soften university logos in dark mode so they fit the UI */
+/* Slightly soften university logos in dark mode; very thin white outline */
 body.dark-mode .logo-item img {
     filter: brightness(0.92) contrast(1.05);
     opacity: 0.9;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 3px;
+    box-sizing: border-box;
 }
 body.dark-mode .logo-item:hover img {
     opacity: 1;
