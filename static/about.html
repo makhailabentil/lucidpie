@@ -244,6 +244,44 @@
             font-family: 'Lato', sans-serif !important;
             letter-spacing: -0.02em !important;
         }
+        /* About page dark mode: dark background, light text and CTA */
+        body.dark-mode {
+            background: #121212 !important;
+            color: #ffffff !important;
+        }
+        body.dark-mode .about-container,
+        body.dark-mode .about-header,
+        body.dark-mode .about-section,
+        body.dark-mode .about-content {
+            background: transparent !important;
+            color: #ffffff !important;
+        }
+        body.dark-mode .about-header h1,
+        body.dark-mode .about-header p,
+        body.dark-mode .about-section h2,
+        body.dark-mode .about-section p,
+        body.dark-mode .about-section ul,
+        body.dark-mode .about-section ol,
+        body.dark-mode .about-section li {
+            color: #e8e8e8 !important;
+        }
+        body.dark-mode .navbar .nav-logo span {
+            color: #ffffff !important;
+        }
+        body.dark-mode .about-cta .btn-primary {
+            background: #ffffff !important;
+            color: #1a1a1a !important;
+            border-color: #ffffff !important;
+        }
+        body.dark-mode .about-cta .btn-primary:hover {
+            background: #e8e8e8 !important;
+            color: #1a1a1a !important;
+            border-color: #e8e8e8 !important;
+        }
+        body.dark-mode .about-section img {
+            filter: brightness(0.95) contrast(1.05);
+            opacity: 0.95;
+        }
         /* Ensure navbar buttons match other pages */
         .navbar .nav-links a#loginLink {
             padding: 0.5rem 1.25rem !important;

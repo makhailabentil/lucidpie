@@ -216,6 +216,35 @@
             background: #000000 !important;
             color: #ffffff !important;
         }
+        /* Dark mode: override page theme */
+        body.dark-mode {
+            background: #121212 !important;
+        }
+        body.dark-mode .container,
+        body.dark-mode .pricing-header h1,
+        body.dark-mode .pricing-header .subtitle,
+        body.dark-mode .pricing-card,
+        body.dark-mode .pricing-card *,
+        body.dark-mode .pricing-card h3,
+        body.dark-mode .pricing-card .price,
+        body.dark-mode .pricing-card .period,
+        body.dark-mode .pricing-footer {
+            color: #ffffff !important;
+        }
+        body.dark-mode .pricing-card {
+            background: #1e1e1e !important;
+            border-color: rgba(255,255,255,0.08) !important;
+        }
+        body.dark-mode .pricing-card .btn-primary {
+            background: #ffffff !important;
+            color: #1a1a1a !important;
+            border-color: #ffffff !important;
+        }
+        body.dark-mode .pricing-card .btn-primary:hover {
+            background: #e8e8e8 !important;
+            color: #1a1a1a !important;
+            border-color: #e8e8e8 !important;
+        }
     </style>
 </head>
 <body>

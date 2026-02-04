@@ -49,7 +49,8 @@ body {
 
 /* Dark mode support - industry standard: dark surfaces, white text */
 body.dark-mode {
-    background: #121212;
+    background: #121212 !important;
+    background-image: none !important;
     background-size: cover;
     background-position: center center;
     background-attachment: fixed;
@@ -70,12 +71,18 @@ body.dark-mode label,
 body.dark-mode .billing-label,
 body.dark-mode .billing-value,
 body.dark-mode .credit-number,
-body.dark-mode .credit-label,
 body.dark-mode .section-title,
 body.dark-mode .history-item-title,
-body.dark-mode .history-item-meta,
 body.dark-mode .account-info p {
     color: #ffffff !important;
+}
+body.dark-mode .credit-label,
+body.dark-mode .history-item-meta,
+body.dark-mode .billing-label {
+    color: #b0b0b0 !important;
+}
+body.dark-mode .billing-value {
+    color: #e8e8e8 !important;
 }
 body.dark-mode a:hover {
     color: #e0e0e0 !important;
@@ -213,6 +220,61 @@ body.dark-mode footer a:hover {
 body.dark-mode .hamburger-menu span {
     background: #ffffff !important;
 }
+/* Help & Support links: inverted (light border + text, hover fill) */
+body.dark-mode .help-link {
+    border: 2px solid rgba(255, 255, 255, 0.8) !important;
+    color: #ffffff !important;
+    background: transparent !important;
+}
+body.dark-mode .help-link:hover {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+    border-color: #ffffff !important;
+}
+body.dark-mode .help-link:hover * {
+    color: #1a1a1a !important;
+}
+/* Pagination: inverted */
+body.dark-mode .pagination-btn,
+body.dark-mode #pageInfo {
+    color: #ffffff !important;
+    border-color: rgba(255, 255, 255, 0.8) !important;
+    background: transparent !important;
+}
+body.dark-mode .pagination-btn:hover:not(:disabled) {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+    border-color: #ffffff !important;
+}
+/* Download buttons (dashboard generation history) */
+body.dark-mode .download-btn-mobile,
+body.dark-mode .btn-outline.btn-small {
+    border-color: rgba(255, 255, 255, 0.8) !important;
+    color: #ffffff !important;
+    background: transparent !important;
+}
+body.dark-mode .download-btn-mobile:hover,
+body.dark-mode .btn-outline.btn-small:hover {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+    border-color: #ffffff !important;
+}
+body.dark-mode .download-btn-mobile *,
+body.dark-mode .btn-outline.btn-small * {
+    color: inherit !important;
+}
+/* Generation history empty state and links */
+body.dark-mode #generationHistory p,
+body.dark-mode #generationHistory a {
+    color: #e0e0e0 !important;
+}
+body.dark-mode #generationHistory a:hover {
+    color: #ffffff !important;
+}
+/* Trusted-by section: force dark (override any page inline) */
+body.dark-mode .logo-section {
+    background: #121212 !important;
+}
 /* Hero mascot image: subtle dark-mode fit (industry standard: don't invert logos, soften for dark UI) */
 body.dark-mode .hero-image {
     filter: brightness(0.95) contrast(1.05);
@@ -241,6 +303,21 @@ body.dark-mode .logo-item img {
 body.dark-mode .logo-item:hover img {
     opacity: 1;
 }
+/* Pricing page: header and card text in dark mode */
+body.dark-mode .pricing-header,
+body.dark-mode .pricing-header h1,
+body.dark-mode .pricing-header .subtitle,
+body.dark-mode .pricing-card h3,
+body.dark-mode .pricing-card p,
+body.dark-mode .pricing-card li {
+    color: #ffffff !important;
+}
+body.dark-mode .pricing-card .btn-primary {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+    border-color: #ffffff !important;
+}
+
 /* Dark mode: subtle elevation like Google/ChatGPT (cards, inputs) */
 body.dark-mode .card,
 body.dark-mode .dashboard-card,
@@ -251,6 +328,151 @@ body.dark-mode .pricing-card {
 body.dark-mode input:focus,
 body.dark-mode textarea:focus {
     border-color: rgba(255, 255, 255, 0.3) !important;
+}
+
+/* LucidNotes/Tutor app dark mode: sidebar, editor, toolbar */
+body.dark-mode .editor-wrapper {
+    background: #121212;
+}
+body.dark-mode .sidebar {
+    background: #1e1e1e !important;
+    border-right-color: rgba(255, 255, 255, 0.08) !important;
+}
+body.dark-mode .sidebar-header {
+    background: #1e1e1e !important;
+    border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+    color: #ffffff !important;
+}
+body.dark-mode .sidebar-content {
+    background: #1e1e1e;
+}
+body.dark-mode .main-editor {
+    background: #121212 !important;
+}
+body.dark-mode .editor-header {
+    background: #1e1e1e !important;
+    border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+body.dark-mode .editor-title {
+    color: #ffffff !important;
+    background: transparent !important;
+}
+body.dark-mode .editor-title:focus {
+    background: rgba(255, 255, 255, 0.06) !important;
+}
+body.dark-mode .editor-toolbar {
+    background: #1e1e1e !important;
+    border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+body.dark-mode .toolbar-btn {
+    color: #e8e8e8 !important;
+    background: transparent !important;
+}
+body.dark-mode .toolbar-btn:hover {
+    background: rgba(255, 255, 255, 0.1) !important;
+    color: #ffffff !important;
+}
+body.dark-mode .toolbar-btn.active {
+    background: rgba(255, 255, 255, 0.15) !important;
+    color: #ffffff !important;
+}
+body.dark-mode .toolbar-btn.tutor-mode {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+}
+body.dark-mode .toolbar-btn.tutor-mode:hover {
+    background: #e8e8e8 !important;
+    color: #1a1a1a !important;
+}
+body.dark-mode .editor-content,
+body.dark-mode .editor-content-wrapper {
+    background: #121212;
+}
+body.dark-mode #editor,
+body.dark-mode .editor-content * {
+    color: #e8e8e8 !important;
+}
+body.dark-mode .documents-list-above-input {
+    background: #1e1e1e !important;
+    border-color: rgba(255, 255, 255, 0.08);
+}
+body.dark-mode .chat-input-area {
+    background: #1e1e1e !important;
+    border-color: rgba(255, 255, 255, 0.08);
+}
+body.dark-mode .chat-input-area textarea,
+body.dark-mode .chat-input-area input {
+    background: #2a2a2a !important;
+    border-color: rgba(255, 255, 255, 0.15) !important;
+    color: #ffffff !important;
+}
+body.dark-mode .chat-send-btn {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+    border-color: #ffffff !important;
+}
+body.dark-mode .chat-send-btn:hover:not(:disabled) {
+    background: #e8e8e8 !important;
+    color: #1a1a1a !important;
+}
+body.dark-mode .mode-switcher {
+    background: #2a2a2a !important;
+    border-color: rgba(255, 255, 255, 0.15);
+}
+body.dark-mode .mode-switcher-btn {
+    color: #e8e8e8 !important;
+    background: transparent !important;
+}
+body.dark-mode .mode-switcher-btn.active {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+}
+body.dark-mode .autosave-indicator {
+    border-color: rgba(255, 255, 255, 0.2);
+    color: #b0b0b0 !important;
+}
+body.dark-mode .conversation-list-section {
+    background: #252525 !important;
+    border-color: rgba(255, 255, 255, 0.06);
+}
+body.dark-mode .conversation-list-label {
+    color: #b0b0b0 !important;
+}
+body.dark-mode .conversation-item {
+    color: #e8e8e8 !important;
+}
+body.dark-mode .conversation-item:hover {
+    background: rgba(255, 255, 255, 0.08) !important;
+}
+body.dark-mode .conversation-item.active {
+    background: rgba(255, 255, 255, 0.12) !important;
+    color: #ffffff !important;
+}
+body.dark-mode .chat-sidebar-menu {
+    background: #252525 !important;
+    border-color: rgba(255, 255, 255, 0.06);
+}
+body.dark-mode .sidebar-resize-handle:hover,
+body.dark-mode .sidebar-resize-handle.resizing {
+    background: rgba(255, 255, 255, 0.3);
+}
+/* Download/Save buttons in editor header */
+body.dark-mode .editor-actions .btn,
+body.dark-mode .editor-actions a {
+    background: rgba(255, 255, 255, 0.1) !important;
+    color: #ffffff !important;
+    border-color: rgba(255, 255, 255, 0.25) !important;
+}
+body.dark-mode .editor-actions .btn:hover,
+body.dark-mode .editor-actions a:hover {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+    border-color: #ffffff !important;
+}
+body.dark-mode .editor-actions .btn-primary {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+    border-color: #ffffff !important;
 }
 
 /* Navigation */
