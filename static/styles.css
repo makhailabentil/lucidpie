@@ -432,6 +432,16 @@ body.dark-mode .hero-image {
     filter: none;
     opacity: 1;
 }
+/* Homepage hero: light mode = (3), dark mode = (5) */
+.hero-image-dark {
+    display: none !important;
+}
+body.dark-mode .hero-image-light {
+    display: none !important;
+}
+body.dark-mode .hero-image-dark {
+    display: block !important;
+}
 /* About page mascot: same – sit on top of dark UI, full visibility */
 body.dark-mode .about-mascot-image {
     mix-blend-mode: normal !important;
