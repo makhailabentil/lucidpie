@@ -451,17 +451,36 @@ body.dark-mode .logo-grid {
 }
 body.dark-mode .logo-item {
     opacity: 1;
+    background: transparent !important;
 }
-/* Slightly soften university logos in dark mode; very thin white outline */
+/* Transparent logos with white outline following logo shape (drop-shadow follows alpha) */
 body.dark-mode .logo-item img {
-    filter: brightness(0.92) contrast(1.05);
-    opacity: 0.9;
-    border: 1px solid rgba(255, 255, 255, 0.35);
-    border-radius: 3px;
+    background: none !important;
+    border: none !important;
+    border-radius: 0;
     box-sizing: border-box;
+    filter: brightness(0.92) contrast(1.05)
+        drop-shadow(-1px -1px 0 rgba(255,255,255,0.4))
+        drop-shadow(1px -1px 0 rgba(255,255,255,0.4))
+        drop-shadow(-1px 1px 0 rgba(255,255,255,0.4))
+        drop-shadow(1px 1px 0 rgba(255,255,255,0.4))
+        drop-shadow(0 -1px 0 rgba(255,255,255,0.4))
+        drop-shadow(0 1px 0 rgba(255,255,255,0.4))
+        drop-shadow(-1px 0 0 rgba(255,255,255,0.4))
+        drop-shadow(1px 0 0 rgba(255,255,255,0.4));
+    opacity: 0.95;
 }
 body.dark-mode .logo-item:hover img {
     opacity: 1;
+    filter: brightness(0.95) contrast(1.05)
+        drop-shadow(-1px -1px 0 rgba(255,255,255,0.5))
+        drop-shadow(1px -1px 0 rgba(255,255,255,0.5))
+        drop-shadow(-1px 1px 0 rgba(255,255,255,0.5))
+        drop-shadow(1px 1px 0 rgba(255,255,255,0.5))
+        drop-shadow(0 -1px 0 rgba(255,255,255,0.5))
+        drop-shadow(0 1px 0 rgba(255,255,255,0.5))
+        drop-shadow(-1px 0 0 rgba(255,255,255,0.5))
+        drop-shadow(1px 0 0 rgba(255,255,255,0.5));
 }
 /* Pricing page: header and card text in dark mode */
 body.dark-mode .pricing-header,
@@ -779,6 +798,20 @@ body.dark-mode .chat-messages.dragover .chat-drop-hint {
 body.dark-mode .chat-messages.dragover .chat-drop-hint span {
     color: #e0e0e0 !important;
 }
+
+/* AI chatbot message bubbles: white background, black text */
+body.dark-mode .chat-message:not(.user) .chat-content {
+    background: #ffffff !important;
+    border-color: rgba(0, 0, 0, 0.12) !important;
+    color: #000000 !important;
+}
+body.dark-mode .chat-message:not(.user) .chat-content * {
+    color: #000000 !important;
+}
+body.dark-mode .chat-message:not(.user) .chat-content code {
+    background: rgba(0, 0, 0, 0.08) !important;
+}
+
 body.dark-mode .chat-input-area.no-documents {
     border-top-color: rgba(255, 255, 255, 0.08) !important;
 }
