@@ -251,6 +251,13 @@
         body.dark-mode *:not(.profile-circle):not(#profileCircle):not(#profileCircleMobile):not(.btn-primary):not(.btn-primary *):not(.logout-btn):not(.logout-btn *) {
             color: inherit !important;
         }
+        /* Navbar text white in dark mode (match homepage) */
+        body.dark-mode .navbar .nav-links a:not(#loginLink):not(#signupLink):not(.profile-circle),
+        body.dark-mode .navbar .nav-links a:not(#loginLink):not(#signupLink):not(.profile-circle):hover,
+        body.dark-mode .navbar .nav-links a:not(#loginLink):not(#signupLink):not(.profile-circle).active,
+        body.dark-mode .navbar .nav-logo span {
+            color: #ffffff !important;
+        }
         body.dark-mode .container,
         body.dark-mode .dashboard-header h1,
         body.dark-mode .dashboard-header .subtitle,
