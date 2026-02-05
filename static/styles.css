@@ -585,7 +585,10 @@ body.dark-mode .mode-switcher-btn {
 }
 body.dark-mode .mode-switcher-btn.active {
     background: #ffffff !important;
-    color: #1a1a1a !important;
+    color: #000000 !important;
+}
+body.dark-mode .mode-switcher-btn.active * {
+    color: #000000 !important;
 }
 body.dark-mode .autosave-indicator {
     border-color: rgba(255, 255, 255, 0.2);
@@ -717,12 +720,18 @@ body.dark-mode .editor-actions .action-btn:hover {
 }
 body.dark-mode .editor-actions .action-btn.primary {
     background: #ffffff !important;
-    color: #1a1a1a !important;
+    color: #000000 !important;
     border-color: #ffffff !important;
+}
+body.dark-mode .editor-actions .action-btn.primary * {
+    color: #000000 !important;
 }
 body.dark-mode .editor-actions .action-btn.primary:hover {
     background: #e8e8e8 !important;
-    color: #1a1a1a !important;
+    color: #000000 !important;
+}
+body.dark-mode .editor-actions .action-btn.primary:hover * {
+    color: #000000 !important;
 }
 body.dark-mode .download-menu {
     background: #252525 !important;

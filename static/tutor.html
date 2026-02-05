@@ -132,10 +132,15 @@
             color: #ffffff !important;
             border-color: rgba(255, 255, 255, 0.25) !important;
         }
-        body.dark-mode .editor-actions .action-btn.primary {
+        body.dark-mode .editor-actions .action-btn.primary,
+        body.dark-mode .editor-actions .action-btn.primary * {
             background: #ffffff !important;
-            color: #1a1a1a !important;
+            color: #000000 !important;
             border-color: #ffffff !important;
+        }
+        body.dark-mode .mode-switcher-btn.active,
+        body.dark-mode .mode-switcher-btn.active * {
+            color: #000000 !important;
         }
 
         /* Navbar responsive spacing - matching homepage */
