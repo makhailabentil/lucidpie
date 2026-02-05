@@ -432,16 +432,6 @@ body.dark-mode .hero-image {
     filter: none;
     opacity: 1;
 }
-/* Homepage hero: light mode = (3), dark mode = (5) */
-.hero-image-dark {
-    display: none !important;
-}
-body.dark-mode .hero-image-light {
-    display: none !important;
-}
-body.dark-mode .hero-image-dark {
-    display: block !important;
-}
 /* About page mascot: same – sit on top of dark UI, full visibility */
 body.dark-mode .about-mascot-image {
     mix-blend-mode: normal !important;
@@ -878,6 +868,37 @@ body.dark-mode .document-viewer-content table tr:nth-child(even) {
 body.dark-mode .document-viewer-content table tr:hover {
     background: rgba(255, 255, 255, 0.06) !important;
 }
+
+/* Main editor tables (Notes content): dark backgrounds, light text */
+body.dark-mode #editor table,
+body.dark-mode .editor-content table {
+    border-color: rgba(255, 255, 255, 0.2) !important;
+}
+body.dark-mode #editor table th,
+body.dark-mode #editor table td,
+body.dark-mode .editor-content table th,
+body.dark-mode .editor-content table td {
+    border-color: rgba(255, 255, 255, 0.2) !important;
+    background: #252525 !important;
+    color: #e8e8e8 !important;
+}
+body.dark-mode #editor table th,
+body.dark-mode .editor-content table th {
+    background: #1e1e1e !important;
+    color: #ffffff !important;
+    border-bottom-color: rgba(255, 255, 255, 0.3) !important;
+}
+body.dark-mode #editor table tr:nth-child(even) td,
+body.dark-mode .editor-content table tr:nth-child(even) td {
+    background: rgba(255, 255, 255, 0.04) !important;
+    color: #e8e8e8 !important;
+}
+body.dark-mode #editor table tr:hover td,
+body.dark-mode .editor-content table tr:hover td {
+    background: rgba(255, 255, 255, 0.08) !important;
+    color: #ffffff !important;
+}
+
 body.dark-mode .document-viewer-loading {
     color: #b0b0b0 !important;
 }
