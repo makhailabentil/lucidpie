@@ -437,6 +437,16 @@ body.dark-mode .about-mascot-image {
     mix-blend-mode: normal !important;
     filter: none !important;
 }
+/* About page: light mode = (1), dark mode = (7) */
+.about-mascot-dark {
+    display: none !important;
+}
+body.dark-mode .about-mascot-light {
+    display: none !important;
+}
+body.dark-mode .about-mascot-dark {
+    display: block !important;
+}
 /* Logo section / "Trusted by students at" in dark mode */
 body.dark-mode .logo-section {
     background: #050402 !important;
