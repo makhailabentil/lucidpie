@@ -6,7 +6,7 @@
     <link rel="icon" type="image/png" href="/static/favicon.png">
     <link rel="apple-touch-icon" href="/static/favicon.png">
     <meta name="msapplication-TileImage" content="/static/favicon.png">
-    <meta name="theme-color" content="#000000">
+    <meta name="theme-color" content="#050402">
     
     <!-- SEO Meta Tags -->
     <title>LucidNotes - AI Tutor & AI Notetaker | Generate AI Study Notes</title>
@@ -92,6 +92,18 @@
             background: #ffffff;
             overflow: hidden;
             padding-top: 75px;
+        }
+
+        /* Dark mode: match site UI (#050402, white navbar text) */
+        body.dark-mode {
+            background: #050402 !important;
+            color: #ffffff !important;
+        }
+        body.dark-mode .navbar .nav-links a:not(#loginLink):not(#signupLink):not(.profile-circle),
+        body.dark-mode .navbar .nav-links a:not(#loginLink):not(#signupLink):not(.profile-circle):hover,
+        body.dark-mode .navbar .nav-links a:not(#loginLink):not(#signupLink):not(.profile-circle).active,
+        body.dark-mode .navbar .nav-logo span {
+            color: #ffffff !important;
         }
 
         /* Navbar responsive spacing - matching homepage */
