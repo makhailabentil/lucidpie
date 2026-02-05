@@ -617,6 +617,22 @@ body.dark-mode .sidebar-resize-handle.resizing {
     background: rgba(255, 255, 255, 0.3);
 }
 
+/* LucidNotes: chat panel top bar (menu + Notes/Tutor) – dark to match UI */
+body.dark-mode .chat-panel-top {
+    background: #1e1e1e !important;
+    border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+body.dark-mode .btn-open-chat-menu {
+    background: #2a2a2a !important;
+    border-color: rgba(255, 255, 255, 0.2) !important;
+    color: #e8e8e8 !important;
+}
+body.dark-mode .btn-open-chat-menu:hover {
+    background: rgba(255, 255, 255, 0.12) !important;
+    border-color: rgba(255, 255, 255, 0.35) !important;
+    color: #ffffff !important;
+}
+
 /* LucidNotes: + (attach) button */
 body.dark-mode .chat-attach-btn {
     background: #2a2a2a !important;

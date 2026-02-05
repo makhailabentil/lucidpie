@@ -105,6 +105,38 @@
         body.dark-mode .navbar .nav-logo span {
             color: #ffffff !important;
         }
+        /* Sidebar top bar and editor header: dark surfaces (override inline light styles) */
+        body.dark-mode .chat-panel-top {
+            background: #1e1e1e !important;
+            border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+        }
+        body.dark-mode .btn-open-chat-menu {
+            background: #2a2a2a !important;
+            border-color: rgba(255, 255, 255, 0.2) !important;
+            color: #e8e8e8 !important;
+        }
+        body.dark-mode .btn-open-chat-menu:hover {
+            background: rgba(255, 255, 255, 0.12) !important;
+            color: #ffffff !important;
+        }
+        body.dark-mode .editor-header {
+            background: #1e1e1e !important;
+            border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+        }
+        body.dark-mode .editor-title {
+            color: #ffffff !important;
+            background: transparent !important;
+        }
+        body.dark-mode .editor-actions .action-btn {
+            background: rgba(255, 255, 255, 0.1) !important;
+            color: #ffffff !important;
+            border-color: rgba(255, 255, 255, 0.25) !important;
+        }
+        body.dark-mode .editor-actions .action-btn.primary {
+            background: #ffffff !important;
+            color: #1a1a1a !important;
+            border-color: #ffffff !important;
+        }
 
         /* Navbar responsive spacing - matching homepage */
         @media (min-width: 769px) {
