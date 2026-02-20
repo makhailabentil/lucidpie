@@ -1975,6 +1975,27 @@
             __uiStateSaveTimer = setTimeout(() => persistUiState(reason), 250);
         }
 
+        function updateUrlState() {
+            try {
+                const params = new URLSearchParams(window.location.search);
+                if (currentConversationId) {
+                    params.set('conversation', currentConversationId);
+                } else {
+                    params.delete('conversation');
+                }
+                if (sessionId) {
+                    params.set('session', sessionId);
+                } else {
+                    params.delete('session');
+                }
+                const qs = params.toString();
+                const newUrl = window.location.pathname + (qs ? '?' + qs : '');
+                if (newUrl !== window.location.pathname + window.location.search) {
+                    history.replaceState(null, '', newUrl);
+                }
+            } catch (e) { /* ignore */ }
+        }
+
         function _clampScrollTop(el, top) {
             if (!el) return 0;
             const maxTop = Math.max(0, (el.scrollHeight || 0) - (el.clientHeight || 0));
@@ -3451,6 +3472,7 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
             sessionId = data.session_id || sessionId;
             if (sessionId) {
                 localStorage.setItem('currentSessionId', sessionId);
+                updateUrlState();
             }
 
                 // If the user already has an active conversation (started before upload),
@@ -3539,6 +3561,7 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
                     const conv = await r.json();
                     if (conv && conv.id) {
                         currentConversationId = conv.id;
+                        updateUrlState();
                         return currentConversationId;
                     }
                 }
@@ -3554,6 +3577,7 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
                     const created = await createRes.json();
                     if (created && created.id) {
                         currentConversationId = created.id;
+                        updateUrlState();
                         loadConversationsList();
                         return currentConversationId;
                     }
@@ -3606,6 +3630,7 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
                     if (createRes.ok) {
                         const created = await createRes.json();
                         currentConversationId = created.id;
+                        updateUrlState();
                         loadConversationsList();
                     }
                 }
@@ -4142,6 +4167,7 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
 
             loadConversationsList();
             updateChatEmptyState();
+            updateUrlState();
             schedulePersistUiState('new_chat');
         }
         
@@ -4189,6 +4215,7 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
                 }
                 loadConversationsList();
                 updateChatEmptyState();
+                updateUrlState();
                 schedulePersistUiState('select_conversation');
             } catch (e) {
                 console.warn('Select conversation failed:', e);
@@ -5517,6 +5544,7 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
 
             const urlParams = new URLSearchParams(window.location.search);
             const sessionParam = urlParams.get('session');
+            const conversationParam = urlParams.get('conversation');
             
             // Save scroll position for chat pane as user moves around
             try {
@@ -5527,13 +5555,16 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
             } catch (e) { /* ignore */ }
 
             // Restore continuity after refresh:
-            // - If URL has ?session=..., respect it
-            // - Otherwise restore previous conversation/session + scroll positions
+            // 1. URL ?conversation= takes highest priority (most reliable across refresh)
+            // 2. URL ?session= next
+            // 3. Fall back to localStorage state
             (async () => {
                 try {
-                    if (sessionParam) {
+                    if (conversationParam) {
+                        await selectConversation(conversationParam);
+                        await restoreUiState({ preferConversationId: conversationParam });
+                    } else if (sessionParam) {
                         await loadSession(sessionParam);
-                        // If we also have saved scroll for the same session, apply it.
                         await restoreUiState({ preferSessionId: sessionParam, preferConversationId: null });
                     } else {
                         await restoreUiState();
@@ -5656,6 +5687,7 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
                             loadConversationsList();
                         }
                     }
+                    updateUrlState();
                     schedulePersistUiState('load_session');
                 } else if (response.status === 401) {
                     // Handle 401 (Unauthorized) - token expired or invalid

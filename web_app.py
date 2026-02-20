@@ -6071,7 +6071,7 @@ body {{
   width: {width_px}px !important;
   max-width: {width_px}px !important;
   margin: 0 !important;
-  padding: 0 20px !important;
+  padding: 0 20px 0 48px !important;
   background: {safe_bg} !important;
 }}
 """
