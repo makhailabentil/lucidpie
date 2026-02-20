@@ -1401,20 +1401,21 @@
             position: relative;
         }
         
+        /* Lucidnotes: LaTeX-style dense layout (research-paper feel) */
         .editor-content {
             max-width: 900px;
             margin: 0 auto;
-            padding: 3rem 2rem;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', sans-serif;
-            line-height: 1.6;
-            color: #333;
+            padding: 2rem 2rem;
+            font-family: Georgia, 'Times New Roman', Times, serif;
+            line-height: 1.42;
+            color: #1a1a1a;
         }
         
         #editor {
             min-height: 100%;
             font-size: 1rem;
-            line-height: 1.75;
-            color: #000000;
+            line-height: 1.42;
+            color: #1a1a1a;
             white-space: normal;
             word-wrap: break-word;
         }
@@ -1426,37 +1427,34 @@
         
         #editor h1, #editor h2, #editor h3, #editor h4, #editor h5, #editor h6 {
             font-weight: 600;
-            margin-top: 1.5rem;
-            margin-bottom: 0.75rem;
+            margin-top: 1.1rem;
+            margin-bottom: 0.35rem;
             color: #000;
+            line-height: 1.3;
         }
         
         #editor h1 {
-            font-size: 2rem;
-            border-bottom: 2px solid #e0e0e0;
-            padding-bottom: 0.5rem;
+            font-size: 1.6rem;
+            border-bottom: 1px solid #ccc;
+            padding-bottom: 0.25rem;
         }
         
-        #editor h2 {
-            font-size: 1.5rem;
-        }
-        
-        #editor h3 {
-            font-size: 1.25rem;
-        }
+        #editor h2 { font-size: 1.35rem; }
+        #editor h3 { font-size: 1.15rem; }
         
         #editor p {
-            margin: 0.75rem 0;
-            line-height: 1.7;
+            margin: 0.35rem 0;
+            line-height: 1.42;
         }
         
         #editor ul, #editor ol {
-            margin: 0.75rem 0;
-            padding-left: 2rem;
+            margin: 0.35rem 0;
+            padding-left: 1.6rem;
         }
         
         #editor li {
-            margin: 0.5rem 0;
+            margin: 0.15rem 0;
+            line-height: 1.42;
         }
         
         #editor strong {
@@ -1477,38 +1475,39 @@
         
         #editor pre {
             background: #f5f5f5;
-            padding: 1rem;
-            border-radius: 6px;
+            padding: 0.6rem 0.8rem;
+            border-radius: 4px;
             overflow-x: auto;
-            margin: 1rem 0;
+            margin: 0.5rem 0;
+            font-size: 0.9em;
         }
         
         #editor blockquote {
-            border-left: 4px solid #000;
-            padding-left: 1rem;
-            margin: 1rem 0;
-            color: #666;
+            border-left: 3px solid #000;
+            padding-left: 0.8rem;
+            margin: 0.4rem 0;
+            color: #444;
             font-style: italic;
         }
         
         #editor table {
             border-collapse: collapse;
             width: 100%;
-            margin: 1rem 0;
-            border: 2px solid #000000;
+            margin: 0.5rem 0;
+            border: 1px solid #000;
+            font-size: 0.95em;
         }
         
         #editor table th,
         #editor table td {
-            border: 1px solid #000000;
-            padding: 0.5rem 0.75rem;
+            border: 1px solid #000;
+            padding: 0.25rem 0.5rem;
             text-align: left;
         }
         
         #editor table th {
-            background-color: #f5f5f5;
+            background-color: #f0f0f0;
             font-weight: 700;
-            border-bottom: 2px solid #000000;
         }
         
         #editor table tr:nth-child(even) {
@@ -1520,102 +1519,94 @@
         }
         
         .editor-content h1 {
-            font-size: 2rem;
+            font-size: 1.6rem;
             font-weight: 700;
-            margin: 1.5rem 0 1rem 0;
+            margin: 1.1rem 0 0.35rem 0;
             color: #000;
-            border-bottom: 2px solid #e0e0e0;
-            padding-bottom: 0.5rem;
+            border-bottom: 1px solid #ccc;
+            padding-bottom: 0.25rem;
         }
         
         .editor-content h2 {
-            font-size: 1.5rem;
+            font-size: 1.35rem;
             font-weight: 600;
-            margin: 1.25rem 0 0.75rem 0;
+            margin: 1rem 0 0.3rem 0;
             color: #000;
         }
         
         .editor-content h3 {
-            font-size: 1.25rem;
+            font-size: 1.15rem;
             font-weight: 600;
-            margin: 1rem 0 0.5rem 0;
+            margin: 0.8rem 0 0.25rem 0;
             color: #000;
         }
         
         .editor-content p {
-            margin: 0.75rem 0;
-            line-height: 1.7;
+            margin: 0.35rem 0;
+            line-height: 1.42;
         }
         
         .editor-content ul, .editor-content ol {
-            margin: 0.75rem 0;
-            padding-left: 2rem;
+            margin: 0.35rem 0;
+            padding-left: 1.6rem;
         }
         
         .editor-content li {
-            margin: 0.5rem 0;
+            margin: 0.15rem 0;
+            line-height: 1.42;
         }
         
         .editor-content code {
             background: #f5f5f5;
-            padding: 0.2rem 0.4rem;
-            border-radius: 3px;
-            font-family: 'Courier New', monospace;
+            padding: 0.15rem 0.35rem;
+            border-radius: 2px;
+            font-family: 'Consolas', 'Monaco', monospace;
             font-size: 0.9em;
         }
         
         .editor-content pre {
             background: #f5f5f5;
-            padding: 1rem;
-            border-radius: 6px;
+            padding: 0.6rem 0.8rem;
+            border-radius: 4px;
             overflow-x: auto;
-            margin: 1rem 0;
+            margin: 0.5rem 0;
+            font-size: 0.9em;
         }
         
-        /* LaTeX/KaTeX math styling for better integration */
+        /* LaTeX-like equation spacing: minimal vertical gap (abovedisplayskip/belowdisplayskip) */
         #editor .katex {
-            font-size: 1.1em;
+            font-size: 1.05em;
             color: #000;
         }
         
         #editor .katex-display {
-            margin: 1.25rem 0;
-            padding: 0.75rem 0;
+            margin: 0.4em 0;
+            padding: 0.15em 0;
             overflow-x: auto;
             overflow-y: hidden;
+            text-align: center;
         }
         
         #editor .katex-display > .katex {
             display: inline-block;
             text-align: initial;
+            font-size: 1em;
         }
         
-        /* Inline math should flow naturally with text */
         #editor .katex:not(.katex-display) {
-            margin: 0 0.2em;
+            margin: 0 0.15em;
             vertical-align: baseline;
         }
         
-        /* Ensure math doesn't break layout */
-        #editor .katex-display {
-            text-align: center;
-        }
-        
-        /* Better spacing around math in paragraphs */
-        #editor p .katex {
-            margin: 0 0.15em;
-        }
-        
-        /* Math in lists */
-        #editor li .katex {
+        #editor p .katex, #editor li .katex {
             margin: 0 0.15em;
         }
         
         .editor-content blockquote {
-            border-left: 4px solid #000;
-            padding-left: 1rem;
-            margin: 1rem 0;
-            color: #666;
+            border-left: 3px solid #000;
+            padding-left: 0.8rem;
+            margin: 0.4rem 0;
+            color: #444;
             font-style: italic;
         }
         

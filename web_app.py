@@ -440,7 +440,8 @@ class PdfExportRequest(BaseModel):
 MATH_DELIMITER_RULE = (
     "Math formulas: Use ONLY single $ as the delimiter. Output $(formula)$ for every equation; NEVER use $$. "
     "Example: $x^2 + 3x$ or $\\frac{a}{b}$. Wrap the ENTIRE equation in one $...$ pair; never put $ inside the formula. "
-    "Do NOT put line breaks inside the $...$ block—one equation must be on one line so it renders horizontally (e.g. $O_{w_i} = \\frac{1}{f}\\frac{u}{w}$)."
+    "Do NOT put line breaks inside the $...$ block—one equation must be on one line so it renders horizontally (e.g. $O_{w_i} = \\frac{1}{f}\\frac{u}{w}$). "
+    "Prefer inline math in the sentence (e.g. 'Defined as $O = w_r/w_d$') so equations sit in the line; use display/centered math only for long derivations or numbered equations."
 )
 MATH_DELIMITER_RULE_SHORT = "Math: Use ONLY single $ as the delimiter: $(formula)$; never use $$. Example: $x^2 + 3x$."
 
