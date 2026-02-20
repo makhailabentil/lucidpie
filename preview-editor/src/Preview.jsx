@@ -22,15 +22,13 @@ export default function Preview() {
     return <p className="placeholder-text">{PLACEHOLDER}</p>;
   }
 
-  const cleaned = content.replace(/^##\s+FILE:\s+.+$/gm, '');
-
   return (
     <div className="markdown-preview">
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[[rehypeKatex, { strict: false }]]}
       >
-        {cleaned}
+        {content}
       </ReactMarkdown>
     </div>
   );

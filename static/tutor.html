@@ -1405,7 +1405,7 @@
         .editor-content {
             max-width: 980px;
             margin: 0 auto;
-            padding: 2rem 2rem;
+            padding: 45px 20px;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
             font-size: 16px;
             line-height: 1.5;
@@ -1413,7 +1413,7 @@
             word-wrap: break-word;
         }
         
-        #editor {
+        #editor, .markdown-preview {
             min-height: 100%;
             font-size: 16px;
             line-height: 1.5;
@@ -1423,51 +1423,53 @@
         }
         
         /* Don't override KaTeX internal white-space */
-        #editor > *:not(.lucid-math-wrap):not(.katex) {
+        #editor > *:not(.lucid-math-wrap):not(.katex),
+        .markdown-preview > *:not(.lucid-math-wrap):not(.katex) {
             white-space: normal;
         }
         
-        #editor h1, .editor-content h1 {
+        #editor h1, .markdown-preview h1 {
             font-size: 2em; font-weight: 600;
             margin: 24px 0 16px; padding-bottom: 0.3em;
             border-bottom: 1px solid #d8dee4; line-height: 1.25;
             color: #24292f;
         }
-        #editor h2, .editor-content h2 {
+        #editor h2, .markdown-preview h2 {
             font-size: 1.5em; font-weight: 600;
             margin: 24px 0 16px; padding-bottom: 0.3em;
             border-bottom: 1px solid #d8dee4; line-height: 1.25;
             color: #24292f;
         }
-        #editor h3, .editor-content h3 {
+        #editor h3, .markdown-preview h3 {
             font-size: 1.25em; font-weight: 600;
             margin: 24px 0 16px; line-height: 1.25;
             color: #24292f;
         }
-        #editor h4, #editor h5, #editor h6 {
+        #editor h4, #editor h5, #editor h6,
+        .markdown-preview h4, .markdown-preview h5, .markdown-preview h6 {
             font-weight: 600; margin: 24px 0 16px;
             line-height: 1.25; color: #24292f;
         }
         
-        #editor p, .editor-content p {
+        #editor p, .markdown-preview p {
             margin: 0 0 16px;
             line-height: 1.5;
         }
         
-        #editor ul, #editor ol, .editor-content ul, .editor-content ol {
+        #editor ul, #editor ol, .markdown-preview ul, .markdown-preview ol {
             margin: 0 0 16px;
             padding-left: 2em;
         }
         
-        #editor li, .editor-content li {
+        #editor li, .markdown-preview li {
             margin: 0.25em 0;
             line-height: 1.5;
         }
         
-        #editor strong, .editor-content strong { font-weight: 600; }
-        #editor em, .editor-content em { font-style: italic; }
+        #editor strong, .markdown-preview strong { font-weight: 600; color: #24292f; }
+        #editor em, .markdown-preview em { font-style: italic; }
         
-        #editor code, .editor-content code {
+        #editor code, .markdown-preview code {
             background: rgba(175, 184, 193, 0.2);
             padding: 0.2em 0.4em;
             border-radius: 6px;
@@ -1475,7 +1477,7 @@
             font-size: 85%;
         }
         
-        #editor pre, .editor-content pre {
+        #editor pre, .markdown-preview pre {
             background: #f6f8fa;
             padding: 16px;
             border-radius: 6px;
@@ -1484,40 +1486,77 @@
             font-size: 85%;
         }
         
-        #editor blockquote, .editor-content blockquote {
+        #editor blockquote, .markdown-preview blockquote {
             border-left: 0.25em solid #d0d7de;
             padding: 0 1em;
             margin: 0 0 16px;
             color: #57606a;
         }
         
-        #editor table, .editor-content table {
+        #editor table, .markdown-preview table {
             border-collapse: collapse;
             width: auto;
             margin: 0 0 16px;
             display: block;
             overflow: auto;
         }
-        #editor table th, #editor table td {
+        #editor table th, #editor table td,
+        .markdown-preview table th, .markdown-preview table td {
             border: 1px solid #d8dee4;
             padding: 6px 13px;
             text-align: left;
         }
-        #editor table th { font-weight: 600; background: #f6f8fa; }
-        #editor table tr { background: #fff; border-top: 1px solid #d8dee4; }
-        #editor table tr:nth-child(2n) { background: #f6f8fa; }
+        #editor table th, .markdown-preview table th { font-weight: 600; background: #f6f8fa; }
+        #editor table tr, .markdown-preview table tr { background: #fff; border-top: 1px solid #d8dee4; }
+        #editor table tr:nth-child(2n), .markdown-preview table tr:nth-child(2n) { background: #f6f8fa; }
         
         /* Inline math: match Markdown preview */
-        #editor .katex { font-size: 1em; display: inline; vertical-align: baseline; margin: 0 0.1em; }
-        #editor .katex-display { display: inline !important; margin: 0; padding: 0; text-align: initial; }
+        #editor .katex, .markdown-preview .katex { font-size: 1em; display: inline; vertical-align: baseline; margin: 0 0.1em; }
+        #editor .katex-display, .markdown-preview .katex-display { display: inline !important; margin: 0; padding: 0; text-align: initial; }
         
-        .editor-content strong { color: #24292f; }
+        /* Interactive tables: subtle highlight on hover and click */
+        #editor table tr, .markdown-preview table tr { cursor: pointer; transition: background 0.15s; }
+        #editor table tr:hover, .markdown-preview table tr:hover { background: rgba(0, 0, 0, 0.04) !important; }
+        #editor table tr.selected, .markdown-preview table tr.selected { background: rgba(0, 0, 0, 0.08) !important; }
+        #editor table th:hover, .markdown-preview table th:hover { background: rgba(0, 0, 0, 0.06) !important; }
         
-        /* Interactive tables: highlight rows on hover and click */
-        #editor table tr { cursor: pointer; transition: background 0.15s; }
-        #editor table tr:hover { background: #ddf4ff !important; }
-        #editor table tr.selected { background: #b6e3ff !important; }
-        #editor table th:hover { background: #eaf5ff !important; }
+        /* Dark mode: editor content area */
+        body.dark-mode .editor-content { color: #e0e0e0; }
+        body.dark-mode #editor, body.dark-mode .markdown-preview { color: #e0e0e0; }
+        body.dark-mode #editor h1, body.dark-mode .markdown-preview h1,
+        body.dark-mode #editor h2, body.dark-mode .markdown-preview h2,
+        body.dark-mode #editor h3, body.dark-mode .markdown-preview h3,
+        body.dark-mode #editor h4, body.dark-mode .markdown-preview h4,
+        body.dark-mode #editor h5, body.dark-mode .markdown-preview h5,
+        body.dark-mode #editor h6, body.dark-mode .markdown-preview h6 {
+            color: #ffffff;
+        }
+        body.dark-mode #editor h1, body.dark-mode .markdown-preview h1,
+        body.dark-mode #editor h2, body.dark-mode .markdown-preview h2 {
+            border-bottom-color: rgba(255, 255, 255, 0.15);
+        }
+        body.dark-mode #editor strong, body.dark-mode .markdown-preview strong { color: #ffffff; }
+        body.dark-mode #editor blockquote, body.dark-mode .markdown-preview blockquote {
+            border-left-color: rgba(255, 255, 255, 0.2);
+            color: #aaa;
+        }
+        body.dark-mode #editor code, body.dark-mode .markdown-preview code {
+            background: rgba(255, 255, 255, 0.1);
+            color: #e0e0e0;
+        }
+        body.dark-mode #editor pre, body.dark-mode .markdown-preview pre {
+            background: rgba(255, 255, 255, 0.06);
+            color: #e0e0e0;
+        }
+        body.dark-mode #editor table, body.dark-mode .markdown-preview table { border-color: rgba(255, 255, 255, 0.15); }
+        body.dark-mode #editor table th, body.dark-mode #editor table td,
+        body.dark-mode .markdown-preview table th, body.dark-mode .markdown-preview table td { border-color: rgba(255, 255, 255, 0.15); color: #e0e0e0; }
+        body.dark-mode #editor table th, body.dark-mode .markdown-preview table th { background: rgba(255, 255, 255, 0.06); }
+        body.dark-mode #editor table tr, body.dark-mode .markdown-preview table tr { background: transparent; border-top-color: rgba(255, 255, 255, 0.1); }
+        body.dark-mode #editor table tr:nth-child(2n), body.dark-mode .markdown-preview table tr:nth-child(2n) { background: rgba(255, 255, 255, 0.03); }
+        body.dark-mode #editor table tr:hover, body.dark-mode .markdown-preview table tr:hover { background: rgba(255, 255, 255, 0.08) !important; }
+        body.dark-mode #editor table tr.selected, body.dark-mode .markdown-preview table tr.selected { background: rgba(255, 255, 255, 0.15) !important; }
+        body.dark-mode #editor table th:hover, body.dark-mode .markdown-preview table th:hover { background: rgba(255, 255, 255, 0.1) !important; }
         
         .placeholder-text {
             color: #999;
@@ -1602,7 +1641,7 @@
             }
             
             .editor-content {
-                padding: 2rem 1rem;
+                padding: 30px 12px;
             }
         }
         
@@ -2171,7 +2210,9 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
 
         function stripFileHeadings(md) {
             if (!md) return md;
-            return md.replace(/^##\s+FILE:\s+.+$/gm, '');
+            var titleEl = document.getElementById('editorTitle');
+            var docTitle = (titleEl && titleEl.value) ? titleEl.value.trim() : '';
+            return md.replace(/^##\s+FILE:\s+.+$/gm, docTitle ? '# ' + docTitle : '');
         }
 
         // Update markdown preview (React preview with remark-math + rehype-katex when available)
