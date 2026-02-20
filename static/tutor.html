@@ -1919,6 +1919,8 @@
     <script src="/static/dark-mode.js"></script>
     <script src="/static/app.js"></script>
     <script src="/static/preview-editor/preview.js"></script>
+    <!-- KaTeX CDN again so its font-face overrides any broken KaTeX fonts from preview bundle (clean math in output window) -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.css">
     <script>
         // ===========================
         // DevTools debugging helpers
@@ -2130,10 +2132,42 @@
         // Track if user has manually scrolled up
         let userScrolledUp = false;
         
+        // Collapse newlines inside $...$ and \[...\] so one equation stays one block (fixes vertical stacking)
+        function collapseNewlinesInMath(mdText) {
+            if (!mdText || !mdText.length) return mdText;
+            let out = '';
+            let i = 0;
+            const s = mdText;
+            let inInline = false;
+            let inDisplay = false;
+            while (i < s.length) {
+                if (inDisplay) {
+                    if (s.slice(i, i + 2) === '\\]') { out += '\\]'; i += 2; inDisplay = false; continue; }
+                    if (s[i] === '\n') { out += ' '; i++; continue; }
+                    out += s[i]; i++; continue;
+                }
+                if (inInline) {
+                    if (s[i] === '\\' && i + 1 < s.length) { out += s[i] + s[i + 1]; i += 2; continue; }
+                    if (s[i] === '$') { out += '$'; i++; inInline = false; continue; }
+                    if (s[i] === '\n') { out += ' '; i++; continue; }
+                    out += s[i]; i++; continue;
+                }
+                if (s.slice(i, i + 2) === '\\[') { out += '\\['; i += 2; inDisplay = true; continue; }
+                if (s[i] === '\\' && i + 1 < s.length) { out += s[i] + s[i + 1]; i += 2; continue; }
+                if (s[i] === '$') { out += '$'; i++; inInline = true; continue; }
+                out += s[i]; i++;
+            }
+            return out;
+        }
+
         // Update markdown preview (React preview with remark-math + rehype-katex when available)
         function updateMarkdownPreview() {
+            const contentToRender = (markdownContent && markdownContent.trim())
+                ? collapseNewlinesInMath(markdownContent)
+                : markdownContent;
+
             if (window.__reactPreviewMounted) {
-                window.dispatchEvent(new CustomEvent('preview-update', { detail: { content: markdownContent } }));
+                window.dispatchEvent(new CustomEvent('preview-update', { detail: { content: contentToRender } }));
                 const wrapper = document.querySelector('.editor-content-wrapper');
                 if (wrapper && !userScrolledUp) wrapper.scrollTop = wrapper.scrollHeight;
                 return;
@@ -2154,8 +2188,8 @@
                 // Check if marked is available
                 if (typeof marked !== 'undefined' && typeof marked.parse === 'function') {
                     try {
-                        // Preprocess markdown for consistent LaTeX rendering
-                        let processedMarkdown = markdownContent;
+                        // Preprocess markdown for consistent LaTeX rendering (normalized so math doesn't stack vertically)
+                        let processedMarkdown = contentToRender;
                         
                         // Fix misplaced $ inside fractions (e.g. $\frac{num$}{den}$ -> $\frac{num}{den}$)
                         // so KaTeX sees one contiguous math block instead of broken delimiters

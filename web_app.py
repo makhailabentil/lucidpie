@@ -439,7 +439,8 @@ class PdfExportRequest(BaseModel):
 # Single source of truth for math delimiter instructions (notetaking/tutoring; KaTeX uses single $)
 MATH_DELIMITER_RULE = (
     "Math formulas: Use ONLY single $ as the delimiter. Output $(formula)$ for every equation; NEVER use $$. "
-    "Example: $x^2 + 3x$ or $\\frac{a}{b}$. Wrap the ENTIRE equation in one $...$ pair; never put $ inside the formula."
+    "Example: $x^2 + 3x$ or $\\frac{a}{b}$. Wrap the ENTIRE equation in one $...$ pair; never put $ inside the formula. "
+    "Do NOT put line breaks inside the $...$ block—one equation must be on one line so it renders horizontally (e.g. $O_{w_i} = \\frac{1}{f}\\frac{u}{w}$)."
 )
 MATH_DELIMITER_RULE_SHORT = "Math: Use ONLY single $ as the delimiter: $(formula)$; never use $$. Example: $x^2 + 3x$."
 
