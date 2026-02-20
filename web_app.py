@@ -6041,9 +6041,8 @@ def _build_pdf_html(*, rendered_html: str, width_px: int, background: str) -> st
     # but keep the editor/content styling intact.
     overrides = f"""
 @page {{
-  /* Standard doc-style top/bottom margins (Word/Google Docs default) */
-  margin-top: 1in;
-  margin-bottom: 1in;
+  margin-top: 0.5in;
+  margin-bottom: 0.5in;
   margin-left: 0;
   margin-right: 0;
   size: {max(1, width_px) / 96.0:.4f}in 11in;
@@ -6072,6 +6071,7 @@ body {{
   width: {width_px}px !important;
   max-width: {width_px}px !important;
   margin: 0 !important;
+  padding: 0 20px !important;
   background: {safe_bg} !important;
 }}
 """
