@@ -33,9 +33,14 @@ class TestCollapseNewlinesInMath(unittest.TestCase):
     def test_text_outside_math_unchanged(self):
         md = "Line one\n\nLine two. $x$\n\nLine three."
         out = collapse_newlines_in_math(md)
-        # Newlines adjacent to math are collapsed so math doesn't sit on its own line
+        # Paragraph breaks (double newline) are preserved even adjacent to math
         self.assertIn("$x$", out)
-        self.assertIn("Line two. $x$ Line three.", out)
+        self.assertIn("Line two. $x$\n\nLine three.", out)
+
+    def test_single_newline_after_math_collapsed(self):
+        md = "We have $x$\nwhere $y$ is defined."
+        out = collapse_newlines_in_math(md)
+        self.assertIn("$x$ where", out)
 
     def test_log_odds_style_equation_single_line(self):
         # Real-world case: log(O_{w_i}) - log(O_{w_j}) broken across lines

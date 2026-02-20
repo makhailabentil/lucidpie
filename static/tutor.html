@@ -2111,8 +2111,11 @@
                     out += s[i]; i++; continue;
                 }
                 if (s[i] === '\n') {
-                    if (lastClosedMath) { out += ' '; lastClosedMath = false; while (i < s.length && (s[i] === '\n' || s[i] === ' ' || s[i] === '\r')) i++; continue; }
-                    var j = i; while (j < s.length && (s[j] === '\n' || s[j] === ' ' || s[j] === '\r')) j++;
+                    var nlCount = 0; var j = i;
+                    while (j < s.length && (s[j] === '\n' || s[j] === ' ' || s[j] === '\r')) { if (s[j] === '\n') nlCount++; j++; }
+                    var isParaBreak = nlCount >= 2;
+                    if (isParaBreak) { out += '\n\n'; i = j; lastClosedMath = false; continue; }
+                    if (lastClosedMath) { out += ' '; lastClosedMath = false; i = j; continue; }
                     if (j < s.length && s[j] === '\\' && s[j + 1] === '[') { out += ' '; i = j; continue; }
                     if (j + 1 < s.length && s[j] === '$' && s[j + 1] === '$' && (j === 0 || s[j - 1] !== '\\')) { out += ' '; i = j; continue; }
                     if (j < s.length && s[j] === '$' && (j === 0 || s[j - 1] !== '\\')) { out += ' '; i = j; continue; }

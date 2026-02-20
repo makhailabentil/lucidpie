@@ -94,15 +94,23 @@ def collapse_newlines_in_math(md: str) -> str:
 
         # Normal state
         if md[i] == "\n":
+            nl_count = 0
+            j = i
+            while j < n and md[j] in "\n \r":
+                if md[j] == "\n":
+                    nl_count += 1
+                j += 1
+            is_para_break = nl_count >= 2
+            if is_para_break:
+                out.append("\n\n")
+                i = j
+                last_closed_math = False
+                continue
             if last_closed_math:
                 out.append(" ")
                 last_closed_math = False
-                while i < n and md[i] in "\n \r":
-                    i += 1
+                i = j
                 continue
-            j = i
-            while j < n and md[j] in "\n \r":
-                j += 1
             if j < n and md[j] == "\\" and j + 1 < n and md[j + 1] == "[":
                 out.append(" ")
                 i = j

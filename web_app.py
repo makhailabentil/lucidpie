@@ -454,12 +454,18 @@ TABLE_DATA_RULE = (
 
 # Same quality/style as initial study notes generation—used when chat adds or expands notes
 NOTES_APPEND_QUALITY_RULES = (
-    "When writing content inside NOTES_APPEND, match the SAME style and quality as the initial study notes: "
-    "use ### and #### headings, bullet and numbered lists, short paragraphs; **bold** for key terms, "
-    "inline code for variables/symbols where helpful; single $ for all math (e.g. $x^2$); "
-    "tables must have ALL cells filled (use N/A or — if missing); no triple-backtick code fences. "
-    "When reproducing tables from the source, copy every number exactly and keep column order (do not swap columns). "
-    "Be comprehensive and educational—same depth and clarity as the rest of the document."
+    "When writing content inside NOTES_APPEND, produce clean, well-structured STUDY NOTES in MARKDOWN that match "
+    "the SAME style, depth, and quality as the initial study notes already in the document.\n"
+    "FORMAT RULES:\n"
+    "- Use ## for major topic headings and ### / #### for sub-sections.\n"
+    "- Use bullet lists, numbered lists, and short paragraphs. **Bold** key terms and definitions.\n"
+    "- " + MATH_DELIMITER_RULE + "\n"
+    "- " + TABLE_DATA_RULE + "\n"
+    "- Tables must have ALL cells filled with real data (use N/A or — only if the source has no value). "
+    "NEVER leave table cells empty or use placeholder dashes when real data exists.\n"
+    "- Do NOT wrap output in triple-backtick code fences.\n"
+    "- Be comprehensive and educational—same depth and clarity as the rest of the document.\n"
+    "- When explaining a concept, include: definition, intuition, mathematical formulation (if relevant), and examples."
 )
 
 _LATEX_HINT_RE = re.compile(r"(\\[a-zA-Z]+|\\frac|\\log|\\left|\\right|[_^])")
@@ -5492,7 +5498,7 @@ RULES:
   <!-- /NOTES_APPEND -->
 - Use NOTES_APPEND whenever the user asks to add or expand notes (e.g. "add more notes about X", "explain X in the notes"). Put the full note content inside the tags. Keep your reply outside the tags brief (e.g. "I've added that to your notes.").
 - Do not write headings like "Notes to Add:" or "Here are the notes:" in your response—the app adds the content inside NOTES_APPEND automatically.
-- """ + NOTES_APPEND_QUALITY_RULES + "\n- " + MATH_DELIMITER_RULE_SHORT
+- """ + NOTES_APPEND_QUALITY_RULES
             system_with_notes = system_prompt + "\n\nCurrent notes (for context and style—match this quality):\n" + (current_notes[:8000] if current_notes else "(No notes yet.)")
             messages = [{"role": "system", "content": system_with_notes}]
             # Last 20 turns to stay under context
@@ -5502,8 +5508,8 @@ RULES:
                 if r in ("user", "assistant") and c:
                     messages.append({"role": r, "content": c})
             messages.append({"role": "user", "content": message})
-            max_tokens = 3000
-            temperature = 0.35
+            max_tokens = 4096
+            temperature = 0.15
         else:
             # Notetaking: same NOTES_APPEND + same quality as initial study notes
             system_prompt = """You are a helpful AI assistant for a note-taking application. Users can ask questions about their documents or request updates to their notes. When adding to notes, match the style and depth of the existing document.
@@ -5513,7 +5519,7 @@ When the user asks to add or update notes (e.g. "add more about X", "include an 
   (markdown content to add to notes)
   <!-- /NOTES_APPEND -->
 You may include a short message before or after the block (e.g. "I've added that below."). Do not write "Notes to Add:" or "Here are the notes:" as plain text.
-""" + NOTES_APPEND_QUALITY_RULES + "\n" + MATH_DELIMITER_RULE_SHORT
+""" + NOTES_APPEND_QUALITY_RULES
             context = (current_notes[:8000] if current_notes else "No existing notes yet.")
             messages = [{"role": "system", "content": system_prompt}]
             for turn in conversation_history[-6:]:
@@ -5522,8 +5528,8 @@ You may include a short message before or after the block (e.g. "I've added that
                 if r in ("user", "assistant") and c:
                     messages.append({"role": r, "content": c})
             messages.append({"role": "user", "content": f"Current notes (match this style and depth):\n{context}\n\nUser message: {message}\n\nIf they ask to update or add to notes, put the new content inside <!-- NOTES_APPEND -->...<!-- /NOTES_APPEND --> so it is added to the document. Be as comprehensive as the existing notes."})
-            max_tokens = 2500
-            temperature = 0.35
+            max_tokens = 4096
+            temperature = 0.15
         
         response = processor.client.chat.completions.create(
             model=processor.model,
@@ -5566,8 +5572,10 @@ You may include a short message before or after the block (e.g. "I've added that
         try:
             if isinstance(notes_append, str) and notes_append.strip():
                 notes_append = canonicalize_generated_markdown(notes_append)
+                notes_append = prepare_new_generation_markdown(notes_append, title=None, appending=True)
             if isinstance(notes_content, str) and notes_content.strip():
                 notes_content = canonicalize_generated_markdown(notes_content)
+                notes_content = prepare_new_generation_markdown(notes_content, title=None, appending=True)
         except Exception:
             # Never fail the chat request due to formatting cleanup.
             pass
