@@ -1,7 +1,57 @@
 import unittest
 
+from lucidpie.markdown_finalizer import (
+    canonicalize_generated_markdown,
+    collapse_newlines_in_math,
+)
 
-from lucidpie.markdown_finalizer import canonicalize_generated_markdown
+
+class TestCollapseNewlinesInMath(unittest.TestCase):
+    """Tests for collapse_newlines_in_math to prevent vertical stacking of equations."""
+
+    def test_inline_math_newlines_become_space(self):
+        md = "Definition: $O\n_{w_i}\n= \\frac{1}{f}$ here"
+        out = collapse_newlines_in_math(md)
+        self.assertNotIn("$\n", out)
+        self.assertNotIn("\n_", out)
+        self.assertIn("$O _{w_i} = \\frac{1}{f}$", out)
+
+    def test_double_dollar_newlines_become_space(self):
+        md = "$$\nO_{w_i} = \\frac{1}{f}\n$$"
+        out = collapse_newlines_in_math(md)
+        self.assertIn("$$", out)
+        self.assertNotIn("\n", out[out.index("$$") : out.rindex("$$") + 2])
+
+    def test_display_bracket_newlines_become_space(self):
+        md = "\\[\n\\log(O_i) - \\log(O_j)\n\\]"
+        out = collapse_newlines_in_math(md)
+        self.assertIn("\\[", out)
+        self.assertIn("\\]", out)
+        inner = out[out.index("\\[") + 2 : out.index("\\]")]
+        self.assertNotIn("\n", inner)
+
+    def test_text_outside_math_unchanged(self):
+        md = "Line one\n\nLine two. $x$\n\nLine three."
+        out = collapse_newlines_in_math(md)
+        # Newlines adjacent to math are collapsed so math doesn't sit on its own line
+        self.assertIn("$x$", out)
+        self.assertIn("Line two. $x$ Line three.", out)
+
+    def test_log_odds_style_equation_single_line(self):
+        # Real-world case: log(O_{w_i}) - log(O_{w_j}) broken across lines
+        md = "• Log-Odds Ratio: $\\log(O\n_{w_i}) - \\log(O_{w_j})$"
+        out = collapse_newlines_in_math(md)
+        self.assertIn("$\\log(O _{w_i})", out)
+        self.assertNotIn(")\n_", out)
+
+    def test_empty_and_none(self):
+        self.assertEqual(collapse_newlines_in_math(""), "")
+        self.assertEqual(collapse_newlines_in_math(None), None)
+
+    def test_does_not_collapse_inside_code_fence(self):
+        md = "```\nBad: $\\frac{a$}{b}$\nAlso: $$E=mc^2$$\n```"
+        out = collapse_newlines_in_math(md)
+        self.assertEqual(md, out, "content inside ``` must be left unchanged")
 
 
 class TestMarkdownFinalizerTables(unittest.TestCase):
@@ -335,6 +385,18 @@ class TestMarkdownFinalizerMath(unittest.TestCase):
         md = "Two vars: $a$ and $b$."
         out = canonicalize_generated_markdown(md)
         self.assertEqual(md, out)
+
+    def test_canonicalize_collapses_newlines_inside_single_dollar_math(self):
+        """After canonicalize, no newline should appear inside a $...$ span (avoids vertical stacking)."""
+        md = "Definition: Odds ratio\n\n$O\n_{w_i}\n= \\frac{1}{f}\\frac{u}{w}$\n\nwhere w is..."
+        out = canonicalize_generated_markdown(md)
+        # Find the first $...$ span and assert it has no newline inside
+        start = out.find("$")
+        self.assertGreaterEqual(start, 0, "expected at least one $ in output")
+        end = out.find("$", start + 1)
+        self.assertGreater(end, start, "expected matching $")
+        inner = out[start + 1 : end]
+        self.assertNotIn("\n", inner, "single-$ math must not contain newlines after canonicalize")
 
 
 if __name__ == "__main__":

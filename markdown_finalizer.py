@@ -15,6 +15,143 @@ _TABLE_DELIM_CELL_RE = re.compile(r"^\s*:?-{3,}:?\s*$")
 _INLINE_TABLE_DELIM_ROW_RE = re.compile(r"\|\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|")
 
 
+def collapse_newlines_in_math(md: str) -> str:
+    """
+    Collapse newlines inside math and adjacent to math so equations don't stack vertically.
+    Handles $...$, $$...$$, and \\[...\\]. Does not modify content inside fenced code (```...```).
+    """
+    if not md:
+        return md
+    out: list[str] = []
+    i = 0
+    n = len(md)
+    in_inline = False
+    in_display_double = False
+    in_display_bracket = False
+    in_code_fence = False
+    last_closed_math = False
+
+    while i < n:
+        if in_code_fence:
+            if i + 3 <= n and md[i : i + 3] == "```":
+                out.append("```")
+                i += 3
+                in_code_fence = False
+                continue
+            out.append(md[i])
+            i += 1
+            continue
+
+        if in_display_bracket:
+            if i + 1 < n and md[i : i + 2] == "\\]":
+                out.append("\\]")
+                i += 2
+                in_display_bracket = False
+                last_closed_math = True
+                continue
+            if md[i] == "\n":
+                out.append(" ")
+                i += 1
+                continue
+            out.append(md[i])
+            i += 1
+            continue
+
+        if in_display_double:
+            if i + 1 < n and md[i : i + 2] == "$$":
+                out.append("$$")
+                i += 2
+                in_display_double = False
+                last_closed_math = True
+                continue
+            if md[i] == "\n":
+                out.append(" ")
+                i += 1
+                continue
+            out.append(md[i])
+            i += 1
+            continue
+
+        if in_inline:
+            if md[i] == "\\" and i + 1 < n:
+                out.append(md[i])
+                out.append(md[i + 1])
+                i += 2
+                continue
+            if md[i] == "$":
+                out.append("$")
+                i += 1
+                in_inline = False
+                last_closed_math = True
+                continue
+            if md[i] == "\n":
+                out.append(" ")
+                i += 1
+                continue
+            out.append(md[i])
+            i += 1
+            continue
+
+        # Normal state
+        if md[i] == "\n":
+            if last_closed_math:
+                out.append(" ")
+                last_closed_math = False
+                while i < n and md[i] in "\n \r":
+                    i += 1
+                continue
+            j = i
+            while j < n and md[j] in "\n \r":
+                j += 1
+            if j < n and md[j] == "\\" and j + 1 < n and md[j + 1] == "[":
+                out.append(" ")
+                i = j
+                continue
+            if j + 1 < n and md[j] == "$" and md[j + 1] == "$" and (j == 0 or md[j - 1] != "\\"):
+                out.append(" ")
+                i = j
+                continue
+            if j < n and md[j] == "$" and (j == 0 or md[j - 1] != "\\"):
+                out.append(" ")
+                i = j
+                continue
+            out.append(md[i])
+            i += 1
+            last_closed_math = False
+            continue
+
+        last_closed_math = False
+        if i + 3 <= n and md[i : i + 3] == "```":
+            out.append("```")
+            i += 3
+            in_code_fence = True
+            continue
+        if i + 1 < n and md[i : i + 2] == "\\[":
+            out.append("\\[")
+            i += 2
+            in_display_bracket = True
+            continue
+        if i + 1 < n and md[i : i + 2] == "$$":
+            out.append("$$")
+            i += 2
+            in_display_double = True
+            continue
+        if md[i] == "\\" and i + 1 < n:
+            out.append(md[i])
+            out.append(md[i + 1])
+            i += 2
+            continue
+        if md[i] == "$":
+            out.append("$")
+            i += 1
+            in_inline = True
+            continue
+        out.append(md[i])
+        i += 1
+
+    return "".join(out)
+
+
 def _is_math_only_line(line: str) -> bool:
     """
     True when the (non-list) line is exactly a single-$ math span: $...$
@@ -536,6 +673,8 @@ def canonicalize_generated_markdown(md: str) -> str:
         return md
 
     md = md.replace("\r\n", "\n").replace("\r", "\n")
+    # Collapse newlines inside $...$, $$...$$, \[...\] so equations don't stack vertically
+    md = collapse_newlines_in_math(md)
     # First pass: upgrade multi-line derivations into aligned display blocks
     md = _upgrade_derivation_blocks(md)
     lines = md.split("\n")

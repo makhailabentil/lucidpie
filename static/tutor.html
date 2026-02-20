@@ -1420,8 +1420,8 @@
             word-wrap: break-word;
         }
         
-        /* Ensure markdown renders as HTML, not raw text */
-        #editor * {
+        /* Ensure markdown renders as HTML, not raw text — but don't override KaTeX internals */
+        #editor > *:not(.lucid-math-wrap):not(.katex) {
             white-space: normal;
         }
         
@@ -1573,34 +1573,10 @@
             font-size: 0.9em;
         }
         
-        /* LaTeX-like equation spacing: minimal vertical gap (abovedisplayskip/belowdisplayskip) */
-        #editor .katex {
-            font-size: 1.05em;
-            color: #000;
-        }
-        
-        #editor .katex-display {
-            margin: 0.4em 0;
-            padding: 0.15em 0;
-            overflow-x: auto;
-            overflow-y: hidden;
-            text-align: center;
-        }
-        
-        #editor .katex-display > .katex {
-            display: inline-block;
-            text-align: initial;
-            font-size: 1em;
-        }
-        
-        #editor .katex:not(.katex-display) {
-            margin: 0 0.15em;
-            vertical-align: baseline;
-        }
-        
-        #editor p .katex, #editor li .katex {
-            margin: 0 0.15em;
-        }
+        /* Inline math: match Markdown preview (previous block, kept for specificity) */
+        /* Inline math: match Markdown preview */
+        #editor .katex { font-size: 1em; display: inline; vertical-align: baseline; margin: 0 0.1em; }
+        #editor .katex-display { display: inline !important; margin: 0; padding: 0; text-align: initial; }
         
         .editor-content blockquote {
             border-left: 3px solid #000;
@@ -2123,32 +2099,150 @@
         // Track if user has manually scrolled up
         let userScrolledUp = false;
         
-        // Collapse newlines inside $...$ and \[...\] so one equation stays one block (fixes vertical stacking)
+        // Collapse newlines inside math and adjacent to math so equations don't stack vertically (like Markdown).
         function collapseNewlinesInMath(mdText) {
             if (!mdText || !mdText.length) return mdText;
-            let out = '';
-            let i = 0;
-            const s = mdText;
-            let inInline = false;
-            let inDisplay = false;
+            var out = '', i = 0, s = mdText;
+            var inInline = false, inDisplayBracket = false, inDisplayDouble = false, inCodeFence = false;
+            var lastClosedMath = false;
             while (i < s.length) {
-                if (inDisplay) {
-                    if (s.slice(i, i + 2) === '\\]') { out += '\\]'; i += 2; inDisplay = false; continue; }
+                if (inCodeFence) {
+                    if (s.slice(i, i + 3) === '```') { out += '```'; i += 3; inCodeFence = false; continue; }
+                    out += s[i]; i++; continue;
+                }
+                if (inDisplayBracket) {
+                    if (s.slice(i, i + 2) === '\\]') { out += '\\]'; i += 2; inDisplayBracket = false; lastClosedMath = true; continue; }
+                    if (s[i] === '\n') { out += ' '; i++; continue; }
+                    out += s[i]; i++; continue;
+                }
+                if (inDisplayDouble) {
+                    if (s.slice(i, i + 2) === '$$') { out += '$$'; i += 2; inDisplayDouble = false; lastClosedMath = true; continue; }
                     if (s[i] === '\n') { out += ' '; i++; continue; }
                     out += s[i]; i++; continue;
                 }
                 if (inInline) {
                     if (s[i] === '\\' && i + 1 < s.length) { out += s[i] + s[i + 1]; i += 2; continue; }
-                    if (s[i] === '$') { out += '$'; i++; inInline = false; continue; }
+                    if (s[i] === '$') { out += '$'; i++; inInline = false; lastClosedMath = true; continue; }
                     if (s[i] === '\n') { out += ' '; i++; continue; }
                     out += s[i]; i++; continue;
                 }
-                if (s.slice(i, i + 2) === '\\[') { out += '\\['; i += 2; inDisplay = true; continue; }
+                if (s[i] === '\n') {
+                    if (lastClosedMath) { out += ' '; lastClosedMath = false; while (i < s.length && (s[i] === '\n' || s[i] === ' ' || s[i] === '\r')) i++; continue; }
+                    var j = i; while (j < s.length && (s[j] === '\n' || s[j] === ' ' || s[j] === '\r')) j++;
+                    if (j < s.length && s[j] === '\\' && s[j + 1] === '[') { out += ' '; i = j; continue; }
+                    if (j + 1 < s.length && s[j] === '$' && s[j + 1] === '$' && (j === 0 || s[j - 1] !== '\\')) { out += ' '; i = j; continue; }
+                    if (j < s.length && s[j] === '$' && (j === 0 || s[j - 1] !== '\\')) { out += ' '; i = j; continue; }
+                    out += s[i]; i++; lastClosedMath = false; continue;
+                }
+                lastClosedMath = false;
+                if (s.slice(i, i + 3) === '```') { out += '```'; i += 3; inCodeFence = true; continue; }
+                if (s.slice(i, i + 2) === '\\[') { out += '\\['; i += 2; inDisplayBracket = true; continue; }
+                if (s.slice(i, i + 2) === '$$') { out += '$$'; i += 2; inDisplayDouble = true; continue; }
                 if (s[i] === '\\' && i + 1 < s.length) { out += s[i] + s[i + 1]; i += 2; continue; }
                 if (s[i] === '$') { out += '$'; i++; inInline = true; continue; }
                 out += s[i]; i++;
             }
             return out;
+        }
+
+        // Protect math from marked (marked turns _ into <em> and mangles LaTeX). Used by notes preview, doc viewer, and chat.
+        function protectMathFromMarked(mdText) {
+            if (!mdText || !mdText.length) return { text: mdText, mathBlocks: [] };
+            var mathBlocks = [], out = '', i = 0, s = mdText;
+            var inInline = false, inDisplayBracket = false, inDisplayDouble = false, inCodeFence = false;
+            var placeholderPrefix = '`LUCIDMATH', placeholderSuffix = '`';
+            while (i < s.length) {
+                if (inCodeFence) {
+                    if (s.slice(i, i + 3) === '```') { out += '```'; i += 3; inCodeFence = false; continue; }
+                    out += s[i]; i++; continue;
+                }
+                if (inDisplayBracket) {
+                    if (s.slice(i, i + 2) === '\\]') {
+                        mathBlocks[mathBlocks.length - 1] += '\\]';
+out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
+                                        i += 2; inDisplayBracket = false; continue;
+                    }
+                    mathBlocks[mathBlocks.length - 1] += s[i]; i++; continue;
+                }
+                if (inDisplayDouble) {
+                    if (s.slice(i, i + 2) === '$$') {
+                        mathBlocks[mathBlocks.length - 1] += '$$';
+                        out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
+                        i += 2; inDisplayDouble = false; continue;
+                    }
+                    mathBlocks[mathBlocks.length - 1] += s[i]; i++; continue;
+                }
+                if (inInline) {
+                    if (s[i] === '\\' && i + 1 < s.length) {
+                        mathBlocks[mathBlocks.length - 1] += s[i] + s[i + 1]; i += 2; continue;
+                    }
+                    if (s[i] === '$') {
+                        mathBlocks[mathBlocks.length - 1] += '$';
+                        out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
+                        i++; inInline = false; continue;
+                    }
+                    mathBlocks[mathBlocks.length - 1] += s[i]; i++; continue;
+                }
+                if (s.slice(i, i + 3) === '```') { out += '```'; i += 3; inCodeFence = true; continue; }
+                if (s.slice(i, i + 2) === '\\[') {
+                    mathBlocks.push('\\[');
+                    i += 2; inDisplayBracket = true; continue;
+                }
+                if (s.slice(i, i + 2) === '$$') {
+                    mathBlocks.push('$$');
+                    i += 2; inDisplayDouble = true; continue;
+                }
+                if (s[i] === '\\' && i + 1 < s.length) { out += s[i] + s[i + 1]; i += 2; continue; }
+                if (s[i] === '$') {
+                    mathBlocks.push('$');
+                    i++; inInline = true; continue;
+                }
+                out += s[i]; i++;
+            }
+            return { text: out, mathBlocks: mathBlocks };
+        }
+        function mathBlockToPlaceholderSpan(raw) {
+            if (!raw || raw.length < 2) return '';
+            var content, display = false;
+            if (raw.slice(0, 2) === '$$' && raw.slice(-2) === '$$') {
+                content = raw.slice(2, -2);
+                display = true;
+            } else if (raw.slice(0, 2) === '\\[' && raw.slice(-2) === '\\]') {
+                content = raw.slice(2, -2);
+                display = true;
+            } else if (raw[0] === '$' && raw[raw.length - 1] === '$') {
+                content = raw.slice(1, -1);
+                display = false;
+            } else {
+                return raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            }
+            var esc = content.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            return '<span class="lucid-math-placeholder" data-math="' + esc + '" data-display="' + (display ? 'true' : 'false') + '"></span>';
+        }
+        function restoreMathInHtml(htmlStr, mathBlocks) {
+            if (!mathBlocks || !mathBlocks.length) return htmlStr;
+            return htmlStr.replace(/<code[^>]*>LUCIDMATH(\d+)<\/code>/g, function(_, k) {
+                var raw = mathBlocks[Number(k)];
+                if (raw == null) return _;
+                return mathBlockToPlaceholderSpan(raw);
+            });
+        }
+        function renderMathPlaceholders(container) {
+            if (!container || typeof katex === 'undefined') return;
+            container.querySelectorAll('.lucid-math-placeholder').forEach(function(span) {
+                var content = span.getAttribute('data-math');
+                if (content == null) return;
+                var out = document.createElement('span');
+                try {
+                    katex.render(content, out, { displayMode: false, throwOnError: false, strict: false });
+                } catch (e) { out.textContent = content; }
+                var wrap = document.createElement('span');
+                wrap.className = 'lucid-math-wrap';
+                wrap.style.whiteSpace = 'nowrap';
+                wrap.style.display = 'inline';
+                wrap.appendChild(out);
+                if (span.parentNode) span.parentNode.replaceChild(wrap, span);
+            });
         }
 
         // Update markdown preview (React preview with remark-math + rehype-katex when available)
@@ -2283,9 +2377,13 @@
                         processedMarkdown = wrapStandaloneFrac(processedMarkdown);
                         processedMarkdown = wrapLatexInMarkdown(processedMarkdown);
                         
-                        // Parse markdown to HTML
+                        var protected_ = protectMathFromMarked(processedMarkdown);
+                        processedMarkdown = protected_.text;
+                        
+                        // Parse markdown to HTML (math was replaced with placeholders so _ and \ are not mangled)
                         console.log('[PREVIEW DEBUG] Parsing markdown with marked.js');
-                        const html = marked.parse(processedMarkdown);
+                        var html = marked.parse(processedMarkdown);
+                        html = restoreMathInHtml(html, protected_.mathBlocks);
                         console.log('[PREVIEW DEBUG] Parsed HTML length:', html ? html.length : 0);
                         console.log('[PREVIEW DEBUG] Parsed HTML preview (first 500 chars):', html ? html.substring(0, 500) : 'null');
                         
@@ -2294,25 +2392,16 @@
                         editorContent.innerHTML = html;
                         console.log('[PREVIEW DEBUG] innerHTML set successfully');
                         
-                        // Render LaTeX-style math using KaTeX if available
-                        // KaTeX: standard for new content is single $ only ($$ normalized above)
+                        // Render each math placeholder with KaTeX (avoids auto-render delimiter issues)
                         function renderMath() {
-                            if (typeof renderMathInElement === 'function') {
+                            if (typeof katex !== 'undefined') {
                                 try {
-                                    renderMathInElement(editorContent, {
-                                        delimiters: [
-                                            { left: "\\[", right: "\\]", display: true },
-                                            { left: "$", right: "$", display: false },
-                                            { left: "\\(", right: "\\)", display: false }
-                                        ],
-                                        throwOnError: false,
-                                        strict: false
-                                    });
+                                    renderMathPlaceholders(editorContent);
                                 } catch (error) {
                                     console.error('[DEBUG] KaTeX rendering error:', error);
                                 }
                             } else {
-                                console.warn('[DEBUG] renderMathInElement not available yet');
+                                console.warn('[DEBUG] katex not available yet');
                             }
                         }
                         
@@ -2320,12 +2409,12 @@
                         renderMath();
                         
                         // If KaTeX isn't loaded yet, retry multiple times
-                        if (typeof renderMathInElement !== 'function') {
+                        if (typeof katex === 'undefined') {
                             let retries = 0;
                             const maxRetries = 10;
                             const retryInterval = setInterval(() => {
                                 retries++;
-                                if (typeof renderMathInElement === 'function') {
+                                if (typeof katex !== 'undefined') {
                                     clearInterval(retryInterval);
                                     renderMath();
                                 } else if (retries >= maxRetries) {
@@ -2994,18 +3083,11 @@
                     // Render text with markdown if it's markdown
                     if (filename.endsWith('.md') || filename.endsWith('.markdown')) {
                         if (typeof marked !== 'undefined') {
-                            const html = marked.parse(data.content);
-                            viewerContent.innerHTML = html;
-                            // Render LaTeX math
-                            if (typeof renderMathInElement === 'function') {
-                                renderMathInElement(viewerContent, {
-                                    delimiters: [
-                                        { left: "$$", right: "$$", display: true },
-                                        { left: "$", right: "$", display: false }
-                                    ],
-                                    throwOnError: false
-                                });
-                            }
+                            var protectedDoc = protectMathFromMarked(data.content);
+                            var htmlDoc = marked.parse(protectedDoc.text);
+                            htmlDoc = restoreMathInHtml(htmlDoc, protectedDoc.mathBlocks);
+                            viewerContent.innerHTML = htmlDoc;
+                            if (typeof katex !== 'undefined') renderMathPlaceholders(viewerContent);
                         } else {
                             viewerContent.innerHTML = `<pre>${data.content}</pre>`;
                         }
@@ -3678,18 +3760,23 @@
                 ? 'U' 
                 : '<img src="/static/favicon.png" alt="AI" style="background: transparent;" />';
             messageDiv.className = 'chat-message ' + (sender === 'User' ? 'user' : 'ai-message');
-            const contentHtml = sender === 'AI' && typeof marked !== 'undefined' && typeof marked.parse === 'function'
-                ? marked.parse(message)
-                : escapeHtml(message);
+            var contentHtml;
+            if (sender === 'AI' && typeof marked !== 'undefined' && typeof marked.parse === 'function') {
+                var protectedMsg = protectMathFromMarked(message);
+                contentHtml = marked.parse(protectedMsg.text);
+                contentHtml = restoreMathInHtml(contentHtml, protectedMsg.mathBlocks);
+            } else {
+                contentHtml = escapeHtml(message);
+            }
             messageDiv.innerHTML = `
                 <div class="chat-avatar" ${sender === 'AI' ? 'style="background: transparent;"' : ''}>${avatarContent}</div>
                 <div class="chat-content ${sender === 'AI' ? 'markdown' : ''}">${contentHtml}</div>
             `;
             messages.appendChild(messageDiv);
-            if (sender === 'AI' && typeof renderMathInElement === 'function') {
+            if (sender === 'AI' && typeof katex !== 'undefined') {
                 try {
                     const contentEl = messageDiv.querySelector('.chat-content');
-                    if (contentEl) renderMathInElement(contentEl, { delimiters: [{ left: '$', right: '$', display: false }], throwOnError: false });
+                    if (contentEl) renderMathPlaceholders(contentEl);
                 } catch (e) { console.warn('KaTeX in chat:', e); }
             }
             messages.scrollTop = messages.scrollHeight;

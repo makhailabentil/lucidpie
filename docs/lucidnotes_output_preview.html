@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lucidnotes output preview – how your notes will look</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/marked@9.1.6/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/contrib/auto-render.min.js"></script>
+  <style>
+    /* Match typical Markdown preview (GitHub-style) so HTML looks like Markdown */
+    body {
+      margin: 0;
+      background: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+      font-size: 16px;
+      line-height: 1.5;
+      color: #24292f;
+      word-wrap: break-word;
+    }
+    .editor-content {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 45px 20px;
+      box-sizing: border-box;
+    }
+    #editor {
+      font-size: 16px;
+      line-height: 1.5;
+      color: #24292f;
+    }
+    #editor * { box-sizing: border-box; }
+    #editor > *:not(.lucid-math-wrap):not(.katex) { white-space: normal; }
+    #editor h1 { font-size: 2em; font-weight: 600; margin: 24px 0 16px; padding-bottom: 0.3em; border-bottom: 1px solid #d8dee4; line-height: 1.25; }
+    #editor h2 { font-size: 1.5em; font-weight: 600; margin: 24px 0 16px; padding-bottom: 0.3em; border-bottom: 1px solid #d8dee4; line-height: 1.25; }
+    #editor h3 { font-size: 1.25em; font-weight: 600; margin: 24px 0 16px; line-height: 1.25; }
+    #editor p { margin: 0 0 16px; line-height: 1.5; }
+    #editor ul, #editor ol { margin: 0 0 16px; padding-left: 2em; }
+    #editor li { margin: 0.25em 0; line-height: 1.5; }
+    #editor li + li { margin-top: 0.25em; }
+    #editor strong { font-weight: 600; }
+    #editor code { background: #afb8c133; padding: 0.2em 0.4em; border-radius: 6px; font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; font-size: 85%; }
+    #editor table { border-collapse: collapse; width: 100%; margin: 0 0 16px; display: block; overflow: auto; }
+    #editor table th, #editor table td { border: 1px solid #d8dee4; padding: 6px 13px; text-align: left; }
+    #editor table th { font-weight: 600; background: #f6f8fa; }
+    #editor table tr { background: #fff; border-top: 1px solid #d8dee4; }
+    #editor table tr:nth-child(2n) { background: #f6f8fa; }
+    /* Inline math: match Markdown preview */
+    #editor .katex { font-size: 1em; display: inline; vertical-align: baseline; margin: 0 0.1em; }
+    #editor .katex-display { display: inline !important; margin: 0; padding: 0; text-align: initial; }
+    .preview-banner { background: #1a1a1a; color: #fff; padding: 0.5rem 1rem; text-align: center; font-size: 0.9rem; }
+    #debug-panel { margin: 1rem 2rem; max-width: 900px; border: 1px solid #ccc; background: #f9f9f9; font-family: Consolas, Monaco, monospace; font-size: 12px; padding: 0.75rem; }
+    #debug-panel summary { cursor: pointer; font-weight: 700; margin-bottom: 0.5rem; }
+    #debug-panel pre { margin: 0.25rem 0; white-space: pre-wrap; word-break: break-all; max-height: 200px; overflow: auto; }
+    #debug-panel .stage { margin: 0.5rem 0; }
+    #debug-panel .stage h4 { margin: 0.25rem 0; font-size: 12px; }
+    #debug-panel .dom-node { margin-left: 1rem; color: #666; }
+  </style>
+</head>
+<body>
+  <div class="preview-banner">Lucidnotes output preview — matches Markdown preview (GitHub-style layout and inline math)</div>
+  <div class="editor-content">
+    <div id="editor"></div>
+  </div>
+  <div id="debug-panel">
+    <details open>
+      <summary>Debug: pipeline and DOM structure</summary>
+      <div id="debug-output"></div>
+    </details>
+  </div>
+  <script>
+    // Collapse newlines inside math and adjacent to math so Marked doesn't put equations on their own lines
+    function collapseNewlinesInMath(mdText) {
+      if (!mdText || !mdText.length) return mdText;
+      var out = '', i = 0, s = mdText;
+      var inInline = false, inDisplayBracket = false, inDisplayDouble = false, inCodeFence = false;
+      var lastClosedMath = false;
+      while (i < s.length) {
+        if (inCodeFence) {
+          if (s.slice(i, i + 3) === '```') { out += '```'; i += 3; inCodeFence = false; continue; }
+          out += s[i]; i++; continue;
+        }
+        if (inDisplayBracket) {
+          if (s.slice(i, i + 2) === '\\]') { out += '\\]'; i += 2; inDisplayBracket = false; lastClosedMath = true; continue; }
+          if (s[i] === '\n') { out += ' '; i++; continue; }
+          out += s[i]; i++; continue;
+        }
+        if (inDisplayDouble) {
+          if (s.slice(i, i + 2) === '$$') { out += '$$'; i += 2; inDisplayDouble = false; lastClosedMath = true; continue; }
+          if (s[i] === '\n') { out += ' '; i++; continue; }
+          out += s[i]; i++; continue;
+        }
+        if (inInline) {
+          if (s[i] === '\\' && i + 1 < s.length) { out += s[i] + s[i + 1]; i += 2; continue; }
+          if (s[i] === '$') { out += '$'; i++; inInline = false; lastClosedMath = true; continue; }
+          if (s[i] === '\n') { out += ' '; i++; continue; }
+          out += s[i]; i++; continue;
+        }
+        if (s[i] === '\n') {
+          if (lastClosedMath) { out += ' '; lastClosedMath = false; while (i < s.length && (s[i] === '\n' || s[i] === ' ' || s[i] === '\r')) i++; continue; }
+          var j = i; while (j < s.length && (s[j] === '\n' || s[j] === ' ' || s[j] === '\r')) j++;
+          if (j < s.length && s[j] === '\\' && s[j + 1] === '[') { out += ' '; i = j; continue; }
+          if (j + 1 < s.length && s[j] === '$' && s[j + 1] === '$' && (j === 0 || s[j - 1] !== '\\')) { out += ' '; i = j; continue; }
+          if (j < s.length && s[j] === '$' && (j === 0 || s[j - 1] !== '\\')) { out += ' '; i = j; continue; }
+          out += s[i]; i++; lastClosedMath = false; continue;
+        }
+        lastClosedMath = false;
+        if (s.slice(i, i + 3) === '```') { out += '```'; i += 3; inCodeFence = true; continue; }
+        if (s.slice(i, i + 2) === '\\[') { out += '\\['; i += 2; inDisplayBracket = true; continue; }
+        if (s.slice(i, i + 2) === '$$') { out += '$$'; i += 2; inDisplayDouble = true; continue; }
+        if (s[i] === '\\' && i + 1 < s.length) { out += s[i] + s[i + 1]; i += 2; continue; }
+        if (s[i] === '$') { out += '$'; i++; inInline = true; continue; }
+        out += s[i]; i++;
+      }
+      return out;
+    }
+
+    function protectMathFromMarked(mdText) {
+      if (!mdText || !mdText.length) return { text: mdText, mathBlocks: [] };
+      var mathBlocks = [], out = '', i = 0, s = mdText;
+      var inInline = false, inDisplayBracket = false, inDisplayDouble = false, inCodeFence = false;
+      var placeholderPrefix = '`LUCIDMATH', placeholderSuffix = '`';
+      while (i < s.length) {
+        if (inCodeFence) {
+          if (s.slice(i, i + 3) === '```') { out += '```'; i += 3; inCodeFence = false; continue; }
+          out += s[i]; i++; continue;
+        }
+        if (inDisplayBracket) {
+          if (s.slice(i, i + 2) === '\\]') {
+            mathBlocks[mathBlocks.length - 1] += '\\]';
+            out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
+            i += 2; inDisplayBracket = false; continue;
+          }
+          mathBlocks[mathBlocks.length - 1] += s[i]; i++; continue;
+        }
+        if (inDisplayDouble) {
+          if (s.slice(i, i + 2) === '$$') {
+            mathBlocks[mathBlocks.length - 1] += '$$';
+            out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
+            i += 2; inDisplayDouble = false; continue;
+          }
+          mathBlocks[mathBlocks.length - 1] += s[i]; i++; continue;
+        }
+        if (inInline) {
+          if (s[i] === '\\' && i + 1 < s.length) {
+            mathBlocks[mathBlocks.length - 1] += s[i] + s[i + 1]; i += 2; continue;
+          }
+          if (s[i] === '$') {
+            mathBlocks[mathBlocks.length - 1] += '$';
+            out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
+            i++; inInline = false; continue;
+          }
+          mathBlocks[mathBlocks.length - 1] += s[i]; i++; continue;
+        }
+        if (s.slice(i, i + 3) === '```') { out += '```'; i += 3; inCodeFence = true; continue; }
+        if (s.slice(i, i + 2) === '\\[') {
+          mathBlocks.push('\\[');
+          i += 2; inDisplayBracket = true; continue;
+        }
+        if (s.slice(i, i + 2) === '$$') {
+          mathBlocks.push('$$');
+          i += 2; inDisplayDouble = true; continue;
+        }
+        if (s[i] === '\\' && i + 1 < s.length) { out += s[i] + s[i + 1]; i += 2; continue; }
+        if (s[i] === '$') {
+          mathBlocks.push('$');
+          i++; inInline = true; continue;
+        }
+        out += s[i]; i++;
+      }
+      return { text: out, mathBlocks: mathBlocks };
+    }
+    function mathBlockToPlaceholderSpan(raw) {
+      if (!raw || raw.length < 2) return '';
+      var content, display = false;
+      if (raw.slice(0, 2) === '$$' && raw.slice(-2) === '$$') {
+        content = raw.slice(2, -2);
+        display = true;
+      } else if (raw.slice(0, 2) === '\\[' && raw.slice(-2) === '\\]') {
+        content = raw.slice(2, -2);
+        display = true;
+      } else if (raw[0] === '$' && raw[raw.length - 1] === '$') {
+        content = raw.slice(1, -1);
+        display = false;
+      } else {
+        return raw.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+      var esc = content.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      return '<span class="lucid-math-placeholder" data-math="' + esc + '" data-display="' + (display ? 'true' : 'false') + '"></span>';
+    }
+    function restoreMathInHtml(htmlStr, mathBlocks) {
+      if (!mathBlocks || !mathBlocks.length) return htmlStr;
+      return htmlStr.replace(/<code[^>]*>LUCIDMATH(\d+)<\/code>/g, function(_, k) {
+        var raw = mathBlocks[Number(k)];
+        if (raw == null) return _;
+        return mathBlockToPlaceholderSpan(raw);
+      });
+    }
+    function renderMathPlaceholders(container) {
+      if (!container || !window.katex) return;
+      container.querySelectorAll('.lucid-math-placeholder').forEach(function(span) {
+        var content = span.getAttribute('data-math');
+        if (content == null) return;
+        var out = document.createElement('span');
+        try {
+          katex.render(content, out, { displayMode: false, throwOnError: false, strict: false });
+        } catch (e) { out.textContent = content; }
+        var wrap = document.createElement('span');
+        wrap.className = 'lucid-math-wrap';
+        wrap.style.whiteSpace = 'nowrap';
+        wrap.style.display = 'inline';
+        wrap.appendChild(out);
+        if (span.parentNode) span.parentNode.replaceChild(wrap, span);
+      });
+    }
+
+    var sampleMarkdown = `# Bayesian Metrics in Text Corpora Analysis
+
+## Initial Ideas: Proportion of Words
+
+- Proportion of word $w$ in corpus subset $i$: $p_i(w) = \\frac{n_i(w)}{n_i}$ where $n_i(w)$ is the count of $w$ in subset $i$ and $n_i$ is total tokens.
+- Comparing proportions across groups (e.g. Republican vs Democratic speech) gives a sense of distinctive vocabulary.
+
+## Initial Ideas: Odds Ratio
+
+**Definition: Odds ratio**
+
+Defined as $O_{w_i} = \\frac{1}{f}\\frac{u}{w}$ where $w$ is the proportion of word $w$ in corpus subset $i$. Often denoted $\\theta$ in the literature.
+
+**Between two groups:**
+
+The odds ratio between groups $i$ and $j$ is $\\frac{w^{(ij)}}{w} = \\frac{O_g}{w}$ where $O_g$ is the odds in group $g$.
+
+**Log-Odds Ratio:**
+
+$\\log(O_{w_i}) - \\log(O_{w_j})$ — subtract log-odds to get a symmetric measure on the real line; useful for regression and interpretation.
+
+## Odds Ratio in Congressional Data
+
+| Word | Odds Ratio | Freq (R) | Freq (D) |
+| --- | --- | --- | --- |
+| spending | -66.26 | 50 | 200 |
+| obamacare | -59.90 | 30 | 150 |
+| wealthiest | 40.78 | 180 | 20 |
+
+## Dirichlet Prior
+
+- Model: $y(i) \\sim \\text{Multinomial}(n(i), \\pi(i))$ with $\\pi \\sim \\text{Dirichlet}(\\alpha)$.
+- Generative story: draw $\\pi \\sim \\text{Dirichlet}(\\alpha)$, then for each document $i$ draw $y(i) \\sim \\text{Multinomial}(n(i), \\pi)$.
+
+## Variance
+
+The variance of the log-odds estimator involves terms like $\\frac{(w_i - w_j)}{d_i d_j}$ and sums over corpus statistics.
+
+## Takeaways
+
+- Use **single \\$** for all math; each equation in **one line** (no newlines inside \\$...\\$).
+- Inline math like $O_{w_i} = \\frac{1}{f}\\frac{u}{w}$ fits in the sentence.`;
+
+    function describeDomNode(el, indent) {
+      if (!el || el.nodeType !== 1) return '';
+      indent = indent || 0;
+      var pad = new Array(indent + 1).join(' ');
+      var tag = (el.tagName || '').toLowerCase();
+      var textLen = (el.textContent || '').length;
+      var hasKatex = el.querySelector && el.querySelector('.katex');
+      var hasPlaceholder = el.querySelector && el.querySelector('.lucid-math-placeholder');
+      var childBlocks = el.children && el.children.length ? Array.from(el.children).map(function(c) { return describeDomNode(c, indent + 1); }).filter(Boolean).join('') : '';
+      var summary = tag + ' (textLen=' + textLen + (hasKatex ? ', HAS-KATEX' : '') + (hasPlaceholder ? ', HAS-PLACEHOLDER' : '') + ')';
+      return pad + summary + (childBlocks ? '\n' + childBlocks : '') + '\n';
+    }
+    function describeEditorDom(container) {
+      if (!container) return '(no container)';
+      var out = '';
+      var children = container.children || [];
+      for (var i = 0; i < children.length; i++) {
+        out += describeDomNode(children[i], 0);
+      }
+      return out || '(no children)';
+    }
+
+    var normalized = collapseNewlinesInMath(sampleMarkdown);
+    var protected_ = protectMathFromMarked(normalized);
+    var htmlAfterMarked = typeof marked !== 'undefined' && marked.parse ? marked.parse(protected_.text) : protected_.text.replace(/\n/g, '<br>');
+    var html = restoreMathInHtml(htmlAfterMarked, protected_.mathBlocks);
+    document.getElementById('editor').innerHTML = html;
+    renderMathPlaceholders(document.getElementById('editor'));
+
+    (function writeDebug() {
+      var editor = document.getElementById('editor');
+      var newlineCount = (normalized.match(/\n/g) || []).length;
+      var paragraphCount = (htmlAfterMarked.match(/<p[^>]*>/gi) || []).length;
+      var domSummary = describeEditorDom(editor);
+
+      var pOnlyMath = 0;
+      var ps = editor.querySelectorAll('p');
+      for (var pi = 0; pi < ps.length; pi++) {
+        var p = ps[pi];
+        var text = (p.textContent || '').trim();
+        var onlyKatex = p.querySelector('.katex') && !p.querySelector('strong') && !p.querySelector('em') && text.length < 80;
+        if (onlyKatex) pOnlyMath++;
+      }
+
+      var lines = [
+        '=== Fix applied ===',
+        'ROOT CAUSE: #editor * { white-space: normal } was overriding KaTeX internal CSS (which needs white-space: nowrap on .base etc). Fixed by scoping white-space: normal to direct non-math children only.',
+        '',
+        '=== 0. Vertical-stack check ===',
+        'Direct children of #editor: ' + (editor.children ? editor.children.length : 0),
+        'Paragraphs that look like "math only" (likely own line): ' + pOnlyMath,
+        '',
+        '=== 1. After collapseNewlinesInMath ===',
+        'Newline count: ' + newlineCount,
+        'Snippet (first 400 chars, \\n shown as [NL]):',
+        normalized.slice(0, 400).replace(/\n/g, '[NL]'),
+        '',
+        '=== 2. After protectMathFromMarked ===',
+        'Placeholder count: ' + (protected_.mathBlocks ? protected_.mathBlocks.length : 0),
+        'Snippet of .text (first 400 chars):',
+        (protected_.text || '').slice(0, 400).replace(/\n/g, '[NL]'),
+        '',
+        '=== 3. After marked.parse ===',
+        '<p> tag count: ' + paragraphCount,
+        'HTML snippet (first 600 chars):',
+        htmlAfterMarked.slice(0, 600),
+        '',
+        '=== 4. After restoreMathInHtml ===',
+        'HTML snippet (first 600 chars):',
+        html.slice(0, 600),
+        '',
+        '=== 5. DOM structure of #editor (after KaTeX render) ===',
+        domSummary
+      ];
+      var debugEl = document.getElementById('debug-output');
+      if (debugEl) {
+        debugEl.innerHTML = '<pre>' + lines.join('\n').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</pre>';
+      }
+      console.log('[Lucidnotes preview debug]\n' + lines.join('\n'));
+    })();
+  </script>
+</body>
+</html>
