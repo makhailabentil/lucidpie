@@ -58,7 +58,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         # speaker=() was removed: deprecated/unrecognized in current Permissions Policy spec
         response.headers["Permissions-Policy"] = (
             "geolocation=(), "
-            "microphone=(), "
+            "microphone=(self), "
             "camera=(), "
             "payment=(), "
             "usb=(), "
