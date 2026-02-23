@@ -1090,84 +1090,155 @@
 
         /* ---- Tutor Mode: two-panel (conversation left + whiteboard right) ---- */
 
-        /* Left panel: clean conversation (hide file/upload UI, show conversation) */
+        /* Left panel: hide text chat, show voice conversation UI */
         body.tutor-active .chat-panel-top {
             border-bottom: 1px solid #e8e8e8;
         }
-        /* Hide file-related UI in tutor mode */
-        body.tutor-active .drop-hint-notes { display: none !important; }
-        body.tutor-active .drop-hint-tutor { display: block !important; }
-        body:not(.tutor-active) .drop-hint-tutor { display: none !important; }
-        body.tutor-active .documents-list-above-input { display: none !important; }
-        body.tutor-active .chat-attach-btn { display: none !important; }
-        body.tutor-active .attach-menu { display: none !important; }
-        body.tutor-active .document-viewer { display: none !important; }
+        body.tutor-active .chat-messages,
+        body.tutor-active .chat-input-area,
+        body.tutor-active .chat-sidebar-menu {
+            display: none !important;
+        }
+        body.tutor-active .tutor-voice-panel {
+            display: flex !important;
+        }
 
-        /* Conversation message styling for tutor mode */
-        body.tutor-active .chat-message:not(.user) .chat-content {
-            background: #f8f9fa;
-            border-color: #eee;
-            font-size: 0.95rem;
-            line-height: 1.65;
+        /* Voice conversation panel */
+        .tutor-voice-panel {
+            display: none;
+            flex: 1;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: #0a0a0a;
+            position: relative;
+            overflow: hidden;
         }
-        body.tutor-active .chat-message.user .chat-content {
-            background: #1a1a1a;
-            color: #ffffff;
-            border-color: #1a1a1a;
-            border-radius: 16px 16px 4px 16px;
-        }
-        body.tutor-active .chat-message.user .chat-avatar {
-            background: #1a1a1a;
-        }
-        /* Tutor input styling */
-        body.tutor-active .chat-input-wrapper {
-            border-radius: 20px;
-            border: 1px solid #ddd;
-            background: #fafafa;
-        }
-        body.tutor-active .chat-input {
-            font-size: 0.95rem;
-        }
-        body.tutor-active .chat-send-btn {
-            border-radius: 50%;
-            width: 34px;
-            height: 34px;
-            min-width: 34px;
-            padding: 0;
+        .tutor-voice-orb-wrap {
             display: flex;
             align-items: center;
             justify-content: center;
+            flex: 1;
+            width: 100%;
         }
-        /* Dark mode conversation */
-        body.dark-mode.tutor-active .chat-message.user .chat-content {
-            background: #2a2a2a;
-            border-color: #2a2a2a;
-            color: #e8e8e8;
+        .tutor-voice-orb {
+            width: 140px;
+            height: 140px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 40% 35%, #4a9eff 0%, #1a6dcc 40%, #0d3b6e 75%, #091f3a 100%);
+            box-shadow: 0 0 60px rgba(74, 158, 255, 0.25), 0 0 120px rgba(74, 158, 255, 0.08);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            cursor: pointer;
+            position: relative;
         }
-        body.dark-mode.tutor-active .chat-message:not(.user) .chat-content {
-            background: #141414;
-            border-color: rgba(255,255,255,0.06);
+        .tutor-voice-orb::after {
+            content: '';
+            position: absolute;
+            inset: -8px;
+            border-radius: 50%;
+            border: 2px solid rgba(74, 158, 255, 0.15);
+            transition: border-color 0.3s, transform 0.3s;
         }
-        body.dark-mode.tutor-active .chat-input-wrapper {
-            background: #141414;
-            border-color: rgba(255,255,255,0.1);
+        .tutor-voice-orb.listening {
+            transform: scale(1.08);
+            box-shadow: 0 0 80px rgba(74, 158, 255, 0.4), 0 0 160px rgba(74, 158, 255, 0.15);
+            animation: orbPulse 2s ease-in-out infinite;
         }
-        /* Tutor empty state hint */
-        .tutor-hint-title {
-            font-size: 1.3rem;
-            font-weight: 600;
-            color: #1a1a1a;
+        .tutor-voice-orb.listening::after {
+            border-color: rgba(74, 158, 255, 0.4);
+            animation: orbRingPulse 2s ease-in-out infinite;
         }
-        .tutor-hint-sub {
-            font-size: 0.9rem;
-            color: #888;
-            margin-top: 0.5rem;
-            display: block;
-            max-width: 280px;
+        .tutor-voice-orb.speaking {
+            animation: orbSpeak 0.8s ease-in-out infinite alternate;
+            box-shadow: 0 0 80px rgba(74, 158, 255, 0.35), 0 0 140px rgba(74, 158, 255, 0.12);
+        }
+        @keyframes orbPulse {
+            0%, 100% { transform: scale(1.08); }
+            50% { transform: scale(1.14); }
+        }
+        @keyframes orbRingPulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.08); opacity: 0.6; }
+        }
+        @keyframes orbSpeak {
+            0% { transform: scale(1.0); }
+            100% { transform: scale(1.06); }
+        }
+
+        /* Voice status + transcript */
+        .tutor-voice-bottom {
+            width: 100%;
+            padding: 1.5rem 2rem 2rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1rem;
+        }
+        .tutor-voice-transcript {
+            color: #ccc;
+            font-size: 1rem;
+            text-align: center;
+            min-height: 1.5em;
+            max-width: 90%;
             line-height: 1.5;
+            transition: color 0.2s;
         }
-        body.dark-mode .tutor-hint-title { color: #e0e0e0; }
-        body.dark-mode .tutor-hint-sub { color: #666; }
+        .tutor-voice-transcript.user-speaking {
+            color: #ffffff;
+        }
+        .tutor-voice-status {
+            color: #666;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+        }
+        .tutor-voice-controls {
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+        }
+        .tutor-voice-mic-btn {
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            border: none;
+            background: #ffffff;
+            color: #0a0a0a;
+            font-size: 1.4rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s, transform 0.15s;
+        }
+        .tutor-voice-mic-btn:hover {
+            transform: scale(1.06);
+        }
+        .tutor-voice-mic-btn:active {
+            transform: scale(0.96);
+        }
+        .tutor-voice-mic-btn.active {
+            background: #ef4444;
+            color: #ffffff;
+        }
+        .tutor-voice-end-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            border: 1px solid rgba(255,255,255,0.15);
+            background: transparent;
+            color: #888;
+            font-size: 1.1rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s, color 0.2s;
+        }
+        .tutor-voice-end-btn:hover {
+            background: rgba(255,255,255,0.08);
+            color: #ccc;
+        }
 
         /* Right panel: hide notes editor, show whiteboard */
         body.tutor-active .editor-header,
@@ -1335,7 +1406,7 @@
         body.dark-mode .tutor-wb-empty-sub {
             color: #444;
         }
-        body.dark-mode.tutor-active .drop-hint-tutor .tutor-hint-title { color: #e0e0e0 !important; }
+        /* Voice panel uses dark bg by default, no dark-mode override needed */
         
         .editor-header {
             padding: 1rem 2rem;
@@ -1980,6 +2051,21 @@
                             <button type="button" class="mode-switcher-btn" id="modeTutorBtn" onclick="setAppMode('tutor')" title="Tutor – AI conversation with live writing">Tutor</button>
                         </div>
                         </div>
+                    <!-- Tutor voice conversation panel (hidden by default, shown in tutor mode) -->
+                    <div class="tutor-voice-panel" id="tutorVoicePanel">
+                        <div class="tutor-voice-orb-wrap">
+                            <div class="tutor-voice-orb" id="tutorVoiceOrb" onclick="toggleTutorVoice()" title="Click to start speaking"></div>
+                        </div>
+                        <div class="tutor-voice-bottom">
+                            <div class="tutor-voice-transcript" id="tutorVoiceTranscript">Tap the orb to start talking to your tutor</div>
+                            <div class="tutor-voice-status" id="tutorVoiceStatus"></div>
+                            <div class="tutor-voice-controls">
+                                <button class="tutor-voice-mic-btn" id="tutorVoiceMicBtn" onclick="toggleTutorVoice()" title="Start speaking">&#x1F399;</button>
+                                <button class="tutor-voice-end-btn" onclick="setAppMode('notetaking')" title="End session">&#x2715;</button>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="chat-sidebar-menu" id="chatSidebarMenu" aria-hidden="true" inert>
                         <div class="chat-menu-new-chat-wrap">
                             <button type="button" class="btn-new-chat-in-menu" onclick="startNewChat(); closeChatSidebarMenu();" title="Start a new conversation">+ New Chat</button>
@@ -2805,29 +2891,23 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
 
             document.body.classList.toggle('tutor-active', wantTutor);
 
-            var chatInput = document.getElementById('chatInput');
             if (wantTutor) {
                 ttsEnabled = true;
-                initializeMic();
                 lastSpokenContent = markdownContent;
-                if (chatInput) chatInput.placeholder = 'Ask your tutor anything...';
-                // Reset whiteboard empty state
+                // Reset whiteboard
                 var wbEmpty = document.getElementById('tutorWbEmpty');
                 if (wbEmpty) wbEmpty.style.display = '';
                 var wbStatus = document.getElementById('tutorWbStatus');
                 if (wbStatus) wbStatus.textContent = 'Waiting for lesson...';
+                // Reset voice UI
+                updateTutorVoiceUI('idle', 'Tap the orb to start talking to your tutor');
             } else {
+                // Leaving tutor mode: stop voice, TTS, everything
                 ttsEnabled = false;
+                stopTutorVoice();
                 stopSpeech();
-                if (recognition && micActive) {
-                    recognition.stop();
-                    micActive = false;
-                }
-                const micBtn = document.getElementById('micBtn');
-                if (micBtn) micBtn.remove();
-                if (chatInput) chatInput.placeholder = 'Chat to update and refine your notes...';
+                try { window.speechSynthesis.cancel(); } catch(e) {}
             }
-            initializeMic();
             if (!suppressAutosave) autosaveMarkDirty();
             schedulePersistUiState('mode');
         }
@@ -2874,6 +2954,226 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
             return rec;
         }
         
+        // ---- Tutor Voice Conversation ----
+        var tutorVoiceRecognition = null;
+        var tutorVoiceActive = false;
+        var tutorVoiceProcessing = false;
+
+        function initTutorVoiceRecognition() {
+            var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SR) return null;
+            var rec = new SR();
+            rec.lang = 'en-US';
+            rec.interimResults = true;
+            rec.continuous = true;
+            rec.maxAlternatives = 1;
+            return rec;
+        }
+
+        function toggleTutorVoice() {
+            if (tutorVoiceActive) {
+                stopTutorVoice();
+            } else {
+                startTutorVoice();
+            }
+        }
+
+        function startTutorVoice() {
+            if (!tutorModeEnabled) return;
+            if (tutorVoiceActive) return;
+
+            if (!tutorVoiceRecognition) {
+                tutorVoiceRecognition = initTutorVoiceRecognition();
+            }
+            if (!tutorVoiceRecognition) {
+                updateTutorVoiceUI('error', 'Speech recognition not supported in this browser.');
+                return;
+            }
+
+            tutorVoiceActive = true;
+            var orb = document.getElementById('tutorVoiceOrb');
+            var micBtn = document.getElementById('tutorVoiceMicBtn');
+            if (orb) orb.classList.add('listening');
+            if (micBtn) micBtn.classList.add('active');
+            updateTutorVoiceUI('listening', 'Listening...');
+
+            var finalTranscript = '';
+
+            tutorVoiceRecognition.onresult = function(event) {
+                var interim = '';
+                for (var i = event.resultIndex; i < event.results.length; i++) {
+                    if (event.results[i].isFinal) {
+                        finalTranscript += event.results[i][0].transcript + ' ';
+                    } else {
+                        interim += event.results[i][0].transcript;
+                    }
+                }
+                var display = (finalTranscript + interim).trim();
+                if (display) {
+                    var el = document.getElementById('tutorVoiceTranscript');
+                    if (el) { el.textContent = display; el.classList.add('user-speaking'); }
+                }
+            };
+
+            tutorVoiceRecognition.onend = function() {
+                if (tutorVoiceActive && !tutorVoiceProcessing) {
+                    var text = finalTranscript.trim();
+                    if (text) {
+                        sendTutorVoiceMessage(text);
+                        finalTranscript = '';
+                    } else {
+                        // No speech detected, restart
+                        try { tutorVoiceRecognition.start(); } catch(e) {}
+                    }
+                }
+            };
+
+            tutorVoiceRecognition.onerror = function(e) {
+                if (e.error === 'no-speech') {
+                    if (tutorVoiceActive) {
+                        try { tutorVoiceRecognition.start(); } catch(ex) {}
+                    }
+                    return;
+                }
+                console.warn('Voice recognition error:', e.error);
+                if (e.error === 'not-allowed') {
+                    updateTutorVoiceUI('error', 'Microphone access denied. Please allow microphone permissions.');
+                    stopTutorVoice();
+                }
+            };
+
+            try {
+                tutorVoiceRecognition.start();
+            } catch(e) {
+                console.error('Failed to start recognition:', e);
+                stopTutorVoice();
+            }
+        }
+
+        function stopTutorVoice() {
+            tutorVoiceActive = false;
+            if (tutorVoiceRecognition) {
+                try { tutorVoiceRecognition.stop(); } catch(e) {}
+            }
+            var orb = document.getElementById('tutorVoiceOrb');
+            var micBtn = document.getElementById('tutorVoiceMicBtn');
+            if (orb) { orb.classList.remove('listening', 'speaking'); }
+            if (micBtn) micBtn.classList.remove('active');
+            if (!tutorVoiceProcessing) {
+                updateTutorVoiceUI('idle', 'Tap the orb to start talking to your tutor');
+            }
+        }
+
+        async function sendTutorVoiceMessage(text) {
+            tutorVoiceProcessing = true;
+            var orb = document.getElementById('tutorVoiceOrb');
+            if (orb) { orb.classList.remove('listening'); orb.classList.add('speaking'); }
+            updateTutorVoiceUI('thinking', '"' + text + '"');
+
+            // Push to conversation history (hidden, drives the whiteboard)
+            conversationHistory.push({ role: 'user', content: text });
+
+            var token = localStorage.getItem('token');
+            if (!token) {
+                updateTutorVoiceUI('error', 'Please login to use the tutor.');
+                tutorVoiceProcessing = false;
+                return;
+            }
+
+            try {
+                // Create conversation if needed
+                if (!currentConversationId) {
+                    var createRes = await fetch('/api/editor/conversations', {
+                        method: 'POST',
+                        headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ title: 'Tutor session', session_id: sessionId || null })
+                    });
+                    if (createRes.ok) {
+                        var created = await createRes.json();
+                        currentConversationId = created.id;
+                        updateUrlState();
+                    }
+                }
+
+                var res = await fetch('/api/editor/chat', {
+                    method: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        message: text,
+                        session_id: sessionId,
+                        mode: 'tutor',
+                        conversation_history: conversationHistory.slice(-20),
+                        current_notes: markdownContent || ''
+                    })
+                });
+
+                if (!res.ok) throw new Error('Chat request failed: ' + res.status);
+
+                var data = await res.json();
+                var aiText = data.response || '';
+                conversationHistory.push({ role: 'assistant', content: aiText });
+                await saveConversationMessages();
+
+                // Speak the response aloud
+                if (orb) orb.classList.add('speaking');
+                updateTutorVoiceUI('speaking', aiText.substring(0, 200) + (aiText.length > 200 ? '...' : ''));
+                await speakTutorResponse(aiText);
+
+                // Render whiteboard content
+                if (data.whiteboard && Array.isArray(data.whiteboard)) {
+                    for (var wb of data.whiteboard) {
+                        renderWhiteboardAnimation(wb);
+                    }
+                }
+
+            } catch (err) {
+                console.error('Tutor voice error:', err);
+                updateTutorVoiceUI('error', 'Something went wrong. Try again.');
+            }
+
+            tutorVoiceProcessing = false;
+            if (orb) orb.classList.remove('speaking');
+
+            // Resume listening if still in voice mode
+            if (tutorVoiceActive) {
+                updateTutorVoiceUI('listening', 'Listening...');
+                if (orb) orb.classList.add('listening');
+                try { tutorVoiceRecognition.start(); } catch(e) {}
+            } else {
+                updateTutorVoiceUI('idle', 'Tap the orb to start talking to your tutor');
+            }
+        }
+
+        function speakTutorResponse(text) {
+            return new Promise(function(resolve) {
+                if (!('speechSynthesis' in window) || !text.trim()) {
+                    resolve();
+                    return;
+                }
+                // Strip markdown formatting for cleaner speech
+                var clean = text.replace(/[#*_`~\[\]()>]/g, '').replace(/\n+/g, '. ').trim();
+                var utter = new SpeechSynthesisUtterance(clean);
+                utter.rate = 1.0;
+                utter.pitch = 1.0;
+                utter.onend = resolve;
+                utter.onerror = resolve;
+                window.speechSynthesis.speak(utter);
+            });
+        }
+
+        function updateTutorVoiceUI(state, message) {
+            var transcript = document.getElementById('tutorVoiceTranscript');
+            var status = document.getElementById('tutorVoiceStatus');
+            if (transcript) {
+                transcript.textContent = message || '';
+                transcript.classList.toggle('user-speaking', state === 'listening');
+            }
+            if (status) {
+                var labels = { idle: '', listening: 'LISTENING', thinking: 'THINKING...', speaking: 'SPEAKING', error: 'ERROR' };
+                status.textContent = labels[state] || '';
+            }
+        }
+
         function initializeMic() {
             if (!tutorModeEnabled) {
                 // Remove mic button if Tutor Mode is disabled
