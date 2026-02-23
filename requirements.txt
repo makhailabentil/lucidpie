@@ -35,3 +35,6 @@ python-dotenv>=1.0.0
 
 # PDF export (Chromium print-to-PDF for exact live preview rendering)
 playwright>=1.40.0
+
+# Handwritten whiteboard animation for tutor mode
+handanim @ git+https://github.com/subroy13/handanim.git

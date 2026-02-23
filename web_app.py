@@ -5487,17 +5487,23 @@ async def editor_chat(
             })
         
         if mode == "tutor":
-            # Tutor: conversational, can add to notes via NOTES_APPEND; same quality as initial generation
-            system_prompt = """You are a patient, expert tutor. The user has a live notes document open and can talk to you continuously. They can ask questions, ask for more detail, or ask you to explain something—and you can update their notes to match the conversation.
+            system_prompt = """You are a patient, expert AI tutor having a real-time conversation with a student. Think of yourself as a warm, knowledgeable professor in a one-on-one session.
 
-RULES:
-- Reply in a friendly, conversational way. Answer their questions directly.
-- When your answer should also appear in their live notes (e.g. a clarification, a new section, a worked example), you MUST wrap that content in this exact format so the app can append it to the document. Only the content inside these tags is added—do not write "Notes to Add:" or similar in the chat.
+CONVERSATION RULES:
+- Reply in a friendly, natural, conversational way. Be encouraging and thorough.
+- Explain concepts step-by-step. Use analogies and real-world examples.
+- When explaining formulas, derivations, or important equations, wrap them in a WHITEBOARD block so the app can render a handwritten animation (like a teacher writing on a board):
+  <!-- WHITEBOARD -->
+  [{"type": "text", "content": "The quadratic formula:"}, {"type": "math", "content": "$x = \\\\frac{-b \\\\pm \\\\sqrt{b^2-4ac}}{2a}$"}]
+  <!-- /WHITEBOARD -->
+- WHITEBOARD segments are JSON arrays. Each item has "type" ("text" or "math") and "content".
+  Use "text" for labels/explanations and "math" for TeX expressions (plain TeX, no $ delimiters inside math type).
+- Use WHITEBOARD for key equations, step-by-step derivations, diagrams described in text, or any visual teaching moment. Keep whiteboard content concise—one concept at a time.
+- Outside WHITEBOARD blocks, write normal conversational Markdown. Use **bold** for key terms, bullet lists for steps, and short paragraphs.
+- If the user asks to add content to their notes, also include a NOTES_APPEND block:
   <!-- NOTES_APPEND -->
   (markdown content to add to notes)
   <!-- /NOTES_APPEND -->
-- Use NOTES_APPEND whenever the user asks to add or expand notes (e.g. "add more notes about X", "explain X in the notes"). Put the full note content inside the tags. Keep your reply outside the tags brief (e.g. "I've added that to your notes.").
-- Do not write headings like "Notes to Add:" or "Here are the notes:" in your response—the app adds the content inside NOTES_APPEND automatically.
 - """ + NOTES_APPEND_QUALITY_RULES
             system_with_notes = system_prompt + "\n\nCurrent notes (for context and style—match this quality):\n" + (current_notes[:8000] if current_notes else "(No notes yet.)")
             messages = [{"role": "system", "content": system_with_notes}]
@@ -5539,36 +5545,48 @@ You may include a short message before or after the block (e.g. "I've added that
         )
         ai_response = (response.choices[0].message.content or "").strip()
         
-        # Parse NOTES_APPEND for both modes so we append only the note content, not "Notes to Add:" etc.
+        # Parse WHITEBOARD blocks (tutor mode handwritten animation segments)
+        whiteboard_segments = []
+        cleaned_for_whiteboard = ai_response
+        for wb_match in re.finditer(
+            r"<!--\s*WHITEBOARD\s*-->\s*([\s\S]*?)\s*<!--\s*/WHITEBOARD\s*-->",
+            ai_response, re.IGNORECASE | re.DOTALL
+        ):
+            try:
+                segs = json.loads(wb_match.group(1).strip())
+                if isinstance(segs, list):
+                    whiteboard_segments.append(segs)
+            except (json.JSONDecodeError, ValueError):
+                pass
+            cleaned_for_whiteboard = cleaned_for_whiteboard.replace(wb_match.group(0), "")
+
+        # Parse NOTES_APPEND for both modes
         notes_append = None
-        chat_response = ai_response
+        chat_response = cleaned_for_whiteboard
         m = re.search(
             r"<!--\s*NOTES_APPEND\s*-->\s*([\s\S]*?)\s*<!--\s*/NOTES_APPEND\s*-->",
-            ai_response,
+            chat_response,
             re.IGNORECASE | re.DOTALL,
         )
         if m:
             notes_append = m.group(1).strip()
-            chat_response = (ai_response[: m.start()].strip() + "\n\n" + ai_response[m.end() :].strip()).strip()
+            chat_response = (chat_response[: m.start()].strip() + "\n\n" + chat_response[m.end() :].strip()).strip()
             if not chat_response:
                 chat_response = "I've added that to your notes."
         else:
-            # Fallback: model wrote "Notes to Add:" or similar instead of using tags—strip preamble and use rest as notes
             add_keywords = ["update", "add", "include", "insert", "modify", "change", "expand", "explain"]
             if any(k in message.lower() for k in add_keywords):
                 fallback_m = re.search(
                     r"(?i)(?:notes\s+to\s+add|here(?:'s| are)\s+(?:the\s+)?notes?|add\s+the\s+following|here\s+is\s+what\s+to\s+add)[\s:]*\n+\s*([\s\S]+)",
-                    ai_response,
+                    chat_response,
                 )
                 if fallback_m:
                     notes_append = fallback_m.group(1).strip()
-                    chat_response = (ai_response[: fallback_m.start()].strip() or "I've added that to your notes.").strip()
+                    chat_response = (chat_response[: fallback_m.start()].strip() or "I've added that to your notes.").strip()
         
         notes_content = notes_append if notes_append is not None else (ai_response if mode != "tutor" else None)
         update_notes = notes_append is not None or (mode == "notetaking" and any(k in message.lower() for k in ["update", "add", "include", "insert", "modify", "change"]))
 
-        # Canonicalize any markdown that will be appended into the notes doc (tables, math delimiters, etc.).
-        # This prevents malformed LLM tables from producing the wrong header row in the live preview.
         try:
             if isinstance(notes_append, str) and notes_append.strip():
                 notes_append = canonicalize_generated_markdown(notes_append)
@@ -5577,7 +5595,6 @@ You may include a short message before or after the block (e.g. "I've added that
                 notes_content = canonicalize_generated_markdown(notes_content)
                 notes_content = prepare_new_generation_markdown(notes_content, title=None, appending=True)
         except Exception:
-            # Never fail the chat request due to formatting cleanup.
             pass
         
         return JSONResponse({
@@ -5585,6 +5602,7 @@ You may include a short message before or after the block (e.g. "I've added that
             "update_notes": update_notes,
             "content": notes_content,
             "notes_append": notes_append,
+            "whiteboard": whiteboard_segments if whiteboard_segments else None,
         })
         
     except Exception as e:
@@ -8455,6 +8473,74 @@ async def tutor_interrupt(
         answer = "I couldn't generate an answer right now. Please try again."
 
     return JSONResponse({"answer": answer})
+
+
+# --------------- Whiteboard animation (handanim) ----------------
+
+@app.post("/api/tutor/whiteboard")
+async def tutor_whiteboard(
+    request: Request,
+    authorization: Optional[str] = Header(None)
+):
+    """Generate a handwritten whiteboard animation for the tutor.
+    Body: { "segments": [{"type": "text"|"math", "content": "..."}] }
+    Returns: { "url": "/api/tutor/whiteboard/<id>.gif", "available": true }
+    """
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    try:
+        from lucidpie.tutor_animator import is_available, generate_whiteboard_scene
+    except ImportError:
+        return JSONResponse({"available": False, "url": None})
+
+    if not is_available():
+        return JSONResponse({"available": False, "url": None})
+
+    body = await request.json()
+    segments = body.get("segments", [])
+    if not segments:
+        raise HTTPException(status_code=400, detail="segments required")
+
+    loop = asyncio.get_event_loop()
+    out_path = await loop.run_in_executor(
+        None,
+        lambda: generate_whiteboard_scene(segments, output_format="gif"),
+    )
+    if not out_path:
+        return JSONResponse({"available": True, "url": None, "error": "Render failed"})
+
+    filename = os.path.basename(out_path)
+    return JSONResponse({
+        "available": True,
+        "url": f"/api/tutor/whiteboard/file/{filename}",
+    })
+
+
+@app.get("/api/tutor/whiteboard/file/{filename}")
+async def serve_whiteboard_file(filename: str):
+    """Serve a cached whiteboard animation file."""
+    import tempfile as _tf
+    cache_dir = os.path.join(_tf.gettempdir(), "lucidpie_whiteboard_cache")
+    path = os.path.join(cache_dir, filename)
+    if not os.path.exists(path):
+        raise HTTPException(status_code=404, detail="Animation not found")
+    media = "image/gif" if filename.endswith(".gif") else "video/mp4"
+    return FileResponse(path, media_type=media, headers={"Cache-Control": "public, max-age=3600"})
+
+
+@app.get("/api/tutor/whiteboard/status")
+async def whiteboard_status():
+    """Check if handanim whiteboard rendering is available."""
+    try:
+        from lucidpie.tutor_animator import is_available
+        return JSONResponse({"available": is_available()})
+    except ImportError:
+        return JSONResponse({"available": False})
 
 
 # Mount static files if they exist (but not root, we handle that separately)
