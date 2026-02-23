@@ -1,12 +1,16 @@
 FROM python:3.11-slim
 
-# Install system dependencies including Tesseract OCR and LaTeX
+# Install system dependencies including Tesseract OCR, LaTeX, Cairo, and FFmpeg
 RUN apt-get update && apt-get install -y \
     tesseract-ocr \
     tesseract-ocr-eng \
     curl \
+    git \
     texlive-latex-base \
     texlive-latex-extra \
+    libcairo2-dev \
+    pkg-config \
+    ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
 # Set working directory
