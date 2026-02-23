@@ -6,6 +6,7 @@ RUN apt-get update && apt-get install -y \
     tesseract-ocr-eng \
     curl \
     git \
+    build-essential \
     texlive-latex-base \
     texlive-latex-extra \
     libcairo2-dev \
