@@ -1088,217 +1088,136 @@
             overflow: hidden;
         }
 
-        /* ---- Tutor Mode: full-page conversation (ChatGPT-style) ---- */
-        body.tutor-active .sidebar {
-            width: 100% !important;
-            max-width: 100% !important;
-            min-width: 100% !important;
-            border-right: none;
-            background: #ffffff;
-        }
-        body.tutor-active .sidebar-content {
-            background: #ffffff;
-        }
-        body.tutor-active .chat-panel {
-            background: #ffffff;
-        }
-        body.tutor-active .main-editor {
-            display: none !important;
-        }
-        body.tutor-active .sidebar-resize-handle {
-            display: none !important;
-        }
+        /* ---- Tutor Mode: two-panel (conversation left + whiteboard right) ---- */
+
+        /* Left panel: conversation (same sidebar, slightly refined) */
         body.tutor-active .chat-panel-top {
-            background: #ffffff;
             border-bottom: 1px solid #e8e8e8;
-            justify-content: center;
-            padding: 0.75rem 1.5rem;
-            position: relative;
         }
-        body.tutor-active .chat-panel-top .btn-open-chat-menu {
-            position: absolute;
-            left: 1.5rem;
-        }
-        body.tutor-active .chat-panel-top .mode-switcher {
-            margin-left: 0;
-        }
-        /* New chat button in tutor top bar */
-        .tutor-new-chat-btn {
-            display: none;
-            position: absolute;
-            right: 1.5rem;
-            padding: 0.4rem 1rem;
-            border: 1px solid #e0e0e0;
-            border-radius: 6px;
-            background: transparent;
-            color: #555;
-            font-size: 0.85rem;
-            cursor: pointer;
-            font-family: inherit;
-            transition: background 0.2s, color 0.2s;
-        }
-        .tutor-new-chat-btn:hover {
-            background: #f0f0f0;
-            color: #1a1a1a;
-        }
-        body.tutor-active .tutor-new-chat-btn {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.35rem;
-        }
-        body.dark-mode.tutor-active .tutor-new-chat-btn {
-            border-color: rgba(255,255,255,0.15);
-            color: #aaa;
-        }
-        body.dark-mode.tutor-active .tutor-new-chat-btn:hover {
-            background: rgba(255,255,255,0.08);
-            color: #e0e0e0;
-        }
-        body.tutor-active .chat-messages {
-            max-width: 780px;
-            margin: 0 auto;
-            padding: 2rem 1.5rem;
-            width: 100%;
-        }
-        body.tutor-active .chat-message {
-            max-width: 100%;
-        }
-        body.tutor-active .chat-message .chat-content {
-            max-width: 100%;
-            font-size: 1rem;
-            line-height: 1.6;
-        }
-        body.tutor-active .chat-message:not(.user) .chat-avatar {
-            background: #1a1a1a;
-            width: 36px;
-            height: 36px;
-            font-size: 0.9rem;
-        }
-        body.tutor-active .chat-message:not(.user) .chat-content {
-            background: transparent;
-            border: none;
-            padding: 0.5rem 0;
-        }
-        body.tutor-active .chat-message.user .chat-content {
-            background: #f0f0f0;
-            color: #1a1a1a;
-            border: none;
-            border-radius: 18px;
-            padding: 0.75rem 1.25rem;
-            max-width: 75%;
-        }
-        body.tutor-active .chat-message.user {
-            justify-content: flex-end;
-        }
-        body.tutor-active .chat-message.user .chat-avatar {
-            display: none;
-        }
-        body.tutor-active .chat-input-area,
-        body.tutor-active .chat-input-area.no-documents {
-            max-width: 780px;
-            margin: 0 auto;
-            width: 100%;
-            padding: 1rem 1.5rem 1.5rem;
-            background: #ffffff;
-            border-top: none;
-        }
-        body.tutor-active .chat-input-wrapper {
-            background: #f4f4f4;
-            border-radius: 24px;
-            padding: 0.5rem 0.5rem 0.5rem 1rem;
-            border: 1px solid #e0e0e0;
-        }
-        body.tutor-active .chat-input {
-            border: none !important;
-            background: transparent !important;
-            box-shadow: none !important;
-            outline: none !important;
-            resize: none;
-            font-size: 1rem;
-        }
-        body.tutor-active .chat-send-btn {
-            border-radius: 50%;
-            width: 36px;
-            height: 36px;
-            min-width: 36px;
-            padding: 0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            background: #1a1a1a;
-            color: #fff;
-            border: none;
-            font-size: 0.9rem;
-        }
-        body.tutor-active .chat-send-btn:hover {
-            background: #333;
-        }
-        body.tutor-active .chat-attach-btn {
-            border: none;
-            background: transparent;
-        }
-        body.tutor-active .chat-drop-hint {
-            max-width: 400px;
-        }
-        /* Tutor: empty chat shows centered prompt */
-        body.tutor-active .chat-messages.empty {
-            max-width: 100%;
-            justify-content: center;
-        }
-        /* Dark mode tutor */
-        body.dark-mode.tutor-active .sidebar,
-        body.dark-mode.tutor-active .sidebar-content,
-        body.dark-mode.tutor-active .chat-panel {
-            background: #0a0a0a;
-        }
-        body.dark-mode.tutor-active .chat-panel-top {
-            background: #0a0a0a;
-            border-bottom-color: rgba(255,255,255,0.08);
-        }
-        body.dark-mode.tutor-active .chat-message.user .chat-content {
-            background: #2a2a2a;
-            color: #e0e0e0;
-        }
-        body.dark-mode.tutor-active .chat-message:not(.user) .chat-content {
-            color: #e0e0e0;
-        }
-        body.dark-mode.tutor-active .chat-input-wrapper {
-            background: #1a1a1a;
-            border-color: rgba(255,255,255,0.12);
-        }
-        body.dark-mode.tutor-active .chat-input {
-            color: #e0e0e0 !important;
-        }
-        body.dark-mode.tutor-active .chat-input-area {
-            background: #0a0a0a;
-        }
-        /* Tutor drop hint swap */
         body.tutor-active .drop-hint-notes { display: none !important; }
         body.tutor-active .drop-hint-tutor { display: block !important; }
-        body:not(.tutor-active) .drop-hint-notes { display: block; }
         body:not(.tutor-active) .drop-hint-tutor { display: none !important; }
-        body.dark-mode.tutor-active .drop-hint-tutor span:first-child { color: #e0e0e0 !important; }
+        body.tutor-active .chat-message:not(.user) .chat-content {
+            background: #f8f9fa;
+            border-color: #eee;
+        }
+        body.tutor-active .documents-list-above-input { display: none !important; }
 
-        /* Tutor: whiteboard canvas for handwritten explanations */
-        .tutor-whiteboard {
-            margin: 1rem 0;
+        /* Right panel: hide notes editor, show whiteboard */
+        body.tutor-active .editor-header,
+        body.tutor-active .editor-toolbar,
+        body.tutor-active .editor-content-wrapper {
+            display: none !important;
+        }
+        body.tutor-active .tutor-whiteboard-panel {
+            display: flex !important;
+        }
+
+        /* Whiteboard panel (lives inside .main-editor, hidden by default) */
+        .tutor-whiteboard-panel {
+            display: none;
+            flex: 1;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: #ffffff;
+            overflow-y: auto;
+            position: relative;
+        }
+        .tutor-wb-header {
+            width: 100%;
+            padding: 0.75rem 2rem;
+            border-bottom: 1px solid #e8e8e8;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            box-sizing: border-box;
+            flex-shrink: 0;
+            height: calc(1rem * 2 + 1.5rem + 0.5rem + 1rem * 2);
+            min-height: 0;
+        }
+        .tutor-wb-header-title {
+            font-size: 1rem;
+            font-weight: 600;
+            color: #1a1a1a;
+        }
+        .tutor-wb-header-status {
+            margin-left: auto;
+            font-size: 0.8rem;
+            color: #999;
+        }
+        .tutor-wb-canvas {
+            flex: 1;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            padding: 2rem;
+            gap: 1.5rem;
+            overflow-y: auto;
+            box-sizing: border-box;
+        }
+        /* Empty whiteboard state */
+        .tutor-wb-empty {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            flex: 1;
+            color: #bbb;
+            text-align: center;
+            gap: 0.75rem;
+            padding: 2rem;
+        }
+        .tutor-wb-empty-icon {
+            font-size: 3rem;
+            opacity: 0.4;
+        }
+        .tutor-wb-empty-text {
+            font-size: 1rem;
+            font-weight: 500;
+        }
+        .tutor-wb-empty-sub {
+            font-size: 0.85rem;
+            color: #ccc;
+        }
+        /* Whiteboard item (each animation / equation block) */
+        .tutor-wb-item {
+            width: 100%;
+            max-width: 720px;
             border-radius: 12px;
             overflow: hidden;
             background: #fafafa;
             border: 1px solid #e8e8e8;
+            animation: wbItemFadeIn 0.4s ease;
         }
-        .tutor-whiteboard video,
-        .tutor-whiteboard img {
+        @keyframes wbItemFadeIn {
+            from { opacity: 0; transform: translateY(12px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .tutor-wb-item img,
+        .tutor-wb-item video {
             display: block;
             width: 100%;
             height: auto;
-            border-radius: 12px;
         }
-        body.dark-mode .tutor-whiteboard {
-            background: #1a1a1a;
-            border-color: rgba(255,255,255,0.08);
+        .tutor-wb-item-static {
+            padding: 1.5rem 2rem;
         }
-        /* Tutor writing animation indicator */
+        .tutor-wb-item-static .wb-text {
+            font-family: 'Caveat', cursive;
+            font-size: 1.5rem;
+            color: #1a1a1a;
+            margin: 0.4rem 0;
+            line-height: 1.5;
+        }
+        .tutor-wb-item-static .wb-math {
+            font-size: 1.25rem;
+            margin: 0.75rem 0;
+            text-align: center;
+        }
+        /* Writing indicator */
         .tutor-writing-indicator {
             display: flex;
             align-items: center;
@@ -1326,6 +1245,31 @@
             0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
             40% { transform: scale(1); opacity: 1; }
         }
+
+        /* Dark mode: tutor panels */
+        body.dark-mode.tutor-active .tutor-whiteboard-panel {
+            background: #0d0d0d;
+        }
+        body.dark-mode .tutor-wb-header {
+            border-bottom-color: rgba(255,255,255,0.08);
+        }
+        body.dark-mode .tutor-wb-header-title {
+            color: #e0e0e0;
+        }
+        body.dark-mode .tutor-wb-item {
+            background: #141414;
+            border-color: rgba(255,255,255,0.08);
+        }
+        body.dark-mode .tutor-wb-item-static .wb-text {
+            color: #e0e0e0;
+        }
+        body.dark-mode .tutor-wb-empty {
+            color: #555;
+        }
+        body.dark-mode .tutor-wb-empty-sub {
+            color: #444;
+        }
+        body.dark-mode.tutor-active .drop-hint-tutor span:first-child { color: #e0e0e0 !important; }
         
         .editor-header {
             padding: 1rem 2rem;
@@ -1883,19 +1827,12 @@
                 padding: 30px 12px;
             }
 
-            /* Tutor mode on mobile: always full-screen, no slide-in */
-            body.tutor-active .sidebar {
-                position: static !important;
-                left: 0 !important;
-                width: 100% !important;
-                max-width: 100% !important;
-                box-shadow: none !important;
+            /* Tutor mode on mobile: sidebar stays as slide-in, whiteboard hidden */
+            body.tutor-active .tutor-whiteboard-panel {
+                display: none !important;
             }
-            body.tutor-active .chat-messages {
-                padding: 1rem;
-            }
-            body.tutor-active .chat-input-area {
-                padding: 0.75rem 1rem 1rem;
+            body.tutor-active .editor-content-wrapper {
+                display: flex !important;
             }
         }
         
@@ -1976,7 +1913,6 @@
                             <button type="button" class="mode-switcher-btn active" id="modeNotetakingBtn" onclick="setAppMode('notetaking')" title="Notes – generate and edit notes">Notes</button>
                             <button type="button" class="mode-switcher-btn" id="modeTutorBtn" onclick="setAppMode('tutor')" title="Tutor – AI conversation with live writing">Tutor</button>
                         </div>
-                        <button type="button" class="tutor-new-chat-btn" onclick="startNewChat();" title="Start a new conversation">+ New</button>
                         </div>
                     <div class="chat-sidebar-menu" id="chatSidebarMenu" aria-hidden="true" inert>
                         <div class="chat-menu-new-chat-wrap">
@@ -2099,6 +2035,22 @@
             <div class="editor-content-wrapper">
                 <div class="editor-content">
                     <div id="editor"></div>
+                </div>
+            </div>
+
+            <!-- Tutor whiteboard panel (shown only in tutor mode) -->
+            <div class="tutor-whiteboard-panel" id="tutorWhiteboardPanel">
+                <div class="tutor-wb-header">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                    <span class="tutor-wb-header-title">Whiteboard</span>
+                    <span class="tutor-wb-header-status" id="tutorWbStatus">Waiting for lesson...</span>
+                </div>
+                <div class="tutor-wb-canvas" id="tutorWbCanvas">
+                    <div class="tutor-wb-empty" id="tutorWbEmpty">
+                        <div class="tutor-wb-empty-icon">&#9997;</div>
+                        <div class="tutor-wb-empty-text">Your tutor's whiteboard</div>
+                        <div class="tutor-wb-empty-sub">Equations, diagrams, and key concepts will appear here as your tutor writes them out.</div>
+                    </div>
                 </div>
             </div>
             
@@ -2785,7 +2737,6 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
             if (notetakingBtn) notetakingBtn.classList.toggle('active', !wantTutor);
             if (tutorBtn) tutorBtn.classList.toggle('active', wantTutor);
 
-            // Toggle full-page tutor conversation layout
             document.body.classList.toggle('tutor-active', wantTutor);
 
             var chatInput = document.getElementById('chatInput');
@@ -2794,6 +2745,11 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
                 initializeMic();
                 lastSpokenContent = markdownContent;
                 if (chatInput) chatInput.placeholder = 'Ask your tutor anything...';
+                // Reset whiteboard empty state
+                var wbEmpty = document.getElementById('tutorWbEmpty');
+                if (wbEmpty) wbEmpty.style.display = '';
+                var wbStatus = document.getElementById('tutorWbStatus');
+                if (wbStatus) wbStatus.textContent = 'Waiting for lesson...';
             } else {
                 ttsEnabled = false;
                 stopSpeech();
@@ -4070,16 +4026,27 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
          * and insert it into the chat as a visual "writing" element.
          * Falls back to a styled static card if the animation service is unavailable.
          */
+        /**
+         * Render whiteboard content into the right-panel whiteboard canvas.
+         * Tries handanim GIF from backend; falls back to styled static card.
+         */
         async function renderWhiteboardAnimation(segments) {
             if (!segments || !segments.length) return;
-            var messages = document.getElementById('chatMessages');
-            var wbDiv = document.createElement('div');
-            wbDiv.className = 'chat-message ai-message';
-            wbDiv.innerHTML = '<div class="chat-avatar" style="background:transparent;"><img src="/static/favicon.png" alt="AI"/></div>'
-                + '<div class="chat-content"><div class="tutor-writing-indicator"><span>Writing on the board</span>'
-                + '<div class="writing-dots"><span></span><span></span><span></span></div></div></div>';
-            messages.appendChild(wbDiv);
-            messages.scrollTop = messages.scrollHeight;
+            var canvas = document.getElementById('tutorWbCanvas');
+            var empty = document.getElementById('tutorWbEmpty');
+            var status = document.getElementById('tutorWbStatus');
+            if (!canvas) return;
+
+            if (empty) empty.style.display = 'none';
+            if (status) status.textContent = 'Writing...';
+
+            // Placeholder with dots animation
+            var placeholder = document.createElement('div');
+            placeholder.className = 'tutor-wb-item';
+            placeholder.innerHTML = '<div class="tutor-writing-indicator"><span>Writing on the board</span>'
+                + '<div class="writing-dots"><span></span><span></span><span></span></div></div>';
+            canvas.appendChild(placeholder);
+            canvas.scrollTop = canvas.scrollHeight;
 
             var token = localStorage.getItem('token');
             try {
@@ -4089,45 +4056,38 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
                     body: JSON.stringify({ segments: segments })
                 });
                 var data = await res.json();
-                var contentEl = wbDiv.querySelector('.chat-content');
                 if (data.available && data.url) {
-                    contentEl.innerHTML = '<div class="tutor-whiteboard"><img src="' + data.url + '" alt="Whiteboard" /></div>';
+                    placeholder.innerHTML = '<img src="' + data.url + '" alt="Whiteboard" />';
                 } else {
-                    // Fallback: render segments as styled static whiteboard
-                    var html = '<div class="tutor-whiteboard" style="padding: 1.5rem;">';
-                    for (var seg of segments) {
-                        if (seg.type === 'math') {
-                            html += '<div class="wb-math" style="font-size:1.3rem; margin: 0.75rem 0;">' + escapeHtml(seg.content) + '</div>';
-                        } else {
-                            html += '<div class="wb-text" style="font-family: \'Caveat\', cursive; font-size: 1.4rem; color: #1a1a1a; margin: 0.5rem 0;">' + escapeHtml(seg.content) + '</div>';
-                        }
-                    }
-                    html += '</div>';
-                    contentEl.innerHTML = html;
-                    // Render math with KaTeX
-                    if (typeof katex !== 'undefined') {
-                        try { renderMathPlaceholders(contentEl); } catch(e) {}
-                        contentEl.querySelectorAll('.wb-math').forEach(function(el) {
-                            try {
-                                var tex = el.textContent.replace(/^\$+|\$+$/g, '').trim();
-                                katex.render(tex, el, { throwOnError: false, displayMode: true });
-                            } catch(e) {}
-                        });
-                    }
+                    renderWhiteboardFallback(placeholder, segments);
                 }
             } catch (err) {
                 console.warn('Whiteboard render error:', err);
-                var contentEl = wbDiv.querySelector('.chat-content');
-                if (contentEl) {
-                    var html = '<div class="tutor-whiteboard" style="padding: 1.5rem;">';
-                    for (var seg of segments) {
-                        html += '<div style="margin: 0.5rem 0;">' + escapeHtml(seg.content) + '</div>';
-                    }
-                    html += '</div>';
-                    contentEl.innerHTML = html;
+                renderWhiteboardFallback(placeholder, segments);
+            }
+            if (status) status.textContent = 'Ready';
+            canvas.scrollTop = canvas.scrollHeight;
+        }
+
+        function renderWhiteboardFallback(container, segments) {
+            var html = '<div class="tutor-wb-item-static">';
+            for (var seg of segments) {
+                if (seg.type === 'math') {
+                    html += '<div class="wb-math">' + escapeHtml(seg.content) + '</div>';
+                } else {
+                    html += '<div class="wb-text">' + escapeHtml(seg.content) + '</div>';
                 }
             }
-            messages.scrollTop = messages.scrollHeight;
+            html += '</div>';
+            container.innerHTML = html;
+            if (typeof katex !== 'undefined') {
+                container.querySelectorAll('.wb-math').forEach(function(el) {
+                    try {
+                        var tex = el.textContent.replace(/^\$+|\$+$/g, '').trim();
+                        katex.render(tex, el, { throwOnError: false, displayMode: true });
+                    } catch(e) {}
+                });
+            }
         }
 
         function escapeHtml(text) {
