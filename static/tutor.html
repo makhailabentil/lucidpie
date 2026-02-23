@@ -1090,18 +1090,84 @@
 
         /* ---- Tutor Mode: two-panel (conversation left + whiteboard right) ---- */
 
-        /* Left panel: conversation (same sidebar, slightly refined) */
+        /* Left panel: clean conversation (hide file/upload UI, show conversation) */
         body.tutor-active .chat-panel-top {
             border-bottom: 1px solid #e8e8e8;
         }
+        /* Hide file-related UI in tutor mode */
         body.tutor-active .drop-hint-notes { display: none !important; }
         body.tutor-active .drop-hint-tutor { display: block !important; }
         body:not(.tutor-active) .drop-hint-tutor { display: none !important; }
+        body.tutor-active .documents-list-above-input { display: none !important; }
+        body.tutor-active .chat-attach-btn { display: none !important; }
+        body.tutor-active .attach-menu { display: none !important; }
+        body.tutor-active .document-viewer { display: none !important; }
+
+        /* Conversation message styling for tutor mode */
         body.tutor-active .chat-message:not(.user) .chat-content {
             background: #f8f9fa;
             border-color: #eee;
+            font-size: 0.95rem;
+            line-height: 1.65;
         }
-        body.tutor-active .documents-list-above-input { display: none !important; }
+        body.tutor-active .chat-message.user .chat-content {
+            background: #1a1a1a;
+            color: #ffffff;
+            border-color: #1a1a1a;
+            border-radius: 16px 16px 4px 16px;
+        }
+        body.tutor-active .chat-message.user .chat-avatar {
+            background: #1a1a1a;
+        }
+        /* Tutor input styling */
+        body.tutor-active .chat-input-wrapper {
+            border-radius: 20px;
+            border: 1px solid #ddd;
+            background: #fafafa;
+        }
+        body.tutor-active .chat-input {
+            font-size: 0.95rem;
+        }
+        body.tutor-active .chat-send-btn {
+            border-radius: 50%;
+            width: 34px;
+            height: 34px;
+            min-width: 34px;
+            padding: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        /* Dark mode conversation */
+        body.dark-mode.tutor-active .chat-message.user .chat-content {
+            background: #2a2a2a;
+            border-color: #2a2a2a;
+            color: #e8e8e8;
+        }
+        body.dark-mode.tutor-active .chat-message:not(.user) .chat-content {
+            background: #141414;
+            border-color: rgba(255,255,255,0.06);
+        }
+        body.dark-mode.tutor-active .chat-input-wrapper {
+            background: #141414;
+            border-color: rgba(255,255,255,0.1);
+        }
+        /* Tutor empty state hint */
+        .tutor-hint-title {
+            font-size: 1.3rem;
+            font-weight: 600;
+            color: #1a1a1a;
+        }
+        .tutor-hint-sub {
+            font-size: 0.9rem;
+            color: #888;
+            margin-top: 0.5rem;
+            display: block;
+            max-width: 280px;
+            line-height: 1.5;
+        }
+        body.dark-mode .tutor-hint-title { color: #e0e0e0; }
+        body.dark-mode .tutor-hint-sub { color: #666; }
 
         /* Right panel: hide notes editor, show whiteboard */
         body.tutor-active .editor-header,
@@ -1269,7 +1335,7 @@
         body.dark-mode .tutor-wb-empty-sub {
             color: #444;
         }
-        body.dark-mode.tutor-active .drop-hint-tutor span:first-child { color: #e0e0e0 !important; }
+        body.dark-mode.tutor-active .drop-hint-tutor .tutor-hint-title { color: #e0e0e0 !important; }
         
         .editor-header {
             padding: 1rem 2rem;
@@ -1940,8 +2006,8 @@
                                 <span style="font-size: 0.8rem; color: #999;">PDF, DOCX, PPTX, Images, Text</span>
                             </span>
                             <span class="drop-hint-tutor" style="display:none;">
-                                <span style="font-size: 1.5rem; font-weight: 600; color: #1a1a1a;">What can I help you learn?</span><br>
-                                <span style="font-size: 0.95rem; color: #888; margin-top: 0.5rem; display: block;">Ask me to explain a concept, walk through a problem, or teach you something new.</span>
+                                <span class="tutor-hint-title">Start a conversation</span><br>
+                                <span class="tutor-hint-sub">Ask me to explain a concept, walk through a problem, or teach you something new. I'll write it out on the board as we go.</span>
                             </span>
                         </div>
                     </div>
