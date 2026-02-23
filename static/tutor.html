@@ -2978,37 +2978,49 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
             }
         }
 
-        function startTutorVoice() {
+        var _tutorVoiceFinalTranscript = '';
+
+        async function startTutorVoice() {
             if (!tutorModeEnabled) return;
             if (tutorVoiceActive) return;
+
+            // Request mic permission first via getUserMedia
+            updateTutorVoiceUI('idle', 'Requesting microphone access...');
+            try {
+                var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                // Permission granted -- stop the stream immediately (SpeechRecognition manages its own)
+                stream.getTracks().forEach(function(t) { t.stop(); });
+            } catch (permErr) {
+                updateTutorVoiceUI('error', 'Microphone access denied. Please allow microphone in your browser settings and try again.');
+                return;
+            }
 
             if (!tutorVoiceRecognition) {
                 tutorVoiceRecognition = initTutorVoiceRecognition();
             }
             if (!tutorVoiceRecognition) {
-                updateTutorVoiceUI('error', 'Speech recognition not supported in this browser.');
+                updateTutorVoiceUI('error', 'Speech recognition is not supported in this browser. Please use Chrome or Edge.');
                 return;
             }
 
             tutorVoiceActive = true;
+            _tutorVoiceFinalTranscript = '';
             var orb = document.getElementById('tutorVoiceOrb');
             var micBtn = document.getElementById('tutorVoiceMicBtn');
             if (orb) orb.classList.add('listening');
             if (micBtn) micBtn.classList.add('active');
             updateTutorVoiceUI('listening', 'Listening...');
 
-            var finalTranscript = '';
-
             tutorVoiceRecognition.onresult = function(event) {
                 var interim = '';
                 for (var i = event.resultIndex; i < event.results.length; i++) {
                     if (event.results[i].isFinal) {
-                        finalTranscript += event.results[i][0].transcript + ' ';
+                        _tutorVoiceFinalTranscript += event.results[i][0].transcript + ' ';
                     } else {
                         interim += event.results[i][0].transcript;
                     }
                 }
-                var display = (finalTranscript + interim).trim();
+                var display = (_tutorVoiceFinalTranscript + interim).trim();
                 if (display) {
                     var el = document.getElementById('tutorVoiceTranscript');
                     if (el) { el.textContent = display; el.classList.add('user-speaking'); }
@@ -3016,28 +3028,28 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
             };
 
             tutorVoiceRecognition.onend = function() {
-                if (tutorVoiceActive && !tutorVoiceProcessing) {
-                    var text = finalTranscript.trim();
-                    if (text) {
-                        sendTutorVoiceMessage(text);
-                        finalTranscript = '';
-                    } else {
-                        // No speech detected, restart
-                        try { tutorVoiceRecognition.start(); } catch(e) {}
-                    }
+                if (!tutorVoiceActive) return;
+                if (tutorVoiceProcessing) return;
+                var text = _tutorVoiceFinalTranscript.trim();
+                if (text) {
+                    _tutorVoiceFinalTranscript = '';
+                    sendTutorVoiceMessage(text);
+                } else {
+                    // Silence -- restart listening
+                    try { tutorVoiceRecognition.start(); } catch(e) {}
                 }
             };
 
             tutorVoiceRecognition.onerror = function(e) {
-                if (e.error === 'no-speech') {
-                    if (tutorVoiceActive) {
-                        try { tutorVoiceRecognition.start(); } catch(ex) {}
-                    }
-                    return;
+                if (e.error === 'no-speech' || e.error === 'aborted') {
+                    return; // benign, onend will handle restart
                 }
-                console.warn('Voice recognition error:', e.error);
-                if (e.error === 'not-allowed') {
-                    updateTutorVoiceUI('error', 'Microphone access denied. Please allow microphone permissions.');
+                console.warn('[Tutor Voice] error:', e.error);
+                if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+                    updateTutorVoiceUI('error', 'Microphone access denied. Please allow microphone in your browser settings.');
+                    stopTutorVoice();
+                } else if (e.error === 'network') {
+                    updateTutorVoiceUI('error', 'Network error. Check your connection and try again.');
                     stopTutorVoice();
                 }
             };
@@ -3045,15 +3057,21 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
             try {
                 tutorVoiceRecognition.start();
             } catch(e) {
-                console.error('Failed to start recognition:', e);
+                console.error('[Tutor Voice] Failed to start:', e);
+                updateTutorVoiceUI('error', 'Could not start voice recognition. Try refreshing the page.');
                 stopTutorVoice();
             }
         }
 
         function stopTutorVoice() {
             tutorVoiceActive = false;
+            _tutorVoiceFinalTranscript = '';
             if (tutorVoiceRecognition) {
-                try { tutorVoiceRecognition.stop(); } catch(e) {}
+                tutorVoiceRecognition.onend = null;
+                tutorVoiceRecognition.onerror = null;
+                tutorVoiceRecognition.onresult = null;
+                try { tutorVoiceRecognition.abort(); } catch(e) {}
+                tutorVoiceRecognition = null;
             }
             var orb = document.getElementById('tutorVoiceOrb');
             var micBtn = document.getElementById('tutorVoiceMicBtn');
