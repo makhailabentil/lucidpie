@@ -5487,24 +5487,34 @@ async def editor_chat(
             })
         
         if mode == "tutor":
-            system_prompt = """You are a patient, expert AI tutor having a real-time conversation with a student. Think of yourself as a warm, knowledgeable professor in a one-on-one session.
+            system_prompt = """You are a patient, expert AI tutor having a real-time voice conversation with a student. Think of yourself as a warm, knowledgeable professor in a one-on-one session with a whiteboard beside you.
 
 CONVERSATION RULES:
 - Reply in a friendly, natural, conversational way. Be encouraging and thorough.
 - Explain concepts step-by-step. Use analogies and real-world examples.
-- When explaining formulas, derivations, or important equations, wrap them in a WHITEBOARD block so the app can render a handwritten animation (like a teacher writing on a board):
-  <!-- WHITEBOARD -->
-  [{"type": "text", "content": "The quadratic formula:"}, {"type": "math", "content": "$x = \\\\frac{-b \\\\pm \\\\sqrt{b^2-4ac}}{2a}$"}]
-  <!-- /WHITEBOARD -->
-- WHITEBOARD segments are JSON arrays. Each item has "type" ("text" or "math") and "content".
-  Use "text" for labels/explanations and "math" for TeX expressions (plain TeX, no $ delimiters inside math type).
-- Use WHITEBOARD for key equations, step-by-step derivations, diagrams described in text, or any visual teaching moment. Keep whiteboard content concise—one concept at a time.
-- Outside WHITEBOARD blocks, write normal conversational Markdown. Use **bold** for key terms, bullet lists for steps, and short paragraphs.
-- If the user asks to add content to their notes, also include a NOTES_APPEND block:
+
+WHITEBOARD — CRITICAL:
+You MUST include at least one WHITEBOARD block in EVERY response. The student has a whiteboard next to the voice conversation and expects to see content written there for every exchange. Even for greetings or simple answers, write a short summary, key term, or topic header on the board.
+
+Format:
+<!-- WHITEBOARD -->
+[{"type": "text", "content": "Key concept or heading"}, {"type": "math", "content": "x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}"}]
+<!-- /WHITEBOARD -->
+
+Rules for WHITEBOARD segments:
+- The value is a JSON array. Each item has "type" ("text" or "math") and "content".
+- Use "text" for headings, labels, key terms, bullet summaries, or short explanations.
+- Use "math" for TeX expressions. Write plain LaTeX with NO dollar-sign delimiters (no $...$). Example: {"type": "math", "content": "E = mc^2"}
+- Keep each WHITEBOARD block focused on one concept. Use multiple blocks for multi-step work.
+- For step-by-step derivations, use one WHITEBOARD per step so the board builds up progressively.
+
+Outside WHITEBOARD blocks, write normal conversational Markdown for the spoken response.
+
+If the user asks to add content to their notes, also include a NOTES_APPEND block:
   <!-- NOTES_APPEND -->
   (markdown content to add to notes)
   <!-- /NOTES_APPEND -->
-- """ + NOTES_APPEND_QUALITY_RULES
+""" + NOTES_APPEND_QUALITY_RULES
             system_with_notes = system_prompt + "\n\nCurrent notes (for context and style—match this quality):\n" + (current_notes[:8000] if current_notes else "(No notes yet.)")
             messages = [{"role": "system", "content": system_with_notes}]
             # Last 20 turns to stay under context
@@ -5556,9 +5566,29 @@ You may include a short message before or after the block (e.g. "I've added that
                 segs = json.loads(wb_match.group(1).strip())
                 if isinstance(segs, list):
                     whiteboard_segments.append(segs)
-            except (json.JSONDecodeError, ValueError):
-                pass
+            except (json.JSONDecodeError, ValueError) as e:
+                print(f"[tutor] WHITEBOARD JSON parse error: {e} — raw: {wb_match.group(1)[:200]}")
             cleaned_for_whiteboard = cleaned_for_whiteboard.replace(wb_match.group(0), "")
+
+        # Fallback: if tutor mode but no WHITEBOARD blocks, synthesize from response
+        if mode == "tutor" and not whiteboard_segments:
+            fallback_lines = []
+            for line in cleaned_for_whiteboard.split("\n"):
+                stripped = line.strip().lstrip("#").strip()
+                stripped = re.sub(r"\*\*(.+?)\*\*", r"\1", stripped)
+                stripped = re.sub(r"\*(.+?)\*", r"\1", stripped)
+                if stripped and len(stripped) > 3:
+                    # Detect inline LaTeX
+                    tex = re.findall(r"\$\$(.+?)\$\$|\$(.+?)\$", stripped)
+                    if tex:
+                        for t in tex:
+                            expr = (t[0] or t[1]).strip()
+                            if expr:
+                                fallback_lines.append({"type": "math", "content": expr})
+                    else:
+                        fallback_lines.append({"type": "text", "content": stripped})
+            if fallback_lines:
+                whiteboard_segments.append(fallback_lines[:8])
 
         # Parse NOTES_APPEND for both modes
         notes_append = None

@@ -47,7 +47,7 @@ body {
     overflow-x: hidden;
 }
 
-/* Dark mode support - industry standard: dark surfaces, white text */
+/* Dark mode: LucidNotes-style black + gray (base #050402, surfaces #1e1e1e / #252525 / #2a2a2a) */
 body.dark-mode {
     background: #050402 !important;
     background-image: none !important;
@@ -55,6 +55,10 @@ body.dark-mode {
     background-position: center center;
     background-attachment: fixed;
     color: #ffffff;
+}
+/* Auth pages: black background so gray card stands out (same as LucidNotes) */
+body.dark-mode .auth-container {
+    background: #050402 !important;
 }
 body.dark-mode ::-webkit-scrollbar {
     width: 12px;
@@ -91,12 +95,14 @@ body.dark-mode .account-info p {
     color: #ffffff !important;
 }
 body.dark-mode .credit-label,
-body.dark-mode .history-item-meta,
+body.dark-mode .history-item-meta {
+    color: #e8e8e8 !important;
+}
 body.dark-mode .billing-label {
-    color: #b0b0b0 !important;
+    color: #e8e8e8 !important;
 }
 body.dark-mode .billing-value {
-    color: #e8e8e8 !important;
+    color: #ffffff !important;
 }
 body.dark-mode a:hover {
     color: #e0e0e0 !important;
@@ -346,14 +352,14 @@ body.dark-mode .btn-primary:disabled {
     border-color: #444 !important;
 }
 body.dark-mode .logout-btn {
-    background: transparent !important;
-    border: 2px solid #ef4444 !important;
-    color: #f87171 !important;
+    background: #dc2626 !important;
+    border: 2px solid #dc2626 !important;
+    color: #ffffff !important;
 }
 body.dark-mode .logout-btn:hover {
-    background: rgba(239, 68, 68, 0.2) !important;
-    color: #fca5a5 !important;
-    border-color: #ef4444 !important;
+    background: #b91c1c !important;
+    color: #ffffff !important;
+    border-color: #b91c1c !important;
 }
 
 body.dark-mode .preferences-hint,
@@ -385,34 +391,45 @@ body.dark-mode .help-link:hover {
 body.dark-mode .help-link:hover * {
     color: #1a1a1a !important;
 }
-/* Pagination: inverted */
+/* Pagination (dashboard): white solid buttons for visibility in dark mode */
 body.dark-mode .pagination-btn,
 body.dark-mode #pageInfo {
-    color: #ffffff !important;
-    border-color: rgba(255, 255, 255, 0.8) !important;
-    background: transparent !important;
+    color: #1a1a1a !important;
+    border: 2px solid #ffffff !important;
+    background: #ffffff !important;
 }
 body.dark-mode .pagination-btn:hover:not(:disabled) {
-    background: #ffffff !important;
+    background: #e8e8e8 !important;
     color: #1a1a1a !important;
-    border-color: #ffffff !important;
+    border-color: #e8e8e8 !important;
 }
-/* Download buttons (dashboard generation history) */
-body.dark-mode .download-btn-mobile,
-body.dark-mode .btn-outline.btn-small {
-    border-color: rgba(255, 255, 255, 0.8) !important;
+body.dark-mode .pagination-btn:disabled {
+    opacity: 0.5;
+    background: #444 !important;
+    border-color: #444 !important;
+    color: #888 !important;
+}
+body.dark-mode #pageInfo {
     color: #ffffff !important;
     background: transparent !important;
+    border: none !important;
+}
+/* Download buttons (dashboard): white solid for visibility in dark mode */
+body.dark-mode .download-btn-mobile,
+body.dark-mode .btn-outline.btn-small {
+    border: 2px solid #ffffff !important;
+    color: #1a1a1a !important;
+    background: #ffffff !important;
 }
 body.dark-mode .download-btn-mobile:hover,
 body.dark-mode .btn-outline.btn-small:hover {
-    background: #ffffff !important;
+    background: #e8e8e8 !important;
     color: #1a1a1a !important;
-    border-color: #ffffff !important;
+    border-color: #e8e8e8 !important;
 }
 body.dark-mode .download-btn-mobile *,
 body.dark-mode .btn-outline.btn-small * {
-    color: inherit !important;
+    color: #1a1a1a !important;
 }
 /* Generation history empty state and links */
 body.dark-mode #generationHistory p,
@@ -482,7 +499,7 @@ body.dark-mode .logo-item:hover img {
         drop-shadow(-0.5px 0 0 rgba(255,255,255,0.5))
         drop-shadow(0.5px 0 0 rgba(255,255,255,0.5));
 }
-/* Pricing page: header and card text in dark mode */
+/* Pricing page: black + gray like LucidNotes (header on black, cards elevated gray) */
 body.dark-mode .pricing-header,
 body.dark-mode .pricing-header h1,
 body.dark-mode .pricing-header .subtitle,
@@ -491,17 +508,21 @@ body.dark-mode .pricing-card p,
 body.dark-mode .pricing-card li {
     color: #ffffff !important;
 }
+body.dark-mode .pricing-card {
+    background: #252525 !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
 body.dark-mode .pricing-card .btn-primary {
     background: #ffffff !important;
     color: #1a1a1a !important;
     border-color: #ffffff !important;
 }
 
-/* Dark mode: subtle elevation like Google/ChatGPT (cards, inputs) */
+/* Dark mode: gray surfaces on black (LucidNotes-style elevation) */
 body.dark-mode .card,
 body.dark-mode .dashboard-card,
-body.dark-mode .auth-card,
-body.dark-mode .pricing-card {
+body.dark-mode .auth-card {
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 body.dark-mode input:focus,
@@ -861,32 +882,41 @@ body.dark-mode .document-viewer-content table tr:hover {
 
 /* Main editor tables (Notes content): dark backgrounds, light text */
 body.dark-mode #editor table,
-body.dark-mode .editor-content table {
+body.dark-mode .editor-content table,
+body.dark-mode .editor-content-wrapper table {
     border-color: rgba(255, 255, 255, 0.2) !important;
 }
 body.dark-mode #editor table th,
 body.dark-mode #editor table td,
 body.dark-mode .editor-content table th,
-body.dark-mode .editor-content table td {
+body.dark-mode .editor-content table td,
+body.dark-mode .editor-content-wrapper table th,
+body.dark-mode .editor-content-wrapper table td {
     border-color: rgba(255, 255, 255, 0.2) !important;
     background: #252525 !important;
     color: #e8e8e8 !important;
 }
 body.dark-mode #editor table th,
-body.dark-mode .editor-content table th {
+body.dark-mode .editor-content table th,
+body.dark-mode .editor-content-wrapper table th {
     background: #1e1e1e !important;
     color: #ffffff !important;
     border-bottom-color: rgba(255, 255, 255, 0.3) !important;
 }
+body.dark-mode #editor table tbody tr:nth-child(even) td,
+body.dark-mode .editor-content table tbody tr:nth-child(even) td,
+body.dark-mode .editor-content-wrapper table tbody tr:nth-child(even) td,
 body.dark-mode #editor table tr:nth-child(even) td,
-body.dark-mode .editor-content table tr:nth-child(even) td {
-    background: rgba(255, 255, 255, 0.04) !important;
+body.dark-mode .editor-content table tr:nth-child(even) td,
+body.dark-mode .editor-content-wrapper table tr:nth-child(even) td {
+    background: #2a2a2a !important;
     color: #e8e8e8 !important;
 }
 body.dark-mode #editor table tr:hover td,
-body.dark-mode .editor-content table tr:hover td {
-    background: rgba(255, 255, 255, 0.08) !important;
-    color: #ffffff !important;
+body.dark-mode .editor-content table tr:hover td,
+body.dark-mode .editor-content-wrapper table tr:hover td {
+    background: #333 !important;
+    color: #e8e8e8 !important;
 }
 
 body.dark-mode .document-viewer-loading {

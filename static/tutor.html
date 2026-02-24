@@ -1103,14 +1103,14 @@
             display: flex !important;
         }
 
-        /* Voice conversation panel */
+        /* Voice conversation panel – light mode (default) */
         .tutor-voice-panel {
             display: none;
             flex: 1;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            background: #0a0a0a;
+            background: #f5f5f5;
             position: relative;
             overflow: hidden;
         }
@@ -1126,7 +1126,7 @@
             height: 140px;
             border-radius: 50%;
             background: radial-gradient(circle at 40% 35%, #4a9eff 0%, #1a6dcc 40%, #0d3b6e 75%, #091f3a 100%);
-            box-shadow: 0 0 60px rgba(74, 158, 255, 0.25), 0 0 120px rgba(74, 158, 255, 0.08);
+            box-shadow: 0 0 40px rgba(74, 158, 255, 0.2), 0 0 80px rgba(74, 158, 255, 0.06);
             transition: transform 0.3s ease, box-shadow 0.3s ease;
             cursor: pointer;
             position: relative;
@@ -1136,21 +1136,21 @@
             position: absolute;
             inset: -8px;
             border-radius: 50%;
-            border: 2px solid rgba(74, 158, 255, 0.15);
+            border: 2px solid rgba(74, 158, 255, 0.12);
             transition: border-color 0.3s, transform 0.3s;
         }
         .tutor-voice-orb.listening {
             transform: scale(1.08);
-            box-shadow: 0 0 80px rgba(74, 158, 255, 0.4), 0 0 160px rgba(74, 158, 255, 0.15);
+            box-shadow: 0 0 60px rgba(74, 158, 255, 0.35), 0 0 120px rgba(74, 158, 255, 0.12);
             animation: orbPulse 2s ease-in-out infinite;
         }
         .tutor-voice-orb.listening::after {
-            border-color: rgba(74, 158, 255, 0.4);
+            border-color: rgba(74, 158, 255, 0.35);
             animation: orbRingPulse 2s ease-in-out infinite;
         }
         .tutor-voice-orb.speaking {
             animation: orbSpeak 0.8s ease-in-out infinite alternate;
-            box-shadow: 0 0 80px rgba(74, 158, 255, 0.35), 0 0 140px rgba(74, 158, 255, 0.12);
+            box-shadow: 0 0 60px rgba(74, 158, 255, 0.3), 0 0 100px rgba(74, 158, 255, 0.1);
         }
         @keyframes orbPulse {
             0%, 100% { transform: scale(1.08); }
@@ -1164,8 +1164,6 @@
             0% { transform: scale(1.0); }
             100% { transform: scale(1.06); }
         }
-
-        /* Voice status + transcript */
         .tutor-voice-bottom {
             width: 100%;
             padding: 1.5rem 2rem 2rem;
@@ -1175,7 +1173,7 @@
             gap: 1rem;
         }
         .tutor-voice-transcript {
-            color: #ccc;
+            color: #555;
             font-size: 1rem;
             text-align: center;
             min-height: 1.5em;
@@ -1184,10 +1182,10 @@
             transition: color 0.2s;
         }
         .tutor-voice-transcript.user-speaking {
-            color: #ffffff;
+            color: #1a1a1a;
         }
         .tutor-voice-status {
-            color: #666;
+            color: #999;
             font-size: 0.8rem;
             text-transform: uppercase;
             letter-spacing: 0.1em;
@@ -1202,8 +1200,8 @@
             height: 56px;
             border-radius: 50%;
             border: none;
-            background: #ffffff;
-            color: #0a0a0a;
+            background: #1a1a1a;
+            color: #ffffff;
             font-size: 1.4rem;
             cursor: pointer;
             display: flex;
@@ -1211,12 +1209,8 @@
             justify-content: center;
             transition: background 0.2s, transform 0.15s;
         }
-        .tutor-voice-mic-btn:hover {
-            transform: scale(1.06);
-        }
-        .tutor-voice-mic-btn:active {
-            transform: scale(0.96);
-        }
+        .tutor-voice-mic-btn:hover { transform: scale(1.06); }
+        .tutor-voice-mic-btn:active { transform: scale(0.96); }
         .tutor-voice-mic-btn.active {
             background: #ef4444;
             color: #ffffff;
@@ -1225,7 +1219,7 @@
             width: 40px;
             height: 40px;
             border-radius: 50%;
-            border: 1px solid rgba(255,255,255,0.15);
+            border: 1px solid #ddd;
             background: transparent;
             color: #888;
             font-size: 1.1rem;
@@ -1236,6 +1230,35 @@
             transition: background 0.2s, color 0.2s;
         }
         .tutor-voice-end-btn:hover {
+            background: #eee;
+            color: #555;
+        }
+
+        /* Voice panel – dark mode */
+        body.dark-mode .tutor-voice-panel {
+            background: #0a0a0a;
+        }
+        body.dark-mode .tutor-voice-orb {
+            box-shadow: 0 0 60px rgba(74, 158, 255, 0.25), 0 0 120px rgba(74, 158, 255, 0.08);
+        }
+        body.dark-mode .tutor-voice-transcript {
+            color: #ccc;
+        }
+        body.dark-mode .tutor-voice-transcript.user-speaking {
+            color: #ffffff;
+        }
+        body.dark-mode .tutor-voice-status {
+            color: #666;
+        }
+        body.dark-mode .tutor-voice-mic-btn {
+            background: #ffffff;
+            color: #0a0a0a;
+        }
+        body.dark-mode .tutor-voice-end-btn {
+            border-color: rgba(255,255,255,0.15);
+            color: #888;
+        }
+        body.dark-mode .tutor-voice-end-btn:hover {
             background: rgba(255,255,255,0.08);
             color: #ccc;
         }
@@ -1406,7 +1429,6 @@
         body.dark-mode .tutor-wb-empty-sub {
             color: #444;
         }
-        /* Voice panel uses dark bg by default, no dark-mode override needed */
         
         .editor-header {
             padding: 1rem 2rem;
@@ -2979,16 +3001,33 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
         }
 
         var _tutorVoiceFinalTranscript = '';
+        var _tutorSilenceTimer = null;
+        var _TUTOR_SILENCE_MS = 2000; // auto-send after 2s of silence
+
+        function _clearTutorSilenceTimer() {
+            if (_tutorSilenceTimer) { clearTimeout(_tutorSilenceTimer); _tutorSilenceTimer = null; }
+        }
+
+        function _startTutorSilenceTimer() {
+            _clearTutorSilenceTimer();
+            _tutorSilenceTimer = setTimeout(function() {
+                if (!tutorVoiceActive || tutorVoiceProcessing) return;
+                var text = _tutorVoiceFinalTranscript.trim();
+                if (text) {
+                    _tutorVoiceFinalTranscript = '';
+                    try { tutorVoiceRecognition.abort(); } catch(e) {}
+                    sendTutorVoiceMessage(text);
+                }
+            }, _TUTOR_SILENCE_MS);
+        }
 
         async function startTutorVoice() {
             if (!tutorModeEnabled) return;
             if (tutorVoiceActive) return;
 
-            // Request mic permission first via getUserMedia
             updateTutorVoiceUI('idle', 'Requesting microphone access...');
             try {
                 var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                // Permission granted -- stop the stream immediately (SpeechRecognition manages its own)
                 stream.getTracks().forEach(function(t) { t.stop(); });
             } catch (permErr) {
                 updateTutorVoiceUI('error', 'Microphone access denied. Please allow microphone in your browser settings and try again.');
@@ -3016,8 +3055,10 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
                 for (var i = event.resultIndex; i < event.results.length; i++) {
                     if (event.results[i].isFinal) {
                         _tutorVoiceFinalTranscript += event.results[i][0].transcript + ' ';
+                        _startTutorSilenceTimer();
                     } else {
                         interim += event.results[i][0].transcript;
+                        _clearTutorSilenceTimer();
                     }
                 }
                 var display = (_tutorVoiceFinalTranscript + interim).trim();
@@ -3028,6 +3069,7 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
             };
 
             tutorVoiceRecognition.onend = function() {
+                _clearTutorSilenceTimer();
                 if (!tutorVoiceActive) return;
                 if (tutorVoiceProcessing) return;
                 var text = _tutorVoiceFinalTranscript.trim();
@@ -3035,14 +3077,13 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
                     _tutorVoiceFinalTranscript = '';
                     sendTutorVoiceMessage(text);
                 } else {
-                    // Silence -- restart listening
                     try { tutorVoiceRecognition.start(); } catch(e) {}
                 }
             };
 
             tutorVoiceRecognition.onerror = function(e) {
                 if (e.error === 'no-speech' || e.error === 'aborted') {
-                    return; // benign, onend will handle restart
+                    return;
                 }
                 console.warn('[Tutor Voice] error:', e.error);
                 if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
@@ -3066,6 +3107,7 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
         function stopTutorVoice() {
             tutorVoiceActive = false;
             _tutorVoiceFinalTranscript = '';
+            _clearTutorSilenceTimer();
             if (tutorVoiceRecognition) {
                 tutorVoiceRecognition.onend = null;
                 tutorVoiceRecognition.onerror = null;
@@ -3129,20 +3171,21 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
 
                 var data = await res.json();
                 var aiText = data.response || '';
+                console.log('[Tutor] API response whiteboard:', data.whiteboard);
                 conversationHistory.push({ role: 'assistant', content: aiText });
                 await saveConversationMessages();
+
+                // Render whiteboard content (do this first so it appears while speaking)
+                if (data.whiteboard && Array.isArray(data.whiteboard) && data.whiteboard.length > 0) {
+                    for (var wb of data.whiteboard) {
+                        await renderWhiteboardAnimation(wb);
+                    }
+                }
 
                 // Speak the response aloud
                 if (orb) orb.classList.add('speaking');
                 updateTutorVoiceUI('speaking', aiText.substring(0, 200) + (aiText.length > 200 ? '...' : ''));
                 await speakTutorResponse(aiText);
-
-                // Render whiteboard content
-                if (data.whiteboard && Array.isArray(data.whiteboard)) {
-                    for (var wb of data.whiteboard) {
-                        renderWhiteboardAnimation(wb);
-                    }
-                }
 
             } catch (err) {
                 console.error('Tutor voice error:', err);
@@ -4415,16 +4458,16 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
          * Tries handanim GIF from backend; falls back to styled static card.
          */
         async function renderWhiteboardAnimation(segments) {
+            console.log('[Tutor Whiteboard] renderWhiteboardAnimation called with:', segments);
             if (!segments || !segments.length) return;
             var canvas = document.getElementById('tutorWbCanvas');
             var empty = document.getElementById('tutorWbEmpty');
             var status = document.getElementById('tutorWbStatus');
-            if (!canvas) return;
+            if (!canvas) { console.warn('[Tutor Whiteboard] canvas element not found'); return; }
 
             if (empty) empty.style.display = 'none';
             if (status) status.textContent = 'Writing...';
 
-            // Placeholder with dots animation
             var placeholder = document.createElement('div');
             placeholder.className = 'tutor-wb-item';
             placeholder.innerHTML = '<div class="tutor-writing-indicator"><span>Writing on the board</span>'
@@ -4440,13 +4483,14 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
                     body: JSON.stringify({ segments: segments })
                 });
                 var data = await res.json();
+                console.log('[Tutor Whiteboard] API response:', data);
                 if (data.available && data.url) {
                     placeholder.innerHTML = '<img src="' + data.url + '" alt="Whiteboard" />';
                 } else {
                     renderWhiteboardFallback(placeholder, segments);
                 }
             } catch (err) {
-                console.warn('Whiteboard render error:', err);
+                console.warn('[Tutor Whiteboard] render error, using fallback:', err);
                 renderWhiteboardFallback(placeholder, segments);
             }
             if (status) status.textContent = 'Ready';
