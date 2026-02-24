@@ -66,6 +66,8 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.css">
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/contrib/auto-render.min.js"></script>
+    <!-- Vara.js – SVG handwriting animation for tutor whiteboard -->
+    <script src="https://cdn.jsdelivr.net/npm/vara@1.4.0/src/vara.min.js"></script>
     <!-- React preview styles: rely on KaTeX CDN CSS above (avoid broken local KaTeX font paths) -->
     <style>
         :root {
@@ -1387,10 +1389,33 @@
             height: auto;
         }
 
-        /* Live-writing fallback: handwriting with typewriter reveal */
+        /* Live-writing: Vara.js handwriting containers */
         .tutor-wb-item-handwriting {
-            padding: 1.5rem 2rem;
+            padding: 1rem 1.5rem;
+            min-height: 60px;
         }
+        .tutor-wb-item-handwriting .wb-vara-text {
+            min-height: 40px;
+            margin: 0.25rem 0;
+        }
+        .tutor-wb-item-handwriting .wb-vara-text svg {
+            display: block;
+            width: 100%;
+            overflow: visible;
+        }
+        .tutor-wb-item-handwriting .wb-vara-math {
+            font-size: 1.25rem;
+            margin: 0.75rem 0;
+            text-align: center;
+            opacity: 0;
+            transform: translateY(6px);
+            transition: opacity 0.5s ease, transform 0.5s ease;
+        }
+        .tutor-wb-item-handwriting .wb-vara-math.revealed {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        /* Typewriter fallback (when Vara.js unavailable) */
         .tutor-wb-item-handwriting .wb-line {
             font-family: 'Caveat', cursive;
             font-size: 1.6rem;
@@ -1408,16 +1433,6 @@
         .tutor-wb-item-handwriting .wb-line.done {
             white-space: normal;
             border-right: none;
-        }
-        .tutor-wb-item-handwriting .wb-math-line {
-            font-size: 1.25rem;
-            margin: 0.75rem 0;
-            text-align: center;
-            opacity: 0;
-            transition: opacity 0.4s ease;
-        }
-        .tutor-wb-item-handwriting .wb-math-line.revealed {
-            opacity: 1;
         }
         @keyframes wbCursorBlink {
             50% { border-right-color: transparent; }
@@ -1481,6 +1496,9 @@
         }
         body.dark-mode .tutor-wb-item-handwriting .wb-line.writing {
             border-right-color: #e8e8e8;
+        }
+        body.dark-mode .tutor-wb-item-handwriting .wb-vara-math .katex {
+            color: #e0e0e0;
         }
         body.dark-mode .tutor-wb-empty {
             color: #555;
@@ -4577,117 +4595,143 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
             }
 
             if (!handanimWorked) {
-                await renderWhiteboardTypewriter(placeholder, segments);
+                await renderWhiteboardLiveWriting(placeholder, segments);
             }
             if (status) status.textContent = 'Ready';
             canvas.scrollTop = canvas.scrollHeight;
         }
 
         /**
-         * Play progressive SVG frames on the whiteboard, replacing each
-         * frame at the correct interval to simulate live handwriting.
+         * Play progressive SVG frames on the whiteboard (handanim path).
          */
         function playWhiteboardSvgFrames(container, frames, intervalSec) {
             return new Promise(function(resolve) {
                 var i = 0;
                 var intervalMs = Math.max(intervalSec * 1000, 150);
-
                 function showNext() {
-                    if (i >= frames.length) {
-                        resolve();
-                        return;
-                    }
+                    if (i >= frames.length) { resolve(); return; }
                     container.innerHTML = frames[i];
                     var svg = container.querySelector('svg');
-                    if (svg) {
-                        svg.style.display = 'block';
-                        svg.style.width = '100%';
-                        svg.style.height = 'auto';
-                    }
+                    if (svg) { svg.style.display = 'block'; svg.style.width = '100%'; svg.style.height = 'auto'; }
                     i++;
-                    if (i < frames.length) {
-                        setTimeout(showNext, intervalMs);
-                    } else {
-                        resolve();
-                    }
+                    if (i < frames.length) { setTimeout(showNext, intervalMs); } else { resolve(); }
                 }
                 showNext();
             });
         }
 
+        var VARA_FONT_URL = 'https://rawcdn.githack.com/akzhy/Vara/ed6ab92fdf196596266ae76867c415fa659eb348/fonts/Satisfy/SatisfySL.json';
+        var _varaUidCounter = 0;
+
         /**
-         * Typewriter fallback: progressively reveals text char-by-char in
-         * a handwriting font, with KaTeX for math expressions.
+         * Live handwriting on the whiteboard using Vara.js for text
+         * and KaTeX with animated reveal for math expressions.
+         * Falls back to typewriter if Vara.js is unavailable.
          */
-        function renderWhiteboardTypewriter(container, segments) {
+        function renderWhiteboardLiveWriting(container, segments) {
             return new Promise(function(resolve) {
                 container.innerHTML = '';
                 var wrapper = document.createElement('div');
                 wrapper.className = 'tutor-wb-item-handwriting';
                 container.appendChild(wrapper);
 
-                var lineElements = [];
-                for (var seg of segments) {
-                    if (seg.type === 'math') {
-                        var mathEl = document.createElement('div');
-                        mathEl.className = 'wb-math-line';
-                        mathEl.setAttribute('data-tex', seg.content || '');
-                        wrapper.appendChild(mathEl);
-                        lineElements.push({ el: mathEl, type: 'math', content: seg.content || '' });
-                    } else {
-                        var textEl = document.createElement('div');
-                        textEl.className = 'wb-line';
-                        textEl.textContent = '';
-                        wrapper.appendChild(textEl);
-                        lineElements.push({ el: textEl, type: 'text', content: seg.content || '' });
-                    }
+                var isDark = document.body.classList.contains('dark-mode');
+                var textColor = isDark ? '#e0e0e0' : '#1a1a1a';
+                var varaAvailable = (typeof Vara !== 'undefined');
+
+                var items = [];
+                for (var i = 0; i < segments.length; i++) {
+                    var seg = segments[i];
+                    var content = (seg.content || '').trim();
+                    if (!content) continue;
+                    _varaUidCounter++;
+                    var uid = 'wbV' + _varaUidCounter;
+                    var div = document.createElement('div');
+                    div.id = uid;
+                    div.className = (seg.type === 'math') ? 'wb-vara-math' : 'wb-vara-text';
+                    wrapper.appendChild(div);
+                    items.push({ el: div, id: uid, type: seg.type || 'text', content: content });
                 }
 
-                var currentLine = 0;
-                var currentChar = 0;
-                var CHAR_DELAY = 35;
+                if (!items.length) { resolve(); return; }
 
-                function typeNextChar() {
-                    if (currentLine >= lineElements.length) {
-                        resolve();
-                        return;
-                    }
-                    var item = lineElements[currentLine];
+                var idx = 0;
+                var resolved = false;
+                function done() { if (!resolved) { resolved = true; resolve(); } }
+
+                function animateNext() {
+                    if (idx >= items.length) { done(); return; }
+                    var item = items[idx];
+                    idx++;
+
                     if (item.type === 'math') {
                         if (typeof katex !== 'undefined') {
                             try {
                                 var tex = item.content.replace(/^\$+|\$+$/g, '').trim();
                                 katex.render(tex, item.el, { throwOnError: false, displayMode: true });
-                            } catch(e) {
-                                item.el.textContent = item.content;
-                            }
+                            } catch(e) { item.el.textContent = item.content; }
                         } else {
                             item.el.textContent = item.content;
                         }
-                        item.el.classList.add('revealed');
-                        currentLine++;
-                        currentChar = 0;
-                        setTimeout(typeNextChar, 200);
-                        return;
-                    }
-                    if (currentChar === 0) {
-                        item.el.classList.add('writing');
-                    }
-                    if (currentChar < item.content.length) {
-                        item.el.textContent = item.content.substring(0, currentChar + 1);
-                        currentChar++;
-                        var jitter = CHAR_DELAY + Math.random() * 25 - 12;
-                        setTimeout(typeNextChar, Math.max(10, jitter));
+                        setTimeout(function() {
+                            item.el.classList.add('revealed');
+                            setTimeout(animateNext, 400);
+                        }, 100);
+
+                    } else if (varaAvailable) {
+                        try {
+                            var dur = Math.min(Math.max(item.content.length * 50, 1200), 5000);
+                            var v = new Vara(
+                                '#' + item.id,
+                                VARA_FONT_URL,
+                                [{
+                                    text: item.content,
+                                    fontSize: 24,
+                                    strokeWidth: 1.8,
+                                    color: textColor,
+                                    duration: dur,
+                                    autoAnimation: true,
+                                    queued: true,
+                                }],
+                                { textAlign: 'left' }
+                            );
+                            var animDone = false;
+                            v.animationEnd(function() {
+                                if (!animDone) { animDone = true; setTimeout(animateNext, 120); }
+                            });
+                            setTimeout(function() {
+                                if (!animDone) { animDone = true; animateNext(); }
+                            }, dur + 3000);
+                        } catch(e) {
+                            console.warn('[Vara] error, using typewriter:', e);
+                            typewriteLine(item, animateNext);
+                        }
+
                     } else {
-                        item.el.classList.remove('writing');
-                        item.el.classList.add('done');
-                        currentLine++;
-                        currentChar = 0;
-                        setTimeout(typeNextChar, 120);
+                        typewriteLine(item, animateNext);
                     }
                 }
 
-                typeNextChar();
+                function typewriteLine(item, cb) {
+                    item.el.className = 'wb-line';
+                    item.el.textContent = '';
+                    item.el.classList.add('writing');
+                    var ci = 0;
+                    function tick() {
+                        if (ci < item.content.length) {
+                            item.el.textContent = item.content.substring(0, ci + 1);
+                            ci++;
+                            setTimeout(tick, 35 + Math.random() * 20 - 10);
+                        } else {
+                            item.el.classList.remove('writing');
+                            item.el.classList.add('done');
+                            setTimeout(cb, 100);
+                        }
+                    }
+                    tick();
+                }
+
+                animateNext();
             });
         }
 
