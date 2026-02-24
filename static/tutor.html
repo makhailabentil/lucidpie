@@ -1371,18 +1371,20 @@
             from { opacity: 0; transform: translateY(12px); }
             to { opacity: 1; transform: translateY(0); }
         }
-        .tutor-wb-item video {
-            display: block;
-            width: 100%;
-            height: auto;
-            border-radius: 8px;
-            background: #fff;
-        }
+        .tutor-wb-item video,
         .tutor-wb-item img {
             display: block;
             width: 100%;
             height: auto;
             border-radius: 8px;
+        }
+        .tutor-wb-svg-player {
+            padding: 1rem;
+        }
+        .tutor-wb-svg-player svg {
+            display: block;
+            width: 100%;
+            height: auto;
         }
 
         /* Live-writing fallback: handwriting with typewriter reveal */
@@ -1468,9 +1470,11 @@
             background: rgba(255,255,255,0.08);
             color: #ccc;
         }
+        body.dark-mode .tutor-wb-svg-player svg {
+            filter: invert(1) hue-rotate(180deg);
+        }
         body.dark-mode .tutor-wb-item video {
             filter: invert(1) hue-rotate(180deg);
-            background: transparent;
         }
         body.dark-mode .tutor-wb-item-handwriting .wb-line {
             color: #e8e8e8;
@@ -4531,8 +4535,8 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
         }
 
         /**
-         * Render whiteboard content: clears the board, then attempts handanim
-         * MP4 from the backend. Falls back to a live typewriter animation.
+         * Render whiteboard content: clears the board, requests handanim SVG
+         * frames from backend and plays them live. Falls back to typewriter.
          */
         async function renderWhiteboardAnimation(segments) {
             console.log('[Tutor Whiteboard] renderWhiteboardAnimation called with:', segments);
@@ -4562,15 +4566,10 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
                     body: JSON.stringify({ segments: segments })
                 });
                 var data = await res.json();
-                console.log('[Tutor Whiteboard] API response:', data);
-                if (data.available && data.url) {
-                    var isVideo = data.url.endsWith('.mp4');
-                    if (isVideo) {
-                        placeholder.innerHTML = '<video src="' + data.url
-                            + '" autoplay loop muted playsinline></video>';
-                    } else {
-                        placeholder.innerHTML = '<img src="' + data.url + '" alt="Whiteboard" />';
-                    }
+                console.log('[Tutor Whiteboard] API response format:', data.format, 'frames:', data.frames ? data.frames.length : 0);
+                if (data.available && data.format === 'svg-frames' && data.frames && data.frames.length > 0) {
+                    placeholder.className = 'tutor-wb-item tutor-wb-svg-player';
+                    await playWhiteboardSvgFrames(placeholder, data.frames, data.frame_interval || 0.6);
                     handanimWorked = true;
                 }
             } catch (err) {
@@ -4582,6 +4581,38 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
             }
             if (status) status.textContent = 'Ready';
             canvas.scrollTop = canvas.scrollHeight;
+        }
+
+        /**
+         * Play progressive SVG frames on the whiteboard, replacing each
+         * frame at the correct interval to simulate live handwriting.
+         */
+        function playWhiteboardSvgFrames(container, frames, intervalSec) {
+            return new Promise(function(resolve) {
+                var i = 0;
+                var intervalMs = Math.max(intervalSec * 1000, 150);
+
+                function showNext() {
+                    if (i >= frames.length) {
+                        resolve();
+                        return;
+                    }
+                    container.innerHTML = frames[i];
+                    var svg = container.querySelector('svg');
+                    if (svg) {
+                        svg.style.display = 'block';
+                        svg.style.width = '100%';
+                        svg.style.height = 'auto';
+                    }
+                    i++;
+                    if (i < frames.length) {
+                        setTimeout(showNext, intervalMs);
+                    } else {
+                        resolve();
+                    }
+                }
+                showNext();
+            });
         }
 
         /**

@@ -8512,9 +8512,11 @@ async def tutor_whiteboard(
     request: Request,
     authorization: Optional[str] = Header(None)
 ):
-    """Generate a handwritten whiteboard animation for the tutor.
+    """Generate progressive SVG frames for live whiteboard drawing.
     Body: { "segments": [{"type": "text"|"math", "content": "..."}] }
-    Returns: { "url": "/api/tutor/whiteboard/file/<id>.mp4", "available": true }
+    Returns: { "available": true, "format": "svg-frames",
+               "frames": [...svg strings], "duration": float,
+               "frame_interval": float }
     """
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Authentication required")
@@ -8524,12 +8526,58 @@ async def tutor_whiteboard(
         raise HTTPException(status_code=401, detail="Invalid or expired token")
 
     try:
-        from lucidpie.tutor_animator import is_available, generate_whiteboard_scene
+        from lucidpie.tutor_animator import is_available, generate_whiteboard_frames
     except ImportError:
-        return JSONResponse({"available": False, "url": None})
+        return JSONResponse({"available": False})
 
     if not is_available():
-        return JSONResponse({"available": False, "url": None})
+        return JSONResponse({"available": False})
+
+    body = await request.json()
+    segments = body.get("segments", [])
+    if not segments:
+        raise HTTPException(status_code=400, detail="segments required")
+
+    loop = asyncio.get_event_loop()
+    result = await loop.run_in_executor(
+        None,
+        lambda: generate_whiteboard_frames(segments),
+    )
+    if not result or not result.get("frames"):
+        return JSONResponse({"available": True, "frames": [], "error": "Render failed"})
+
+    return JSONResponse({
+        "available": True,
+        "format": "svg-frames",
+        "frames": result["frames"],
+        "duration": result["duration"],
+        "frame_interval": result["frame_interval"],
+    })
+
+
+@app.post("/api/tutor/whiteboard/download")
+async def tutor_whiteboard_download(
+    request: Request,
+    authorization: Optional[str] = Header(None)
+):
+    """Render a whiteboard animation as downloadable MP4 (for recorded sessions).
+    Body: { "segments": [{"type": "text"|"math", "content": "..."}] }
+    Returns the MP4 file.
+    """
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    try:
+        from lucidpie.tutor_animator import is_available, generate_whiteboard_video
+    except ImportError:
+        raise HTTPException(status_code=503, detail="Animation service unavailable")
+
+    if not is_available():
+        raise HTTPException(status_code=503, detail="Animation service unavailable")
 
     body = await request.json()
     segments = body.get("segments", [])
@@ -8539,30 +8587,16 @@ async def tutor_whiteboard(
     loop = asyncio.get_event_loop()
     out_path = await loop.run_in_executor(
         None,
-        lambda: generate_whiteboard_scene(segments, output_format="mp4"),
+        lambda: generate_whiteboard_video(segments, output_format="mp4"),
     )
     if not out_path:
-        return JSONResponse({"available": True, "url": None, "error": "Render failed"})
+        raise HTTPException(status_code=500, detail="Render failed")
 
-    filename = os.path.basename(out_path)
-    return JSONResponse({
-        "available": True,
-        "url": f"/api/tutor/whiteboard/file/{filename}",
-    })
-
-
-@app.get("/api/tutor/whiteboard/file/{filename}")
-async def serve_whiteboard_file(filename: str):
-    """Serve a cached whiteboard animation file."""
-    import tempfile as _tf
-    cache_dir = os.path.join(_tf.gettempdir(), "lucidpie_whiteboard_cache")
-    path = os.path.join(cache_dir, filename)
-    if not os.path.exists(path):
-        raise HTTPException(status_code=404, detail="Animation not found")
-    ext = os.path.splitext(filename)[1].lower()
-    media_types = {".gif": "image/gif", ".mp4": "video/mp4", ".svg": "image/svg+xml"}
-    media = media_types.get(ext, "application/octet-stream")
-    return FileResponse(path, media_type=media, headers={"Cache-Control": "public, max-age=3600"})
+    return FileResponse(
+        out_path,
+        media_type="video/mp4",
+        headers={"Content-Disposition": 'attachment; filename="whiteboard_recording.mp4"'},
+    )
 
 
 @app.get("/api/tutor/whiteboard/status")
