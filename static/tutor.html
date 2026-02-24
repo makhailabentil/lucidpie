@@ -4670,7 +4670,8 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
             });
         }
 
-        var VARA_FONT_URL = 'https://rawcdn.githack.com/akzhy/Vara/ed6ab92fdf196596266ae76867c415fa659eb348/fonts/Satisfy/SatisfySL.json';
+        // Use jsDelivr (already allowed by CSP connect-src) so Vara.js can fetch the font
+        var VARA_FONT_URL = 'https://cdn.jsdelivr.net/gh/akzhy/Vara@ed6ab92fdf196596266ae76867c415fa659eb348/fonts/Satisfy/SatisfySL.json';
         var _varaUidCounter = 0;
 
         /**

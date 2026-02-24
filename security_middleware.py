@@ -38,7 +38,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "connect-src 'self' https://www.lucidpie.com https://api.openai.com "
             "https://api.anthropic.com https://api.resend.com https://www.googleapis.com "
             "https://accounts.google.com https://api.paypal.com https://www.paypal.com "
-            "https://cdn.jsdelivr.net; "
+            "https://cdn.jsdelivr.net https://rawcdn.githack.com; "
             # Allow blob: so the in-app document viewer can safely render fetched PDFs via
             # URL.createObjectURL(blob) inside an <iframe src="blob:...">.
             "frame-src 'self' blob: https://www.google.com https://www.paypal.com; "
