@@ -1278,16 +1278,16 @@
             display: none;
             flex: 1;
             flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            background: #ffffff;
+            align-items: stretch;
+            justify-content: flex-start;
+            background: #f8f6f1;
             overflow-y: auto;
             position: relative;
         }
         .tutor-wb-header {
             width: 100%;
             padding: 0.75rem 2rem;
-            border-bottom: 1px solid #e8e8e8;
+            border-bottom: 1px solid #e0ddd5;
             display: flex;
             align-items: center;
             gap: 0.75rem;
@@ -1295,6 +1295,7 @@
             flex-shrink: 0;
             height: calc(1rem * 2 + 1.5rem + 0.5rem + 1rem * 2);
             min-height: 0;
+            background: inherit;
         }
         .tutor-wb-header-title {
             font-size: 1rem;
@@ -1305,6 +1306,20 @@
             margin-left: auto;
             font-size: 0.8rem;
             color: #999;
+        }
+        .tutor-wb-clear-btn {
+            background: none;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            padding: 4px 10px;
+            font-size: 0.75rem;
+            color: #888;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .tutor-wb-clear-btn:hover {
+            background: #eee;
+            color: #555;
         }
         .tutor-wb-canvas {
             flex: 1;
@@ -1345,38 +1360,67 @@
         /* Whiteboard item (each animation / equation block) */
         .tutor-wb-item {
             width: 100%;
-            max-width: 720px;
-            border-radius: 12px;
+            max-width: 760px;
+            border-radius: 8px;
             overflow: hidden;
-            background: #fafafa;
-            border: 1px solid #e8e8e8;
+            background: transparent;
+            border: none;
             animation: wbItemFadeIn 0.4s ease;
         }
         @keyframes wbItemFadeIn {
             from { opacity: 0; transform: translateY(12px); }
             to { opacity: 1; transform: translateY(0); }
         }
-        .tutor-wb-item img,
         .tutor-wb-item video {
             display: block;
             width: 100%;
             height: auto;
+            border-radius: 8px;
+            background: #fff;
         }
-        .tutor-wb-item-static {
+        .tutor-wb-item img {
+            display: block;
+            width: 100%;
+            height: auto;
+            border-radius: 8px;
+        }
+
+        /* Live-writing fallback: handwriting with typewriter reveal */
+        .tutor-wb-item-handwriting {
             padding: 1.5rem 2rem;
         }
-        .tutor-wb-item-static .wb-text {
+        .tutor-wb-item-handwriting .wb-line {
             font-family: 'Caveat', cursive;
-            font-size: 1.5rem;
+            font-size: 1.6rem;
             color: #1a1a1a;
-            margin: 0.4rem 0;
-            line-height: 1.5;
+            line-height: 1.6;
+            margin: 0.3rem 0;
+            overflow: hidden;
+            white-space: nowrap;
+            border-right: 2px solid transparent;
         }
-        .tutor-wb-item-static .wb-math {
+        .tutor-wb-item-handwriting .wb-line.writing {
+            border-right-color: #333;
+            animation: wbCursorBlink 0.7s step-end infinite;
+        }
+        .tutor-wb-item-handwriting .wb-line.done {
+            white-space: normal;
+            border-right: none;
+        }
+        .tutor-wb-item-handwriting .wb-math-line {
             font-size: 1.25rem;
             margin: 0.75rem 0;
             text-align: center;
+            opacity: 0;
+            transition: opacity 0.4s ease;
         }
+        .tutor-wb-item-handwriting .wb-math-line.revealed {
+            opacity: 1;
+        }
+        @keyframes wbCursorBlink {
+            50% { border-right-color: transparent; }
+        }
+
         /* Writing indicator */
         .tutor-writing-indicator {
             display: flex;
@@ -1406,9 +1450,9 @@
             40% { transform: scale(1); opacity: 1; }
         }
 
-        /* Dark mode: tutor panels */
+        /* Dark mode: whiteboard becomes a dark chalkboard */
         body.dark-mode.tutor-active .tutor-whiteboard-panel {
-            background: #0d0d0d;
+            background: #111;
         }
         body.dark-mode .tutor-wb-header {
             border-bottom-color: rgba(255,255,255,0.08);
@@ -1416,12 +1460,29 @@
         body.dark-mode .tutor-wb-header-title {
             color: #e0e0e0;
         }
-        body.dark-mode .tutor-wb-item {
-            background: #141414;
-            border-color: rgba(255,255,255,0.08);
+        body.dark-mode .tutor-wb-clear-btn {
+            border-color: rgba(255,255,255,0.15);
+            color: #888;
         }
-        body.dark-mode .tutor-wb-item-static .wb-text {
-            color: #e0e0e0;
+        body.dark-mode .tutor-wb-clear-btn:hover {
+            background: rgba(255,255,255,0.08);
+            color: #ccc;
+        }
+        body.dark-mode .tutor-wb-item video {
+            filter: invert(1) hue-rotate(180deg);
+            background: transparent;
+        }
+        body.dark-mode .tutor-wb-item-handwriting .wb-line {
+            color: #e8e8e8;
+        }
+        body.dark-mode .tutor-wb-item-handwriting .wb-line.writing {
+            border-right-color: #e8e8e8;
+        }
+        body.dark-mode .tutor-wb-empty {
+            color: #555;
+        }
+        body.dark-mode .tutor-wb-empty-sub {
+            color: #444;
         }
         body.dark-mode .tutor-wb-empty {
             color: #555;
@@ -2217,6 +2278,7 @@
                 <div class="tutor-wb-header">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
                     <span class="tutor-wb-header-title">Whiteboard</span>
+                    <button class="tutor-wb-clear-btn" id="tutorWbClearBtn" onclick="clearTutorWhiteboard()" title="Clear the board">Clear</button>
                     <span class="tutor-wb-header-status" id="tutorWbStatus">Waiting for lesson...</span>
                 </div>
                 <div class="tutor-wb-canvas" id="tutorWbCanvas">
@@ -4330,7 +4392,7 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
                 // Render whiteboard animations (tutor mode handwritten explanations)
                 if (data.whiteboard && Array.isArray(data.whiteboard) && data.whiteboard.length > 0) {
                     for (var wbSegments of data.whiteboard) {
-                        renderWhiteboardAnimation(wbSegments);
+                        await renderWhiteboardAnimation(wbSegments);
                     }
                 }
 
@@ -4449,13 +4511,28 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
         }
         
         /**
-         * Render whiteboard animation: request handanim-generated GIF from backend
-         * and insert it into the chat as a visual "writing" element.
-         * Falls back to a styled static card if the animation service is unavailable.
+         * Clear the whiteboard canvas to simulate wiping a real board.
          */
+        function clearTutorWhiteboard() {
+            var canvas = document.getElementById('tutorWbCanvas');
+            var empty = document.getElementById('tutorWbEmpty');
+            var status = document.getElementById('tutorWbStatus');
+            if (!canvas) return;
+            var items = canvas.querySelectorAll('.tutor-wb-item');
+            items.forEach(function(el) {
+                el.style.transition = 'opacity 0.3s ease';
+                el.style.opacity = '0';
+            });
+            setTimeout(function() {
+                items.forEach(function(el) { el.remove(); });
+                if (empty) empty.style.display = '';
+                if (status) status.textContent = 'Waiting for lesson...';
+            }, 320);
+        }
+
         /**
-         * Render whiteboard content into the right-panel whiteboard canvas.
-         * Tries handanim GIF from backend; falls back to styled static card.
+         * Render whiteboard content: clears the board, then attempts handanim
+         * MP4 from the backend. Falls back to a live typewriter animation.
          */
         async function renderWhiteboardAnimation(segments) {
             console.log('[Tutor Whiteboard] renderWhiteboardAnimation called with:', segments);
@@ -4465,6 +4542,8 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
             var status = document.getElementById('tutorWbStatus');
             if (!canvas) { console.warn('[Tutor Whiteboard] canvas element not found'); return; }
 
+            var existingItems = canvas.querySelectorAll('.tutor-wb-item');
+            existingItems.forEach(function(el) { el.remove(); });
             if (empty) empty.style.display = 'none';
             if (status) status.textContent = 'Writing...';
 
@@ -4473,9 +4552,9 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
             placeholder.innerHTML = '<div class="tutor-writing-indicator"><span>Writing on the board</span>'
                 + '<div class="writing-dots"><span></span><span></span><span></span></div></div>';
             canvas.appendChild(placeholder);
-            canvas.scrollTop = canvas.scrollHeight;
 
             var token = localStorage.getItem('token');
+            var handanimWorked = false;
             try {
                 var res = await fetch('/api/tutor/whiteboard', {
                     method: 'POST',
@@ -4485,37 +4564,100 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
                 var data = await res.json();
                 console.log('[Tutor Whiteboard] API response:', data);
                 if (data.available && data.url) {
-                    placeholder.innerHTML = '<img src="' + data.url + '" alt="Whiteboard" />';
-                } else {
-                    renderWhiteboardFallback(placeholder, segments);
+                    var isVideo = data.url.endsWith('.mp4');
+                    if (isVideo) {
+                        placeholder.innerHTML = '<video src="' + data.url
+                            + '" autoplay loop muted playsinline></video>';
+                    } else {
+                        placeholder.innerHTML = '<img src="' + data.url + '" alt="Whiteboard" />';
+                    }
+                    handanimWorked = true;
                 }
             } catch (err) {
                 console.warn('[Tutor Whiteboard] render error, using fallback:', err);
-                renderWhiteboardFallback(placeholder, segments);
+            }
+
+            if (!handanimWorked) {
+                await renderWhiteboardTypewriter(placeholder, segments);
             }
             if (status) status.textContent = 'Ready';
             canvas.scrollTop = canvas.scrollHeight;
         }
 
-        function renderWhiteboardFallback(container, segments) {
-            var html = '<div class="tutor-wb-item-static">';
-            for (var seg of segments) {
-                if (seg.type === 'math') {
-                    html += '<div class="wb-math">' + escapeHtml(seg.content) + '</div>';
-                } else {
-                    html += '<div class="wb-text">' + escapeHtml(seg.content) + '</div>';
+        /**
+         * Typewriter fallback: progressively reveals text char-by-char in
+         * a handwriting font, with KaTeX for math expressions.
+         */
+        function renderWhiteboardTypewriter(container, segments) {
+            return new Promise(function(resolve) {
+                container.innerHTML = '';
+                var wrapper = document.createElement('div');
+                wrapper.className = 'tutor-wb-item-handwriting';
+                container.appendChild(wrapper);
+
+                var lineElements = [];
+                for (var seg of segments) {
+                    if (seg.type === 'math') {
+                        var mathEl = document.createElement('div');
+                        mathEl.className = 'wb-math-line';
+                        mathEl.setAttribute('data-tex', seg.content || '');
+                        wrapper.appendChild(mathEl);
+                        lineElements.push({ el: mathEl, type: 'math', content: seg.content || '' });
+                    } else {
+                        var textEl = document.createElement('div');
+                        textEl.className = 'wb-line';
+                        textEl.textContent = '';
+                        wrapper.appendChild(textEl);
+                        lineElements.push({ el: textEl, type: 'text', content: seg.content || '' });
+                    }
                 }
-            }
-            html += '</div>';
-            container.innerHTML = html;
-            if (typeof katex !== 'undefined') {
-                container.querySelectorAll('.wb-math').forEach(function(el) {
-                    try {
-                        var tex = el.textContent.replace(/^\$+|\$+$/g, '').trim();
-                        katex.render(tex, el, { throwOnError: false, displayMode: true });
-                    } catch(e) {}
-                });
-            }
+
+                var currentLine = 0;
+                var currentChar = 0;
+                var CHAR_DELAY = 35;
+
+                function typeNextChar() {
+                    if (currentLine >= lineElements.length) {
+                        resolve();
+                        return;
+                    }
+                    var item = lineElements[currentLine];
+                    if (item.type === 'math') {
+                        if (typeof katex !== 'undefined') {
+                            try {
+                                var tex = item.content.replace(/^\$+|\$+$/g, '').trim();
+                                katex.render(tex, item.el, { throwOnError: false, displayMode: true });
+                            } catch(e) {
+                                item.el.textContent = item.content;
+                            }
+                        } else {
+                            item.el.textContent = item.content;
+                        }
+                        item.el.classList.add('revealed');
+                        currentLine++;
+                        currentChar = 0;
+                        setTimeout(typeNextChar, 200);
+                        return;
+                    }
+                    if (currentChar === 0) {
+                        item.el.classList.add('writing');
+                    }
+                    if (currentChar < item.content.length) {
+                        item.el.textContent = item.content.substring(0, currentChar + 1);
+                        currentChar++;
+                        var jitter = CHAR_DELAY + Math.random() * 25 - 12;
+                        setTimeout(typeNextChar, Math.max(10, jitter));
+                    } else {
+                        item.el.classList.remove('writing');
+                        item.el.classList.add('done');
+                        currentLine++;
+                        currentChar = 0;
+                        setTimeout(typeNextChar, 120);
+                    }
+                }
+
+                typeNextChar();
+            });
         }
 
         function escapeHtml(text) {

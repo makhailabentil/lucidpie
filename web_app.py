@@ -8514,7 +8514,7 @@ async def tutor_whiteboard(
 ):
     """Generate a handwritten whiteboard animation for the tutor.
     Body: { "segments": [{"type": "text"|"math", "content": "..."}] }
-    Returns: { "url": "/api/tutor/whiteboard/<id>.gif", "available": true }
+    Returns: { "url": "/api/tutor/whiteboard/file/<id>.mp4", "available": true }
     """
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Authentication required")
@@ -8539,7 +8539,7 @@ async def tutor_whiteboard(
     loop = asyncio.get_event_loop()
     out_path = await loop.run_in_executor(
         None,
-        lambda: generate_whiteboard_scene(segments, output_format="gif"),
+        lambda: generate_whiteboard_scene(segments, output_format="mp4"),
     )
     if not out_path:
         return JSONResponse({"available": True, "url": None, "error": "Render failed"})
@@ -8559,7 +8559,9 @@ async def serve_whiteboard_file(filename: str):
     path = os.path.join(cache_dir, filename)
     if not os.path.exists(path):
         raise HTTPException(status_code=404, detail="Animation not found")
-    media = "image/gif" if filename.endswith(".gif") else "video/mp4"
+    ext = os.path.splitext(filename)[1].lower()
+    media_types = {".gif": "image/gif", ".mp4": "video/mp4", ".svg": "image/svg+xml"}
+    media = media_types.get(ext, "application/octet-stream")
     return FileResponse(path, media_type=media, headers={"Cache-Control": "public, max-age=3600"})
 
 
