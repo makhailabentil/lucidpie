@@ -5558,27 +5558,37 @@ You may include a short message before or after the block (e.g. "I've added that
         # Parse WHITEBOARD blocks (tutor mode handwritten animation segments)
         whiteboard_segments = []
         cleaned_for_whiteboard = ai_response
-        for wb_match in re.finditer(
-            r"<!--\s*WHITEBOARD\s*-->\s*([\s\S]*?)\s*<!--\s*/WHITEBOARD\s*-->",
-            ai_response, re.IGNORECASE | re.DOTALL
-        ):
+        print(f"[tutor-debug] Mode: {mode}")
+        print(f"[tutor-debug] AI response length: {len(ai_response)}")
+        print(f"[tutor-debug] AI response first 500 chars: {ai_response[:500]}")
+        
+        wb_pattern = r"<!--\s*WHITEBOARD\s*-->\s*([\s\S]*?)\s*<!--\s*/WHITEBOARD\s*-->"
+        wb_matches = list(re.finditer(wb_pattern, ai_response, re.IGNORECASE | re.DOTALL))
+        print(f"[tutor-debug] WHITEBOARD regex matches found: {len(wb_matches)}")
+        
+        for wb_match in wb_matches:
+            raw_json = wb_match.group(1).strip()
+            print(f"[tutor-debug] WHITEBOARD raw JSON: {raw_json[:300]}")
             try:
-                segs = json.loads(wb_match.group(1).strip())
+                segs = json.loads(raw_json)
                 if isinstance(segs, list):
                     whiteboard_segments.append(segs)
+                    print(f"[tutor-debug] Parsed {len(segs)} segments from WHITEBOARD block")
+                else:
+                    print(f"[tutor-debug] WHITEBOARD JSON is not a list: {type(segs)}")
             except (json.JSONDecodeError, ValueError) as e:
-                print(f"[tutor] WHITEBOARD JSON parse error: {e} — raw: {wb_match.group(1)[:200]}")
+                print(f"[tutor-debug] WHITEBOARD JSON parse error: {e} — raw: {raw_json[:200]}")
             cleaned_for_whiteboard = cleaned_for_whiteboard.replace(wb_match.group(0), "")
 
         # Fallback: if tutor mode but no WHITEBOARD blocks, synthesize from response
         if mode == "tutor" and not whiteboard_segments:
+            print(f"[tutor-debug] No WHITEBOARD blocks found, using fallback synthesis")
             fallback_lines = []
             for line in cleaned_for_whiteboard.split("\n"):
                 stripped = line.strip().lstrip("#").strip()
                 stripped = re.sub(r"\*\*(.+?)\*\*", r"\1", stripped)
                 stripped = re.sub(r"\*(.+?)\*", r"\1", stripped)
                 if stripped and len(stripped) > 3:
-                    # Detect inline LaTeX
                     tex = re.findall(r"\$\$(.+?)\$\$|\$(.+?)\$", stripped)
                     if tex:
                         for t in tex:
@@ -5589,6 +5599,9 @@ You may include a short message before or after the block (e.g. "I've added that
                         fallback_lines.append({"type": "text", "content": stripped})
             if fallback_lines:
                 whiteboard_segments.append(fallback_lines[:8])
+                print(f"[tutor-debug] Fallback produced {len(fallback_lines[:8])} segments")
+            else:
+                print(f"[tutor-debug] Fallback produced NO segments either")
 
         # Parse NOTES_APPEND for both modes
         notes_append = None
@@ -5627,12 +5640,18 @@ You may include a short message before or after the block (e.g. "I've added that
         except Exception:
             pass
         
+        wb_payload = whiteboard_segments if whiteboard_segments else None
+        print(f"[tutor-debug] Final whiteboard payload: {wb_payload is not None}, segments count: {len(whiteboard_segments)}")
+        if wb_payload:
+            import json as _j
+            print(f"[tutor-debug] Whiteboard JSON preview: {_j.dumps(wb_payload, default=str)[:500]}")
+        
         return JSONResponse({
             "response": chat_response,
             "update_notes": update_notes,
             "content": notes_content,
             "notes_append": notes_append,
-            "whiteboard": whiteboard_segments if whiteboard_segments else None,
+            "whiteboard": wb_payload,
         })
         
     except Exception as e:
@@ -8527,24 +8546,37 @@ async def tutor_whiteboard(
 
     try:
         from lucidpie.tutor_animator import is_available, generate_whiteboard_frames
-    except ImportError:
-        return JSONResponse({"available": False})
+        print(f"[whiteboard-debug] tutor_animator imported OK, is_available={is_available()}")
+    except ImportError as ie:
+        print(f"[whiteboard-debug] tutor_animator import FAILED: {ie}")
+        return JSONResponse({"available": False, "error": f"Import failed: {ie}"})
 
     if not is_available():
-        return JSONResponse({"available": False})
+        print("[whiteboard-debug] handanim not available")
+        return JSONResponse({"available": False, "error": "handanim not installed"})
 
     body = await request.json()
     segments = body.get("segments", [])
+    print(f"[whiteboard-debug] Received {len(segments)} segments: {segments}")
     if not segments:
         raise HTTPException(status_code=400, detail="segments required")
 
     loop = asyncio.get_event_loop()
-    result = await loop.run_in_executor(
-        None,
-        lambda: generate_whiteboard_frames(segments),
-    )
+    try:
+        result = await loop.run_in_executor(
+            None,
+            lambda: generate_whiteboard_frames(segments),
+        )
+        print(f"[whiteboard-debug] generate_whiteboard_frames returned: frames={len(result.get('frames', []))} duration={result.get('duration')}")
+    except Exception as render_err:
+        import traceback
+        print(f"[whiteboard-debug] generate_whiteboard_frames EXCEPTION: {render_err}")
+        traceback.print_exc()
+        return JSONResponse({"available": True, "frames": [], "error": str(render_err)})
+
     if not result or not result.get("frames"):
-        return JSONResponse({"available": True, "frames": [], "error": "Render failed"})
+        print(f"[whiteboard-debug] No frames produced. result={result}")
+        return JSONResponse({"available": True, "frames": [], "error": "Render produced no frames"})
 
     return JSONResponse({
         "available": True,

@@ -3094,12 +3094,15 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
 
         function _startTutorSilenceTimer() {
             _clearTutorSilenceTimer();
+            console.log('[Tutor Voice] Silence timer started (' + _TUTOR_SILENCE_MS + 'ms)');
             _tutorSilenceTimer = setTimeout(function() {
+                console.log('[Tutor Voice] Silence timer fired. active=' + tutorVoiceActive + ' processing=' + tutorVoiceProcessing);
                 if (!tutorVoiceActive || tutorVoiceProcessing) return;
                 var text = _tutorVoiceFinalTranscript.trim();
                 if (text) {
                     _tutorVoiceFinalTranscript = '';
                     try { tutorVoiceRecognition.abort(); } catch(e) {}
+                    console.log('%c[Tutor Voice] Sending message from silence timer: "' + text + '"', 'color: #4CAF50; font-weight: bold');
                     sendTutorVoiceMessage(text);
                 }
             }, _TUTOR_SILENCE_MS);
@@ -3139,6 +3142,8 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
                 for (var i = event.resultIndex; i < event.results.length; i++) {
                     if (event.results[i].isFinal) {
                         _tutorVoiceFinalTranscript += event.results[i][0].transcript + ' ';
+                        console.log('%c[Tutor Voice] Final transcript chunk: "' + event.results[i][0].transcript + '"', 'color: #2196F3; font-weight: bold');
+                        console.log('%c[Tutor Voice] Accumulated: "' + _tutorVoiceFinalTranscript.trim() + '"', 'color: #2196F3');
                         _startTutorSilenceTimer();
                     } else {
                         interim += event.results[i][0].transcript;
@@ -3153,15 +3158,18 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
             };
 
             tutorVoiceRecognition.onend = function() {
+                console.log('%c[Tutor Voice] Recognition ended. active=' + tutorVoiceActive + ' processing=' + tutorVoiceProcessing + ' transcript="' + _tutorVoiceFinalTranscript.trim() + '"', 'color: #FF9800; font-weight: bold');
                 _clearTutorSilenceTimer();
                 if (!tutorVoiceActive) return;
                 if (tutorVoiceProcessing) return;
                 var text = _tutorVoiceFinalTranscript.trim();
                 if (text) {
                     _tutorVoiceFinalTranscript = '';
+                    console.log('%c[Tutor Voice] Sending message from onend: "' + text + '"', 'color: #4CAF50; font-weight: bold');
                     sendTutorVoiceMessage(text);
                 } else {
-                    try { tutorVoiceRecognition.start(); } catch(e) {}
+                    console.log('[Tutor Voice] No transcript, restarting recognition...');
+                    try { tutorVoiceRecognition.start(); } catch(e) { console.warn('[Tutor Voice] restart failed:', e); }
                 }
             };
 
@@ -3209,15 +3217,17 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
         }
 
         async function sendTutorVoiceMessage(text) {
+            console.log('%c[Tutor Pipeline] ===== START sendTutorVoiceMessage =====', 'color: #E91E63; font-weight: bold; font-size: 14px');
+            console.log('[Tutor Pipeline] User said: "' + text + '"');
             tutorVoiceProcessing = true;
             var orb = document.getElementById('tutorVoiceOrb');
             if (orb) { orb.classList.remove('listening'); orb.classList.add('speaking'); }
             updateTutorVoiceUI('thinking', '"' + text + '"');
 
-            // Push to conversation history (hidden, drives the whiteboard)
             conversationHistory.push({ role: 'user', content: text });
 
             var token = localStorage.getItem('token');
+            console.log('[Tutor Pipeline] Token present:', !!token);
             if (!token) {
                 updateTutorVoiceUI('error', 'Please login to use the tutor.');
                 tutorVoiceProcessing = false;
@@ -3225,54 +3235,76 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
             }
 
             try {
-                // Create conversation if needed
                 if (!currentConversationId) {
+                    console.log('[Tutor Pipeline] Creating new conversation...');
                     var createRes = await fetch('/api/editor/conversations', {
                         method: 'POST',
                         headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
                         body: JSON.stringify({ title: 'Tutor session', session_id: sessionId || null })
                     });
+                    console.log('[Tutor Pipeline] Create conversation status:', createRes.status);
                     if (createRes.ok) {
                         var created = await createRes.json();
                         currentConversationId = created.id;
+                        console.log('[Tutor Pipeline] Conversation created:', currentConversationId);
                         updateUrlState();
+                    } else {
+                        console.error('[Tutor Pipeline] Failed to create conversation:', await createRes.text());
                     }
                 }
+
+                var chatPayload = {
+                    message: text,
+                    session_id: sessionId,
+                    mode: 'tutor',
+                    conversation_history: conversationHistory.slice(-20),
+                    current_notes: markdownContent || ''
+                };
+                console.log('[Tutor Pipeline] Sending to /api/editor/chat with mode=tutor, historyLen=' + chatPayload.conversation_history.length);
 
                 var res = await fetch('/api/editor/chat', {
                     method: 'POST',
                     headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        message: text,
-                        session_id: sessionId,
-                        mode: 'tutor',
-                        conversation_history: conversationHistory.slice(-20),
-                        current_notes: markdownContent || ''
-                    })
+                    body: JSON.stringify(chatPayload)
                 });
 
-                if (!res.ok) throw new Error('Chat request failed: ' + res.status);
+                console.log('[Tutor Pipeline] Chat API status:', res.status);
+                if (!res.ok) {
+                    var errBody = await res.text();
+                    console.error('[Tutor Pipeline] Chat API error body:', errBody);
+                    throw new Error('Chat request failed: ' + res.status + ' ' + errBody);
+                }
 
                 var data = await res.json();
                 var aiText = data.response || '';
-                console.log('[Tutor] API response whiteboard:', data.whiteboard);
+                console.log('%c[Tutor Pipeline] AI response length: ' + aiText.length, 'color: #9C27B0; font-weight: bold');
+                console.log('[Tutor Pipeline] AI response (first 300 chars):', aiText.substring(0, 300));
+                console.log('%c[Tutor Pipeline] data.whiteboard:', 'color: #FF5722; font-weight: bold', JSON.stringify(data.whiteboard, null, 2));
+                console.log('[Tutor Pipeline] data keys:', Object.keys(data));
                 conversationHistory.push({ role: 'assistant', content: aiText });
                 await saveConversationMessages();
 
-                // Render whiteboard content (do this first so it appears while speaking)
                 if (data.whiteboard && Array.isArray(data.whiteboard) && data.whiteboard.length > 0) {
-                    for (var wb of data.whiteboard) {
+                    console.log('%c[Tutor Pipeline] Whiteboard blocks found: ' + data.whiteboard.length, 'color: #4CAF50; font-weight: bold; font-size: 13px');
+                    for (var wbIdx = 0; wbIdx < data.whiteboard.length; wbIdx++) {
+                        var wb = data.whiteboard[wbIdx];
+                        console.log('[Tutor Pipeline] Whiteboard block ' + wbIdx + ':', JSON.stringify(wb));
+                        console.log('[Tutor Pipeline] Block ' + wbIdx + ' isArray=' + Array.isArray(wb) + ' length=' + (wb ? wb.length : 'N/A'));
                         await renderWhiteboardAnimation(wb);
                     }
+                } else {
+                    console.warn('%c[Tutor Pipeline] NO whiteboard data in response!', 'color: red; font-weight: bold; font-size: 14px');
+                    console.log('[Tutor Pipeline] data.whiteboard value:', data.whiteboard);
+                    console.log('[Tutor Pipeline] typeof:', typeof data.whiteboard);
                 }
 
-                // Speak the response aloud
                 if (orb) orb.classList.add('speaking');
                 updateTutorVoiceUI('speaking', aiText.substring(0, 200) + (aiText.length > 200 ? '...' : ''));
                 await speakTutorResponse(aiText);
 
             } catch (err) {
-                console.error('Tutor voice error:', err);
+                console.error('%c[Tutor Pipeline] ERROR:', 'color: red; font-weight: bold; font-size: 14px', err);
+                console.error('[Tutor Pipeline] Error stack:', err.stack);
                 updateTutorVoiceUI('error', 'Something went wrong. Try again.');
             }
 
@@ -4557,14 +4589,21 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
          * frames from backend and plays them live. Falls back to typewriter.
          */
         async function renderWhiteboardAnimation(segments) {
-            console.log('[Tutor Whiteboard] renderWhiteboardAnimation called with:', segments);
-            if (!segments || !segments.length) return;
+            console.log('%c[Tutor Whiteboard] ===== renderWhiteboardAnimation =====', 'color: #00BCD4; font-weight: bold; font-size: 13px');
+            console.log('[Tutor Whiteboard] segments received:', JSON.stringify(segments, null, 2));
+            console.log('[Tutor Whiteboard] segments type:', typeof segments, 'isArray:', Array.isArray(segments), 'length:', segments ? segments.length : 'null');
+            if (!segments || !segments.length) {
+                console.warn('[Tutor Whiteboard] ABORT: segments empty or falsy');
+                return;
+            }
             var canvas = document.getElementById('tutorWbCanvas');
             var empty = document.getElementById('tutorWbEmpty');
             var status = document.getElementById('tutorWbStatus');
-            if (!canvas) { console.warn('[Tutor Whiteboard] canvas element not found'); return; }
+            if (!canvas) { console.error('[Tutor Whiteboard] ABORT: canvas element #tutorWbCanvas not found!'); return; }
+            console.log('[Tutor Whiteboard] Canvas element found, clearing previous items...');
 
             var existingItems = canvas.querySelectorAll('.tutor-wb-item');
+            console.log('[Tutor Whiteboard] Removing', existingItems.length, 'existing items');
             existingItems.forEach(function(el) { el.remove(); });
             if (empty) empty.style.display = 'none';
             if (status) status.textContent = 'Writing...';
@@ -4577,28 +4616,39 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
 
             var token = localStorage.getItem('token');
             var handanimWorked = false;
+
+            console.log('[Tutor Whiteboard] Calling /api/tutor/whiteboard with', segments.length, 'segments...');
             try {
                 var res = await fetch('/api/tutor/whiteboard', {
                     method: 'POST',
                     headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
                     body: JSON.stringify({ segments: segments })
                 });
+                console.log('[Tutor Whiteboard] /api/tutor/whiteboard status:', res.status);
                 var data = await res.json();
-                console.log('[Tutor Whiteboard] API response format:', data.format, 'frames:', data.frames ? data.frames.length : 0);
+                console.log('[Tutor Whiteboard] API response keys:', Object.keys(data));
+                console.log('[Tutor Whiteboard] available:', data.available, 'format:', data.format, 'frames count:', data.frames ? data.frames.length : 0);
+                if (data.error) console.error('[Tutor Whiteboard] API error:', data.error);
                 if (data.available && data.format === 'svg-frames' && data.frames && data.frames.length > 0) {
+                    console.log('%c[Tutor Whiteboard] Using handanim SVG frames path', 'color: #4CAF50; font-weight: bold');
                     placeholder.className = 'tutor-wb-item tutor-wb-svg-player';
                     await playWhiteboardSvgFrames(placeholder, data.frames, data.frame_interval || 0.6);
                     handanimWorked = true;
+                } else {
+                    console.warn('[Tutor Whiteboard] Handanim not available or no frames. available=' + data.available + ' format=' + data.format);
                 }
             } catch (err) {
-                console.warn('[Tutor Whiteboard] render error, using fallback:', err);
+                console.warn('%c[Tutor Whiteboard] /api/tutor/whiteboard FAILED:', 'color: red; font-weight: bold', err.message);
+                console.warn('[Tutor Whiteboard] Stack:', err.stack);
             }
 
             if (!handanimWorked) {
+                console.log('%c[Tutor Whiteboard] Falling back to Vara.js / typewriter live writing', 'color: #FF9800; font-weight: bold');
                 await renderWhiteboardLiveWriting(placeholder, segments);
             }
             if (status) status.textContent = 'Ready';
             canvas.scrollTop = canvas.scrollHeight;
+            console.log('%c[Tutor Whiteboard] ===== renderWhiteboardAnimation DONE =====', 'color: #00BCD4; font-weight: bold');
         }
 
         /**
@@ -4629,6 +4679,10 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
          * Falls back to typewriter if Vara.js is unavailable.
          */
         function renderWhiteboardLiveWriting(container, segments) {
+            console.log('%c[Tutor LiveWrite] ===== renderWhiteboardLiveWriting =====', 'color: #E040FB; font-weight: bold');
+            console.log('[Tutor LiveWrite] segments:', JSON.stringify(segments, null, 2));
+            console.log('[Tutor LiveWrite] Vara.js available:', typeof Vara !== 'undefined');
+            console.log('[Tutor LiveWrite] KaTeX available:', typeof katex !== 'undefined');
             return new Promise(function(resolve) {
                 container.innerHTML = '';
                 var wrapper = document.createElement('div');
@@ -4638,6 +4692,7 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
                 var isDark = document.body.classList.contains('dark-mode');
                 var textColor = isDark ? '#e0e0e0' : '#1a1a1a';
                 var varaAvailable = (typeof Vara !== 'undefined');
+                console.log('[Tutor LiveWrite] dark mode:', isDark, 'textColor:', textColor);
 
                 var items = [];
                 for (var i = 0; i < segments.length; i++) {
