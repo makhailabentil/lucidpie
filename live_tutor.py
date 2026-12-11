@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from pathlib import Path
 from typing import Any, AsyncIterator, Dict, Iterable, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -24,26 +25,57 @@ logger = logging.getLogger(__name__)
 # Schema (keep in sync with docs/LIVE_TUTOR_API.md)
 # ---------------------------------------------------------------------------
 #
-# MarkerColor = "ink" | "blue" | "red" | "green" | "purple" | "orange"
+# MarkerColor = "ink" | "blue" | "red" | "green" | "purple" | "orange" | "teal"
 #   "ink" (or omitted) = student's chosen main Ink selector color
 #
 # LiveTutorLine = str | { "text": str, "color"?: MarkerColor }
+#
+# SketchTint = "pink" | "blue" | "green" | "yellow" | "purple" | "orange" | "teal"
+# SketchItem.t =
+#   "ellipse" | "circle" | "curve" | "polygon" | "rect" | "line" | "dashed" |
+#   "arrow" | "axes" | "bar" | "dot" | "label"
 #
 # LiveTutorStep = {
 #   "say": str,
 #   "color": optional MarkerColor,   # default for this step's lines/diagram
 #   "lines": list[LiveTutorLine],    # markup: *circle* _underline_ ~strike~ ==highlight==
 #   "diagram": optional {
-#       "type": "tree" | "flow" | "axes_curve",
+#       "type": "tree" | "flow" | "axes_curve" | "sketch",
 #       "color": optional MarkerColor,
 #       ... type-specific fields ...
+#       # sketch: { "box": [x,y,w,h], "items": [ SketchItem, ... ] }
+#       #   coords are normalized 0–100 inside the box
 #   },
 #   "arrows": optional list[{ "x0","y0","x1","y1","bend"?,"head"?,"color"? }],
 #   "new_page": optional bool,
 # }
 #
 
-MARKER_COLORS = frozenset({"ink", "blue", "red", "green", "purple", "orange"})
+MARKER_COLORS = frozenset({"ink", "blue", "red", "green", "purple", "orange", "teal"})
+DIAGRAM_TYPES = frozenset({"tree", "flow", "axes_curve", "sketch"})
+SKETCH_ITEM_TYPES = frozenset(
+    {
+        "ellipse",
+        "circle",
+        "curve",
+        "polygon",
+        "rect",
+        "line",
+        "dashed",
+        "arrow",
+        "axes",
+        "bar",
+        "dot",
+        "label",
+    }
+)
+SKETCH_TINTS = frozenset({"pink", "blue", "green", "yellow", "purple", "orange", "teal"})
+# Short color keys used inside sketch items (`c`): map to marker colors.
+SKETCH_C_ALIASES = {
+    "ink": None,
+    "accent": "red",
+    "teal": "teal",
+}
 
 # Semantic aliases the model may emit; normalized to named marker colors.
 MARKER_SEMANTIC_ALIASES = {
@@ -111,6 +143,7 @@ Marker colors (optional; omit or use "ink" for the student's chosen main ink):
 - "red" — key formulas, final boxed answers, watch-outs / common mistakes
 - "green" — checks, "verify", side notes, tips
 - "purple" or "orange" — diagram labels, small callouts (rare)
+- "teal" — secondary diagram accents (e.g. chemistry shells)
 
 Color rules — be a great tutor, NOT a rainbow:
 - Most lines should use default/"ink". Switch color only when it teaches something.
@@ -121,7 +154,7 @@ Color rules — be a great tutor, NOT a rainbow:
 
 Rules for "lines" (what the pen writes):
 - Keep each line short (ideally under 60 characters). Prefer 1–3 lines per step.
-- A line may be a string OR {"text":"...","color":"blue"|"red"|"green"|"purple"|"orange"|"ink"}.
+- A line may be a string OR {"text":"...","color":"blue"|"red"|"green"|"purple"|"orange"|"teal"|"ink"}.
 - Use markup when helpful: *circle*, _underline_, ~strike~, ==highlight==.
 - Math-friendly tokens: x^2, log_{2}(n), ->, <-, <=, >=, !=, pi, sqrt
 - Do NOT use LaTeX $...$ or Markdown headings/bullets on the board.
@@ -130,10 +163,21 @@ Rules for "say":
 - Conversational spoken explanation synced to that board step (1–2 sentences).
 - No markup in "say".
 
-Optional "diagram" (use sparingly):
+Optional "diagram" (use sparingly; prefer sketch for science drawings):
 - {"type":"tree","color":"blue","levels":[["n"],["n/2","n/2"]]}
 - {"type":"flow","color":"purple","boxes":["Input","Process","Output"]}
 - {"type":"axes_curve","label_x":"x","label_y":"y","annotate":"tangent"}
+- {"type":"sketch","box":[80,0,1000,480],"items":[...]} — composable science / anatomy / chemistry / physics / chart drawings
+  Coordinates inside items are NORMALIZED 0–100 relative to the box.
+  Item types (field "t"):
+    ellipse {x,y,rx,ry}, circle {x,y,r}, curve {pts:[[x,y],...], closed?:bool},
+    polygon {pts}, rect {x,y,w,h}, line|dashed {from:[x,y], to:[x,y]},
+    arrow {from,to,bend?,head?}, axes {x,y,w,h}, bar {x,y,w,h,values,max?,group?,tints?},
+    dot {x,y,r?} (filled electron/point), label {text,x,y,size?,align?,pointer?:[x,y]}
+  Optional per-item: "color" (marker), "c" ("ink"|"accent"|"teal"), "tint" (pastel fill: pink|blue|green|yellow|purple|orange|teal).
+  Tint draws soft scribble shading inside the outline before the outline stroke.
+  Build diagrams stroke-by-stroke across steps (add parts progressively; reuse the same box).
+  Great for: neurons, cells, Lewis/dot structures, free-body diagrams, organs, simple charts.
 Use null when no diagram.
 
 "new_page": true only when the board should clear for a fresh page mid-explanation.
@@ -163,6 +207,117 @@ def normalize_line(item: Any) -> Optional[Any]:
     return None
 
 
+def _normalize_sketch_c(value: Any) -> Optional[str]:
+    """Map sketch item `c` short codes to marker colors (or None for ink)."""
+    if value is None:
+        return None
+    key = str(value).strip().lower()
+    if key in SKETCH_C_ALIASES:
+        return SKETCH_C_ALIASES[key]
+    return normalize_marker_color(value)
+
+
+def normalize_sketch_item(raw: Any) -> Optional[Dict[str, Any]]:
+    """Validate one composable sketch primitive."""
+    if not isinstance(raw, dict):
+        return None
+    t = str(raw.get("t") or raw.get("type") or "").strip().lower()
+    if t not in SKETCH_ITEM_TYPES:
+        return None
+    item = dict(raw)
+    item["t"] = t
+    item.pop("type", None)
+    # Colors: prefer explicit marker `color`; else sketch short-code `c`
+    color = normalize_marker_color(item.get("color") or item.get("ink") or item.get("marker"))
+    if not color:
+        color = _normalize_sketch_c(item.get("c"))
+    if color:
+        item["color"] = color
+    else:
+        item.pop("color", None)
+        item.pop("ink", None)
+        item.pop("marker", None)
+    # Keep `c` only when it is a known short code (engine understands it too)
+    c_raw = item.get("c")
+    if c_raw is not None:
+        c_key = str(c_raw).strip().lower()
+        if c_key not in SKETCH_C_ALIASES and c_key not in MARKER_COLORS:
+            item.pop("c", None)
+    tint = item.get("tint")
+    if tint is not None:
+        tint_key = str(tint).strip().lower()
+        if tint_key in SKETCH_TINTS:
+            item["tint"] = tint_key
+        else:
+            item.pop("tint", None)
+    # Soft caps so a runaway LLM cannot explode the script
+    if t in ("curve", "polygon"):
+        pts = item.get("pts")
+        if not isinstance(pts, list) or len(pts) < (3 if t == "polygon" else 2):
+            return None
+        item["pts"] = pts[:48]
+    if t in ("line", "dashed", "arrow"):
+        if not (isinstance(item.get("from"), (list, tuple)) and isinstance(item.get("to"), (list, tuple))):
+            return None
+    if t == "label":
+        text = (item.get("text") or "").strip()
+        if not text:
+            return None
+        item["text"] = text[:80]
+    if t == "bar":
+        vals = item.get("values")
+        if not isinstance(vals, list) or not vals:
+            return None
+        cleaned_vals = []
+        for v in vals[:24]:
+            try:
+                cleaned_vals.append(float(v))
+            except (TypeError, ValueError):
+                continue
+        if not cleaned_vals:
+            return None
+        item["values"] = cleaned_vals
+    return item
+
+
+def normalize_diagram(diagram: Any) -> Optional[Dict[str, Any]]:
+    """Validate/normalize a diagram object (tree/flow/axes_curve/sketch)."""
+    if not isinstance(diagram, dict):
+        return None
+    dtype = diagram.get("type")
+    if dtype not in DIAGRAM_TYPES:
+        return None
+    out = dict(diagram)
+    dcolor = normalize_marker_color(out.get("color") or out.get("ink") or out.get("marker"))
+    if dcolor:
+        out["color"] = dcolor
+    else:
+        out.pop("color", None)
+        out.pop("ink", None)
+        out.pop("marker", None)
+    if dtype == "sketch":
+        box = out.get("box")
+        if isinstance(box, (list, tuple)) and len(box) >= 4:
+            try:
+                out["box"] = [float(box[0]), float(box[1]), float(box[2]), float(box[3])]
+            except (TypeError, ValueError):
+                out["box"] = [80, 0, 1000, 480]
+        else:
+            out["box"] = [80, 0, 1000, 480]
+        items_raw = out.get("items")
+        if not isinstance(items_raw, list):
+            items_raw = []
+        items: List[Dict[str, Any]] = []
+        for raw_item in items_raw[:80]:
+            norm = normalize_sketch_item(raw_item)
+            if norm:
+                items.append(norm)
+        out["items"] = items
+        if not items:
+            return None
+    return out
+
+
 def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
     """Validate/normalize a step object into the public schema."""
     if not isinstance(raw, dict):
@@ -182,24 +337,16 @@ def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
         lines.append(norm)
     while lines and lines[-1] == "":
         lines.pop()
+    # Allow sketch-style payloads that put box/items on the step itself
     diagram = raw.get("diagram")
-    if diagram is not None and not isinstance(diagram, dict):
-        diagram = None
-    if isinstance(diagram, dict):
-        dtype = diagram.get("type")
-        if dtype not in ("tree", "flow", "axes_curve"):
-            diagram = None
-        else:
-            diagram = dict(diagram)
-            dcolor = normalize_marker_color(
-                diagram.get("color") or diagram.get("ink") or diagram.get("marker")
-            )
-            if dcolor:
-                diagram["color"] = dcolor
-            else:
-                diagram.pop("color", None)
-                diagram.pop("ink", None)
-                diagram.pop("marker", None)
+    if diagram is None and (raw.get("items") or raw.get("box")):
+        diagram = {
+            "type": "sketch",
+            "box": raw.get("box"),
+            "items": raw.get("items"),
+            "color": raw.get("color"),
+        }
+    diagram = normalize_diagram(diagram) if diagram is not None else None
     arrows = raw.get("arrows")
     if arrows is not None and not isinstance(arrows, list):
         arrows = None
@@ -225,6 +372,8 @@ def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
         first = lines[0]
         preview = first if isinstance(first, str) else (first.get("text") or "")
         say = f"Writing: {preview[:80]}"
+    elif not say and diagram:
+        say = "Sketching this on the board."
     out: Dict[str, Any] = {
         "say": say,
         "lines": lines[:12],
@@ -236,6 +385,71 @@ def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
     if step_color:
         out["color"] = step_color
     return out
+
+
+def _load_sketch_demos() -> Dict[str, List[Dict[str, Any]]]:
+    """Load offline Neuron / Lewis sketch demos (JSON beside the package)."""
+    candidates = [
+        Path(__file__).resolve().parent / "data" / "live_tutor_sketch_demos.json",
+        Path(__file__).resolve().parent.parent / "data" / "live_tutor_sketch_demos.json",
+        Path("/workspace/data/live_tutor_sketch_demos.json"),
+    ]
+    for path in candidates:
+        try:
+            if path.is_file():
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    return data  # type: ignore[return-value]
+        except Exception:  # noqa: BLE001
+            logger.debug("Could not load sketch demos from %s", path, exc_info=True)
+    return {}
+
+
+def sketch_demo_steps(kind: str) -> Optional[List[Dict[str, Any]]]:
+    """Return normalized offline sketch demo steps for neuron or lewis."""
+    demos = _load_sketch_demos()
+    raw_steps = demos.get(kind)
+    if not isinstance(raw_steps, list) or not raw_steps:
+        return None
+    out: List[Dict[str, Any]] = []
+    for i, raw in enumerate(raw_steps):
+        step = normalize_step(raw, i)
+        if step:
+            out.append(step)
+    return out or None
+
+
+def detect_sketch_demo(question: str) -> Optional[str]:
+    """Heuristic: which offline science sketch demo matches this question?"""
+    q = (question or "").lower()
+    if any(
+        k in q
+        for k in (
+            "neuron",
+            "axon",
+            "dendrite",
+            "myelin",
+            "action potential",
+            "soma",
+        )
+    ):
+        return "neuron"
+    if any(
+        k in q
+        for k in (
+            "lewis",
+            "h2o",
+            "h₂o",
+            "water molecule",
+            "valence electron",
+            "octet",
+            "covalent",
+            "dot diagram",
+            "electron dot",
+        )
+    ):
+        return "lewis"
+    return None
 
 
 def parse_ndjson_chunk(buffer: str) -> tuple[List[Dict[str, Any]], str]:
@@ -271,7 +485,23 @@ def parse_ndjson_chunk(buffer: str) -> tuple[List[Dict[str, Any]], str]:
 
 
 def fallback_steps_for_question(question: str, context: str = "") -> List[Dict[str, Any]]:
-    """Deterministic offline steps when no LLM is available (shows marker colors)."""
+    """Deterministic offline steps when no LLM is available (shows marker colors / sketches)."""
+    demo_kind = detect_sketch_demo(question)
+    if demo_kind:
+        demo = sketch_demo_steps(demo_kind)
+        if demo:
+            # Return raw-ish dicts (already normalized); stream path re-normalizes safely
+            return [
+                {
+                    "say": s.get("say"),
+                    "color": s.get("color"),
+                    "lines": s.get("lines") or [],
+                    "diagram": s.get("diagram"),
+                    "new_page": s.get("new_page", False),
+                }
+                for s in demo
+            ]
+
     q = (question or "this topic").strip()
     short = q if len(q) <= 48 else q[:45] + "..."
     steps = [

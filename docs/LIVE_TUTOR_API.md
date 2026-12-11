@@ -66,12 +66,13 @@ Optional `color` on a **step**, **line object**, **diagram**, or **arrow**:
 
 | Value | Meaning |
 |-------|---------|
-| omitted / `"ink"` | Student's chosen main ink (Black / Blue / Wine on the marker tray) |
+| omitted / `"ink"` | Student's chosen main ink (Black / Blue / Wine on the floating left dock) |
 | `"blue"` | Worked steps / intermediate reasoning |
 | `"red"` | Key formulas, finals, watch-outs |
 | `"green"` | Checks, tips, side notes |
 | `"purple"` | Labels / rare callouts |
 | `"orange"` | Accent labels / rare callouts |
+| `"teal"` | Secondary diagram accents (e.g. chemistry shells) |
 
 Lines may be either a plain string (inherits step `color`) or `{ "text": "...", "color": "red" }`.
 
@@ -91,6 +92,7 @@ Use color sparingly — most writing should stay on the main ink.
   - `{ "type": "tree", "color": "blue", "levels": [["root"], ["a","b"]] }`
   - `{ "type": "flow", "color": "purple", "boxes": ["A","B","C"] }`
   - `{ "type": "axes_curve", "label_x": "x", "label_y": "y", "annotate": "tangent" }`
+  - `{ "type": "sketch", "box": [80, 0, 1000, 480], "items": [ ... ] }` — composable science / anatomy / chemistry / physics / chart drawings on a normalized **0–100** coordinate box. Item `t` values: `ellipse`, `circle`, `curve`, `polygon`, `rect`, `line`, `dashed`, `arrow`, `axes`, `bar`, `dot`, `label`. Optional `tint` (pastel scribble fill: `pink|blue|green|yellow|purple|orange|teal`), `color` (marker), or short `c` (`ink|accent|teal`). Labels may include a `pointer` leader ending in a small dot.
 - **`arrows`** (optional): Absolute sketch arrows — prefer `diagram` for mobile portability. May include `color`.
 - **`new_page`** (boolean): Clear the board before drawing this step.
 
@@ -107,7 +109,7 @@ Returns a machine-readable summary of this contract (`version`, events, step fie
 1. Open the SSE stream as soon as the student asks a question.
 2. On each `step`, append to the board script and keep the pen playing — do **not** wait for `done`.
 3. Resolve stroke color: named marker → palette; else student's main ink (annotations may use the ink's accent when no marker is set).
-4. Update the marker-tray “writing” highlight from the active stroke’s marker (or main ink when unset).
+4. Update the floating left Promethean dock “writing” highlight (active ink-dot caret/ring) from the active stroke’s marker (or main ink when unset).
 5. Preserve `conversation_history` across follow-ups; optionally set `new_page` / clear locally for a fresh page.
 6. Auth uses the same Lucid Pie JWT as other `/api/*` routes.
 

@@ -6,11 +6,12 @@
   "use strict";
 
   const STARTERS = [
+    "Sketch a neuron and explain signal flow",
+    "Draw the Lewis dot diagram for H₂O",
     "Why is merge sort O(n log n)?",
     "Explain the chain rule with an example",
     "Give me intuition for Bayes' theorem",
     "How does binary search work?",
-    "What is Big-O and why does it matter?",
   ];
 
   const state = {
@@ -102,7 +103,7 @@
     const writing = state.writingMarker; // null => main ink
     const tray = $("ltMarkerTray");
     if (!tray) return;
-    tray.querySelectorAll(".lt-marker").forEach((btn) => {
+    tray.querySelectorAll(".lt-ink-dot").forEach((btn) => {
       const marker = btn.getAttribute("data-marker");
       const inkId = btn.getAttribute("data-ink");
       const isMain = !!inkId;
@@ -114,6 +115,18 @@
       btn.classList.toggle("is-writing", isWriting);
       btn.setAttribute("aria-pressed", selected || isWriting ? "true" : "false");
     });
+    const voiceBtn = $("ltDockVoice");
+    if (voiceBtn) voiceBtn.classList.toggle("is-active", !!state.voice);
+    const styleBtn = $("ltDockStyle");
+    if (styleBtn) {
+      styleBtn.classList.toggle("is-active", state.style === "fast");
+      styleBtn.title = state.style === "fast" ? "Handwriting: Fast (click for Neat)" : "Handwriting: Neat (click for Fast)";
+    }
+    const paperBtn = $("ltDockPaper");
+    if (paperBtn) {
+      paperBtn.title = "Paper: " + state.paper + " (click to cycle)";
+      paperBtn.classList.toggle("is-active", state.paper === "board");
+    }
   }
 
   function updatePlayButton(playing) {
@@ -372,7 +385,7 @@
 
     const tray = $("ltMarkerTray");
     if (tray) {
-      tray.querySelectorAll(".lt-marker").forEach((btn) => {
+      tray.querySelectorAll(".lt-ink-dot").forEach((btn) => {
         btn.addEventListener("click", () => {
           const inkId = btn.getAttribute("data-ink");
           if (inkId) {
@@ -381,6 +394,52 @@
             syncMarkerTray();
           }
         });
+      });
+    }
+
+    const paperCycle = ["lined", "graph", "board"];
+    const dockPaper = $("ltDockPaper");
+    if (dockPaper) {
+      dockPaper.addEventListener("click", () => {
+        const idx = paperCycle.indexOf(state.paper);
+        const next = paperCycle[(idx + 1) % paperCycle.length];
+        state.paper = next;
+        setSegActive("paper", next);
+        state.engine && state.engine.setPaper(next);
+        syncMarkerTray();
+      });
+    }
+    const dockStyle = $("ltDockStyle");
+    if (dockStyle) {
+      dockStyle.addEventListener("click", () => {
+        state.style = state.style === "neat" ? "fast" : "neat";
+        setSegActive("style", state.style);
+        rebuildScript({ preserveTime: true, autoplay: false });
+        applyRate();
+        syncMarkerTray();
+      });
+    }
+    const dockVoice = $("ltDockVoice");
+    if (dockVoice) {
+      dockVoice.addEventListener("click", () => {
+        const voiceEl = $("ltVoice");
+        state.voice = !state.voice;
+        if (voiceEl) voiceEl.checked = state.voice;
+        if (!state.voice && window.speechSynthesis) window.speechSynthesis.cancel();
+        syncMarkerTray();
+      });
+    }
+    const dockReplay = $("ltDockReplay");
+    if (dockReplay) {
+      dockReplay.addEventListener("click", () => state.engine && state.engine.replay());
+    }
+    const dockClear = $("ltDockClear");
+    if (dockClear) {
+      dockClear.addEventListener("click", () => {
+        state.steps = [];
+        if (state.engine) state.engine.clear();
+        setCaption("");
+        setStatus("Board cleared");
       });
     }
   }

@@ -8752,11 +8752,11 @@ async def live_tutor_schema():
     """Return the public Live Tutor step schema for web + mobile clients."""
     return JSONResponse(
         {
-            "version": 2,
+            "version": 3,
             "endpoint": "POST /api/live-tutor/stream",
             "protocol": "SSE (text/event-stream)",
             "events": ["status", "step", "done", "error"],
-            "marker_colors": ["ink", "blue", "red", "green", "purple", "orange"],
+            "marker_colors": ["ink", "blue", "red", "green", "purple", "orange", "teal"],
             "marker_semantics": {
                 "ink": "student main ink / setup",
                 "blue": "worked steps",
@@ -8764,6 +8764,7 @@ async def live_tutor_schema():
                 "green": "checks / tips",
                 "purple": "labels",
                 "orange": "callouts",
+                "teal": "secondary diagram accents",
             },
             "step": {
                 "say": "string — spoken caption",
@@ -8771,8 +8772,28 @@ async def live_tutor_schema():
                 "lines": "Array of string | {text, color?} — markup *circle* _underline_ ~strike~ ==highlight==",
                 "diagram": {
                     "nullable": True,
-                    "types": ["tree", "flow", "axes_curve"],
+                    "types": ["tree", "flow", "axes_curve", "sketch"],
                     "color": "optional MarkerColor",
+                    "sketch": {
+                        "box": "[x,y,w,h] — board box; item coords are 0–100 inside the box",
+                        "items": "array of primitives",
+                        "item_types": [
+                            "ellipse",
+                            "circle",
+                            "curve",
+                            "polygon",
+                            "rect",
+                            "line",
+                            "dashed",
+                            "arrow",
+                            "axes",
+                            "bar",
+                            "dot",
+                            "label",
+                        ],
+                        "tints": ["pink", "blue", "green", "yellow", "purple", "orange", "teal"],
+                        "c_aliases": ["ink", "accent", "teal"],
+                    },
                 },
                 "arrows": "optional absolute sketch arrows (rare; prefer diagrams); may include color",
                 "new_page": "boolean — clear board before this step",

@@ -16,20 +16,28 @@ if str(PKG_PARENT) not in sys.path:
 try:
     from live_tutor import (  # type: ignore
         build_messages,
+        detect_sketch_demo,
         fallback_steps_for_question,
+        normalize_diagram,
         normalize_marker_color,
+        normalize_sketch_item,
         normalize_step,
         parse_ndjson_chunk,
+        sketch_demo_steps,
         stream_live_tutor_events,
     )
 except ImportError:
     sys.path.insert(0, "/tmp/lucidpie_pkg")
     from lucidpie.live_tutor import (  # type: ignore
         build_messages,
+        detect_sketch_demo,
         fallback_steps_for_question,
+        normalize_diagram,
         normalize_marker_color,
+        normalize_sketch_item,
         normalize_step,
         parse_ndjson_chunk,
+        sketch_demo_steps,
         stream_live_tutor_events,
     )
 
@@ -158,3 +166,83 @@ def test_stream_fallback_without_client():
     assert types[-1] == "done"
     steps = [e for e in events if e["type"] == "step"]
     assert steps[0]["step"]["lines"]
+
+
+def test_normalize_sketch_item_and_diagram():
+    item = normalize_sketch_item(
+        {
+            "t": "circle",
+            "x": 50,
+            "y": 40,
+            "r": 8,
+            "tint": "pink",
+            "c": "accent",
+        }
+    )
+    assert item is not None
+    assert item["t"] == "circle"
+    assert item["tint"] == "pink"
+    assert item["color"] == "red"  # accent → red for sketch short-codes
+
+    bad = normalize_sketch_item({"t": "polygon", "pts": [[0, 0]]})
+    assert bad is None
+
+    diagram = normalize_diagram(
+        {
+            "type": "sketch",
+            "box": [80, 0, 900, 480],
+            "items": [
+                {"t": "ellipse", "x": 30, "y": 50, "rx": 10, "ry": 14, "tint": "purple"},
+                {"t": "label", "text": "Soma", "x": 10, "y": 20, "pointer": [28, 45]},
+                {"t": "dot", "x": 55, "y": 50, "r": 0.8, "c": "ink"},
+                {"t": "nope", "x": 1},
+            ],
+        }
+    )
+    assert diagram is not None
+    assert diagram["type"] == "sketch"
+    assert len(diagram["items"]) == 3
+    assert diagram["items"][1]["t"] == "label"
+
+
+def test_normalize_step_accepts_sketch_diagram():
+    step = normalize_step(
+        {
+            "say": "Here's the soma.",
+            "lines": [],
+            "diagram": {
+                "type": "sketch",
+                "box": [80, 0, 1000, 480],
+                "items": [
+                    {
+                        "t": "curve",
+                        "pts": [[10, 50], [20, 40], [30, 50], [20, 60]],
+                        "closed": True,
+                        "tint": "pink",
+                    }
+                ],
+            },
+        },
+        index=1,
+    )
+    assert step is not None
+    assert step["diagram"]["type"] == "sketch"
+    assert step["diagram"]["items"][0]["t"] == "curve"
+
+
+def test_detect_and_load_sketch_demos():
+    assert detect_sketch_demo("Sketch a neuron and explain signal flow") == "neuron"
+    assert detect_sketch_demo("Draw the Lewis dot diagram for H2O") == "lewis"
+    assert detect_sketch_demo("What is Big-O?") is None
+
+    neuron = sketch_demo_steps("neuron")
+    assert neuron and neuron[0]["diagram"]["type"] == "sketch"
+    assert any(it.get("t") == "label" for it in neuron[0]["diagram"]["items"])
+
+    lewis = sketch_demo_steps("lewis")
+    assert lewis and any(
+        it.get("t") == "dot" for s in lewis for it in (s.get("diagram") or {}).get("items") or []
+    )
+
+    offline = fallback_steps_for_question("Explain the neuron axon and myelin")
+    assert offline[0].get("diagram", {}).get("type") == "sketch"
