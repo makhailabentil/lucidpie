@@ -239,6 +239,18 @@ def test_detect_and_load_sketch_demos():
     assert neuron and neuron[0]["diagram"]["type"] == "sketch"
     assert any(it.get("t") == "label" for it in neuron[0]["diagram"]["items"])
 
+    # Progressive neuron steps must share one absolute board box (prototype layout)
+    boxes = [s["diagram"]["box"] for s in neuron]
+    assert all(len(b) >= 4 for b in boxes)
+    assert all(b[1] >= 40 for b in boxes), "absolute Y keeps parts on one canvas"
+    assert all(b == boxes[0] for b in boxes), "shared coordinate space across steps"
+    # Connected anatomy primitives appear across the sequence
+    all_items = [it for s in neuron for it in s["diagram"]["items"]]
+    types = {it.get("t") for it in all_items}
+    labels = {it.get("text") for it in all_items if it.get("t") == "label"}
+    assert "curve" in types and "arrow" in types
+    assert {"Nucleus", "Soma", "Dendrites", "Axon", "Myelin sheath", "Axon terminals"} <= labels
+
     lewis = sketch_demo_steps("lewis")
     assert lewis and any(
         it.get("t") == "dot" for s in lewis for it in (s.get("diagram") or {}).get("items") or []

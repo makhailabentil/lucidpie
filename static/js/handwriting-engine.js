@@ -1595,14 +1595,10 @@ function buildFromTutorSteps(steps, styleId, options) {
     const marker = diagram.color && MARKERS[diagram.color] ? diagram.color : (defaultMarker || null);
     const mo = { marker: marker };
     if (diagram.type === "sketch") {
-      const box = Array.isArray(diagram.box) && diagram.box.length >= 4
-        ? diagram.box
-        : [marginX, topY + 10, Math.min(1000, Wlocal - marginX - 40), 480];
-      // If box y is absolute-looking (>= topY-ish or full-board), use as-is; else place under cursor
-      let placed = box.slice();
-      if (box[1] < 40) placed = [box[0], topY + 10, box[2], box[3]];
+      const placed = placeSketchBox(diagram, topY);
       sketch(placed, diagram.items || [], marker);
-      return Math.max(topY, placed[1] + placed[3]) + 20;
+      // Keep the writing cursor at/below this shared sketch region (do not stack)
+      return Math.max(topY, placed[1] + placed[3]) + 16;
     }
     if (diagram.type === "tree") {
       const levels = diagram.levels || [["root"], ["a", "b"]];
@@ -1659,8 +1655,37 @@ function buildFromTutorSteps(steps, styleId, options) {
 
   const normalizeMarker = (c) => (c && MARKERS[c] ? c : null);
 
+  // Progressive science sketches (neuron, Lewis, …) must share ONE board box so
+  // later steps overlay axon/dendrites onto the same soma instead of stacking
+  // detached fragments down the page.
+  let sketchAnchor = null;
+
+  const placeSketchBox = (diagram, topY) => {
+    const fallback = [marginX, topY + 10, Math.min(1000, Wlocal - marginX - 40), 480];
+    const box = Array.isArray(diagram.box) && diagram.box.length >= 4
+      ? [Number(diagram.box[0]), Number(diagram.box[1]), Number(diagram.box[2]), Number(diagram.box[3])]
+      : fallback;
+    const relative = !(box[1] >= 40);
+    if (!relative) {
+      sketchAnchor = box.slice();
+      return box;
+    }
+    const key = box[0] + "," + box[2] + "," + box[3];
+    if (sketchAnchor && sketchAnchor._key === key) {
+      return [sketchAnchor[0], sketchAnchor[1], sketchAnchor[2], sketchAnchor[3]];
+    }
+    // Tall/full-board relative boxes pin near the top; otherwise sit under the pen.
+    const y0 = box[3] >= Hlocal * 0.7 ? Math.min(topY + 8, 60) : Math.max(topY + 10, 90);
+    sketchAnchor = [box[0], y0, box[2], box[3]];
+    sketchAnchor._key = key;
+    return sketchAnchor.slice(0, 4);
+  };
+
   (steps || []).forEach((st, idx) => {
-    if (st && st.new_page) cursorY = 100;
+    if (st && st.new_page) {
+      cursorY = 100;
+      sketchAnchor = null; // fresh page → allow a new shared sketch region
+    }
     stepCap((st && (st.say || st.cap)) || "", idx === 0 ? 0.35 : 0.75);
     const stepMarker = normalizeMarker(st && st.color);
     ((st && st.lines) || []).forEach((line) => {
