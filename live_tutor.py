@@ -24,45 +24,121 @@ logger = logging.getLogger(__name__)
 # Schema (keep in sync with docs/LIVE_TUTOR_API.md)
 # ---------------------------------------------------------------------------
 #
+# MarkerColor = "ink" | "blue" | "red" | "green" | "purple" | "orange"
+#   "ink" (or omitted) = student's chosen main Ink selector color
+#
+# LiveTutorLine = str | { "text": str, "color"?: MarkerColor }
+#
 # LiveTutorStep = {
-#   "say": str,                 # caption / spoken explanation
-#   "lines": list[str],         # handwritten lines; markup: *circle* _underline_ ~strike~ ==highlight==
-#   "diagram": optional {       # sketched diagram
+#   "say": str,
+#   "color": optional MarkerColor,   # default for this step's lines/diagram
+#   "lines": list[LiveTutorLine],    # markup: *circle* _underline_ ~strike~ ==highlight==
+#   "diagram": optional {
 #       "type": "tree" | "flow" | "axes_curve",
+#       "color": optional MarkerColor,
 #       ... type-specific fields ...
 #   },
-#   "arrows": optional list[{ "x0","y0","x1","y1","bend"?,"head"? }],
+#   "arrows": optional list[{ "x0","y0","x1","y1","bend"?,"head"?,"color"? }],
 #   "new_page": optional bool,
 # }
 #
 
-LIVE_TUTOR_SYSTEM_PROMPT = """You are LucidPie's Live Handwritten Tutor — a warm, expert tutor who explains on a notebook whiteboard by HANDWRITING.
+MARKER_COLORS = frozenset({"ink", "blue", "red", "green", "purple", "orange"})
+
+# Semantic aliases the model may emit; normalized to named marker colors.
+MARKER_SEMANTIC_ALIASES = {
+    "default": "ink",
+    "main": "ink",
+    "setup": "ink",
+    "body": "ink",
+    "step": "blue",
+    "steps": "blue",
+    "work": "blue",
+    "worked": "blue",
+    "formula": "red",
+    "formulas": "red",
+    "key": "red",
+    "warn": "red",
+    "warning": "red",
+    "watch": "red",
+    "watchout": "red",
+    "check": "green",
+    "checks": "green",
+    "note": "green",
+    "notes": "green",
+    "ok": "green",
+    "label": "purple",
+    "labels": "purple",
+    "accent": "orange",
+    "highlight_marker": "orange",  # not the ==highlighter== swipe
+}
+
+
+def normalize_marker_color(value: Any) -> Optional[str]:
+    """Return a canonical marker color id, or None (meaning default/ink)."""
+    if value is None:
+        return None
+    raw = str(value).strip().lower().replace("-", "").replace("_", "")
+    if not raw or raw in ("ink", "default", "main", "none", "null"):
+        return None  # omit → client uses student's Ink selector
+    # Accept underscored semantic keys too
+    key = str(value).strip().lower().replace("-", "_")
+    if key in MARKER_COLORS and key != "ink":
+        return key
+    if key in MARKER_SEMANTIC_ALIASES:
+        mapped = MARKER_SEMANTIC_ALIASES[key]
+        return None if mapped == "ink" else mapped
+    # Compact forms without underscore
+    compact_aliases = {k.replace("_", ""): v for k, v in MARKER_SEMANTIC_ALIASES.items()}
+    if raw in compact_aliases:
+        mapped = compact_aliases[raw]
+        return None if mapped == "ink" else mapped
+    if raw in MARKER_COLORS and raw != "ink":
+        return raw
+    return None
+
+
+LIVE_TUTOR_SYSTEM_PROMPT = """You are LucidPie's Live Handwritten Tutor — a warm, expert tutor who explains on a notebook whiteboard by HANDWRITING with colored markers (like a real professor).
 
 You MUST respond ONLY with NDJSON: one JSON object per line, no markdown fences, no commentary outside JSON.
 
-Each line is one tutoring step with this exact shape:
-{"say":"<1-2 spoken sentences for the caption bar>","lines":["<handwritten line 1>","<line 2>"],"diagram":null,"new_page":false}
+Each line is one tutoring step with this shape:
+{"say":"<1-2 spoken sentences>","color":"ink","lines":["<line>",{"text":"<colored line>","color":"red"}],"diagram":null,"new_page":false}
+
+Marker colors (optional; omit or use "ink" for the student's chosen main ink):
+- "ink" — setup, headings, ordinary explanation (DEFAULT — use most of the time)
+- "blue" — worked steps / intermediate reasoning
+- "red" — key formulas, final boxed answers, watch-outs / common mistakes
+- "green" — checks, "verify", side notes, tips
+- "purple" or "orange" — diagram labels, small callouts (rare)
+
+Color rules — be a great tutor, NOT a rainbow:
+- Most lines should use default/"ink". Switch color only when it teaches something.
+- Prefer step-level "color" when a whole step is one role (e.g. a blue worked step).
+- Use per-line {"text":"...","color":"red"} sparingly for one key formula inside a mixed step.
+- Never color every line differently. Typically 0–2 non-ink colors per explanation.
+- Annotations (*circle*, _underline_, ~strike~, ==highlight==) still work in any color.
 
 Rules for "lines" (what the pen writes):
 - Keep each line short (ideally under 60 characters). Prefer 1–3 lines per step.
-- Use markup when helpful:
-  *circle* important terms, _underline_ key phrases, ~strike~ misconceptions, ==highlight== final answers.
+- A line may be a string OR {"text":"...","color":"blue"|"red"|"green"|"purple"|"orange"|"ink"}.
+- Use markup when helpful: *circle*, _underline_, ~strike~, ==highlight==.
 - Math-friendly tokens: x^2, log_{2}(n), ->, <-, <=, >=, !=, pi, sqrt
-- Do NOT use LaTeX $...$ or Markdown headings/bullets on the board — write like a teacher with a pen.
+- Do NOT use LaTeX $...$ or Markdown headings/bullets on the board.
 
 Rules for "say":
 - Conversational spoken explanation synced to that board step (1–2 sentences).
 - No markup in "say".
 
-Optional "diagram" (use sparingly, when a sketch clearly helps):
-- {"type":"tree","levels":[["n"],["n/2","n/2"],["n/4","n/4","n/4","n/4"]]}
-- {"type":"flow","boxes":["Input","Process","Output"]}
+Optional "diagram" (use sparingly):
+- {"type":"tree","color":"blue","levels":[["n"],["n/2","n/2"]]}
+- {"type":"flow","color":"purple","boxes":["Input","Process","Output"]}
 - {"type":"axes_curve","label_x":"x","label_y":"y","annotate":"tangent"}
 Use null when no diagram.
 
 "new_page": true only when the board should clear for a fresh page mid-explanation.
 
-Stream step-by-step: emit the first step ASAP, then more steps as you continue (typically 4–10 steps total).
+Stream step-by-step: emit the first step ASAP, then more steps (typically 4–10).
 Do not emit a single giant step. Build the explanation progressively.
 """
 
@@ -71,18 +147,39 @@ def _sse(payload: Dict[str, Any]) -> str:
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
+def normalize_line(item: Any) -> Optional[Any]:
+    """Normalize a board line to str or {text, color?}."""
+    if isinstance(item, str):
+        text = item.rstrip()
+        return text if text != "" or item == "" else None
+    if isinstance(item, dict):
+        text = (item.get("text") or item.get("line") or item.get("content") or "").rstrip()
+        if text == "" and item.get("text") != "":
+            return None
+        color = normalize_marker_color(item.get("color") or item.get("ink") or item.get("marker"))
+        if color:
+            return {"text": text, "color": color}
+        return text
+    return None
+
+
 def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
     """Validate/normalize a step object into the public schema."""
     if not isinstance(raw, dict):
         return None
     say = (raw.get("say") or raw.get("cap") or "").strip()
-    lines = raw.get("lines")
-    if isinstance(lines, str):
-        lines = [lines]
-    if not isinstance(lines, list):
-        lines = []
-    lines = [str(x).rstrip() for x in lines if str(x).strip() != "" or x == ""]
-    # Drop empty trailing-only lines
+    step_color = normalize_marker_color(raw.get("color") or raw.get("ink") or raw.get("marker"))
+    lines_raw = raw.get("lines")
+    if isinstance(lines_raw, str):
+        lines_raw = [lines_raw]
+    if not isinstance(lines_raw, list):
+        lines_raw = []
+    lines: List[Any] = []
+    for item in lines_raw:
+        norm = normalize_line(item)
+        if norm is None:
+            continue
+        lines.append(norm)
     while lines and lines[-1] == "":
         lines.pop()
     diagram = raw.get("diagram")
@@ -92,15 +189,43 @@ def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
         dtype = diagram.get("type")
         if dtype not in ("tree", "flow", "axes_curve"):
             diagram = None
+        else:
+            diagram = dict(diagram)
+            dcolor = normalize_marker_color(
+                diagram.get("color") or diagram.get("ink") or diagram.get("marker")
+            )
+            if dcolor:
+                diagram["color"] = dcolor
+            else:
+                diagram.pop("color", None)
+                diagram.pop("ink", None)
+                diagram.pop("marker", None)
     arrows = raw.get("arrows")
     if arrows is not None and not isinstance(arrows, list):
         arrows = None
+    elif isinstance(arrows, list):
+        cleaned_arrows = []
+        for a in arrows:
+            if not isinstance(a, dict):
+                continue
+            aa = dict(a)
+            acolor = normalize_marker_color(aa.get("color") or aa.get("ink") or aa.get("marker"))
+            if acolor:
+                aa["color"] = acolor
+            else:
+                aa.pop("color", None)
+                aa.pop("ink", None)
+                aa.pop("marker", None)
+            cleaned_arrows.append(aa)
+        arrows = cleaned_arrows or None
     new_page = bool(raw.get("new_page") or False)
     if not say and not lines and not diagram:
         return None
     if not say and lines:
-        say = f"Writing: {lines[0][:80]}"
-    return {
+        first = lines[0]
+        preview = first if isinstance(first, str) else (first.get("text") or "")
+        say = f"Writing: {preview[:80]}"
+    out: Dict[str, Any] = {
         "say": say,
         "lines": lines[:12],
         "diagram": diagram,
@@ -108,6 +233,9 @@ def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
         "new_page": new_page,
         "index": index,
     }
+    if step_color:
+        out["color"] = step_color
+    return out
 
 
 def parse_ndjson_chunk(buffer: str) -> tuple[List[Dict[str, Any]], str]:
@@ -143,31 +271,47 @@ def parse_ndjson_chunk(buffer: str) -> tuple[List[Dict[str, Any]], str]:
 
 
 def fallback_steps_for_question(question: str, context: str = "") -> List[Dict[str, Any]]:
-    """Deterministic offline steps when no LLM is available."""
+    """Deterministic offline steps when no LLM is available (shows marker colors)."""
     q = (question or "this topic").strip()
     short = q if len(q) <= 48 else q[:45] + "..."
     steps = [
         {
             "say": f"Let's work through this together: {short}",
+            "color": "ink",
             "lines": [f"_Question_: {short}"],
             "diagram": None,
             "new_page": False,
         },
         {
-            "say": "I'll start by naming the core idea, then break it into clear steps.",
+            "say": "First I'll name the core idea in the main marker, then switch colors for the worked steps.",
             "lines": ["Core idea: break it into *small steps*"],
             "diagram": None,
             "new_page": False,
         },
         {
-            "say": "Connect what you already know to what we're solving.",
-            "lines": ["Known -> Unknown", "Use definitions, then ==check=="],
-            "diagram": {"type": "flow", "boxes": ["Known", "Reason", "Answer"]},
+            "say": "In blue, here's the worked path from what we know to what we're solving.",
+            "color": "blue",
+            "lines": ["Known -> Reason -> Unknown"],
+            "diagram": {
+                "type": "flow",
+                "color": "blue",
+                "boxes": ["Known", "Reason", "Answer"],
+            },
             "new_page": False,
         },
         {
-            "say": "When the live AI key is configured, you'll get a full handwritten walkthrough for any question.",
-            "lines": ["Tip: ask a follow-up anytime", "I can keep writing on this board"],
+            "say": "I'll put the key formula in red — that's the piece to remember — and a green check tip beside it.",
+            "lines": [
+                {"text": "Key result: ==remember this==", "color": "red"},
+                {"text": "Check: does it match the setup?", "color": "green"},
+            ],
+            "diagram": None,
+            "new_page": False,
+        },
+        {
+            "say": "Ask a follow-up anytime — I'll keep color-coding the board like a real tutor.",
+            "color": "purple",
+            "lines": [{"text": "Tip: ask a follow-up anytime", "color": "purple"}],
             "diagram": None,
             "new_page": False,
         },
@@ -177,7 +321,8 @@ def fallback_steps_for_question(question: str, context: str = "") -> List[Dict[s
             1,
             {
                 "say": "I'm using your study notes as context while I explain.",
-                "lines": ["Using your _study notes_ as context"],
+                "color": "green",
+                "lines": [{"text": "Using your _study notes_ as context", "color": "green"}],
                 "diagram": None,
                 "new_page": False,
             },

@@ -8752,18 +8752,29 @@ async def live_tutor_schema():
     """Return the public Live Tutor step schema for web + mobile clients."""
     return JSONResponse(
         {
-            "version": 1,
+            "version": 2,
             "endpoint": "POST /api/live-tutor/stream",
             "protocol": "SSE (text/event-stream)",
             "events": ["status", "step", "done", "error"],
+            "marker_colors": ["ink", "blue", "red", "green", "purple", "orange"],
+            "marker_semantics": {
+                "ink": "student main ink / setup",
+                "blue": "worked steps",
+                "red": "key formulas / watch-outs",
+                "green": "checks / tips",
+                "purple": "labels",
+                "orange": "callouts",
+            },
             "step": {
                 "say": "string — spoken caption",
-                "lines": "string[] — handwritten lines with *circle* _underline_ ~strike~ ==highlight==",
+                "color": "optional MarkerColor — default for this step",
+                "lines": "Array of string | {text, color?} — markup *circle* _underline_ ~strike~ ==highlight==",
                 "diagram": {
                     "nullable": True,
                     "types": ["tree", "flow", "axes_curve"],
+                    "color": "optional MarkerColor",
                 },
-                "arrows": "optional absolute sketch arrows (rare; prefer diagrams)",
+                "arrows": "optional absolute sketch arrows (rare; prefer diagrams); may include color",
                 "new_page": "boolean — clear board before this step",
             },
             "docs": "/docs/LIVE_TUTOR_API.md",

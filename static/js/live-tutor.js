@@ -22,7 +22,8 @@
     style: "neat",
     speed: "natural",
     paper: "lined",
-    ink: "blue",
+    ink: "black",
+    writingMarker: null,
     voice: false,
     context: "",
     sessionId: null,
@@ -94,6 +95,24 @@
   function setSegActive(group, value) {
     document.querySelectorAll(`[data-group="${group}"]`).forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-value") === value);
+    });
+  }
+
+  function syncMarkerTray() {
+    const writing = state.writingMarker; // null => main ink
+    const tray = $("ltMarkerTray");
+    if (!tray) return;
+    tray.querySelectorAll(".lt-marker").forEach((btn) => {
+      const marker = btn.getAttribute("data-marker");
+      const inkId = btn.getAttribute("data-ink");
+      const isMain = !!inkId;
+      const selected = isMain && inkId === state.ink;
+      const isWriting = writing
+        ? marker === writing
+        : selected;
+      btn.classList.toggle("is-selected", selected);
+      btn.classList.toggle("is-writing", isWriting);
+      btn.setAttribute("aria-pressed", selected || isWriting ? "true" : "false");
     });
   }
 
@@ -299,6 +318,11 @@
       const scrub = $("ltScrub");
       if (scrub && document.activeElement !== scrub) scrub.value = String(p);
     });
+    state.engine.setActiveMarkerHandler((markerId) => {
+      state.writingMarker = markerId || null;
+      syncMarkerTray();
+    });
+    syncMarkerTray();
   }
 
   function wireControls() {
@@ -335,9 +359,6 @@
         if (group === "paper") {
           state.paper = value;
           state.engine && state.engine.setPaper(value);
-        } else if (group === "ink") {
-          state.ink = value;
-          state.engine && state.engine.setInk(value);
         } else if (group === "style") {
           state.style = value;
           rebuildScript({ preserveTime: true, autoplay: false });
@@ -348,6 +369,20 @@
         }
       });
     });
+
+    const tray = $("ltMarkerTray");
+    if (tray) {
+      tray.querySelectorAll(".lt-marker").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const inkId = btn.getAttribute("data-ink");
+          if (inkId) {
+            state.ink = inkId;
+            state.engine && state.engine.setInk(inkId);
+            syncMarkerTray();
+          }
+        });
+      });
+    }
   }
 
   function initNavAuth() {
@@ -380,9 +415,9 @@
     initEngine();
     wireControls();
     setSegActive("paper", state.paper);
-    setSegActive("ink", state.ink);
     setSegActive("style", state.style);
     setSegActive("speed", state.speed);
+    syncMarkerTray();
     await loadContextFromQuery();
     if (!getToken()) {
       setStatus("Sign in to ask the live handwritten tutor");

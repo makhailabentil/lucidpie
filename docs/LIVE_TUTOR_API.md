@@ -43,13 +43,15 @@ Each event is one `data: <json>\n\n` frame.
 ```json
 {
   "say": "Merge sort does n work on every level, and there are log n levels.",
+  "color": "blue",
   "lines": [
     "_Merge Sort_: why O(n log n)?",
-    "T(n) = 2T(n/2) + *n*",
-    "total = ==O(n log n)=="
+    { "text": "T(n) = 2T(n/2) + *n*", "color": "blue" },
+    { "text": "total = ==O(n log n)==", "color": "red" }
   ],
   "diagram": {
     "type": "tree",
+    "color": "blue",
     "levels": [["n"], ["n/2", "n/2"], ["n/4", "n/4", "n/4", "n/4"]]
   },
   "arrows": null,
@@ -58,20 +60,38 @@ Each event is one `data: <json>\n\n` frame.
 }
 ```
 
+### Marker colors
+
+Optional `color` on a **step**, **line object**, **diagram**, or **arrow**:
+
+| Value | Meaning |
+|-------|---------|
+| omitted / `"ink"` | Student's chosen main ink (Black / Blue / Wine on the marker tray) |
+| `"blue"` | Worked steps / intermediate reasoning |
+| `"red"` | Key formulas, finals, watch-outs |
+| `"green"` | Checks, tips, side notes |
+| `"purple"` | Labels / rare callouts |
+| `"orange"` | Accent labels / rare callouts |
+
+Lines may be either a plain string (inherits step `color`) or `{ "text": "...", "color": "red" }`.
+
+Use color sparingly — most writing should stay on the main ink.
+
 ### Fields
 
 - **`say`** (string): Spoken tutor caption for the UI caption bar / TTS.
-- **`lines`** (string[]): Handwritten board lines. Keep short. Markup:
+- **`color`** (optional): Default marker for this step.
+- **`lines`** (`string | {text, color?}[]`): Handwritten board lines. Markup:
   - `*circle*` — circle a term
   - `_underline_` — underline a phrase
   - `~strike~` — cross out
   - `==highlight==` — highlighter swipe
   - Math tokens: `x^2`, `log_{2}(n)`, `->`, `<-`, `<=`, `>=`, `!=`, `pi`, `sqrt`
 - **`diagram`** (object \| null):
-  - `{ "type": "tree", "levels": [["root"], ["a","b"]] }`
-  - `{ "type": "flow", "boxes": ["A","B","C"] }`
+  - `{ "type": "tree", "color": "blue", "levels": [["root"], ["a","b"]] }`
+  - `{ "type": "flow", "color": "purple", "boxes": ["A","B","C"] }`
   - `{ "type": "axes_curve", "label_x": "x", "label_y": "y", "annotate": "tangent" }`
-- **`arrows`** (optional): Absolute sketch arrows — prefer `diagram` for mobile portability.
+- **`arrows`** (optional): Absolute sketch arrows — prefer `diagram` for mobile portability. May include `color`.
 - **`new_page`** (boolean): Clear the board before drawing this step.
 
 ## Schema discovery
@@ -80,14 +100,16 @@ Each event is one `data: <json>\n\n` frame.
 GET /api/live-tutor/schema
 ```
 
-Returns a machine-readable summary of this contract (`version`, events, step fields).
+Returns a machine-readable summary of this contract (`version`, events, step fields, marker colors).
 
 ## Client guidance
 
 1. Open the SSE stream as soon as the student asks a question.
 2. On each `step`, append to the board script and keep the pen playing — do **not** wait for `done`.
-3. Preserve `conversation_history` across follow-ups; optionally set `new_page` / clear locally for a fresh page.
-4. Auth uses the same Lucid Pie JWT as other `/api/*` routes.
+3. Resolve stroke color: named marker → palette; else student's main ink (annotations may use the ink's accent when no marker is set).
+4. Update the marker-tray “writing” highlight from the active stroke’s marker (or main ink when unset).
+5. Preserve `conversation_history` across follow-ups; optionally set `new_page` / clear locally for a fresh page.
+6. Auth uses the same Lucid Pie JWT as other `/api/*` routes.
 
 ## Environment
 

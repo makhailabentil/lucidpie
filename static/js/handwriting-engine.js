@@ -18,7 +18,24 @@ const INKS = {
   black: { c: "#18181d", a: "#d92b3a", w: 1.08 },
   burgundy: { c: "#6b1030", a: "#17806a", w: 1.04 },
 };
+/** Named tutor markers (independent of the student's Ink selector). "ink" = use selector. */
+const MARKERS = {
+  blue: "#1d4ed8",
+  red: "#dc2626",
+  green: "#15803d",
+  purple: "#7c3aed",
+  orange: "#ea580c",
+};
 const HL_COLOR = "#ffe14a";
+
+const resolveStrokeColor = (st, userInkId) => {
+  const ink = INKS[userInkId] || INKS.blue;
+  if (st.kind === 2) return HL_COLOR;
+  const m = st.marker;
+  if (m && MARKERS[m]) return MARKERS[m];
+  // Default: main ink for writing, accent for annotations (circle/underline/strike)
+  return st.kind === 1 ? ink.a : ink.c;
+};
 
 const SAMPLE = [
   "Binary search: _halve_ the range each step",
@@ -279,7 +296,7 @@ const makeStroke = (raw, kind, w0, wob, rand) => {
     if (len < 9) m *= 1.6;
     ws.push(w0 * m);
   }
-  return { x: xs, y: ys, w: ws, c: cum, len, kind, t0: 0, tw: 0, t1: 0 };
+  return { x: xs, y: ys, w: ws, c: cum, len, kind, marker: null, t0: 0, tw: 0, t1: 0 };
 };
 
 /* ------------------------------------------------------------------ */
@@ -1099,7 +1116,7 @@ const renderFrame = (E) => {
   lctx.setTransform(k, 0, 0, k, 0, 0);
   while (E.committed < sc.strokes.length && sc.strokes[E.committed].t1 <= t) {
     const st = sc.strokes[E.committed];
-    drawStroke(lctx, st, 1, st.kind === 1 ? ink.a : ink.c, wMul);
+    drawStroke(lctx, st, 1, resolveStrokeColor(st, E.ink), wMul);
     E.committed++;
   }
   E.layerT = t;
@@ -1113,17 +1130,23 @@ const renderFrame = (E) => {
   ctx.setTransform(k, 0, 0, k, 0, 0);
 
   const n = sc.strokes.length;
-  if (n === 0) return;
+  if (n === 0) {
+    E.activeMarker = null;
+    return;
+  }
   const i = E.committed;
   let nx = 150;
   let ny = 50;
   let lift = 6;
+  let activeStroke = null;
   if (i >= n) {
     const ls = sc.strokes[n - 1];
+    activeStroke = ls;
     nx = ls.x[ls.x.length - 1];
     ny = ls.y[ls.y.length - 1];
   } else {
     const st = sc.strokes[i];
+    activeStroke = st;
     let sx = st.x[0] - 70;
     let sy = st.y[0] - 55;
     if (i > 0) {
@@ -1142,7 +1165,7 @@ const renderFrame = (E) => {
       lift = 4 + 10 * Math.sin(Math.PI * u);
     } else {
       const frac = Math.min(1, (t - st.tw) / (st.t1 - st.tw || 1));
-      drawStroke(ctx, st, frac, st.kind === 1 ? ink.a : ink.c, wMul);
+      drawStroke(ctx, st, frac, resolveStrokeColor(st, E.ink), wMul);
       const limit = st.len * frac;
       let j = 1;
       while (j < st.c.length - 1 && st.c[j] < limit) j++;
@@ -1156,7 +1179,15 @@ const renderFrame = (E) => {
     nx += Math.sin(t * 3) * 1.2;
     ny += Math.cos(t * 2.3) * 1.2;
   }
-  drawNib(ctx, nx, ny, lift, ink.c);
+  const nibCol = activeStroke ? resolveStrokeColor(activeStroke, E.ink) : ink.c;
+  const markerId = activeStroke && activeStroke.marker ? activeStroke.marker : null;
+  if (markerId !== E.activeMarker) {
+    E.activeMarker = markerId;
+    if (typeof E.onActiveMarker === "function") {
+      try { E.onActiveMarker(markerId); } catch (err) { console.error(err); }
+    }
+  }
+  drawNib(ctx, nx, ny, lift, nibCol);
 };
 
 const EMPTY_SCRIPT = { strokes: [], steps: [], total: 1, pitch: 72 };
@@ -1209,6 +1240,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     counter++;
     const rand = rng(seedBase + counter * 104729);
     const st = makeStroke(pts, o.kind != null ? o.kind : 0, (o.w != null ? o.w : 2.8) * cfg.wMul, o.wob != null ? o.wob : 1.5 * (0.5 + cfg.wob * 2), rand);
+    st.marker = o.marker || null;
     addStroke(st, o.pre != null ? o.pre : 0.05, o.v != null ? o.v : 520);
   };
 
@@ -1245,24 +1277,25 @@ function buildFromTutorSteps(steps, styleId, options) {
       const t = i / 14, u = 1 - t;
       pts.push([u * u * x0 + 2 * u * t * cx + t * t * x1, u * u * y0 + 2 * u * t * cy + t * t * y1]);
     }
-    poly(pts, { kind: kind, w: o.w, wob: o.wob, pre: o.pre != null ? o.pre : 0.15, v: o.v });
+    poly(pts, { kind: kind, w: o.w, wob: o.wob, pre: o.pre != null ? o.pre : 0.15, v: o.v, marker: o.marker });
     const ang = Math.atan2(y1 - cy, x1 - cx);
     const hl = o.head != null ? o.head : Math.min(22, 0.35 * len + 6);
-    poly([[x1 + Math.cos(ang + Math.PI - 0.5) * hl, y1 + Math.sin(ang + Math.PI - 0.5) * hl], [x1, y1], [x1, y1], [x1 + Math.cos(ang + Math.PI + 0.5) * hl, y1 + Math.sin(ang + Math.PI + 0.5) * hl]], { kind: kind, w: o.w, wob: 0.4, pre: 0.02, v: 380 });
+    poly([[x1 + Math.cos(ang + Math.PI - 0.5) * hl, y1 + Math.sin(ang + Math.PI - 0.5) * hl], [x1, y1], [x1, y1], [x1 + Math.cos(ang + Math.PI + 0.5) * hl, y1 + Math.sin(ang + Math.PI + 0.5) * hl]], { kind: kind, w: o.w, wob: 0.4, pre: 0.02, v: 380, marker: o.marker });
   };
 
-  const mark = (sp, cueOverride) => {
+  const mark = (sp, cueOverride, marker) => {
     const cue = cueOverride || sp.cue;
     counter++;
     const rand = rng(seedBase + 99991 + Math.floor(sp.x0 * 7 + sp.top * 13) + counter);
     const cx = (sp.x0 + sp.x1) / 2, cy = (sp.top + sp.bot) / 2, wA = 3.1;
-    if (cue === "circle") ellipse(cx, cy, (sp.x1 - sp.x0) / 2 + 16 + sp.s * 0.5, (sp.bot - sp.top) / 2 + 8, { kind: 1, w: wA, wob: 1.4, pre: 0.25, v: 620 });
+    const mo = { marker: marker || null };
+    if (cue === "circle") ellipse(cx, cy, (sp.x1 - sp.x0) / 2 + 16 + sp.s * 0.5, (sp.bot - sp.top) / 2 + 8, Object.assign({ kind: 1, w: wA, wob: 1.4, pre: 0.25, v: 620 }, mo));
     else if (cue === "underline") {
       const yb = sp.bot + 5, len = sp.x1 - sp.x0 + 12, n = Math.max(3, Math.round(len / 50) + 1), ph = rand() * 6, pts = [];
       for (let i = 0; i < n; i++) { const u = i / (n - 1); pts.push([sp.x0 - 6 + u * len, yb + (u - 0.5) * 3 + Math.sin(u * 7 + ph) * 2.2]); }
-      poly(pts, { kind: 1, w: wA, wob: 1.0, pre: 0.2, v: 640 });
-    } else if (cue === "strike") poly([[sp.x0 - 8, cy + 6], [cx, cy - 1], [sp.x1 + 8, cy - 7]], { kind: 1, w: wA + 0.4, wob: 1.2, pre: 0.2, v: 700 });
-    else poly([[sp.x0 - 8, cy + 1], [sp.x1 + 8, cy - 2]], { kind: 2, w: (sp.bot - sp.top) * 0.9, wob: 0, pre: 0.2, v: 1100 });
+      poly(pts, Object.assign({ kind: 1, w: wA, wob: 1.0, pre: 0.2, v: 640 }, mo));
+    } else if (cue === "strike") poly([[sp.x0 - 8, cy + 6], [cx, cy - 1], [sp.x1 + 8, cy - 7]], Object.assign({ kind: 1, w: wA + 0.4, wob: 1.2, pre: 0.2, v: 700 }, mo));
+    else poly([[sp.x0 - 8, cy + 1], [sp.x1 + 8, cy - 2]], Object.assign({ kind: 2, w: (sp.bot - sp.top) * 0.9, wob: 0, pre: 0.2, v: 1100 }, mo));
   };
 
   const stepCap = (cap, pause) => {
@@ -1283,7 +1316,8 @@ function buildFromTutorSteps(steps, styleId, options) {
     if (o.maxLines !== undefined) lines = lines.slice(0, Math.max(0, o.maxLines));
     const spansAll = [];
     let minX = 1e9, maxXv = -1e9;
-    const kind = o.color != null ? o.color : 0;
+    const kind = o.kind != null ? o.kind : 0;
+    const marker = o.marker || null;
     lines.forEach((line, li) => {
       lineCounter++;
       const by = baseY + li * (o.step != null ? o.step : pitch);
@@ -1309,6 +1343,7 @@ function buildFromTutorSteps(steps, styleId, options) {
             const pts = gst.map((p) => [pxc + (p[0] + sl * (8 - p[1])) * gs, bl + (p[1] - 8) * gs]);
             const rr = rng(seedBase + lineCounter * 31337 + Math.floor(pxc * 3) + si * 17);
             const st = makeStroke(pts, kind, s * 0.4 * cfg.wMul * (a.k < 1 ? 0.85 : 1), cfg.wob * gs, rr);
+            st.marker = marker;
             addStroke(st, si === 0 ? (first ? 0.14 : wordStart ? 0.1 : 0.005) : 0.025, 480);
           });
         }
@@ -1323,13 +1358,15 @@ function buildFromTutorSteps(steps, styleId, options) {
       });
       const made = sp.map((r) => ({ x0: r.x0, x1: r.x1, top: by - (r.tall ? 7.7 : 4.7) * s, bot: by + (r.desc ? 3.2 : 0.5) * s, cue: r.cue, s: s }));
       made.forEach((m) => spansAll.push(m));
-      if (!o.defer) made.forEach((m) => mark(m));
+      if (!o.defer) made.forEach((m) => mark(m, null, marker));
     });
     return { x0: minX, x1: maxXv, spans: spansAll, s: s, lines: lines.length };
   };
 
-  const drawDiagram = (diagram, topY) => {
+  const drawDiagram = (diagram, topY, defaultMarker) => {
     if (!diagram || !diagram.type) return topY;
+    const marker = diagram.color && MARKERS[diagram.color] ? diagram.color : (defaultMarker || null);
+    const mo = { marker: marker };
     if (diagram.type === "tree") {
       const levels = diagram.levels || [["root"], ["a", "b"]];
       const startY = topY + 40, levelGap = 95, nodes = [];
@@ -1337,8 +1374,8 @@ function buildFromTutorSteps(steps, styleId, options) {
         const y = startY + li * levelGap, n = level.length, span = Math.min(900, 180 * n), left = 600 - span / 2;
         level.forEach((label, i) => {
           const x = left + (span * (i + 0.5)) / n, r = 28 + Math.min(10, String(label).length);
-          ellipse(x, y, r, r * 0.94, { kind: 0, w: 2.6, wob: 1.0, pre: 0.1 });
-          text(String(label), x, y + 18, 4.6, { align: "center", maxX: x + 80 });
+          ellipse(x, y, r, r * 0.94, Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo));
+          text(String(label), x, y + 18, 4.6, Object.assign({ align: "center", maxX: x + 80 }, mo));
           nodes.push({ x: x, y: y, r: r, level: li, i: i });
         });
       });
@@ -1348,7 +1385,7 @@ function buildFromTutorSteps(steps, styleId, options) {
         const parent = parents[Math.min(parents.length - 1, Math.floor(child.i / Math.max(1, Math.ceil(levels[child.level].length / Math.max(1, parents.length)))))] || parents[0];
         if (!parent) return;
         const dx = child.x - parent.x, dy = child.y - parent.y, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
-        poly([[parent.x + ux * parent.r * 0.97, parent.y + uy * parent.r * 0.94], [child.x - ux * child.r * 0.97, child.y - uy * child.r * 0.94]], { kind: 0, w: 2.4, wob: 0.9, pre: 0.05 });
+        poly([[parent.x + ux * parent.r * 0.97, parent.y + uy * parent.r * 0.94], [child.x - ux * child.r * 0.97, child.y - uy * child.r * 0.94]], Object.assign({ kind: 0, w: 2.4, wob: 0.9, pre: 0.05 }, mo));
       });
       return startY + levels.length * levelGap + 20;
     }
@@ -1357,41 +1394,59 @@ function buildFromTutorSteps(steps, styleId, options) {
       const total = boxes.length * boxW + (boxes.length - 1) * gap;
       let x = Math.max(marginX, (Wlocal - total) / 2);
       boxes.forEach((label, i) => {
-        poly([[x, y - 28], [x + boxW, y - 28], [x + boxW, y - 28], [x + boxW, y + 28], [x + boxW, y + 28], [x, y + 28], [x, y + 28], [x, y - 28]], { kind: 0, w: 2.6, wob: 1.0, pre: 0.1 });
-        text(String(label), x + boxW / 2, y + 8, 4.4, { align: "center", maxX: x + boxW });
-        if (i < boxes.length - 1) arrow(x + boxW + 8, y, x + boxW + gap - 8, y, 0, { kind: 1, head: 14, w: 2.6 });
+        poly([[x, y - 28], [x + boxW, y - 28], [x + boxW, y - 28], [x + boxW, y + 28], [x + boxW, y + 28], [x, y + 28], [x, y + 28], [x, y - 28]], Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo));
+        text(String(label), x + boxW / 2, y + 8, 4.4, Object.assign({ align: "center", maxX: x + boxW }, mo));
+        if (i < boxes.length - 1) arrow(x + boxW + 8, y, x + boxW + gap - 8, y, 0, Object.assign({ kind: 1, head: 14, w: 2.6 }, mo));
         x += boxW + gap;
       });
       return y + 70;
     }
     if (diagram.type === "axes_curve") {
       const ox = marginX + 40, oy = topY + 220;
-      arrow(ox, oy, ox + 280, oy, 0, { kind: 0, head: 12, w: 2.4, wob: 0.8 });
-      arrow(ox, oy, ox, oy - 180, 0, { kind: 0, head: 12, w: 2.4, wob: 0.8 });
-      text(diagram.label_x || "x", ox + 286, oy + 14, 3.6);
-      text(diagram.label_y || "y", ox - 6, oy - 196, 3.6, { align: "center" });
+      arrow(ox, oy, ox + 280, oy, 0, Object.assign({ kind: 0, head: 12, w: 2.4, wob: 0.8 }, mo));
+      arrow(ox, oy, ox, oy - 180, 0, Object.assign({ kind: 0, head: 12, w: 2.4, wob: 0.8 }, mo));
+      text(diagram.label_x || "x", ox + 286, oy + 14, 3.6, mo);
+      text(diagram.label_y || "y", ox - 6, oy - 196, 3.6, Object.assign({ align: "center" }, mo));
       const curve = [];
       for (let i = 0; i <= 12; i++) { const t = i / 12; curve.push([ox + 10 + t * 240, oy - 8 - (18 * t + 140 * t * t)]); }
-      poly(curve, { kind: 0, w: 3, wob: 1.2, pre: 0.2, v: 380 });
+      poly(curve, Object.assign({ kind: 0, w: 3, wob: 1.2, pre: 0.2, v: 380 }, mo));
       if (diagram.annotate === "tangent") {
         const t0 = 0.55, px = ox + 10 + t0 * 240, py = oy - 8 - (18 * t0 + 140 * t0 * t0), slope = -(18 + 280 * t0) / 240;
-        poly([[px - 70, py - slope * 70], [px + 70, py + slope * 70]], { kind: 1, w: 3, wob: 0.8, pre: 0.2, v: 420 });
-        ellipse(px, py, 6, 6, { kind: 1, w: 2.6, wob: 0.4, pre: 0.1 });
+        poly([[px - 70, py - slope * 70], [px + 70, py + slope * 70]], Object.assign({ kind: 1, w: 3, wob: 0.8, pre: 0.2, v: 420 }, mo));
+        ellipse(px, py, 6, 6, Object.assign({ kind: 1, w: 2.6, wob: 0.4, pre: 0.1 }, mo));
       }
       return oy + 40;
     }
     return topY;
   };
 
+  const normalizeMarker = (c) => (c && MARKERS[c] ? c : null);
+
   (steps || []).forEach((st, idx) => {
     if (st && st.new_page) cursorY = 100;
     stepCap((st && (st.say || st.cap)) || "", idx === 0 ? 0.35 : 0.75);
+    const stepMarker = normalizeMarker(st && st.color);
     ((st && st.lines) || []).forEach((line) => {
-      const res = text(String(line), marginX, cursorY, pitch / 11.4, { wrap: true, step: pitch, maxX: maxX });
+      let textStr = "";
+      let lineMarker = stepMarker;
+      if (typeof line === "string") {
+        textStr = line;
+      } else if (line && typeof line === "object") {
+        textStr = String(line.text || line.line || line.content || "");
+        lineMarker = normalizeMarker(line.color) || stepMarker;
+      } else {
+        textStr = String(line);
+      }
+      const res = text(textStr, marginX, cursorY, pitch / 11.4, { wrap: true, step: pitch, maxX: maxX, marker: lineMarker });
       cursorY += Math.max(pitch, res.lines * pitch);
     });
-    if (st && st.diagram) cursorY = drawDiagram(st.diagram, cursorY) + 24;
-    if (st && Array.isArray(st.arrows)) st.arrows.forEach((a) => arrow(a.x0, a.y0, a.x1, a.y1, a.bend != null ? a.bend : 0.2, { head: a.head || 14, kind: 1 }));
+    if (st && st.diagram) cursorY = drawDiagram(st.diagram, cursorY, stepMarker) + 24;
+    if (st && Array.isArray(st.arrows)) {
+      st.arrows.forEach((a) => {
+        const am = normalizeMarker(a.color) || stepMarker;
+        arrow(a.x0, a.y0, a.x1, a.y1, a.bend != null ? a.bend : 0.2, { head: a.head || 14, kind: 1, marker: am });
+      });
+    }
   });
 
   return { strokes: strokes, steps: outSteps, total: cur + 0.8, pitch: pitch, contentHeight: Math.max(Hlocal, Math.ceil(contentBottom + 80)) };
@@ -1402,6 +1457,7 @@ function createEngine(canvas, wrap) {
     script: EMPTY_SCRIPT, t: 0, playing: false, stopAt: -1, rate: 1, paper: "lined", ink: "blue",
     cv: null, ctx: null, layer: null, committed: 0, layerT: 0, dirty: true, layerDirty: true, k: 1,
     stepIdx: 0, prog: 0, listeners: {}, awaitingMore: false, contentHeight: H,
+    activeMarker: null, onActiveMarker: null,
   };
   const emit = (name, payload) => { (E.listeners[name] || []).forEach((fn) => { try { fn(payload); } catch (err) { console.error(err); } }); };
   const resize = () => {
@@ -1465,6 +1521,8 @@ function createEngine(canvas, wrap) {
     setPaper(p) { E.paper = p; E.layerDirty = true; E.dirty = true; },
     setInk(i) { E.ink = i; E.layerDirty = true; E.dirty = true; },
     setRate(r) { E.rate = r; },
+    setActiveMarkerHandler(fn) { E.onActiveMarker = fn; },
+    getActiveMarker() { return E.activeMarker; },
     play() { if (E.t >= E.script.total - 0.01 && !E.awaitingMore) E.t = 0; E.stopAt = -1; E.playing = true; emit("playing", true); },
     pause() { E.playing = false; emit("playing", false); },
     toggle() { if (E.playing) this.pause(); else this.play(); },
@@ -1483,7 +1541,8 @@ function createEngine(canvas, wrap) {
 }
 
 global.LucidHandwriting = {
-  W: W, H: H, STYLES: STYLES, SPEED_F: SPEED_F, INKS: INKS,
+  W: W, H: H, STYLES: STYLES, SPEED_F: SPEED_F, INKS: INKS, MARKERS: MARKERS,
+  resolveStrokeColor: resolveStrokeColor,
   buildScript: buildScript, buildFromTutorSteps: buildFromTutorSteps,
   createEngine: createEngine, EMPTY_SCRIPT: EMPTY_SCRIPT,
 };
