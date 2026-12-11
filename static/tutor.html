@@ -2128,6 +2128,7 @@
                 <a href="/about">About</a>
                 <a href="/pricing">Pricing</a>
                 <a href="/generate" class="active">LucidNotes</a>
+                <a href="/live-tutor">Live Tutor</a>
                 <a href="/login" id="loginLink">Login</a>
                 <a href="/signup" id="signupLink">Sign Up</a>
                 <div class="profile-container" id="profileContainer" style="display: none;">
@@ -2245,6 +2246,9 @@
                     </button>
                     <button class="action-btn primary" onclick="saveNotes()">
                         <span>Save</span>
+                    </button>
+                    <button class="action-btn" type="button" id="liveTutorFromNotesBtn" onclick="openLiveTutorFromNotes()" title="Open Live Handwritten Tutor with these notes">
+                        <span>Tutor me on this</span>
                     </button>
                     <div class="download-wrap" id="downloadWrap">
                         <button class="action-btn" id="downloadBtn" type="button" onclick="toggleDownloadMenu()" aria-haspopup="true" aria-expanded="false" title="Download notes">
@@ -6016,6 +6020,18 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
                 showProcessing(false);
                 updateStatus('idle');
             }
+        }
+
+        function openLiveTutorFromNotes() {
+            const title = (document.getElementById('editorTitle')?.value || 'my study notes').trim() || 'my study notes';
+            const params = new URLSearchParams();
+            if (sessionId) params.set('session_id', sessionId);
+            params.set('q', `Tutor me on: ${title}`);
+            // If we don't have a saved session yet, pass a short context snippet
+            if (!sessionId && typeof markdownContent === 'string' && markdownContent.trim()) {
+                params.set('context', markdownContent.trim().slice(0, 6000));
+            }
+            window.location.href = `/live-tutor?${params.toString()}`;
         }
 
         async function saveNotes() {

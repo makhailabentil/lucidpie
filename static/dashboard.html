@@ -323,6 +323,7 @@
                 <a href="/about">About</a>
                 <a href="/pricing">Pricing</a>
                 <a href="/generate">LucidNotes</a>
+                <a href="/live-tutor">Live Tutor</a>
                 <a href="/login" id="loginLink" style="display: none;">Login</a>
                 <a href="/signup" id="signupLink" style="display: none;">Sign Up</a>
                 <div class="profile-container" id="profileContainer" style="display: block;">
@@ -983,6 +984,7 @@
                             Generated on ${formattedDate}
                         </div>
                         <div class="download-buttons-container" style="margin-top: 0.75rem; display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                            <a href="/live-tutor?session_id=${encodeURIComponent(gen.session_id || '')}&q=${encodeURIComponent('Tutor me on: ' + (gen.title || 'my study notes'))}" class="btn btn-primary btn-small" style="font-size: 0.85em; padding: 0.5rem 1rem; text-decoration: none; color: #fff !important;">Tutor me on this</a>
                             <a href="#" onclick="downloadFile('${gen.session_id}', 'tex', this); return false;" class="btn btn-outline btn-small download-btn-mobile" style="font-size: 0.85em; padding: 0.5rem 1rem; text-decoration: none;"><span class="download-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></span><span class="download-text">Download </span>LaTeX</a>
                             <a href="#" onclick="downloadFile('${gen.session_id}', 'pdf', this); return false;" class="btn btn-outline btn-small download-btn-mobile" style="font-size: 0.85em; padding: 0.5rem 1rem; text-decoration: none;"><span class="download-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></span><span class="download-text">Download </span>PDF</a>
                             <a href="#" onclick="downloadFile('${gen.session_id}', 'docx', this); return false;" class="btn btn-outline btn-small download-btn-mobile" style="font-size: 0.85em; padding: 0.5rem 1rem; text-decoration: none;"><span class="download-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></span><span class="download-text">Download </span>DOCX</a>

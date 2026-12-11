@@ -911,6 +911,12 @@ async def sitemap_xml():
         <priority>0.9</priority>
     </url>
     <url>
+        <loc>https://lucidpie.com/live-tutor</loc>
+        <lastmod>{current_date}</lastmod>
+        <changefreq>weekly</changefreq>
+        <priority>0.9</priority>
+    </url>
+    <url>
         <loc>https://lucidpie.com/about</loc>
         <lastmod>{current_date}</lastmod>
         <changefreq>monthly</changefreq>
@@ -1079,6 +1085,24 @@ async def lucidnotes_page():
             "Pragma": "no-cache",
             "Expires": "0"
         }
+    )
+
+
+@app.get("/live-tutor")
+async def live_tutor_page():
+    """Serve the Live Handwritten AI Tutor whiteboard page."""
+    html_path = _static_dir / "live-tutor.html"
+    if html_path.exists():
+        html_content = html_path.read_text(encoding="utf-8")
+    else:
+        html_content = "<html><body><h1>Error: live-tutor.html not found</h1></body></html>"
+    return HTMLResponse(
+        content=html_content,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        },
     )
 
 
@@ -8639,6 +8663,112 @@ async def whiteboard_status():
         return JSONResponse({"available": is_available()})
     except ImportError:
         return JSONResponse({"available": False})
+
+
+# ---------- Live Handwritten AI Tutor (LLM → stroke canvas) ----------
+
+@app.post("/api/live-tutor/stream")
+async def live_tutor_stream(
+    request: Request,
+    authorization: Optional[str] = Header(None),
+):
+    """
+    Stream structured handwritten tutoring steps as Server-Sent Events.
+
+    Body JSON:
+      {
+        "question": str,
+        "conversation_history": [{"role":"user"|"assistant","content":str}, ...],
+        "context": str | null,          # optional study notes / cheatsheet excerpt
+        "session_id": str | null        # optional LucidNotes session to load notes from
+      }
+
+    SSE events: status | step | done | error  (see docs/LIVE_TUTOR_API.md)
+    """
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    user_id = payload["user_id"]
+    body = await request.json()
+    question = (body.get("question") or body.get("message") or "").strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="question is required")
+
+    history = body.get("conversation_history") or body.get("history") or []
+    context = (body.get("context") or body.get("notes") or "").strip()
+    session_id = body.get("session_id")
+
+    # Optionally preload study notes from an existing generation/session
+    if not context and session_id:
+        try:
+            generation = get_generation_by_session_id(user_id, session_id)
+            if generation:
+                notes = generation.get("latex_content") or generation.get("markdown_content") or ""
+                if notes:
+                    # Strip crude LaTeX commands if present; keep readable text
+                    notes = re.sub(r"\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*", "", notes)
+                    notes = re.sub(r"\{|\}", "", notes)
+                    context = notes[:8000]
+        except Exception as e:
+            print(f"[live-tutor] failed to load session context: {e}")
+
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        processor = OpenAIProcessor()
+    except Exception:
+        processor = None
+
+    try:
+        from lucidpie.live_tutor import stream_live_tutor_events
+    except ImportError:
+        from live_tutor import stream_live_tutor_events  # type: ignore
+
+    async def event_stream():
+        async for event in stream_live_tutor_events(
+            question=question,
+            history=history if isinstance(history, list) else [],
+            context=context,
+            processor=processor,
+        ):
+            yield event
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
+
+
+@app.get("/api/live-tutor/schema")
+async def live_tutor_schema():
+    """Return the public Live Tutor step schema for web + mobile clients."""
+    return JSONResponse(
+        {
+            "version": 1,
+            "endpoint": "POST /api/live-tutor/stream",
+            "protocol": "SSE (text/event-stream)",
+            "events": ["status", "step", "done", "error"],
+            "step": {
+                "say": "string — spoken caption",
+                "lines": "string[] — handwritten lines with *circle* _underline_ ~strike~ ==highlight==",
+                "diagram": {
+                    "nullable": True,
+                    "types": ["tree", "flow", "axes_curve"],
+                },
+                "arrows": "optional absolute sketch arrows (rare; prefer diagrams)",
+                "new_page": "boolean — clear board before this step",
+            },
+            "docs": "/docs/LIVE_TUTOR_API.md",
+        }
+    )
 
 
 # Mount static files if they exist (but not root, we handle that separately)

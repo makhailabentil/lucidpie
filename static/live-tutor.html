@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="/static/favicon2.png">
+    <link rel="apple-touch-icon" href="/static/favicon2.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <title>Live Tutor — Handwritten AI Explanations | LucidPie</title>
+    <meta name="description" content="Ask any question and watch LucidPie's AI tutor explain it live in stroke-by-stroke handwriting on an interactive notebook whiteboard.">
+    <link rel="stylesheet" href="/static/styles.css">
+    <style>
+        :root {
+            --lt-ink: #18181d;
+            --lt-muted: #5c5c66;
+            --lt-line: #e4e4e7;
+            --lt-paper: #fbf4e1;
+            --lt-accent: #1d3f9f;
+            --lt-bg: #f7f6f3;
+            --lt-panel: #ffffff;
+        }
+        html, body {
+            margin: 0;
+            min-height: 100%;
+            background:
+                radial-gradient(1200px 500px at 10% -10%, rgba(29, 63, 159, 0.08), transparent 55%),
+                radial-gradient(900px 420px at 100% 0%, rgba(107, 16, 48, 0.06), transparent 50%),
+                linear-gradient(180deg, #fbfbf8 0%, var(--lt-bg) 40%, #f3f1ec 100%);
+            color: var(--lt-ink);
+            font-family: 'Lato', sans-serif;
+        }
+        body.dark-mode {
+            --lt-ink: #f4f4f5;
+            --lt-muted: #a1a1aa;
+            --lt-line: #2a2a2e;
+            --lt-bg: #121214;
+            --lt-panel: #1a1a1e;
+            background:
+                radial-gradient(1000px 480px at 0% 0%, rgba(29, 63, 159, 0.18), transparent 50%),
+                linear-gradient(180deg, #0e0e10, #151518);
+        }
+        .lt-shell {
+            max-width: 1280px;
+            margin: 0 auto;
+            padding: 1.25rem 1.25rem 3rem;
+        }
+        .lt-hero {
+            display: grid;
+            gap: 0.35rem;
+            margin: 0.5rem 0 1.25rem;
+        }
+        .lt-hero h1 {
+            margin: 0;
+            font-size: clamp(1.85rem, 3.5vw, 2.55rem);
+            font-weight: 900;
+            letter-spacing: -0.03em;
+            line-height: 1.1;
+        }
+        .lt-hero p {
+            margin: 0;
+            max-width: 46rem;
+            color: var(--lt-muted);
+            font-size: 1.05rem;
+            line-height: 1.45;
+        }
+        .lt-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            width: fit-content;
+            margin-top: 0.35rem;
+            padding: 0.35rem 0.7rem;
+            border: 1px solid var(--lt-line);
+            background: rgba(255,255,255,0.55);
+            font-size: 0.82rem;
+            color: var(--lt-muted);
+        }
+        body.dark-mode .lt-badge { background: rgba(255,255,255,0.04); }
+        .lt-layout {
+            display: grid;
+            grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+            gap: 1rem;
+            align-items: start;
+        }
+        @media (max-width: 920px) {
+            .lt-layout {
+                grid-template-columns: 1fr;
+                display: flex;
+                flex-direction: column;
+            }
+            .lt-board-panel { order: 1; }
+            .lt-panel:not(.lt-board-panel) { order: 2; }
+            .lt-canvas-wrap { max-height: min(52vh, 480px); }
+            .lt-chat { max-height: 140px; }
+            .lt-hero p { font-size: 0.95rem; }
+        }
+        .lt-panel {
+            background: var(--lt-panel);
+            border: 1px solid var(--lt-line);
+            padding: 0.9rem;
+        }
+        .lt-panel h2 {
+            margin: 0 0 0.65rem;
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--lt-muted);
+        }
+        .lt-chat {
+            max-height: 180px;
+            overflow: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 0.45rem;
+            margin-bottom: 0.75rem;
+            padding-right: 0.25rem;
+        }
+        .lt-chat-row {
+            font-size: 0.92rem;
+            line-height: 1.35;
+            padding: 0.55rem 0.65rem;
+            border-left: 3px solid transparent;
+        }
+        .lt-chat-user {
+            background: rgba(29, 63, 159, 0.07);
+            border-left-color: var(--lt-accent);
+        }
+        .lt-chat-tutor-step {
+            color: var(--lt-muted);
+            border-left-color: #c4c4c8;
+            font-size: 0.86rem;
+        }
+        .lt-starters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            margin-bottom: 0.75rem;
+        }
+        .lt-chip {
+            border: 1px solid var(--lt-line);
+            background: transparent;
+            color: var(--lt-ink);
+            font: inherit;
+            font-size: 0.8rem;
+            padding: 0.35rem 0.55rem;
+            cursor: pointer;
+            text-align: left;
+        }
+        .lt-chip:hover { border-color: var(--lt-ink); }
+        .lt-ask {
+            display: grid;
+            gap: 0.5rem;
+        }
+        .lt-ask textarea {
+            width: 100%;
+            min-height: 88px;
+            resize: vertical;
+            border: 1px solid var(--lt-line);
+            background: transparent;
+            color: var(--lt-ink);
+            font: inherit;
+            padding: 0.65rem 0.7rem;
+            box-sizing: border-box;
+        }
+        .lt-ask-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            align-items: center;
+        }
+        .lt-ask button[type="submit"] {
+            border: none;
+            background: #000;
+            color: #fff;
+            font: inherit;
+            font-weight: 700;
+            padding: 0.55rem 1rem;
+            cursor: pointer;
+        }
+        body.dark-mode .lt-ask button[type="submit"] {
+            background: #f4f4f5;
+            color: #111;
+        }
+        .lt-check {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            font-size: 0.85rem;
+            color: var(--lt-muted);
+            user-select: none;
+        }
+        .lt-board-panel { padding: 0.75rem; }
+        .lt-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.65rem 1rem;
+            align-items: flex-end;
+            margin-bottom: 0.75rem;
+        }
+        .lt-toolbar-group { display: grid; gap: 0.25rem; }
+        .lt-label {
+            font-size: 0.72rem;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--lt-muted);
+            font-weight: 700;
+        }
+        .lt-seg {
+            display: inline-flex;
+            border: 1px solid var(--lt-line);
+        }
+        .lt-seg button {
+            border: 0;
+            background: transparent;
+            color: var(--lt-ink);
+            font: inherit;
+            font-size: 0.82rem;
+            padding: 0.4rem 0.55rem;
+            cursor: pointer;
+        }
+        .lt-seg button + button { border-left: 1px solid var(--lt-line); }
+        .lt-seg button.active {
+            background: #111;
+            color: #fff;
+        }
+        body.dark-mode .lt-seg button.active {
+            background: #f4f4f5;
+            color: #111;
+        }
+        .lt-btn-row { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+        .lt-btn {
+            border: 1px solid var(--lt-line);
+            background: transparent;
+            color: var(--lt-ink);
+            font: inherit;
+            font-size: 0.85rem;
+            padding: 0.4rem 0.7rem;
+            cursor: pointer;
+        }
+        .lt-btn:hover { border-color: var(--lt-ink); }
+        .lt-canvas-wrap {
+            position: relative;
+            width: 100%;
+            overflow: auto;
+            border: 1px solid var(--lt-line);
+            background: #efe8d6;
+            max-height: min(58vh, 640px);
+        }
+        #ltCanvas {
+            display: block;
+            width: 100%;
+            height: auto;
+        }
+        .lt-caption {
+            display: flex;
+            gap: 0.75rem;
+            align-items: baseline;
+            margin-top: 0.65rem;
+            padding: 0.7rem 0.8rem;
+            border: 1px solid var(--lt-line);
+            background: rgba(255,255,255,0.75);
+            min-height: 3rem;
+            position: sticky;
+            bottom: 0;
+            z-index: 2;
+        }
+        body.dark-mode .lt-caption { background: rgba(255,255,255,0.03); }
+        .lt-caption-label {
+            flex: 0 0 auto;
+            font-size: 0.75rem;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--lt-muted);
+            font-weight: 700;
+        }
+        #ltCaption { flex: 1; font-size: 0.98rem; line-height: 1.4; }
+        #ltStepMeta { color: var(--lt-muted); font-size: 0.8rem; white-space: nowrap; }
+        #ltScrub {
+            width: 100%;
+            margin-top: 0.55rem;
+            accent-color: #111;
+        }
+        #ltStatus {
+            margin-top: 0.45rem;
+            font-size: 0.85rem;
+            color: var(--lt-muted);
+            min-height: 1.2em;
+        }
+        .navbar .nav-links a.active-live {
+            font-weight: 700;
+            text-decoration: underline;
+            text-underline-offset: 4px;
+        }
+    </style>
+</head>
+<body>
+    <script>(function(){var v=localStorage.getItem('lucidpie-dark-mode');if(v==='1')document.body.classList.add('dark-mode');})();</script>
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="/" class="nav-logo" style="display: flex; align-items: center;">
+                <span class="nav-logo-text" style="font-size: 2rem; font-weight: 700; font-family: 'Lato', sans-serif; letter-spacing: -0.02em;">LucidPie</span>
+            </a>
+            <button class="hamburger-menu" id="hamburgerMenu" aria-label="Toggle menu" aria-expanded="false">
+                <span></span><span></span><span></span>
+            </button>
+            <div class="nav-links" id="navLinks">
+                <a href="/">Home</a>
+                <a href="/about">About</a>
+                <a href="/pricing">Pricing</a>
+                <a href="/lucidnotes">LucidNotes</a>
+                <a href="/live-tutor" class="active-live">Live Tutor</a>
+                <a href="/login" id="loginLink">Login</a>
+                <a href="/signup" id="signupLink">Sign Up</a>
+                <div class="profile-container" id="profileContainer" style="display: none;">
+                    <a href="/dashboard" class="profile-circle" id="profileCircle" tabindex="0" role="link" aria-label="Dashboard" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">U</a>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="lt-shell">
+        <header class="lt-hero">
+            <h1>Live Tutor</h1>
+            <p>Ask anything — or tutor yourself on your notes — and watch the AI explain it stroke-by-stroke in realistic handwriting on a live notebook whiteboard.</p>
+            <div class="lt-badge" id="ltContextBadge" hidden>Study material loaded</div>
+        </header>
+
+        <div class="lt-layout">
+            <aside class="lt-panel">
+                <h2>Conversation</h2>
+                <div class="lt-starters" id="ltStarters" aria-label="Starter prompts"></div>
+                <div class="lt-chat" id="ltChat" aria-live="polite"></div>
+                <form class="lt-ask" id="ltAskForm">
+                    <label class="lt-label" for="ltQuestion">Your question</label>
+                    <textarea id="ltQuestion" placeholder="e.g. Explain binary search like I'm reviewing for an exam" required></textarea>
+                    <div class="lt-ask-actions">
+                        <button type="submit">Ask tutor</button>
+                        <label class="lt-check"><input type="checkbox" id="ltFreshPage"> Fresh page</label>
+                        <label class="lt-check"><input type="checkbox" id="ltVoice"> Voice aloud</label>
+                    </div>
+                </form>
+            </aside>
+
+            <section class="lt-panel lt-board-panel">
+                <div class="lt-toolbar">
+                    <div class="lt-btn-row">
+                        <button type="button" class="lt-btn" id="ltPlay">Pause</button>
+                        <button type="button" class="lt-btn" id="ltStep">Step</button>
+                        <button type="button" class="lt-btn" id="ltReplay">Replay</button>
+                        <button type="button" class="lt-btn" id="ltClear">Clear / New page</button>
+                    </div>
+                    <div class="lt-toolbar-group">
+                        <div class="lt-label">Speed</div>
+                        <div class="lt-seg">
+                            <button type="button" data-group="speed" data-value="slow">Slow</button>
+                            <button type="button" data-group="speed" data-value="natural" class="active">Natural</button>
+                            <button type="button" data-group="speed" data-value="fast">Fast</button>
+                        </div>
+                    </div>
+                    <div class="lt-toolbar-group">
+                        <div class="lt-label">Paper</div>
+                        <div class="lt-seg">
+                            <button type="button" data-group="paper" data-value="lined" class="active">Lined</button>
+                            <button type="button" data-group="paper" data-value="graph">Graph</button>
+                            <button type="button" data-group="paper" data-value="board">Whiteboard</button>
+                        </div>
+                    </div>
+                    <div class="lt-toolbar-group">
+                        <div class="lt-label">Ink</div>
+                        <div class="lt-seg">
+                            <button type="button" data-group="ink" data-value="blue" class="active">Blue</button>
+                            <button type="button" data-group="ink" data-value="black">Black</button>
+                            <button type="button" data-group="ink" data-value="burgundy">Burgundy</button>
+                        </div>
+                    </div>
+                    <div class="lt-toolbar-group">
+                        <div class="lt-label">Handwriting</div>
+                        <div class="lt-seg">
+                            <button type="button" data-group="style" data-value="neat" class="active">Neat</button>
+                            <button type="button" data-group="style" data-value="fast">Fast</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lt-canvas-wrap" id="ltCanvasWrap">
+                    <canvas id="ltCanvas" aria-label="Live handwritten tutor board"></canvas>
+                </div>
+
+                <div class="lt-caption">
+                    <div class="lt-caption-label">Tutor says</div>
+                    <div id="ltCaption">Ask a question to begin.</div>
+                    <div id="ltStepMeta"></div>
+                </div>
+                <input type="range" id="ltScrub" min="0" max="1000" value="0" aria-label="Scrub handwriting playback">
+                <div id="ltStatus"></div>
+            </section>
+        </div>
+    </main>
+
+    <script src="/static/dark-mode.js"></script>
+    <script src="/static/auth.js"></script>
+    <script src="/static/js/handwriting-engine.js"></script>
+    <script src="/static/js/live-tutor.js"></script>
+    <script>
+      // Hamburger (shared pattern)
+      (function () {
+        const btn = document.getElementById('hamburgerMenu');
+        const links = document.getElementById('navLinks');
+        if (btn && links) {
+          btn.addEventListener('click', () => {
+            const open = links.classList.toggle('active');
+            btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+          });
+        }
+      })();
+    </script>
+</body>
+</html>
