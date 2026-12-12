@@ -1824,27 +1824,47 @@
             flex: 1;
             overflow-y: auto;
             position: relative;
+            /* House art cream paper — force light inside notes even on iPhone dark mode */
+            background: #FCFBF7;
+            color-scheme: light;
+        }
+        body.dark-mode .editor-content-wrapper,
+        body.dark-mode .editor-content,
+        body.dark-mode #editor,
+        body.dark-mode .markdown-preview {
+            background: #FCFBF7 !important;
+            color: #1E1B18 !important;
+            color-scheme: light;
         }
         
-        /* Lucidnotes output: match GitHub-style Markdown preview */
+        /* LucidNotes: Original Field ink on cream paper (house art) */
         .editor-content {
             max-width: 980px;
             margin: 0 auto;
             padding: 45px 20px 45px 48px;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
+            font-family: "Lato", "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif;
             font-size: 16px;
-            line-height: 1.5;
-            color: #24292f;
+            line-height: 1.55;
+            color: #1E1B18;
             word-wrap: break-word;
+            background: #FCFBF7;
+            color-scheme: light;
         }
         
         #editor, .markdown-preview {
             min-height: 100%;
             font-size: 16px;
-            line-height: 1.5;
-            color: #24292f;
+            line-height: 1.55;
+            color: #1E1B18;
             white-space: normal;
             word-wrap: break-word;
+            background: #FCFBF7;
+            color-scheme: light;
+        }
+        /* Teacher-depth callouts rendered from **Definition** / **Watch out** / **Check yourself** paragraphs */
+        #editor p strong:first-child,
+        .markdown-preview p strong:first-child {
+            letter-spacing: 0.01em;
         }
         
         /* Don't override KaTeX internal white-space */
@@ -1912,10 +1932,11 @@
         }
         
         #editor blockquote, .markdown-preview blockquote {
-            border-left: 0.25em solid #d0d7de;
+            border-left: 0.25em solid #4569ce;
+            background: rgba(125, 159, 233, 0.08);
             padding: 0 1em;
             margin: 0 0 16px;
-            color: #57606a;
+            color: #3f4654;
         }
         
         #editor table, .markdown-preview table {

@@ -6,29 +6,32 @@
   "use strict";
 
   const STARTERS = [
+    "Walk me through an RLC bandpass filter with the transfer function",
+    "Explain nephron filtration with a labeled diagram",
+    "Trace Dijkstra's shortest path step by step",
+    "Tell the story of how One Direction formed (July 2010)",
     "Sketch a neuron and explain signal flow",
-    "Draw the Lewis dot diagram for H₂O",
     "Why is merge sort O(n log n)?",
-    "Explain the chain rule with an example",
-    "Give me intuition for Bayes' theorem",
-    "How does binary search work?",
   ];
 
   const state = {
     engine: null,
+    narrator: null,
     steps: [],
     history: [],
     streaming: false,
     abort: null,
     style: "neat",
-    speed: "natural",
+    speed: "1x",
     paper: "lined",
     ink: "black",
     writingMarker: null,
-    voice: false,
+    voice: true,
     context: "",
     sessionId: null,
     lastCaption: "",
+    lastNarrationKey: "",
+    activeCheckIn: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -59,20 +62,42 @@
     if (meta && st) {
       meta.textContent = st.steps.length ? `${Math.min(st.stepIdx + 1, st.steps.length)} / ${st.steps.length}` : "";
     }
-    if (state.voice && text && text !== state.lastCaption) {
-      speak(text);
-    }
     state.lastCaption = text || "";
   }
 
-  function speak(text) {
-    try {
-      if (!window.speechSynthesis) return;
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.rate = 1.02;
-      window.speechSynthesis.speak(u);
-    } catch (_) { /* ignore */ }
+  function stepNarrationText(stepOrInfo) {
+    if (!stepOrInfo) return "";
+    // Prefer dedicated narration (spoken lecture). Never fall back to joining board lines.
+    return (
+      stepOrInfo.narration ||
+      (stepOrInfo.step && stepOrInfo.step.narration) ||
+      stepOrInfo.speech ||
+      stepOrInfo.say ||
+      stepOrInfo.cap ||
+      ""
+    ).trim();
+  }
+
+  function speakNarration(text, key) {
+    if (!state.voice || !text || !state.narrator) return;
+    const k = key != null ? String(key) : text.slice(0, 64);
+    if (k && k === state.lastNarrationKey) return;
+    state.lastNarrationKey = k;
+    state.narrator.speak(text, { key: k });
+  }
+
+  function prefetchUpcoming(fromIndex) {
+    if (!state.narrator || !state.voice) return;
+    const steps = state.steps || [];
+    for (let i = fromIndex + 1; i < Math.min(steps.length, fromIndex + 3); i++) {
+      const n = stepNarrationText(steps[i]);
+      if (n) state.narrator.prefetch(n);
+    }
+  }
+
+  function stopVoice() {
+    state.lastNarrationKey = "";
+    if (state.narrator) state.narrator.cancel();
   }
 
   function rebuildScript(opts) {
@@ -314,6 +339,113 @@
     });
   }
 
+  function hideCheckIn() {
+    const panel = $("ltCheckIn");
+    if (panel) {
+      panel.hidden = true;
+      panel.setAttribute("aria-hidden", "true");
+    }
+    state.activeCheckIn = null;
+  }
+
+  function showCheckIn(payload) {
+    const panel = $("ltCheckIn");
+    const promptEl = $("ltCheckInPrompt");
+    const choicesEl = $("ltCheckInChoices");
+    const feedbackEl = $("ltCheckInFeedback");
+    if (!panel || !promptEl || !choicesEl) return;
+    const ci = payload && payload.check_in;
+    if (!ci || !ci.prompt) {
+      hideCheckIn();
+      return;
+    }
+    state.activeCheckIn = { index: payload.index, check_in: ci };
+    promptEl.textContent = ci.prompt;
+    if (feedbackEl) feedbackEl.textContent = "";
+    choicesEl.innerHTML = "";
+    const choices = Array.isArray(ci.choices) ? ci.choices : [];
+    choices.forEach((label) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "lt-checkin-choice";
+      btn.textContent = label;
+      btn.addEventListener("click", () => answerCheckIn(label));
+      choicesEl.appendChild(btn);
+    });
+    // Free-response path when no choices: still show Skip; optional quick "I'm ready" affirmation.
+    if (!choices.length) {
+      const ready = document.createElement("button");
+      ready.type = "button";
+      ready.className = "lt-checkin-choice";
+      ready.textContent = "I'm ready — continue";
+      ready.addEventListener("click", () => answerCheckIn("__ready__"));
+      choicesEl.appendChild(ready);
+    }
+    panel.hidden = false;
+    panel.setAttribute("aria-hidden", "false");
+    // Speak the check-in invitation (narration of that beat + prompt), not board shorthand.
+    const stepNarr = stepNarrationText(payload.step || payload);
+    const spoken = stepNarr || ("Quick check-in. " + ci.prompt);
+    speakNarration(spoken, "checkin-" + (payload.index != null ? payload.index : "x"));
+  }
+
+  function answerCheckIn(choice) {
+    const active = state.activeCheckIn;
+    if (!active || !state.engine) return;
+    const ci = active.check_in || {};
+    const feedbackEl = $("ltCheckInFeedback");
+    if (choice !== "__ready__" && ci.answer) {
+      const ok = String(choice).trim().toLowerCase() === String(ci.answer).trim().toLowerCase();
+      if (feedbackEl) {
+        feedbackEl.textContent = ok
+          ? (ci.hint ? "Nice — " + ci.hint : "Nice — let's keep going.")
+          : (ci.hint ? "Close — " + ci.hint : "Good try — watch the next board move.");
+      }
+    } else if (feedbackEl) {
+      feedbackEl.textContent = ci.hint || "Alright — continuing.";
+    }
+    stopVoice();
+    // Brief beat so feedback is readable, then resume teaching
+    setTimeout(() => {
+      hideCheckIn();
+      state.engine.resumeAfterCheckIn(active.index);
+    }, choice === "__ready__" ? 180 : 650);
+  }
+
+  function skipCheckIn() {
+    const active = state.activeCheckIn;
+    stopVoice();
+    hideCheckIn();
+    if (state.engine) state.engine.resumeAfterCheckIn(active ? active.index : undefined);
+    setStatus("Keeping teaching…");
+  }
+
+  function syncPageNav(info) {
+    const pages = (info && info.pages) || (state.engine && state.engine.getPage().pages) || 1;
+    const page = (info && typeof info.page === "number") ? info.page : (state.engine ? state.engine.getPage().page : 0);
+    const nav = $("ltPageNav");
+    if (!nav) return;
+    nav.hidden = pages < 2;
+    nav.querySelectorAll("[data-page]").forEach((btn) => {
+      const p = parseInt(btn.getAttribute("data-page"), 10);
+      btn.classList.toggle("is-active", p === page);
+      btn.setAttribute("aria-pressed", p === page ? "true" : "false");
+      // Hide unused page buttons beyond available pages
+      if (p === 0) btn.hidden = false;
+      else if (p === 1) btn.hidden = pages < 2;
+      else btn.hidden = p >= pages;
+    });
+  }
+
+  function initNarrator() {
+    if (!window.LucidTutorNarration) return;
+    state.narrator = LucidTutorNarration.create({
+      getToken: getToken,
+      enabled: state.voice,
+      rateKey: state.speed,
+    });
+  }
+
   function initEngine() {
     const canvas = $("ltCanvas");
     const wrap = $("ltCanvasWrap");
@@ -325,8 +457,27 @@
     state.engine.setPaper(state.paper);
     state.engine.setInk(state.ink);
     applyRate();
-    state.engine.on("playing", updatePlayButton);
-    state.engine.on("step", (info) => setCaption(info.cap || ""));
+    state.engine.on("playing", (playing) => {
+      updatePlayButton(playing);
+      if (!state.narrator) return;
+      if (playing) state.narrator.resume();
+      else state.narrator.pause();
+    });
+    state.engine.on("step", (info) => {
+      setCaption(info.cap || "");
+      if (typeof info.page === "number") syncPageNav({ page: info.page, pages: state.engine.getPage().pages });
+      // Speak narration in sync with the board beat (separate from concise lines).
+      if (!info.check_in) {
+        const narr = stepNarrationText(info);
+        if (narr) {
+          speakNarration(narr, "step-" + (info.index != null ? info.index : narr.slice(0, 24)));
+          prefetchUpcoming(typeof info.index === "number" ? info.index : 0);
+        }
+      }
+    });
+    state.engine.on("checkin", (payload) => showCheckIn(payload));
+    state.engine.on("checkin-done", () => hideCheckIn());
+    state.engine.on("page", (info) => syncPageNav(info));
     state.engine.on("progress", (p) => {
       const scrub = $("ltScrub");
       if (scrub && document.activeElement !== scrub) scrub.value = String(p);
@@ -336,6 +487,7 @@
       syncMarkerTray();
     });
     syncMarkerTray();
+    syncPageNav({ page: 0, pages: 1 });
   }
 
   function wireControls() {
@@ -345,23 +497,52 @@
       askQuestion($("ltQuestion").value, { freshPage: fresh });
     });
 
-    $("ltPlay").addEventListener("click", () => state.engine && state.engine.toggle());
-    $("ltStep").addEventListener("click", () => state.engine && state.engine.step());
-    $("ltReplay").addEventListener("click", () => state.engine && state.engine.replay());
+    $("ltPlay").addEventListener("click", () => {
+      if (state.narrator) state.narrator.unlock();
+      state.engine && state.engine.toggle();
+    });
+    $("ltStep").addEventListener("click", () => {
+      if (state.narrator) state.narrator.unlock();
+      stopVoice();
+      state.engine && state.engine.step();
+    });
+    $("ltReplay").addEventListener("click", () => {
+      if (state.narrator) state.narrator.unlock();
+      stopVoice();
+      state.engine && state.engine.replay();
+    });
     $("ltClear").addEventListener("click", () => {
       state.steps = [];
+      hideCheckIn();
+      stopVoice();
       if (state.engine) state.engine.clear();
       setCaption("");
       setStatus("Board cleared");
+      syncPageNav({ page: 0, pages: 1 });
+    });
+
+    const skipBtn = $("ltCheckInSkip");
+    if (skipBtn) skipBtn.addEventListener("click", () => skipCheckIn());
+
+    document.querySelectorAll("#ltPageNav [data-page]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const p = parseInt(btn.getAttribute("data-page"), 10);
+        if (state.engine) state.engine.goToPage(p);
+        syncPageNav({ page: p, pages: state.engine ? state.engine.getPage().pages : 1 });
+      });
     });
 
     $("ltScrub").addEventListener("input", (e) => {
+      stopVoice();
       if (state.engine) state.engine.scrub(parseInt(e.target.value, 10) / 1000);
+      hideCheckIn();
     });
 
     $("ltVoice").addEventListener("change", (e) => {
       state.voice = !!e.target.checked;
-      if (!state.voice && window.speechSynthesis) window.speechSynthesis.cancel();
+      if (state.narrator) state.narrator.setEnabled(state.voice);
+      if (!state.voice) stopVoice();
+      syncMarkerTray();
     });
 
     document.querySelectorAll(".lt-seg button").forEach((btn) => {
@@ -379,6 +560,7 @@
         } else if (group === "speed") {
           state.speed = value;
           applyRate();
+          if (state.narrator) state.narrator.setRateKey(value);
         }
       });
     });
@@ -425,23 +607,41 @@
         const voiceEl = $("ltVoice");
         state.voice = !state.voice;
         if (voiceEl) voiceEl.checked = state.voice;
-        if (!state.voice && window.speechSynthesis) window.speechSynthesis.cancel();
+        if (state.narrator) {
+          state.narrator.unlock();
+          state.narrator.setEnabled(state.voice);
+        }
+        if (!state.voice) stopVoice();
         syncMarkerTray();
       });
     }
     const dockReplay = $("ltDockReplay");
     if (dockReplay) {
-      dockReplay.addEventListener("click", () => state.engine && state.engine.replay());
+      dockReplay.addEventListener("click", () => {
+        stopVoice();
+        state.engine && state.engine.replay();
+      });
     }
     const dockClear = $("ltDockClear");
     if (dockClear) {
       dockClear.addEventListener("click", () => {
         state.steps = [];
+        hideCheckIn();
+        stopVoice();
         if (state.engine) state.engine.clear();
         setCaption("");
         setStatus("Board cleared");
+        syncPageNav({ page: 0, pages: 1 });
       });
     }
+
+    // iOS Safari audio unlock on first user gesture anywhere in the lecture UI
+    const unlockOnce = () => {
+      if (state.narrator) state.narrator.unlock();
+    };
+    ["pointerdown", "touchstart", "keydown"].forEach((evt) => {
+      document.addEventListener(evt, unlockOnce, { once: true, passive: true });
+    });
   }
 
   function initNavAuth() {
@@ -468,11 +668,69 @@
     }
   }
 
+  function loadCheckInFixture() {
+    // Short board for stress / QA: hits a check-in quickly, then Page 2 + a second check-in.
+    // Narration is conversational; board lines stay terse shorthand.
+    const fixture = [
+      {
+        narration:
+          "We'll warm up with one quick prediction, then keep teaching. " +
+          "I'm talking through the plan while the board only shows a tiny prompt — " +
+          "the way a real teacher talks more than they write.",
+        say: "Warm-up, then a quick check-in",
+        lines: ["_Quick warm-up_"],
+        check_in: {
+          prompt: "Predict the first move — what should we do first?",
+          choices: ["Name what we know", "Jump to the final answer"],
+          answer: "Name what we know",
+          hint: "Start from what's given, then reason forward.",
+        },
+      },
+      {
+        narration:
+          "Fresh page for the worked board. We'll walk the mechanism carefully — " +
+          "setup, reason, check — while the ink stays short and scannable.",
+        say: "Worked board on a fresh page",
+        lines: ["_Worked board_", "Setup -> Reason -> Check"],
+        new_page: true,
+        color: "blue",
+      },
+      {
+        narration:
+          "One more check before we wrap — try restating the key idea in your own words. " +
+          "If you'd rather keep listening, that's fine too; either path continues the lecture.",
+        say: "Check yourself, then wrap",
+        lines: [{ text: "==Key idea==", color: "red" }],
+        check_in: {
+          prompt: "Want to try restating the key idea, or keep going?",
+          choices: ["I'll try restating", "Keep teaching"],
+          answer: "I'll try restating",
+          hint: "Either way is fine — the board will keep moving.",
+        },
+      },
+    ];
+    state.steps = fixture;
+    state.speed = "2x";
+    setSegActive("speed", "2x");
+    applyRate();
+    if (state.narrator) state.narrator.setRateKey("2x");
+    if (state.engine) state.engine.setRate(4.2);
+    rebuildScript({ autoplay: true });
+    setStatus("Check-in fixture loaded — answer or tap Skip");
+  }
+
   document.addEventListener("DOMContentLoaded", async () => {
     initNavAuth();
     renderStarters();
+    initNarrator();
     initEngine();
     wireControls();
+    // Sync voice checkbox with default-on lecture voice
+    const voiceEl = $("ltVoice");
+    if (voiceEl) {
+      state.voice = !!voiceEl.checked;
+      if (state.narrator) state.narrator.setEnabled(state.voice);
+    }
     setSegActive("paper", state.paper);
     setSegActive("style", state.style);
     setSegActive("speed", state.speed);
@@ -485,6 +743,11 @@
     }
     // Auto-ask if question provided via URL
     const params = new URLSearchParams(window.location.search);
+    const fixture = params.get("fixture");
+    if (fixture === "checkin") {
+      loadCheckInFixture();
+      return;
+    }
     const autoQ = params.get("q") || params.get("question");
     if (autoQ && getToken()) {
       askQuestion(autoQ, { freshPage: true });

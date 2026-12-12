@@ -1,0 +1,171 @@
+/**
+ * Node smoke tests for LucidTutorNarration (mute, cancel, unlock, rate).
+ * Run: node tests/test_tutor_narration_js.mjs
+ */
+import fs from "fs";
+import path from "path";
+import vm from "vm";
+import { fileURLToPath } from "url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const src = fs.readFileSync(
+  path.join(__dirname, "..", "static", "js", "tutor-narration.js"),
+  "utf8"
+);
+
+class FakeUtterance {
+  constructor(text) {
+    this.text = text;
+    this.rate = 1;
+    this.pitch = 1;
+    this.volume = 1;
+    this.lang = "en-US";
+    this.voice = null;
+    this.onend = null;
+    this.onerror = null;
+  }
+}
+
+const spoken = [];
+const cancelled = { n: 0 };
+
+const speechSynthesis = {
+  speaking: false,
+  paused: false,
+  getVoices() {
+    return [{ lang: "en-US", name: "Google US English" }];
+  },
+  speak(u) {
+    this.speaking = true;
+    spoken.push(u.text);
+    queueMicrotask(() => {
+      this.speaking = false;
+      if (u.onend) u.onend();
+    });
+  },
+  cancel() {
+    cancelled.n += 1;
+    this.speaking = false;
+    this.paused = false;
+  },
+  pause() {
+    this.paused = true;
+  },
+  resume() {
+    this.paused = false;
+  },
+};
+
+class FakeAudioContext {
+  constructor() {
+    this.state = "running";
+    this.currentTime = 0;
+  }
+  resume() {
+    this.state = "running";
+    return Promise.resolve();
+  }
+  createOscillator() {
+    return {
+      connect() {},
+      start() {},
+      stop() {},
+    };
+  }
+  createGain() {
+    return { gain: { value: 1 }, connect() {} };
+  }
+  get destination() {
+    return {};
+  }
+}
+
+class FakeAudio {
+  constructor() {
+    this.src = "";
+    this.volume = 1;
+    this.playbackRate = 1;
+    this.paused = true;
+    this.onended = null;
+    this.onerror = null;
+  }
+  play() {
+    this.paused = false;
+    return Promise.resolve();
+  }
+  pause() {
+    this.paused = true;
+  }
+}
+
+const sandbox = {
+  window: {},
+  globalThis: {},
+  console,
+  fetch: async () => ({
+    ok: true,
+    json: async () => ({ available: false, provider: "none" }),
+  }),
+  SpeechSynthesisUtterance: FakeUtterance,
+  AudioContext: FakeAudioContext,
+  webkitAudioContext: FakeAudioContext,
+  Audio: FakeAudio,
+  URL: {
+    createObjectURL: () => "blob:fake",
+    revokeObjectURL() {},
+  },
+};
+sandbox.window = sandbox;
+sandbox.globalThis = sandbox;
+sandbox.window.speechSynthesis = speechSynthesis;
+sandbox.speechSynthesis = speechSynthesis;
+
+vm.runInNewContext(src, sandbox);
+
+const api = sandbox.LucidTutorNarration;
+if (!api || typeof api.create !== "function") {
+  console.error("LucidTutorNarration missing");
+  process.exit(1);
+}
+
+const narrator = api.create({ enabled: true, rateKey: "1x" });
+narrator.unlock();
+const st1 = narrator.getState();
+if (!st1.unlocked) {
+  console.error("unlock failed", st1);
+  process.exit(1);
+}
+
+await narrator.speak("Hello lecture beat one", { key: "a" });
+if (!spoken.length) {
+  console.error("browser speak did not run");
+  process.exit(1);
+}
+
+narrator.setEnabled(false);
+const beforeCancel = cancelled.n;
+narrator.cancel();
+if (cancelled.n <= beforeCancel) {
+  console.error("cancel did not hit speechSynthesis.cancel");
+  process.exit(1);
+}
+
+narrator.setEnabled(true);
+narrator.setRateKey("2x");
+if (narrator.getState().rateKey !== "2x") {
+  console.error("rate key not set");
+  process.exit(1);
+}
+
+narrator.pause();
+if (!narrator.getState().paused) {
+  console.error("pause flag missing");
+  process.exit(1);
+}
+narrator.resume();
+if (narrator.getState().paused) {
+  console.error("resume failed");
+  process.exit(1);
+}
+
+console.log("OK tutor-narration.js smoke tests");

@@ -13,10 +13,10 @@
     <link rel="stylesheet" href="/static/styles.css">
     <style>
         :root {
-            --lt-ink: #18181d;
+            --lt-ink: #1E1B18;
             --lt-muted: #5c5c66;
             --lt-line: #e4e4e7;
-            --lt-paper: #fbf4e1;
+            --lt-paper: #FCFBF7;
             --lt-accent: #1d3f9f;
             --lt-bg: #f7f6f3;
             --lt-panel: #ffffff;
@@ -258,16 +258,149 @@
             position: relative;
             width: 100%;
             overflow: auto;
-            background: #efe8d6;
+            background: #FCFBF7;
+            color-scheme: light;
             max-height: min(58vh, 640px);
             /* Leave room for the floating left Promethean dock so ink never sits under it */
             padding-left: 54px;
             box-sizing: border-box;
         }
+        body.dark-mode .lt-canvas-wrap,
+        body.dark-mode #ltCanvas {
+            background: #FCFBF7 !important;
+            color-scheme: light;
+        }
         #ltCanvas {
             display: block;
             width: 100%;
             height: auto;
+            background: #FCFBF7;
+            color-scheme: light;
+        }
+        .lt-page-nav {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            align-items: center;
+            margin: 0.55rem 0 0.35rem;
+        }
+        .lt-page-nav[hidden] { display: none !important; }
+        .lt-page-btn {
+            border: 1px solid var(--lt-line);
+            background: rgba(252, 251, 247, 0.95);
+            color: var(--lt-ink);
+            border-radius: 999px;
+            padding: 0.35rem 0.75rem;
+            font-size: 0.82rem;
+            font-weight: 700;
+            cursor: pointer;
+            color-scheme: light;
+        }
+        .lt-page-btn.is-active {
+            border-color: #1E1B18;
+            background: #1E1B18;
+            color: #FCFBF7;
+        }
+        body.dark-mode .lt-page-btn {
+            background: #FCFBF7;
+            color: #1E1B18;
+            border-color: rgba(30, 27, 24, 0.25);
+        }
+        body.dark-mode .lt-page-btn.is-active {
+            background: #1E1B18;
+            color: #FCFBF7;
+        }
+        .lt-checkin {
+            margin-top: 0.65rem;
+            padding: 0.85rem 0.95rem;
+            border: 1px solid rgba(30, 27, 24, 0.14);
+            border-radius: 14px;
+            background:
+                linear-gradient(180deg, rgba(252,251,247,0.98), rgba(245,242,234,0.96));
+            color: #1E1B18;
+            color-scheme: light;
+            box-shadow: 0 8px 22px rgba(30, 27, 24, 0.08);
+        }
+        body.dark-mode .lt-checkin {
+            background: #FCFBF7;
+            color: #1E1B18;
+            border-color: rgba(30, 27, 24, 0.18);
+        }
+        .lt-checkin[hidden] { display: none !important; }
+        .lt-checkin-label {
+            font-size: 0.72rem;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: #6b6560;
+            margin-bottom: 0.25rem;
+        }
+        .lt-checkin-prompt {
+            font-size: 1rem;
+            line-height: 1.4;
+            font-weight: 700;
+            margin: 0 0 0.65rem;
+        }
+        .lt-checkin-choices {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            margin-bottom: 0.55rem;
+        }
+        .lt-checkin-choice {
+            border: 1px solid rgba(30, 27, 24, 0.18);
+            background: #fff;
+            color: #1E1B18;
+            border-radius: 10px;
+            padding: 0.45rem 0.7rem;
+            font-size: 0.9rem;
+            cursor: pointer;
+            text-align: left;
+            min-height: 40px;
+        }
+        .lt-checkin-choice:hover { border-color: #1d3f9f; }
+        .lt-checkin-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+            align-items: center;
+        }
+        .lt-checkin-skip {
+            border: 0;
+            background: #1E1B18;
+            color: #FCFBF7;
+            border-radius: 999px;
+            padding: 0.55rem 0.95rem;
+            font-size: 0.9rem;
+            font-weight: 700;
+            cursor: pointer;
+            min-height: 42px;
+        }
+        .lt-checkin-skip:hover { filter: brightness(1.08); }
+        .lt-checkin-feedback {
+            margin-top: 0.45rem;
+            font-size: 0.9rem;
+            color: #3f4654;
+            min-height: 1.2em;
+        }
+        @media (max-width: 420px) {
+            .lt-checkin-choice,
+            .lt-checkin-skip {
+                width: 100%;
+            }
+            .lt-page-nav {
+                gap: 0.35rem;
+            }
+            .lt-page-btn {
+                font-size: 0.78rem;
+                padding: 0.45rem 0.7rem;
+                min-height: 40px;
+            }
+            .lt-checkin {
+                position: sticky;
+                bottom: 0;
+                z-index: 6;
+            }
         }
         /* Floating left Promethean-style vertical pill dock */
         .lt-promethean-dock {
@@ -546,7 +679,7 @@
                     <div class="lt-ask-actions">
                         <button type="submit">Ask tutor</button>
                         <label class="lt-check"><input type="checkbox" id="ltFreshPage"> Fresh page</label>
-                        <label class="lt-check"><input type="checkbox" id="ltVoice"> Voice aloud</label>
+                        <label class="lt-check"><input type="checkbox" id="ltVoice" checked> Voice on</label>
                     </div>
                 </form>
             </aside>
@@ -562,9 +695,9 @@
                     <div class="lt-toolbar-group">
                         <div class="lt-label">Speed</div>
                         <div class="lt-seg">
-                            <button type="button" data-group="speed" data-value="slow">Slow</button>
-                            <button type="button" data-group="speed" data-value="natural" class="active">Natural</button>
-                            <button type="button" data-group="speed" data-value="fast">Fast</button>
+                            <button type="button" data-group="speed" data-value="1x" class="active">1x</button>
+                            <button type="button" data-group="speed" data-value="1.5x">1.5x</button>
+                            <button type="button" data-group="speed" data-value="2x">2x</button>
                         </div>
                     </div>
                     <div class="lt-toolbar-group">
@@ -593,7 +726,7 @@
                             <button type="button" class="lt-dock-tool" id="ltDockStyle" title="Toggle handwriting Neat/Fast" aria-label="Toggle handwriting style">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 18c3-1 5-7 7-10 1.2-1.8 2.6-3 4-3 1.2 0 2 .9 1.6 2.2C16.8 10 13 15 11 18"/><path d="M8.5 14.5c1.2.4 2.6.6 4 .4"/></svg>
                             </button>
-                            <button type="button" class="lt-dock-tool" id="ltDockVoice" title="Toggle voice aloud" aria-label="Toggle voice aloud">
+                            <button type="button" class="lt-dock-tool is-active" id="ltDockVoice" title="Voice on/off (mute lecture)" aria-label="Toggle lecture voice" aria-pressed="true">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 4v10"/><path d="M8.5 8.5a3.5 3.5 0 0 0 7 0"/><path d="M6 12.5a6 6 0 0 0 12 0"/><path d="M12 18.5V20"/></svg>
                             </button>
                             <button type="button" class="lt-dock-tool" id="ltDockReplay" title="Replay" aria-label="Replay handwriting">
@@ -619,11 +752,28 @@
                     </div>
                 </div>
 
+                <div class="lt-page-nav" id="ltPageNav" hidden role="group" aria-label="Board pages">
+                    <button type="button" class="lt-page-btn is-active" data-page="0" aria-pressed="true">Page 1 · Notes</button>
+                    <button type="button" class="lt-page-btn" data-page="1" aria-pressed="false">Page 2 · Sketch</button>
+                    <span style="font-size:0.78rem;color:var(--lt-muted)">Tap Page 1 to review notes anytime.</span>
+                </div>
+
                 <div class="lt-caption">
                     <div class="lt-caption-label">Tutor says</div>
                     <div id="ltCaption">Ask a question to begin.</div>
                     <div id="ltStepMeta"></div>
                 </div>
+
+                <div class="lt-checkin" id="ltCheckIn" hidden aria-hidden="true" role="region" aria-label="Quick check-in">
+                    <div class="lt-checkin-label">Quick check-in</div>
+                    <div class="lt-checkin-prompt" id="ltCheckInPrompt"></div>
+                    <div class="lt-checkin-choices" id="ltCheckInChoices"></div>
+                    <div class="lt-checkin-actions">
+                        <button type="button" class="lt-checkin-skip" id="ltCheckInSkip">Skip — just keep teaching</button>
+                    </div>
+                    <div class="lt-checkin-feedback" id="ltCheckInFeedback" aria-live="polite"></div>
+                </div>
+
                 <input type="range" id="ltScrub" min="0" max="1000" value="0" aria-label="Scrub handwriting playback">
                 <div id="ltStatus"></div>
             </section>
@@ -633,6 +783,7 @@
     <script src="/static/dark-mode.js"></script>
     <script src="/static/auth.js"></script>
     <script src="/static/js/handwriting-engine.js"></script>
+    <script src="/static/js/tutor-narration.js"></script>
     <script src="/static/js/live-tutor.js"></script>
     <script>
       // Hamburger (shared pattern)
