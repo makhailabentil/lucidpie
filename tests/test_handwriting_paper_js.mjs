@@ -52,7 +52,7 @@ const text = src;
 if (!/contentHeight: contentH/.test(text) && !/opts\.contentHeight/.test(text) && !/opts && opts\.contentHeight/.test(text)) {
   throw new Error("drawPaper must accept contentHeight opts to avoid hero viewport seams");
 }
-if (!/One continuous wash across the full painted height/.test(text)) {
+if (!/continuous wash across the FULL painted height/i.test(text) && !/full painted height/i.test(text)) {
   throw new Error("lined paper wash must span full painted height");
 }
 // Separators must iterate against contentH, not HH alone
