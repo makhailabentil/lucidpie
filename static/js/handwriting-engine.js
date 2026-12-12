@@ -1043,17 +1043,22 @@ const LESSONS = {
 /* ------------------------------------------------------------------ */
 /* Rendering                                                           */
 /* ------------------------------------------------------------------ */
-const drawPaper = (ctx, paper, pitch, pageH) => {
+const drawPaper = (ctx, paper, pitch, pageH, opts) => {
   const HH = pageH || H;
+  // contentHeight = written lesson height. Separators only belong between real pages —
+  // never when the hero viewport is simply taller than one PAGE_H of cream paper.
+  const contentH = Math.max(H, (opts && opts.contentHeight) || HH);
   // Always force cream paper inside the board (iPhone dark-mode safe).
   ctx.fillStyle = PAPER;
   ctx.fillRect(0, 0, W, HH);
   if (paper === "lined") {
-    const g = ctx.createLinearGradient(0, 0, 0, Math.min(H, HH));
-    g.addColorStop(0, "rgba(255,255,255,0.28)");
-    g.addColorStop(1, "rgba(190,160,110,0.08)");
+    // Subtle continuous wash across the FULL painted height (never clipped to PAGE_H,
+    // which used to leave a hard mid-board shade seam on tall hero stages).
+    const g = ctx.createLinearGradient(0, 0, 0, HH);
+    g.addColorStop(0, "rgba(255,255,255,0.12)");
+    g.addColorStop(1, "rgba(190,160,110,0.05)");
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, Math.min(H, HH));
+    ctx.fillRect(0, 0, W, HH);
     ctx.strokeStyle = "rgba(110,130,160,0.18)";
     ctx.lineWidth = 1.2;
     for (let y = 100; y < HH - 6; y += pitch) {
@@ -1105,8 +1110,9 @@ const drawPaper = (ctx, paper, pitch, pageH) => {
     ctx.lineWidth = 3;
     ctx.strokeRect(8, 8, W - 16, HH - 16);
   }
-  // Soft page separators for multi-page boards
-  for (let p = PAGE_H; p < HH - 2; p += PAGE_H) {
+  // Soft page separators only between actual multi-page content (new_page),
+  // never for hero viewport padding below a single page.
+  for (let p = PAGE_H; p < contentH - 2; p += PAGE_H) {
     ctx.fillStyle = "rgba(120,100,70,0.45)";
     ctx.fillRect(0, p - 1, W, 2);
     ctx.fillStyle = "rgba(90,70,40,0.08)";
@@ -1363,8 +1369,9 @@ const renderFrame = (E) => {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.setTransform(k, 0, 0, k, 0, 0);
-  const paperH = Math.max(E.contentHeight || H, E.viewHeight || 0, H);
-  drawPaper(ctx, E.paper, sc.pitch, paperH);
+  const contentH = Math.max(H, E.contentHeight || H);
+  const paperH = Math.max(contentH, E.viewHeight || 0, H);
+  drawPaper(ctx, E.paper, sc.pitch, paperH, { contentHeight: contentH });
   // Balanced Field watercolor under ink (native path fills + diagonal swipe clips; iOS-safe).
   const washTip = drawWashes(ctx, sc.washes || [], t);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
