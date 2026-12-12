@@ -1966,9 +1966,11 @@ function createEngine(canvas, wrap) {
     const cssW = Math.max(240, wrap.clientWidth);
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     const contentH = Math.max(H, E.contentHeight || H);
+    const heroFill = wrap.getAttribute("data-hero") === "1" && wrap.clientHeight > 40;
+    const cssH = heroFill ? wrap.clientHeight : (cssW * contentH) / W;
     canvas.width = Math.round(cssW * dpr);
     canvas.height = Math.round(((cssW * contentH) / W) * dpr);
-    canvas.style.height = ((cssW * contentH) / W) + "px";
+    canvas.style.height = cssH + "px";
     // Force light color-scheme so iPhone dark mode never inverts cream paper / ink.
     canvas.style.background = PAPER;
     canvas.style.colorScheme = "light";

@@ -5,18 +5,18 @@
 (function () {
   "use strict";
 
-  const STARTERS = [
-    "Walk me through an RLC bandpass filter with the transfer function",
-    "Explain nephron filtration with a labeled diagram",
-    "Trace Dijkstra's shortest path step by step",
-    "Tell the story of how One Direction formed (July 2010)",
-    "Sketch a neuron and explain signal flow",
-    "Why is merge sort O(n log n)?",
-  ];
-
   const LS_TUTOR = "lucidpie-tutor-voice";
   const LS_SPEED = "lucidpie-tutor-speed";
   const LS_VOICE = "lucidpie-tutor-voice-on";
+  const LS_BP = "lucidpie-brownie-points";
+  const LS_TUTOR_FLOAT = "lucidpie-tutor-float";
+  const BP_GOAL = 250;
+
+  const BP_DEFAULT_LOG = [
+    { label: "Daily streak", amount: 15, ts: Date.now() - 86400000 * 3 },
+    { label: "Quick check nailed", amount: 25, ts: Date.now() - 86400000 * 2 },
+    { label: "Lesson finished", amount: 20, ts: Date.now() - 3600000 },
+  ];
 
   function loadTutorPref() {
     try {
@@ -44,6 +44,48 @@
     return true;
   }
 
+  function shortName(tutor) {
+    return tutor === "ginger" ? "Ginger" : "Graham";
+  }
+
+  function kindOf(name, kind) {
+    if (kind && typeof kind === "string") return kind.toLowerCase();
+    const n = String(name || "").toLowerCase();
+    if (/\.(pdf)$/.test(n)) return "pdf";
+    if (/\.(pptx?|key)$/.test(n)) return "doc";
+    if (/\.(docx?|rtf)$/.test(n)) return "doc";
+    if (/\.(png|jpe?g|gif|webp|bmp|tiff?)$/.test(n)) return "img";
+    if (/\.(txt|md|markdown)$/.test(n)) return "note";
+    if (/link|\.url/.test(n)) return "link";
+    if (/drive|gdoc/.test(n)) return "drive";
+    return "doc";
+  }
+
+  function formatMaterialsPayload(materials) {
+    return (materials || [])
+      .map((m) => {
+        const name = (m.name || m.file || m.id || "").trim();
+        const text = (m.text || m.text_excerpt || m.content || "").trim();
+        if (!name && !text) return null;
+        const out = { name: name || "material", text };
+        if (m.kind) out.kind = m.kind;
+        return out;
+      })
+      .filter(Boolean);
+  }
+
+  function bpStorageKey() {
+    const uid = getUserId();
+    return uid ? `${LS_BP}:${uid}` : LS_BP;
+  }
+
+  function bpApplyAward(score, log, amount, label) {
+    const next = (score | 0) + (amount | 0);
+    const entry = { label: label || "Brownie Points", amount: amount | 0, ts: Date.now() };
+    const nextLog = [entry].concat(Array.isArray(log) ? log : []).slice(0, 24);
+    return { score: next, log: nextLog };
+  }
+
   const state = {
     engine: null,
     narrator: null,
@@ -61,6 +103,8 @@
     voice: loadVoicePref(),
     tutor: loadTutorPref(),
     context: "",
+    materials: [],
+    webSearch: false,
     sessionId: null,
     lastCaption: "",
     lastNarrationKey: "",
@@ -68,16 +112,36 @@
     captionTimeline: null,
     captionWordIdx: -1,
     fullscreen: false,
-    fsMode: null, // 'native' | 'css' | null
+    fsMode: null,
     fsChatOpen: false,
     chatHome: null,
     unreadChat: false,
+    chatMin: false,
+    tutorFloating: false,
+    tutorFloatBeforeFs: null,
+    freshPageOn: false,
+    quickCheckShown: false,
+    lessonBpAwardedForTurn: false,
+    brownie: { score: 140, log: BP_DEFAULT_LOG.slice(), streak: 4 },
+    deskMq: null,
   };
 
   const $ = (id) => document.getElementById(id);
 
   function getToken() {
     return localStorage.getItem("token") || "";
+  }
+
+  function getUserId() {
+    try {
+      const raw = localStorage.getItem("user");
+      if (!raw) return null;
+      const u = JSON.parse(raw);
+      const id = u && (u.id || u.user_id || u.sub);
+      return id != null ? String(id) : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   function requireAuth() {
@@ -87,6 +151,18 @@
       return false;
     }
     return true;
+  }
+
+  function isDesktop() {
+    try {
+      return window.matchMedia("(min-width: 960px)").matches;
+    } catch (_) {
+      return window.innerWidth >= 960;
+    }
+  }
+
+  function syncDeskLock() {
+    document.body.classList.toggle("lt-desk-lock", isDesktop());
   }
 
   function setStatus(msg) {
@@ -129,9 +205,10 @@
     opts = opts || {};
     const el = $("ltCaption");
     const elMob = $("ltCaptionMobile");
+    const fallback = `Ask ${shortName(state.tutor)} a question to begin.`;
     const html = opts.html != null ? opts.html : escapeHtml(text || "");
-    if (el) el.innerHTML = html || "Ask a question to begin.";
-    if (elMob) elMob.innerHTML = html || "Ask a question to begin.";
+    if (el) el.innerHTML = html || fallback;
+    if (elMob) elMob.innerHTML = html || fallback;
     const meta = $("ltStepMeta");
     const st = state.engine ? state.engine.getState() : null;
     if (meta && st) {
@@ -140,6 +217,17 @@
         : "0/0";
     }
     state.lastCaption = text || "";
+  }
+
+  function updateComposerPlaceholders() {
+    const name = shortName(state.tutor);
+    const q = $("ltQuestion");
+    if (q) q.placeholder = `Ask ${name} about your notes...`;
+    const empty = $("ltChatEmpty");
+    if (empty) {
+      const p = empty.querySelector("p");
+      if (p) p.textContent = `Tap + to attach slides, a homework photo, or your syllabus, then ask ${name}.`;
+    }
   }
 
   function highlightCaptionWord(word, wi, tl) {
@@ -152,7 +240,6 @@
 
   function stepNarrationText(stepOrInfo) {
     if (!stepOrInfo) return "";
-    // Prefer dedicated narration (spoken lecture). Never fall back to joining board lines.
     return (
       stepOrInfo.narration ||
       (stepOrInfo.step && stepOrInfo.step.narration) ||
@@ -212,7 +299,7 @@
   }
 
   function syncMarkerTray() {
-    const writing = state.writingMarker; // null => main ink
+    const writing = state.writingMarker;
     const tray = $("ltMarkerTray");
     if (!tray) return;
     tray.querySelectorAll(".lt-ink-dot").forEach((btn) => {
@@ -220,10 +307,7 @@
       const inkId = btn.getAttribute("data-ink");
       const isMain = !!inkId;
       const selected = isMain && inkId === state.ink;
-      // Stroke-synced nib: highlight the exact marker color currently drawing
-      const isWriting = writing
-        ? marker === writing
-        : selected;
+      const isWriting = writing ? marker === writing : selected;
       btn.classList.toggle("is-selected", selected);
       btn.classList.toggle("is-writing", isWriting);
       btn.setAttribute("aria-pressed", selected || isWriting ? "true" : "false");
@@ -266,6 +350,7 @@
     if (state.mascotMobile) state.mascotMobile.setTutor(next);
     if (state.narrator) state.narrator.setTutor(next);
     setSegActive("tutor", next);
+    updateComposerPlaceholders();
   }
 
   function setVoiceEnabled(on) {
@@ -290,6 +375,126 @@
     setSegActive("speed", value);
     applyRate();
     if (state.narrator) state.narrator.setRateKey(value);
+  }
+
+  function mergeContextStrings(a, b) {
+    const p = (a || "").trim();
+    const q = (b || "").trim();
+    if (p && q) return p + "\n\n" + q;
+    return p || q;
+  }
+
+  function syncContextBadge() {
+    const badge = $("ltContextBadge");
+    if (!badge) return;
+    const has = !!(state.context && state.context.trim()) || state.materials.length > 0;
+    badge.hidden = !has;
+    if (has && badge.textContent === "Study material loaded") {
+      badge.textContent = state.materials.length
+        ? `${state.materials.length} material${state.materials.length === 1 ? "" : "s"} attached`
+        : "Study material loaded";
+    }
+  }
+
+  function renderAttachChips() {
+    const row = $("ltAttachRow");
+    if (!row) return;
+    row.innerHTML = "";
+    if (!state.materials.length) {
+      row.hidden = true;
+      return;
+    }
+    row.hidden = false;
+    state.materials.forEach((m, idx) => {
+      const chip = document.createElement("div");
+      chip.className = "lt-attach-chip";
+      const badge = m.badge || kindOf(m.name, m.kind);
+      chip.innerHTML =
+        '<span class="lt-kind-tile" aria-hidden="true">' +
+        escapeHtml(String(badge).slice(0, 3).toUpperCase()) +
+        '</span><span class="meta"><span class="name">' +
+        escapeHtml(m.name || "Material") +
+        '</span><span class="badge">' +
+        escapeHtml(String(badge)) +
+        '</span></span><button type="button" class="rm" aria-label="Remove">×</button>';
+      const rm = chip.querySelector(".rm");
+      if (rm) rm.addEventListener("click", (e) => {
+        e.stopPropagation();
+        removeMaterial(idx);
+      });
+      row.appendChild(chip);
+    });
+    syncSendEnabled();
+    syncContextBadge();
+  }
+
+  function removeMaterial(index) {
+    state.materials.splice(index, 1);
+    renderAttachChips();
+  }
+
+  function addMaterialEntry(entry) {
+    if (!entry || !entry.name) return;
+    const id = entry.id || "local-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
+    state.materials.push(
+      Object.assign(
+        {
+          id,
+          kind: kindOf(entry.name, entry.kind),
+          text: entry.text || entry.text_excerpt || "",
+        },
+        entry
+      )
+    );
+    if (entry.contextAppend) {
+      state.context = mergeContextStrings(state.context, entry.contextAppend);
+    }
+    renderAttachChips();
+    const badge = $("ltContextBadge");
+    if (badge) {
+      badge.hidden = false;
+      badge.textContent = state.materials.length
+        ? `${state.materials.length} material${state.materials.length === 1 ? "" : "s"} attached`
+        : "Study material loaded";
+    }
+  }
+
+  async function uploadMaterialFiles(fileList) {
+    if (!requireAuth()) return;
+    const files = Array.from(fileList || []).filter((f) => f && f.name);
+    if (!files.length) return;
+    setStatus("Uploading class materials…");
+    const form = new FormData();
+    files.forEach((f) => form.append("files", f, f.name));
+    try {
+      const res = await fetch("/api/live-tutor/materials", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${getToken()}` },
+        body: form,
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `Upload failed (${res.status})`);
+      }
+      const data = await res.json();
+      (data.materials || []).forEach((m) => {
+        addMaterialEntry({
+          id: m.id,
+          name: m.name,
+          kind: m.kind,
+          badge: m.badge,
+          text: m.text_excerpt || "",
+          text_excerpt: m.text_excerpt,
+        });
+      });
+      if (data.context) {
+        state.context = mergeContextStrings(state.context, data.context);
+      }
+      setStatus("Materials ready — ask your tutor anything");
+    } catch (e) {
+      console.error(e);
+      setStatus(e.message || "Could not upload materials");
+    }
   }
 
   async function loadContextFromQuery() {
@@ -331,15 +536,278 @@
       }
     }
     if (q) {
-      $("ltQuestion").value = q;
+      const ta = $("ltQuestion");
+      if (ta) {
+        ta.value = q;
+        autoResizeQuestion();
+        syncSendEnabled();
+      }
     }
+    syncContextBadge();
+  }
+
+  function hideChatEmpty() {
+    const empty = $("ltChatEmpty");
+    if (empty) empty.hidden = true;
+  }
+
+  function citationLabel(cite) {
+    const file = cite.file || cite.name || "Material";
+    const at = cite.at ? " · " + cite.at : "";
+    return file + at;
+  }
+
+  function collectCitationsFromSteps(steps) {
+    const out = [];
+    const seen = new Set();
+    (steps || []).forEach((s, i) => {
+      const cites = s.citations || s.sources || [];
+      cites.forEach((c) => {
+        const label = citationLabel(c);
+        const key = label + "|" + (c.step != null ? c.step : i);
+        if (seen.has(key)) return;
+        seen.add(key);
+        out.push({ cite: c, stepIndex: typeof c.step === "number" ? c.step : i, label });
+      });
+    });
+    return out;
+  }
+
+  function flashBoardStage() {
+    const stage = $("ltBoardStage");
+    if (!stage) return;
+    stage.classList.add("is-flash");
+    setTimeout(() => stage.classList.remove("is-flash"), 700);
+  }
+
+  function jumpToLessonStep(stepIndex) {
+    if (!state.engine || stepIndex == null) return;
+    const st = state.engine.getState();
+    const scriptStep = st.steps[stepIndex];
+    if (!scriptStep || !st.total) return;
+    stopVoice();
+    hideCheckIn();
+    const start = typeof scriptStep.start === "number" ? scriptStep.start : 0;
+    state.engine.scrub(start / st.total);
+    flashBoardStage();
+    setCaption(scriptStep.cap || state.steps[stepIndex]?.say || "");
+  }
+
+  function tutorAvatarHtml() {
+    const name = shortName(state.tutor);
+    return (
+      '<div class="lt-msg-avatar" aria-hidden="true"><img src="/static/favicon.png" alt=""></div>' +
+      '<span class="lt-hid">' +
+      escapeHtml(name) +
+      "</span>"
+    );
+  }
+
+  function appendChatMessage(html) {
+    const list = $("ltChat");
+    if (!list) return null;
+    hideChatEmpty();
+    const row = document.createElement("div");
+    row.innerHTML = html;
+    const node = row.firstElementChild || row;
+    list.appendChild(node);
+    list.scrollTop = list.scrollHeight;
+    return node;
+  }
+
+  function appendChatUser(text) {
+    appendChatMessage('<div class="lt-msg-user"><div class="bubble">' + escapeHtml(text) + "</div></div>");
+  }
+
+  function appendChatTutorTurn(text, stepsInTurn) {
+    const cites = collectCitationsFromSteps(stepsInTurn);
+    let inner = escapeHtml(text || "(See the board.)");
+    if (cites.length) {
+      inner += '<div class="lt-cite-row">';
+      cites.forEach((item) => {
+        inner +=
+          '<button type="button" class="lt-cite" data-step="' +
+          item.stepIndex +
+          '"><span>' +
+          escapeHtml(item.label) +
+          "</span></button>";
+      });
+      inner += "</div>";
+    }
+    const row = appendChatMessage(
+      '<div class="lt-msg-tutor">' + tutorAvatarHtml() + '<div class="body">' + inner + "</div></div>"
+    );
+    if (state.fullscreen && !state.fsChatOpen) setChatBadge(true);
+    if (row) {
+      row.querySelectorAll(".lt-cite").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const idx = parseInt(btn.getAttribute("data-step"), 10);
+          if (!Number.isNaN(idx)) jumpToLessonStep(idx);
+        });
+      });
+    }
+    return row;
+  }
+
+  function shouldOfferQuickCheck(question) {
+    const q = (question || "").toLowerCase();
+    if (/merge\s*sort/.test(q)) return true;
+    if (state.materials.length) return true;
+    if (/merge\s*sort/.test((state.context || "").toLowerCase())) return true;
+    return false;
+  }
+
+  function appendQuickCheckCard() {
+    if (state.quickCheckShown) return;
+    state.quickCheckShown = true;
+    const prompt = "How many levels are in the merge sort recursion tree?";
+    const choices = ["log₂(n)", "n²", "n/2"];
+    const correct = "log₂(n)";
+    let qc =
+      '<div class="lt-qc" role="group" aria-label="Quick Check">' +
+      '<div class="lt-qc-head">Quick Check <span class="pts">+25 pts</span></div>' +
+      '<div class="lt-qc-q">' +
+      escapeHtml(prompt) +
+      '</div><div class="lt-qc-opts">';
+    choices.forEach((c) => {
+      qc +=
+        '<button type="button" class="lt-qc-opt" data-choice="' +
+        escapeHtml(c) +
+        '">' +
+        escapeHtml(c) +
+        "</button>";
+    });
+    qc += '</div><div class="lt-qc-hint" hidden aria-live="polite"></div><div class="lt-qc-ok" hidden></div></div>';
+    const row = appendChatMessage(
+      '<div class="lt-msg-tutor">' + tutorAvatarHtml() + '<div class="body">' + qc + "</div></div>"
+    );
+    if (!row) return;
+    const hint = row.querySelector(".lt-qc-hint");
+    const okLine = row.querySelector(".lt-qc-ok");
+    row.querySelectorAll(".lt-qc-opt").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const choice = btn.getAttribute("data-choice");
+        const ok = choice === correct;
+        row.querySelectorAll(".lt-qc-opt").forEach((b) => {
+          b.disabled = true;
+          b.classList.toggle("is-ok", b.getAttribute("data-choice") === correct);
+          b.classList.toggle("is-bad", !ok && b === btn);
+        });
+        if (ok) {
+          const msg = "You ate that! +25 Brownie Points — not a crumb left.";
+          if (okLine) {
+            okLine.hidden = false;
+            okLine.textContent = msg;
+          }
+          bpAward(25, "Quick check nailed", { celebrate: msg });
+        } else if (hint) {
+          hint.hidden = false;
+          hint.textContent = "It's log₂(n) — each split adds a level until single elements.";
+        }
+      });
+    });
+  }
+
+  function persistBrownie() {
+    try {
+      localStorage.setItem(
+        bpStorageKey(),
+        JSON.stringify({ score: state.brownie.score, log: state.brownie.log, streak: state.brownie.streak })
+      );
+    } catch (_) { /* ignore */ }
+  }
+
+  function loadBrownie() {
+    try {
+      const raw = localStorage.getItem(bpStorageKey());
+      if (raw) {
+        const data = JSON.parse(raw);
+        if (typeof data.score === "number") state.brownie.score = data.score;
+        if (Array.isArray(data.log) && data.log.length) state.brownie.log = data.log;
+        if (typeof data.streak === "number") state.brownie.streak = data.streak;
+        return;
+      }
+    } catch (_) { /* ignore */ }
+    state.brownie.score = 140;
+    state.brownie.log = BP_DEFAULT_LOG.slice();
+    state.brownie.streak = 4;
+    persistBrownie();
+  }
+
+  function renderBrownieUi() {
+    const score = state.brownie.score | 0;
+    const pct = Math.min(100, Math.round((score / BP_GOAL) * 100));
+    const count = $("ltBpCount");
+    const sc = $("ltBpScore");
+    const bar = $("ltBpBar");
+    const fill = $("ltBpBarFill");
+    const goalMeta = $("ltBpGoalMeta");
+    const streak = $("ltBpStreak");
+    const logEl = $("ltBpLog");
+    if (count) count.textContent = score + " Brownie Pts";
+    if (sc) sc.textContent = String(score);
+    if (goalMeta) goalMeta.textContent = score + " / " + BP_GOAL + " Brownie Points";
+    if (bar) {
+      bar.setAttribute("aria-valuenow", String(pct));
+      bar.setAttribute("aria-valuemax", "100");
+    }
+    if (fill) fill.style.width = pct + "%";
+    if (streak) streak.textContent = (state.brownie.streak || 0) + "-day streak";
+    if (logEl) {
+      logEl.innerHTML = "";
+      (state.brownie.log || []).slice(0, 8).forEach((entry) => {
+        const line = document.createElement("div");
+        line.className = "lt-bp-log-row";
+        const sign = entry.amount >= 0 ? "+" : "";
+        line.innerHTML =
+          '<span class="lbl">' +
+          escapeHtml(entry.label || "Points") +
+          '</span><span class="pts">' +
+          sign +
+          (entry.amount | 0) +
+          "</span>";
+        logEl.appendChild(line);
+      });
+    }
+  }
+
+  function bpAward(amount, label, opts) {
+    opts = opts || {};
+    const applied = bpApplyAward(state.brownie.score, state.brownie.log, amount, label);
+    state.brownie.score = applied.score;
+    state.brownie.log = applied.log;
+    persistBrownie();
+    renderBrownieUi();
+    const float = $("ltBpFloat");
+    if (float && opts.celebrate) {
+      float.textContent = opts.celebrate;
+      float.hidden = false;
+      float.setAttribute("aria-hidden", "false");
+      clearTimeout(bpAward._t);
+      bpAward._t = setTimeout(() => {
+        float.hidden = true;
+        float.setAttribute("aria-hidden", "true");
+      }, 3200);
+    }
+    return applied;
+  }
+
+  function maybeAwardLessonFinish() {
+    if (state.lessonBpAwardedForTurn) return;
+    if (!state.steps.length) return;
+    state.lessonBpAwardedForTurn = true;
+    bpAward(20, "Lesson finished");
   }
 
   async function askQuestion(question, opts) {
     opts = opts || {};
     if (!requireAuth()) return;
     question = (question || "").trim();
+    const hasAttach = state.materials.length > 0;
+    if (!question && hasAttach) question = "Walk me through my attached class materials.";
     if (!question || state.streaming) return;
+
+    state.lessonBpAwardedForTurn = false;
 
     if (opts.freshPage) {
       state.steps = [];
@@ -347,8 +815,13 @@
     }
 
     state.history.push({ role: "user", content: question });
-    appendChat("user", question);
-    $("ltQuestion").value = "";
+    appendChatUser(question);
+    const ta = $("ltQuestion");
+    if (ta) {
+      ta.value = "";
+      autoResizeQuestion();
+    }
+    syncSendEnabled();
     state.streaming = true;
     state.engine && state.engine.setAwaitingMore(true);
     setStatus("Streaming tutor steps…");
@@ -357,6 +830,7 @@
     const received = [];
     const controller = new AbortController();
     state.abort = controller;
+    const offerQc = shouldOfferQuickCheck(question);
 
     try {
       const res = await fetch("/api/live-tutor/stream", {
@@ -367,10 +841,12 @@
           Accept: "text/event-stream",
         },
         body: JSON.stringify({
-          question: question,
+          question,
           conversation_history: state.history.slice(0, -1),
           context: state.context || null,
+          materials: formatMaterialsPayload(state.materials),
           session_id: state.sessionId || null,
+          web_search: state.webSearch || undefined,
         }),
         signal: controller.signal,
       });
@@ -414,9 +890,8 @@
             state.steps.push(payload.step);
             rebuildScript({ preserveTime: received.length > 1, autoplay: true });
             if (received.length === 1) {
-              setCaption(payload.step.say || "");
+              setCaption(payload.step.say || stepNarrationText(payload.step) || "");
             }
-            appendChat("tutor-step", payload.step.say || "(writing…)");
           } else if (payload.type === "error") {
             setStatus(payload.message || "Tutor error");
           } else if (payload.type === "done") {
@@ -425,17 +900,32 @@
         }
       }
 
-      const summary = received.map((s) => s.say).filter(Boolean).join(" ");
-      if (summary) state.history.push({ role: "assistant", content: summary.slice(0, 2000) });
+      const summary = received
+        .map((s) => s.say || stepNarrationText(s) || "")
+        .filter(Boolean)
+        .join(" ");
+      if (summary) {
+        state.history.push({ role: "assistant", content: summary.slice(0, 2000) });
+        appendChatTutorTurn(summary, received);
+        maybeAwardLessonFinish();
+        if (offerQc && received.length) appendQuickCheckCard();
+      }
     } catch (e) {
       if (e.name !== "AbortError") {
         console.error(e);
         setStatus(e.message || "Something went wrong");
-        // Offline demo if stream failed with no steps
         if (!state.steps.length && window.LucidHandwriting) {
           const demo = [
-            { say: "I'll sketch a quick demo while we reconnect.", lines: ["_Live Tutor_ demo board"], diagram: null },
-            { say: "Ask any question once you're signed in with an API-backed account.", lines: ["Ask anything -> watch it *handwritten*"], diagram: { type: "flow", boxes: ["Ask", "Stream", "Write"] } },
+            {
+              say: "I'll sketch a quick demo while we reconnect.",
+              lines: ["_Live Tutor_ demo board"],
+              diagram: null,
+            },
+            {
+              say: "Ask any question once you're signed in with an API-backed account.",
+              lines: ["Ask anything -> watch it *handwritten*"],
+              diagram: { type: "flow", boxes: ["Ask", "Stream", "Write"] },
+            },
           ];
           state.steps = demo;
           rebuildScript({ autoplay: true });
@@ -446,31 +936,6 @@
       state.abort = null;
       if (state.engine) state.engine.setAwaitingMore(false);
     }
-  }
-
-  function appendChat(role, text) {
-    const list = $("ltChat");
-    if (!list) return;
-    const row = document.createElement("div");
-    row.className = "lt-chat-row lt-chat-" + role;
-    row.textContent = text;
-    list.appendChild(row);
-    list.scrollTop = list.scrollHeight;
-    if (state.fullscreen && !state.fsChatOpen) setChatBadge(true);
-  }
-
-  function renderStarters() {
-    const wrap = $("ltStarters");
-    if (!wrap) return;
-    wrap.innerHTML = "";
-    STARTERS.forEach((s) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "lt-chip";
-      b.textContent = s;
-      b.addEventListener("click", () => askQuestion(s, { freshPage: true }));
-      wrap.appendChild(b);
-    });
   }
 
   function hideCheckIn() {
@@ -506,7 +971,6 @@
       btn.addEventListener("click", () => answerCheckIn(label));
       choicesEl.appendChild(btn);
     });
-    // Free-response path when no choices: still show Skip; optional quick "I'm ready" affirmation.
     if (!choices.length) {
       const ready = document.createElement("button");
       ready.type = "button";
@@ -517,9 +981,8 @@
     }
     panel.hidden = false;
     panel.setAttribute("aria-hidden", "false");
-    // Speak the check-in invitation (narration of that beat + prompt), not board shorthand.
     const stepNarr = stepNarrationText(payload.step || payload);
-    const spoken = stepNarr || ("Quick check-in. " + ci.prompt);
+    const spoken = stepNarr || "Quick check-in. " + ci.prompt;
     speakNarration(spoken, "checkin-" + (payload.index != null ? payload.index : "x"));
   }
 
@@ -532,14 +995,17 @@
       const ok = String(choice).trim().toLowerCase() === String(ci.answer).trim().toLowerCase();
       if (feedbackEl) {
         feedbackEl.textContent = ok
-          ? (ci.hint ? "Nice — " + ci.hint : "Nice — let's keep going.")
-          : (ci.hint ? "Close — " + ci.hint : "Good try — watch the next board move.");
+          ? ci.hint
+            ? "Nice — " + ci.hint
+            : "Nice — let's keep going."
+          : ci.hint
+            ? "Close — " + ci.hint
+            : "Good try — watch the next board move.";
       }
     } else if (feedbackEl) {
       feedbackEl.textContent = ci.hint || "Alright — continuing.";
     }
     stopVoice();
-    // Brief beat so feedback is readable, then resume teaching
     setTimeout(() => {
       hideCheckIn();
       state.engine.resumeAfterCheckIn(active.index);
@@ -556,7 +1022,7 @@
 
   function syncPageNav(info) {
     const pages = (info && info.pages) || (state.engine && state.engine.getPage().pages) || 1;
-    const page = (info && typeof info.page === "number") ? info.page : (state.engine ? state.engine.getPage().page : 0);
+    const page = info && typeof info.page === "number" ? info.page : state.engine ? state.engine.getPage().page : 0;
     const nav = $("ltPageNav");
     if (!nav) return;
     nav.hidden = pages < 2;
@@ -564,7 +1030,6 @@
       const p = parseInt(btn.getAttribute("data-page"), 10);
       btn.classList.toggle("is-active", p === page);
       btn.setAttribute("aria-pressed", p === page ? "true" : "false");
-      // Hide unused page buttons beyond available pages
       if (p === 0) btn.hidden = false;
       else if (p === 1) btn.hidden = pages < 2;
       else btn.hidden = p >= pages;
@@ -634,7 +1099,6 @@
     state.engine.on("step", (info) => {
       setCaption(info.cap || "");
       if (typeof info.page === "number") syncPageNav({ page: info.page, pages: state.engine.getPage().pages });
-      // Speak narration in sync with the board beat (separate from concise lines).
       if (!info.check_in) {
         const narr = stepNarrationText(info);
         if (narr) {
@@ -646,6 +1110,7 @@
     state.engine.on("checkin", (payload) => showCheckIn(payload));
     state.engine.on("checkin-done", () => hideCheckIn());
     state.engine.on("page", (info) => syncPageNav(info));
+    state.engine.on("ended", () => maybeAwardLessonFinish());
     state.engine.on("progress", (p) => {
       const scrub = $("ltScrub");
       if (scrub && document.activeElement !== scrub) scrub.value = String(p);
@@ -658,16 +1123,92 @@
     syncPageNav({ page: 0, pages: 1 });
   }
 
+  function syncTutorFloatUi() {
+    const btn = $("ltTutorFloatBtn");
+    const card = $("ltTutorCard");
+    const floating = !!(card && card.classList.contains("is-floating"));
+    if (btn) {
+      btn.setAttribute("aria-label", floating ? "Dock tutor" : "Float tutor to corner");
+      btn.title = floating ? "Dock tutor" : "Float tutor to corner";
+      const svg = btn.querySelector("svg");
+      if (svg) {
+        svg.innerHTML = floating
+          ? '<path d="M4 14h6v6M14 4h6v6M14 14l7-7M4 20l7-7"/>'
+          : '<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>';
+      }
+    }
+  }
+
+  function setTutorFloating(floatOn, opts) {
+    opts = opts || {};
+    const card = $("ltTutorCard");
+    const dock = $("ltTutorDockSlot");
+    const stage = $("ltBoardStage");
+    const main = $("ltBoardMain");
+    if (!card || !dock || !stage) return;
+    const want = !!floatOn;
+    if (want === state.tutorFloating && !opts.force) return;
+    state.tutorFloating = want;
+    if (want) {
+      stage.appendChild(card);
+      card.classList.add("is-floating");
+      if (main) main.classList.add("is-tutor-float");
+    } else {
+      dock.appendChild(card);
+      card.classList.remove("is-floating");
+      if (main) main.classList.remove("is-tutor-float");
+    }
+    if (!state.fullscreen) {
+      try {
+        localStorage.setItem(LS_TUTOR_FLOAT, want ? "1" : "0");
+      } catch (_) { /* ignore */ }
+    }
+    syncTutorFloatUi();
+    bumpEngineLayout();
+  }
+
+  function loadTutorFloatPref() {
+    try {
+      return localStorage.getItem(LS_TUTOR_FLOAT) === "1";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function setChatMin(min) {
+    state.chatMin = !!min;
+    const layout = $("ltLayout");
+    if (layout) layout.classList.toggle("is-chat-min", state.chatMin);
+    const toggle = $("ltChatToggle");
+    const minBtn = $("ltChatMinBtn");
+    const expanded = !state.chatMin;
+    if (toggle) {
+      toggle.setAttribute("aria-expanded", expanded ? "true" : "false");
+      toggle.setAttribute("aria-label", expanded ? "Minimize chat" : "Show chat");
+      toggle.title = expanded ? "Minimize chat" : "Show chat";
+    }
+    if (minBtn) minBtn.setAttribute("aria-label", state.chatMin ? "Show chat" : "Minimize chat");
+    bumpEngineLayout();
+  }
+
+  function toggleDesktopChat() {
+    if (state.fullscreen) {
+      setFsChatOpen(!state.fsChatOpen);
+      return;
+    }
+    if (isDesktop()) setChatMin(!state.chatMin);
+    else setChatMin(false);
+  }
+
   function isIOSLike() {
     const ua = navigator.userAgent || "";
     if (/iPad|iPhone|iPod/.test(ua)) return true;
-    // iPadOS desktop UA
     return navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
   }
 
   function supportsNativeFullscreen(el) {
     if (!el) return false;
-    if (isIOSLike()) return false; // iOS Safari: element.requestFullscreen is unreliable outside <video>
+    if (isIOSLike()) return false;
     return !!(el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen);
   }
 
@@ -697,7 +1238,6 @@
   }
 
   function bumpEngineLayout() {
-    // Force handwriting canvas to reflow after FS / drawer resize
     try {
       window.dispatchEvent(new Event("resize"));
     } catch (_) { /* ignore */ }
@@ -727,7 +1267,9 @@
     if (root) root.classList.toggle("lt-fs-chat-open", !!(state.fullscreen && state.fsChatOpen));
     if (toggle) {
       toggle.classList.toggle("is-active", !!(state.fullscreen && state.fsChatOpen));
-      toggle.setAttribute("aria-expanded", state.fullscreen && state.fsChatOpen ? "true" : "false");
+      if (state.fullscreen) {
+        toggle.setAttribute("aria-expanded", state.fsChatOpen ? "true" : "false");
+      }
     }
     if (drawer) {
       if (state.fullscreen && state.fsChatOpen) drawer.removeAttribute("hidden");
@@ -759,7 +1301,7 @@
         chat.style.minHeight = "48px";
         chat.style.overflow = "auto";
       }
-      const ask = panel.querySelector(".lt-ask");
+      const ask = panel.querySelector(".lt-composer");
       if (ask) {
         ask.style.flex = "0 0 auto";
         ask.style.marginTop = "auto";
@@ -776,26 +1318,19 @@
       panel.style.display = "";
       panel.style.flexDirection = "";
       panel.style.minHeight = "";
+      panel.style.overflow = "";
       const chat = $("ltChat");
       if (chat) {
         chat.style.flex = "";
         chat.style.maxHeight = "";
         chat.style.minHeight = "";
+        chat.style.overflow = "";
       }
     }
   }
 
   function setFsChatOpen(open) {
-    if (!state.fullscreen) {
-      // Outside fullscreen: jump to the conversation panel
-      const panel = $("ltChatPanel");
-      if (panel) {
-        panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
-        const q = $("ltQuestion");
-        if (q) q.focus();
-      }
-      return;
-    }
+    if (!state.fullscreen) return;
     state.fsChatOpen = !!open;
     if (state.fsChatOpen) {
       placeChatInDrawer(true);
@@ -819,14 +1354,22 @@
     }
     document.body.classList.toggle("lt-fs-lock", !!active);
     updateFsIcon(!!active);
+    if (active && !was) {
+      state.tutorFloatBeforeFs = state.tutorFloating;
+      setTutorFloating(true, { force: true });
+    }
     if (!active) {
       state.fsChatOpen = false;
       placeChatInDrawer(false);
+      if (was) {
+        const restore = state.tutorFloatBeforeFs != null ? state.tutorFloatBeforeFs : loadTutorFloatPref();
+        state.tutorFloatBeforeFs = null;
+        setTutorFloating(restore, { force: true });
+      }
     }
     syncFsChatUi();
     bumpEngineLayout();
     if (was !== active && typeof window !== "undefined") {
-      // Notify for any external listeners / tests
       try {
         window.dispatchEvent(
           new CustomEvent("lucidpie:fullscreen", { detail: { active: !!active, mode: state.fsMode } })
@@ -840,20 +1383,14 @@
     if (!root || state.fullscreen) return;
     if (supportsNativeFullscreen(root)) {
       try {
-        const req =
-          root.requestFullscreen ||
-          root.webkitRequestFullscreen ||
-          root.msRequestFullscreen;
+        const req = root.requestFullscreen || root.webkitRequestFullscreen || root.msRequestFullscreen;
         const ret = req.call(root);
         if (ret && ret.then) await ret;
-        // fullscreenchange handler will apply state; set optimistic CSS-less native
         if (getFullscreenElement() === root) {
           applyFullscreenState(true, "native");
           return;
         }
-      } catch (_) {
-        // fall through to CSS mode
-      }
+      } catch (_) { /* css fallback */ }
     }
     applyFullscreenState(true, "css");
   }
@@ -862,10 +1399,7 @@
     if (!state.fullscreen) return;
     if (state.fsMode === "native" && getFullscreenElement()) {
       try {
-        const exit =
-          document.exitFullscreen ||
-          document.webkitExitFullscreen ||
-          document.msExitFullscreen;
+        const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
         if (exit) {
           const ret = exit.call(document);
           if (ret && ret.then) await ret;
@@ -881,6 +1415,220 @@
     else enterFullscreen();
   }
 
+  function autoResizeQuestion() {
+    const ta = $("ltQuestion");
+    if (!ta) return;
+    ta.style.height = "auto";
+    ta.style.height = Math.min(160, Math.max(40, ta.scrollHeight)) + "px";
+  }
+
+  function syncSendEnabled() {
+    const btn = $("ltSend");
+    const ta = $("ltQuestion");
+    if (!btn) return;
+    const hasText = ta && (ta.value || "").trim().length > 0;
+    const hasAttach = state.materials.length > 0;
+    const ok = hasText || hasAttach;
+    btn.disabled = !ok;
+    if (ta) ta.removeAttribute("required");
+  }
+
+  function setFreshPageToggle(on) {
+    state.freshPageOn = !!on;
+    const btn = $("ltFreshPage");
+    if (btn) {
+      btn.classList.toggle("is-on", state.freshPageOn);
+      btn.setAttribute("aria-pressed", state.freshPageOn ? "true" : "false");
+      btn.title = state.freshPageOn
+        ? "Fresh page on: next question clears the board"
+        : "Same page: keep writing on the current board";
+    }
+  }
+
+  function setPlusMenuOpen(open) {
+    const menu = $("ltPlusMenu");
+    const backdrop = $("ltPlusBackdrop");
+    const btn = $("ltPlusBtn");
+    if (menu) {
+      if (open) menu.removeAttribute("hidden");
+      else menu.setAttribute("hidden", "");
+    }
+    if (backdrop) {
+      if (open) backdrop.removeAttribute("hidden");
+      else backdrop.setAttribute("hidden", "");
+    }
+    if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  function setWebSearch(on) {
+    state.webSearch = !!on;
+    const menuBtn = $("ltWebSearch");
+    const toggle = $("ltWebToggle");
+    const chip = $("ltWebChip");
+    if (menuBtn) menuBtn.setAttribute("aria-checked", state.webSearch ? "true" : "false");
+    if (toggle) toggle.classList.toggle("is-on", state.webSearch);
+    if (chip) chip.hidden = !state.webSearch;
+  }
+
+  function setBpPopOpen(open) {
+    const pop = $("ltBpPop");
+    const backdrop = $("ltBpBackdrop");
+    const pill = $("ltBpPill");
+    if (pop) {
+      if (open) pop.removeAttribute("hidden");
+      else pop.setAttribute("hidden", "");
+    }
+    if (backdrop) {
+      if (open) backdrop.removeAttribute("hidden");
+      else backdrop.setAttribute("hidden", "");
+    }
+    if (pill) pill.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  function wireBrownie() {
+    loadBrownie();
+    renderBrownieUi();
+    const pill = $("ltBpPill");
+    const backdrop = $("ltBpBackdrop");
+    if (pill) {
+      pill.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const open = $("ltBpPop") && !$("ltBpPop").hasAttribute("hidden");
+        setBpPopOpen(!open);
+      });
+    }
+    if (backdrop) backdrop.addEventListener("click", () => setBpPopOpen(false));
+    document.addEventListener("click", (e) => {
+      const wrap = $("ltBpWrap");
+      if (!wrap || !wrap.contains(e.target)) setBpPopOpen(false);
+    });
+  }
+
+  function wireComposer() {
+    const form = $("ltAskForm");
+    const ta = $("ltQuestion");
+    if (ta) {
+      ta.addEventListener("input", () => {
+        autoResizeQuestion();
+        syncSendEnabled();
+      });
+      ta.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+          e.preventDefault();
+          if (form) form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+        }
+      });
+    }
+    if (form) {
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        askQuestion(ta ? ta.value : "", { freshPage: state.freshPageOn });
+        if (state.fullscreen && !state.fsChatOpen) setChatBadge(true);
+        if (state.freshPageOn) setFreshPageToggle(false);
+      });
+    }
+    const fresh = $("ltFreshPage");
+    if (fresh) {
+      fresh.addEventListener("click", () => setFreshPageToggle(!state.freshPageOn));
+    }
+    const plus = $("ltPlusBtn");
+    const plusBackdrop = $("ltPlusBackdrop");
+    if (plus) {
+      plus.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const open = $("ltPlusMenu") && !$("ltPlusMenu").hasAttribute("hidden");
+        setPlusMenuOpen(!open);
+      });
+    }
+    if (plusBackdrop) plusBackdrop.addEventListener("click", () => setPlusMenuOpen(false));
+
+    const fileInput = $("ltFileInput");
+    const attachBtn = $("ltAttachFiles");
+    if (attachBtn && fileInput) {
+      attachBtn.addEventListener("click", () => {
+        setPlusMenuOpen(false);
+        fileInput.click();
+      });
+      fileInput.addEventListener("change", () => {
+        if (fileInput.files && fileInput.files.length) uploadMaterialFiles(fileInput.files);
+        fileInput.value = "";
+      });
+    }
+
+    const addLink = $("ltAddLink");
+    const urlRow = $("ltUrlRow");
+    const urlInput = $("ltUrlInput");
+    const urlAdd = $("ltUrlAdd");
+    if (addLink && urlRow) {
+      addLink.addEventListener("click", () => {
+        const open = !urlRow.hidden;
+        urlRow.hidden = open;
+        addLink.setAttribute("aria-expanded", open ? "false" : "true");
+        if (!open && urlInput) urlInput.focus();
+      });
+    }
+    if (urlAdd && urlInput) {
+      urlAdd.addEventListener("click", () => {
+        const url = (urlInput.value || "").trim();
+        if (!url) return;
+        let host = url;
+        try {
+          host = new URL(url).hostname;
+        } catch (_) { /* keep raw */ }
+        const body = "Reference link: " + host + "\nURL: " + url + "\n";
+        addMaterialEntry({
+          name: host + " link",
+          kind: "link",
+          text: body,
+          contextAppend: body,
+        });
+        urlInput.value = "";
+        urlRow.hidden = true;
+        addLink.setAttribute("aria-expanded", "false");
+        setPlusMenuOpen(false);
+        setStatus("Link added");
+      });
+    }
+
+    const fromNotes = $("ltFromNotes");
+    if (fromNotes) {
+      fromNotes.addEventListener("click", () => {
+        setPlusMenuOpen(false);
+        const stub =
+          "[LucidNotes stub] Pulling your latest CS 226 lecture outline — heaps, merge sort, and recursion trees.\n";
+        addMaterialEntry({
+          name: "LucidNotes — CS 226 outline",
+          kind: "note",
+          text: stub,
+          contextAppend: stub,
+        });
+        setStatus("LucidNotes sample attached (demo)");
+      });
+    }
+    const fromDrive = $("ltFromDrive");
+    if (fromDrive) {
+      fromDrive.addEventListener("click", () => {
+        setPlusMenuOpen(false);
+        const stub = "[Google Drive stub] syllabus-fall.pdf — course policies and weekly topics.\n";
+        addMaterialEntry({
+          name: "Drive — syllabus-fall.pdf",
+          kind: "drive",
+          text: stub,
+          contextAppend: stub,
+        });
+        setStatus("Drive sample attached (demo)");
+      });
+    }
+
+    const webBtn = $("ltWebSearch");
+    const webChip = $("ltWebChip");
+    if (webBtn) webBtn.addEventListener("click", () => setWebSearch(!state.webSearch));
+    if (webChip) webChip.addEventListener("click", () => setWebSearch(false));
+
+    syncSendEnabled();
+    autoResizeQuestion();
+  }
+
   function wireFullscreen() {
     const fsBtn = $("ltFullscreen");
     if (fsBtn) fsBtn.addEventListener("click", () => toggleFullscreen());
@@ -889,13 +1637,14 @@
     if (chatToggle) {
       chatToggle.addEventListener("click", () => {
         if (state.narrator) state.narrator.unlock();
-        if (!state.fullscreen) {
-          setFsChatOpen(false); // focuses conversation in page layout
-          return;
-        }
-        setFsChatOpen(!state.fsChatOpen);
+        toggleDesktopChat();
       });
     }
+    const expand = $("ltChatExpand");
+    if (expand) expand.addEventListener("click", () => setChatMin(false));
+    const minBtn = $("ltChatMinBtn");
+    if (minBtn) minBtn.addEventListener("click", () => setChatMin(true));
+
     const chatClose = $("ltFsChatClose");
     if (chatClose) chatClose.addEventListener("click", () => setFsChatOpen(false));
     const backdrop = $("ltFsBackdrop");
@@ -919,12 +1668,7 @@
   }
 
   function wireControls() {
-    $("ltAskForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const fresh = $("ltFreshPage").checked;
-      askQuestion($("ltQuestion").value, { freshPage: fresh });
-      if (state.fullscreen && !state.fsChatOpen) setChatBadge(true);
-    });
+    wireComposer();
 
     const playBtn = $("ltPlay");
     if (playBtn) {
@@ -941,7 +1685,30 @@
         state.engine && state.engine.step();
       });
     }
-    // Replay / Clear live on the Promethean dock (ltDockReplay / ltDockClear)
+
+    const floatBtn = $("ltTutorFloatBtn");
+    if (floatBtn) floatBtn.addEventListener("click", () => setTutorFloating(!state.tutorFloating));
+
+    const newChat = $("ltNewChat");
+    if (newChat) {
+      newChat.addEventListener("click", () => {
+        state.history = [];
+        state.quickCheckShown = false;
+        const list = $("ltChat");
+        if (list) {
+          list.innerHTML = "";
+          const empty = document.createElement("div");
+          empty.className = "lt-chat-empty";
+          empty.id = "ltChatEmpty";
+          empty.innerHTML =
+            "<h3>What are we learning today?</h3><p>Tap + to attach slides, a homework photo, or your syllabus, then ask " +
+            shortName(state.tutor) +
+            ".</p>";
+          list.appendChild(empty);
+        }
+        setStatus("New conversation");
+      });
+    }
 
     const skipBtn = $("ltCheckInSkip");
     if (skipBtn) skipBtn.addEventListener("click", () => skipCheckIn());
@@ -954,11 +1721,14 @@
       });
     });
 
-    $("ltScrub").addEventListener("input", (e) => {
-      stopVoice();
-      if (state.engine) state.engine.scrub(parseInt(e.target.value, 10) / 1000);
-      hideCheckIn();
-    });
+    const scrub = $("ltScrub");
+    if (scrub) {
+      scrub.addEventListener("input", (e) => {
+        stopVoice();
+        if (state.engine) state.engine.scrub(parseInt(e.target.value, 10) / 1000);
+        hideCheckIn();
+      });
+    }
 
     const gearBtn = $("ltGearBtn");
     const gearPop = $("ltGearPop");
@@ -1066,7 +1836,6 @@
       });
     }
 
-    // iOS Safari audio unlock on first user gesture anywhere in the lecture UI
     const unlockOnce = () => {
       if (state.narrator) state.narrator.unlock();
     };
@@ -1079,7 +1848,9 @@
     const token = getToken();
     const userRaw = localStorage.getItem("user");
     let user = null;
-    try { user = userRaw ? JSON.parse(userRaw) : null; } catch (_) {}
+    try {
+      user = userRaw ? JSON.parse(userRaw) : null;
+    } catch (_) {}
     const login = $("loginLink");
     const signup = $("signupLink");
     const profile = $("profileContainer");
@@ -1100,8 +1871,6 @@
   }
 
   function loadCheckInFixture() {
-    // Short board for stress / QA: hits a check-in quickly, then Page 2 + a second check-in.
-    // Narration is conversational; board lines stay terse shorthand.
     const fixture = [
       {
         narration:
@@ -1147,9 +1916,23 @@
     setStatus("Check-in fixture loaded — answer or tap Skip");
   }
 
+  window.LucidLiveTutor = {
+    shortName,
+    kindOf,
+    formatMaterialsPayload,
+    bpApplyAward,
+    bpAward,
+  };
+
   document.addEventListener("DOMContentLoaded", async () => {
+    syncDeskLock();
+    state.deskMq = window.matchMedia("(min-width: 960px)");
+    const onMq = () => syncDeskLock();
+    if (state.deskMq.addEventListener) state.deskMq.addEventListener("change", onMq);
+    else if (state.deskMq.addListener) state.deskMq.addListener(onMq);
+
     initNavAuth();
-    renderStarters();
+    wireBrownie();
     initMascot();
     initNarrator();
     initEngine();
@@ -1160,17 +1943,22 @@
     setSegActive("paper", state.paper);
     setSegActive("style", state.style);
     setSegActive("speed", state.speed);
+    setFreshPageToggle(false);
+    setWebSearch(false);
     syncMarkerTray();
     updatePlayButton(false);
     updateFsIcon(false);
     syncFsChatUi();
+    syncTutorFloatUi();
+    if (loadTutorFloatPref()) setTutorFloating(true);
+    else setTutorFloating(false);
+    updateComposerPlaceholders();
     await loadContextFromQuery();
     if (!getToken()) {
       setStatus("Sign in to ask the live handwritten tutor");
     } else {
       setStatus("Ask a question — the pen starts as soon as the first step streams in");
     }
-    // Auto-ask if question provided via URL
     const params = new URLSearchParams(window.location.search);
     const fixture = params.get("fixture");
     if (fixture === "checkin") {
