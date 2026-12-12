@@ -1982,27 +1982,63 @@ body.lt-desk-lock #ltStatus { display: none; }
     right: 10px;
     width: auto;
   }
+  /* Compact horizontal dock — must fully fit inside ~320px board stages (375/390). */
   .lt-promethean-dock {
-    left: 6px;
+    left: 50%;
     top: auto;
     bottom: 8px;
-    transform: none;
+    transform: translateX(-50%);
     flex-direction: row;
-    width: auto;
-    max-width: calc(100% - 12px);
-    padding: 0.32rem 0.45rem;
-    gap: 0.28rem;
+    flex-wrap: nowrap;
+    align-items: center;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: calc(100% - 16px);
+    padding: 0.26rem 0.34rem;
+    gap: 0.14rem;
   }
   .lt-dock-tools,
   .lt-dock-inks {
     flex-direction: row;
+    flex-wrap: nowrap;
+    flex: 0 0 auto;
     width: auto;
-    gap: 0.2rem;
+    gap: 0.06rem;
   }
   .lt-dock-divider {
     width: 1px;
-    height: 16px;
-    margin: 0 0.1rem;
+    height: 14px;
+    margin: 0 0.04rem;
+    flex: 0 0 auto;
+  }
+  .lt-dock-tool {
+    width: 22px;
+    height: 22px;
+    flex: 0 0 auto;
+  }
+  .lt-dock-tool svg {
+    width: 12px;
+    height: 12px;
+  }
+  .lt-ink-dot {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 auto;
+  }
+  .lt-ink-dot-swatch {
+    width: 11px;
+    height: 11px;
+  }
+  .lt-ink-dot.is-selected .lt-ink-dot-swatch,
+  .lt-ink-dot.is-writing .lt-ink-dot-swatch {
+    box-shadow:
+      0 0 0 1.5px #fff,
+      0 0 0 2.75px currentColor,
+      0 1px 4px rgba(0, 0, 0, 0.18);
+    transform: scale(1.04);
+  }
+  .lt-ink-caret {
+    display: none;
   }
   .lt-canvas-wrap {
     padding-left: 0;

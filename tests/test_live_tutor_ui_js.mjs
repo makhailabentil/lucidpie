@@ -207,4 +207,18 @@ if (awarded.score !== 165 || awarded.log[0].amount !== 25) {
   process.exit(1);
 }
 
+const css = fs.readFileSync(path.join(__dirname, "..", "static/css/live-tutor.css"), "utf8");
+if (!/max-width:\s*calc\(100%\s*-\s*16px\)/.test(css)) {
+  console.error("mobile promethean dock must use max-width: calc(100% - 16px)");
+  process.exit(1);
+}
+if (!/\.lt-promethean-dock\s*\{[^}]*transform:\s*translateX\(-50%\)/s.test(css)) {
+  console.error("mobile promethean dock must be centered with translateX(-50%)");
+  process.exit(1);
+}
+if (!/\.lt-dock-tool\s*\{[^}]*width:\s*22px/s.test(css) || !/\.lt-ink-dot\s*\{[^}]*width:\s*20px/s.test(css)) {
+  console.error("mobile dock tools/inks must use compact 22px/20px hit targets");
+  process.exit(1);
+}
+
 console.log("OK live-tutor.js smoke tests");
