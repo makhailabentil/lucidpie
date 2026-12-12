@@ -1,0 +1,1822 @@
+/**
+ * LucidPie Live Handwriting Engine
+ * Ported from the interactive handwritten-tutor prototype (stroke-by-stroke canvas).
+ */
+(function (global) {
+"use strict";
+
+ function _nullishCoalesce(lhs, rhsFn) { if (lhs != null) { return lhs; } else { return rhsFn(); } }const W = 1200;
+const H = 720;
+
+const STYLES = {
+  neat: { slant: 0.1, wob: 0.1, jit: 0.035, track: 0.75, drift: 0.8, wMul: 1, rate: 0.9 },
+  fast: { slant: 0.22, wob: 0.3, jit: 0.1, track: 0.5, drift: 2.2, wMul: 1.25, rate: 1.3 },
+};
+const SPEED_F = { slow: 0.5, natural: 1, fast: 2.2 };
+const INKS = {
+  blue: { c: "#1d3f9f", a: "#d92b3a", w: 0.95 },
+  black: { c: "#18181d", a: "#d92b3a", w: 1.08 },
+  burgundy: { c: "#6b1030", a: "#17806a", w: 1.04 },
+};
+/** Named tutor markers (independent of the student's Ink selector). "ink" = use selector. */
+const MARKERS = {
+  blue: "#1d4ed8",
+  red: "#dc2626",
+  green: "#15803d",
+  purple: "#7c3aed",
+  orange: "#ea580c",
+  teal: "#0f766e",
+};
+const HL_COLOR = "#ffe14a";
+const TINTS = {
+  pink: "#ffb3c7",
+  blue: "#a9d4ff",
+  green: "#b4e8b0",
+  yellow: "#ffe58a",
+  purple: "#d4bfff",
+  orange: "#ffc999",
+  teal: "#9be3d8",
+};
+
+
+const resolveStrokeColor = (st, userInkId) => {
+  const ink = INKS[userInkId] || INKS.blue;
+  if (st.kind === 2) return HL_COLOR;
+  const m = st.marker;
+  if (m && MARKERS[m]) return MARKERS[m];
+  // Default: main ink for writing, accent for annotations (circle/underline/strike)
+  return st.kind === 1 ? ink.a : ink.c;
+};
+
+const SAMPLE = [
+  "Binary search: _halve_ the range each step",
+  "It needs a *sorted* array",
+  "~Linear scan~ is O(n), this one is ==O(log n)==",
+  "Check the middle, too big? go left -> repeat",
+].join("\n");
+
+/* ------------------------------------------------------------------ */
+/* Glyph table. Grid: cap top 0.5, x-height 3.5, baseline 8, desc 11.5 */
+/* Duplicate consecutive points make a sharp corner.                   */
+/* ------------------------------------------------------------------ */
+const GLYPHS = {
+  "a": [5.6, "3.9,4.3 2.6,3.5 1.2,4.3 0.7,5.8 1.2,7.4 2.5,8 3.9,7 | 4,3.6 4,6 4.1,7.6 4.8,8"],
+  "b": [5.2, "0.8,0.5 0.8,5 0.8,8 | 0.8,4.8 2,3.6 3.4,4.2 4,5.8 3.4,7.5 2,8 0.8,7.3"],
+  "c": [4.8, "4,4.5 3,3.6 1.6,3.9 0.8,5.5 1.2,7.3 2.5,8 4,7.4"],
+  "d": [5.6, "3.9,4.4 2.6,3.5 1.2,4.2 0.7,5.8 1.2,7.4 2.6,8 3.9,7.2 | 3.9,0.5 3.9,5 4,7.6 4.7,8"],
+  "e": [5, "0.9,5.9 4,5.7 4.1,4.5 3,3.5 1.6,3.8 0.8,5.5 1.2,7.4 2.5,8 3.9,7.4"],
+  "f": [4.4, "4.2,1.2 3.4,0.5 2.5,0.8 2.1,2 2.1,8 | 0.8,3.7 3.7,3.7"],
+  "g": [5.6, "3.9,4.3 2.6,3.5 1.2,4.3 0.7,5.8 1.2,7.4 2.5,8 3.9,7 | 4,3.6 4,8 3.9,10.3 2.8,11.5 1.2,11.3 0.8,10.4"],
+  "h": [5, "0.8,0.5 0.8,8 | 0.8,5.5 1.8,3.8 3.2,3.6 4,4.8 4,8"],
+  "i": [2.4, "1.2,3.7 1.2,8 | 1.2,1.8 1.3,2.1"],
+  "j": [2.8, "1.6,3.7 1.6,10.3 1,11.5 0.2,11.3 | 1.6,1.8 1.7,2.1"],
+  "k": [4.8, "0.8,0.5 0.8,8 | 3.8,3.6 1,6.2 1,6.2 4.2,8"],
+  "l": [3, "1.2,0.5 1.2,7.4 1.9,8"],
+  "m": [6.5, "0.8,3.7 0.8,8 | 0.8,5.3 1.6,3.8 2.7,3.7 3.2,5 3.2,8 | 3.2,5.3 4,3.8 5.2,3.7 5.7,5 5.7,8"],
+  "n": [4.6, "0.8,3.7 0.8,8 | 0.8,5.3 1.7,3.8 3,3.7 3.6,5 3.6,8"],
+  "o": [5, "2.5,3.5 1.2,4.1 0.7,5.8 1.2,7.5 2.5,8 3.8,7.5 4.3,5.8 3.8,4.1 2.5,3.6"],
+  "p": [5, "0.8,3.7 0.8,11.5 | 0.8,4.8 2,3.6 3.4,4.2 4,5.8 3.4,7.5 2,8 0.8,7.3"],
+  "q": [5.6, "3.9,4.3 2.6,3.5 1.2,4.3 0.7,5.8 1.2,7.4 2.5,8 3.9,7 | 4,3.6 4,11.5"],
+  "r": [4, "0.8,3.7 0.8,8 | 0.8,5.5 1.5,4 2.5,3.6 3.4,3.9"],
+  "s": [4.6, "3.8,4.4 3,3.6 1.7,3.6 1,4.4 1.5,5.5 2.6,5.9 3.7,6.6 3.8,7.5 3,8 1.7,8 0.8,7.3"],
+  "t": [3.8, "1.8,1.5 1.8,6.8 2.3,7.8 3.3,7.9 | 0.5,3.7 3.4,3.7"],
+  "u": [4.7, "0.8,3.7 0.8,6.3 1.5,7.8 2.7,8 3.9,6.9 | 3.9,3.7 3.9,8"],
+  "v": [4.6, "0.6,3.7 2.3,8 2.3,8 4,3.7"],
+  "w": [6, "0.5,3.7 1.6,8 1.6,8 3,4.5 3,4.5 4.4,8 4.4,8 5.5,3.7"],
+  "x": [4.7, "0.7,3.7 4,8 | 4,3.7 0.7,8"],
+  "y": [4.8, "0.7,3.7 2.3,7.8 | 4,3.7 2.3,8 1.7,10.2 0.7,11.3"],
+  "z": [4.8, "0.7,3.7 3.9,3.7 3.9,3.7 0.7,8 0.7,8 4,8"],
+  "A": [5.6, "0.5,8 2.7,0.5 2.7,0.5 4.9,8 | 1.3,5.5 4.1,5.5"],
+  "B": [5.4, "0.8,0.5 0.8,8 | 0.8,0.6 3.2,0.7 4,1.9 3.2,3.9 0.8,4 | 0.8,4 3.6,4.1 4.5,5.8 3.6,7.7 0.8,8"],
+  "C": [5.5, "4.8,2 3.8,0.8 2.4,0.5 1,1.5 0.5,4.2 1,6.8 2.4,7.9 3.9,7.7 4.8,6.5"],
+  "D": [5.6, "0.8,0.5 0.8,8 | 0.8,0.6 3,0.7 4.6,2.5 4.8,4.3 4.4,6.4 3,7.8 0.8,8"],
+  "E": [5, "4.4,0.5 0.8,0.5 0.8,0.5 0.8,8 0.8,8 4.4,8 | 0.8,4.2 3.6,4.2"],
+  "F": [5, "4.4,0.5 0.8,0.5 0.8,0.5 0.8,8 | 0.8,4.2 3.6,4.2"],
+  "G": [5.6, "4.8,2 3.8,0.8 2.4,0.5 1,1.5 0.5,4.2 1,6.8 2.4,7.9 3.9,7.7 4.8,6.3 4.8,4.8 4.8,4.8 2.9,4.8"],
+  "H": [5.4, "0.8,0.5 0.8,8 | 4.4,0.5 4.4,8 | 0.8,4.2 4.4,4.2"],
+  "I": [3, "0.5,0.5 2.5,0.5 | 1.5,0.5 1.5,8 | 0.5,8 2.5,8"],
+  "J": [4.4, "3.6,0.5 3.6,6.2 3,7.7 1.8,8 0.7,7.3"],
+  "K": [5.2, "0.8,0.5 0.8,8 | 4.4,0.5 0.9,4.8 | 2,3.8 4.6,8"],
+  "L": [4.8, "0.8,0.5 0.8,8 0.8,8 4.2,8"],
+  "M": [5.9, "0.7,8 0.7,0.5 0.7,0.5 2.9,6 2.9,6 5.1,0.5 5.1,0.5 5.1,8"],
+  "N": [5.4, "0.8,8 0.8,0.5 0.8,0.5 4.6,8 4.6,8 4.6,0.5"],
+  "O": [5.8, "2.8,0.5 1.3,1.2 0.6,3.5 0.7,5.7 1.5,7.5 2.9,8 4.3,7.4 5.1,5.4 5,2.9 4.2,1.1 2.8,0.6"],
+  "P": [5, "0.8,0.5 0.8,8 | 0.8,0.6 3.2,0.6 4.3,1.8 3.6,3.8 0.8,4.2"],
+  "Q": [5.8, "2.8,0.5 1.3,1.2 0.6,3.5 0.7,5.7 1.5,7.5 2.9,8 4.3,7.4 5.1,5.4 5,2.9 4.2,1.1 2.8,0.6 | 3.2,5.5 5,8.6"],
+  "R": [5.2, "0.8,0.5 0.8,8 | 0.8,0.6 3.2,0.6 4.3,1.8 3.6,3.8 0.8,4.2 | 2.4,4.1 4.6,8"],
+  "S": [5, "4.4,1.7 3.5,0.7 2.2,0.5 1,1.3 1.1,2.9 2.4,3.9 3.9,4.8 4.6,6 4,7.5 2.6,8 1.2,7.6 0.5,6.5"],
+  "T": [5.2, "0.3,0.5 4.9,0.5 | 2.6,0.5 2.6,8"],
+  "U": [5.3, "0.8,0.5 0.8,5.6 1.2,7.3 2.6,8 4,7.3 4.5,5.6 4.5,0.5"],
+  "V": [5.4, "0.5,0.5 2.7,8 2.7,8 4.9,0.5"],
+  "W": [6.6, "0.4,0.5 1.7,8 1.7,8 3.3,2.5 3.3,2.5 4.9,8 4.9,8 6.2,0.5"],
+  "X": [5.2, "0.6,0.5 4.6,8 | 4.6,0.5 0.6,8"],
+  "Y": [5.2, "0.4,0.5 2.6,4.2 2.6,4.2 4.8,0.5 | 2.6,4.2 2.6,8"],
+  "Z": [5.2, "0.7,0.5 4.5,0.5 4.5,0.5 0.7,8 0.7,8 4.7,8"],
+  "0": [5, "2.5,0.5 1.2,1.4 0.7,4.2 1.2,7 2.5,8 3.8,7 4.3,4.2 3.8,1.4 2.5,0.6"],
+  "1": [3.6, "1.2,2.1 2.6,0.5 2.6,8"],
+  "2": [5, "0.8,2 1.5,0.8 2.8,0.5 4,1.3 4,2.8 3,4.5 0.8,8 0.8,8 4.4,8"],
+  "3": [5, "0.8,1.5 1.8,0.6 3.1,0.7 3.9,1.7 3.5,3.2 2.2,3.9 3.5,4.5 4.2,5.8 3.8,7.3 2.6,8 1.2,7.8 0.6,6.8"],
+  "4": [5.2, "3.6,8 3.6,0.5 3.6,0.5 0.5,5.8 0.5,5.8 4.7,5.8"],
+  "5": [5, "4.2,0.5 1.2,0.5 1.2,0.5 0.9,3.7 2.2,3.4 3.6,3.9 4.3,5.5 3.8,7.3 2.5,8 1.2,7.7 0.6,6.8"],
+  "6": [5, "3.8,1 2.8,0.5 1.6,1.3 0.8,3.6 0.7,6.2 1.4,7.7 2.6,8 3.9,7.2 4.3,5.7 3.6,4.2 2.4,3.8 1.2,4.3 0.8,5.6"],
+  "7": [5, "0.6,0.5 4.4,0.5 4.4,0.5 2,8"],
+  "8": [5, "2.5,3.9 1.3,3.2 1,1.9 1.6,0.8 2.5,0.5 3.4,0.8 4,1.9 3.7,3.2 2.5,3.9 1,5 0.7,6.5 1.4,7.7 2.5,8 3.6,7.7 4.3,6.5 4,5 2.5,3.9"],
+  "9": [5, "4.2,2.8 3.7,1.2 2.5,0.5 1.2,1 0.7,2.5 1.2,4 2.5,4.5 3.8,4 4.3,2.8 4.2,5 3.5,7 2.5,7.9 1.4,7.8 0.8,7.1"],
+  "+": [4.8, "0.7,4.8 4.1,4.8 | 2.4,3.1 2.4,6.5"],
+  "-": [4.6, "0.7,4.8 3.9,4.8"],
+  "=": [4.8, "0.7,3.9 4.1,3.9 | 0.7,5.8 4.1,5.8"],
+  "*": [4.8, "2.4,1.8 2.4,5 | 0.9,2.5 3.9,4.3 | 3.9,2.5 0.9,4.3"],
+  "/": [4, "0.7,8.4 3.3,0.3"],
+  "\\": [4, "0.7,0.3 3.3,8.4"],
+  "(": [3.6, "3.1,0.1 1.7,2.2 1.2,4.8 1.7,7.5 3.1,9.5"],
+  ")": [3.6, "0.5,0.1 1.9,2.2 2.4,4.8 1.9,7.5 0.5,9.5"],
+  "[": [3.4, "2.8,0.2 1.2,0.2 1.2,0.2 1.2,9.5 1.2,9.5 2.8,9.5"],
+  "]": [3.4, "0.6,0.2 2.2,0.2 2.2,0.2 2.2,9.5 2.2,9.5 0.6,9.5"],
+  "{": [3.6, "3,0.2 2,0.6 1.8,2 1.8,3.8 1.2,4.8 1.8,5.8 1.8,7.6 2,9 3,9.5"],
+  "}": [3.6, "0.6,0.2 1.6,0.6 1.8,2 1.8,3.8 2.4,4.8 1.8,5.8 1.8,7.6 1.6,9 0.6,9.5"],
+  "^": [4.6, "0.8,2.5 2.4,0.6 2.4,0.6 4,2.5"],
+  ".": [2, "1,7.4 1.1,7.9"],
+  ",": [2, "1.2,7.4 1.3,8.2 0.8,9.4"],
+  ":": [2, "1,3.9 1.1,4.3 | 1,7.4 1.1,7.9"],
+  ";": [2, "1,3.9 1.1,4.3 | 1.2,7.4 1.3,8.2 0.8,9.4"],
+  "!": [2.4, "1.2,0.5 1.2,5.8 | 1.2,7.5 1.3,7.9"],
+  "?": [4.2, "0.7,1.8 1.4,0.7 2.6,0.5 3.6,1.3 3.5,2.8 2.4,4 2,5.2 2,5.8 | 2,7.5 2.1,7.9"],
+  "'": [2, "1,0.5 0.9,2.5"],
+  "\"": [3.6, "1,0.5 0.9,2.5 | 2.6,0.5 2.5,2.5"],
+  "<": [4.6, "3.9,3.1 0.9,4.8 0.9,4.8 3.9,6.5"],
+  ">": [4.6, "0.9,3.1 3.9,4.8 3.9,4.8 0.9,6.5"],
+  "_": [4.4, "0,8.8 4.2,8.8"],
+  "|": [2.4, "1.2,0.2 1.2,9.8"],
+  "~": [4.4, "0.6,5 1.5,3.9 2.6,4.8 3.7,3.8"],
+  "%": [5.2, "1.6,0.9 0.8,1.6 1.1,2.6 1.9,2.7 2.4,1.9 1.6,0.9 | 4,0.5 1,8 | 3.6,5.5 3,6.2 3.2,7.3 4,7.5 4.5,6.7 3.6,5.5"],
+  "π": [5.2, "0.5,3.8 4.6,3.8 | 1.8,3.8 1.5,8 | 3.4,3.8 3.4,7.4 4,8"],
+  "√": [5.4, "0.3,5.8 1.1,5.3 2.2,8.3 2.2,8.3 4.2,0.5 4.2,0.5 5.2,0.5"],
+  "→": [6, "0.6,4.8 5.4,4.8 | 3.9,3.1 5.5,4.8 5.5,4.8 3.9,6.5"],
+  "←": [6, "5.4,4.8 0.6,4.8 | 2.1,3.1 0.5,4.8 0.5,4.8 2.1,6.5"],
+  "≤": [4.6, "3.9,2.3 0.9,3.9 0.9,3.9 3.9,5.5 | 0.9,7.2 3.9,7.2"],
+  "≥": [4.6, "0.9,2.3 3.9,3.9 3.9,3.9 0.9,5.5 | 0.9,7.2 3.9,7.2"],
+  "≠": [4.8, "0.7,3.9 4.1,3.9 | 0.7,5.8 4.1,5.8 | 3.5,2.5 1.3,7.2"],
+  "≈": [4.8, "0.6,3.9 1.5,3 2.5,3.9 3.5,3 4.3,3.8 | 0.6,6 1.5,5.1 2.5,6 3.5,5.1 4.3,5.9"],
+  "×": [4.8, "0.9,3.4 3.9,6.4 | 3.9,3.4 0.9,6.4"],
+  "÷": [4.8, "0.7,4.8 4.1,4.8 | 2.4,2.7 2.45,3 | 2.4,6.6 2.45,6.9"],
+  "∞": [5, "2.5,4.8 1.6,3.6 0.8,4.8 1.6,6 2.5,4.8 3.4,3.6 4.2,4.8 3.4,6 2.5,4.8"],
+};
+
+
+
+
+
+const glyphCache = {};
+const getGlyph = (key) => {
+  const cached = glyphCache[key];
+  if (cached) return cached;
+  const raw = GLYPHS[key];
+  if (!raw) return null;
+  const strokes = raw[1].split("|").map((s) =>
+    s
+      .trim()
+      .split(/\s+/)
+      .map((p) => {
+        const a = p.split(",");
+        return [parseFloat(a[0]), parseFloat(a[1])];
+      })
+  );
+  const g = { w: raw[0], strokes };
+  glyphCache[key] = g;
+  return g;
+};
+
+/* ------------------------------------------------------------------ */
+/* Seeded randomness                                                   */
+/* ------------------------------------------------------------------ */
+const hashStr = (s) => {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+};
+const rng = (seed) => {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+
+/* ------------------------------------------------------------------ */
+/* Geometry: smoothing + stroke construction                           */
+/* ------------------------------------------------------------------ */
+const catmull = (c, step) => {
+  const out = [c[0]];
+  for (let i = 0; i < c.length - 1; i++) {
+    const p0 = c[Math.max(0, i - 1)];
+    const p1 = c[i];
+    const p2 = c[i + 1];
+    const p3 = c[Math.min(c.length - 1, i + 2)];
+    const d = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+    const n = Math.max(2, Math.ceil(d / step));
+    for (let k = 1; k <= n; k++) {
+      const t = k / n;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const x =
+        0.5 *
+        (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+      const y =
+        0.5 *
+        (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+      out.push([x, y]);
+    }
+  }
+  return out;
+};
+
+const smoothPts = (pts, step) => {
+  if (pts.length === 1) return [pts[0], [pts[0][0] + 0.4, pts[0][1] + 0.4]];
+  const chunks = [[pts[0]]];
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i];
+    const q = pts[i - 1];
+    if (Math.abs(p[0] - q[0]) < 1e-6 && Math.abs(p[1] - q[1]) < 1e-6) chunks.push([p]);
+    else chunks[chunks.length - 1].push(p);
+  }
+  const out = [];
+  chunks.forEach((c, ci) => {
+    if (c.length === 1) {
+      if (ci === 0) out.push(c[0]);
+      return;
+    }
+    const sm = catmull(c, step);
+    sm.forEach((p, pi) => {
+      if (pi === 0 && out.length > 0) return;
+      out.push(p);
+    });
+  });
+  if (out.length < 2) out.push([out[0][0] + 0.4, out[0][1] + 0.4]);
+  return out;
+};
+
+const makeStroke = (raw, kind, w0, wob, rand) => {
+  const sm = smoothPts(raw, 4);
+  const n = sm.length;
+  const ph1 = rand() * 6.283;
+  const ph2 = rand() * 6.283;
+  const l1 = 38 + rand() * 30;
+  const l2 = 17 + rand() * 10;
+  const xs = [];
+  const ys = [];
+  let acc = 0;
+  for (let i = 0; i < n; i++) {
+    if (i > 0) acc += Math.hypot(sm[i][0] - sm[i - 1][0], sm[i][1] - sm[i - 1][1]);
+    const a = sm[Math.max(0, i - 1)];
+    const b = sm[Math.min(n - 1, i + 1)];
+    let tx = b[0] - a[0];
+    let ty = b[1] - a[1];
+    const tl = Math.hypot(tx, ty) || 1;
+    tx /= tl;
+    ty /= tl;
+    const off = wob * (0.7 * Math.sin((acc * 6.283) / l1 + ph1) + 0.3 * Math.sin((acc * 6.283) / l2 + ph2));
+    xs.push(sm[i][0] - ty * off);
+    ys.push(sm[i][1] + tx * off);
+  }
+  const cum = [0];
+  for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]));
+  const len = cum[n - 1];
+  const ws = [];
+  for (let i = 0; i < n; i++) {
+    if (kind === 2) {
+      ws.push(w0);
+      continue;
+    }
+    const a = Math.max(0, i - 1);
+    const b = Math.min(n - 1, i + 1);
+    const dl = Math.hypot(xs[b] - xs[a], ys[b] - ys[a]) || 1;
+    const down = (ys[b] - ys[a]) / dl;
+    let m = 1 + 0.22 * down;
+    const d0 = cum[i];
+    const dEnd = len - cum[i];
+    if (d0 < 7) m *= 0.62 + 0.38 * (d0 / 7);
+    const tp = Math.min(22, len * 0.2);
+    if (tp > 0 && dEnd < tp) m *= 0.4 + 0.6 * (dEnd / tp);
+    m *= 1 + 0.05 * Math.sin(cum[i] / 8 + ph2);
+    if (len < 9) m *= 1.6;
+    ws.push(w0 * m);
+  }
+  return { x: xs, y: ys, w: ws, c: cum, len, kind, marker: null, t0: 0, tw: 0, t1: 0 };
+};
+
+
+
+const crPt = (p0, p1, p2, p3, t) => {
+  const t2 = t * t;
+  const t3 = t2 * t;
+  return [
+    0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+    0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3),
+  ];
+};
+
+const closedDense = (c, step) => {
+  const n = c.length;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = c[(i + n - 1) % n];
+    const p1 = c[i];
+    const p2 = c[(i + 1) % n];
+    const p3 = c[(i + 2) % n];
+    const m = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step));
+    for (let k = 0; k < m; k++) out.push(crPt(p0, p1, p2, p3, k / m));
+  }
+  out.push([out[0][0], out[0][1]]);
+  return out;
+};
+
+const hatchPath = (poly, rw) => {
+  let y0 = 1e9;
+  let y1 = -1e9;
+  let x0 = 1e9;
+  let x1 = -1e9;
+  poly.forEach((p) => {
+    y0 = Math.min(y0, p[1]);
+    y1 = Math.max(y1, p[1]);
+    x0 = Math.min(x0, p[0]);
+    x1 = Math.max(x1, p[0]);
+  });
+  const out = [];
+  const inset = rw * 0.3;
+  let dir = 1;
+  for (let y = y0 + rw * 0.5; y <= y1 - rw * 0.2 + 0.001; y += rw * 0.8) {
+    let xa = 1e9;
+    let xb = -1e9;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % poly.length];
+      if ((a[1] <= y && b[1] > y) || (b[1] <= y && a[1] > y)) {
+        const x = a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]);
+        xa = Math.min(xa, x);
+        xb = Math.max(xb, x);
+      }
+    }
+    const l = xa + inset;
+    const r = xb - inset;
+    if (xa < xb && r > l) {
+      if (dir > 0) {
+        out.push([l, y]);
+        out.push([r, y]);
+      } else {
+        out.push([r, y]);
+        out.push([l, y]);
+      }
+      dir = -dir;
+    }
+  }
+  if (out.length < 2) {
+    const cy = (y0 + y1) / 2;
+    return [
+      [x0 + (x1 - x0) * 0.25, cy],
+      [x0 + (x1 - x0) * 0.75, cy],
+    ];
+  }
+  return out;
+};
+/* ------------------------------------------------------------------ */
+/* Text parsing: inline cues, superscripts, math tokens                */
+/* ------------------------------------------------------------------ */
+const CUE_MARKS = [
+  { m: "==", cue: "highlight" },
+  { m: "*", cue: "circle" },
+  { m: "_", cue: "underline" },
+  { m: "~", cue: "strike" },
+];
+
+const parseCues = (line) => {
+  const out = [];
+  let i = 0;
+  let spanId = 0;
+  const openOk = (p) => p === "" || /[\s(\[{"']/.test(p);
+  const closeOk = (n) => n === "" || /[\s.,;:!?)\]}"']/.test(n);
+  while (i < line.length) {
+    let matched = false;
+    for (let mi = 0; mi < CUE_MARKS.length; mi++) {
+      const m = CUE_MARKS[mi].m;
+      if (!line.startsWith(m, i)) continue;
+      const prev = i > 0 ? line.charAt(i - 1) : "";
+      const nxt = i + m.length < line.length ? line.charAt(i + m.length) : "";
+      if (!openOk(prev) || nxt === "" || /\s/.test(nxt) || nxt === m.charAt(0)) continue;
+      let j = line.indexOf(m, i + m.length + 1);
+      while (j !== -1) {
+        const before = line.charAt(j - 1);
+        const after = j + m.length < line.length ? line.charAt(j + m.length) : "";
+        if (!/\s/.test(before) && closeOk(after)) break;
+        j = line.indexOf(m, j + 1);
+      }
+      if (j === -1) continue;
+      spanId++;
+      for (let k = i + m.length; k < j; k++) out.push({ ch: line.charAt(k), cue: CUE_MARKS[mi].cue, span: spanId });
+      i = j + m.length;
+      matched = true;
+      break;
+    }
+    if (!matched) {
+      out.push({ ch: line.charAt(i), cue: null, span: 0 });
+      i++;
+    }
+  }
+  return out;
+};
+
+const toAtoms = (chs) => {
+  const atoms = [];
+  const isL = (c) => /[A-Za-z]/.test(c);
+  const put = (g, k, raise, c) => {
+    atoms.push({ g, k, raise, cue: c.cue, span: c.span });
+  };
+  let i = 0;
+  while (i < chs.length) {
+    const c = chs[i];
+    const ch = c.ch;
+    const at = (o) => (i + o >= 0 && i + o < chs.length ? chs[i + o].ch : "");
+    const two = ch + at(1);
+    if (two === "->") {
+      put("→", 1, 0, c);
+      i += 2;
+      continue;
+    }
+    if (two === "<-") {
+      put("←", 1, 0, c);
+      i += 2;
+      continue;
+    }
+    if (two === "<=") {
+      put("≤", 1, 0, c);
+      i += 2;
+      continue;
+    }
+    if (two === ">=") {
+      put("≥", 1, 0, c);
+      i += 2;
+      continue;
+    }
+    if (two === "!=") {
+      put("≠", 1, 0, c);
+      i += 2;
+      continue;
+    }
+    if (ch === "p" && at(1) === "i" && !isL(at(-1)) && !isL(at(2))) {
+      put("π", 1, 0, c);
+      i += 2;
+      continue;
+    }
+    if (ch === "s" && at(1) === "q" && at(2) === "r" && at(3) === "t" && !isL(at(-1)) && !isL(at(4))) {
+      put("√", 1, 0, c);
+      i += 4;
+      continue;
+    }
+    if (ch === "^" || (ch === "_" && at(-1) !== "" && /[A-Za-z0-9)]/.test(at(-1)))) {
+      const up = ch === "^";
+      let grp = [];
+      let j = i + 1;
+      if (at(1) === "{") {
+        let e = i + 2;
+        while (e < chs.length && chs[e].ch !== "}") e++;
+        if (e < chs.length) {
+          grp = chs.slice(i + 2, e);
+          j = e + 1;
+        }
+      } else if (up && (/[0-9]/.test(at(1)) || (at(1) === "-" && /[0-9]/.test(at(2))))) {
+        let e = i + 1;
+        if (chs[e].ch === "-") e++;
+        while (e < chs.length && /[0-9]/.test(chs[e].ch)) e++;
+        grp = chs.slice(i + 1, e);
+        j = e;
+      } else if (up && isL(at(1)) && !isL(at(2))) {
+        grp = [chs[i + 1]];
+        j = i + 2;
+      } else if (!up && isL(at(-1)) && /[0-9]/.test(at(1))) {
+        let e = i + 1;
+        while (e < chs.length && /[0-9]/.test(chs[e].ch)) e++;
+        if (!isL(e < chs.length ? chs[e].ch : "")) {
+          grp = chs.slice(i + 1, e);
+          j = e;
+        }
+      }
+      if (grp.length > 0) {
+        grp.forEach((gc) => {
+          if (gc.ch !== " ") put(gc.ch, 0.62, up ? 3.3 : -2.2, gc);
+        });
+        i = j;
+        continue;
+      }
+    }
+    put(ch, 1, 0, c);
+    i++;
+  }
+  return atoms;
+};
+
+const adv = (a, s, track) => {
+  if (a.g === " ") return 2.7 * s;
+  const g = getGlyph(a.g);
+  const w = g ? g.w : 3.4;
+  return (w + track) * a.k * s;
+};
+const lineWidth = (list, s, track) => {
+  let w = 0;
+  list.forEach((a) => {
+    w += adv(a, s, track);
+  });
+  return w;
+};
+const breakLines = (atoms, s, track, avail, wrap) => {
+  if (!wrap) return [atoms];
+  const words = [];
+  let cur = [];
+  atoms.forEach((a) => {
+    cur.push(a);
+    if (a.g === " ") {
+      words.push(cur);
+      cur = [];
+    }
+  });
+  if (cur.length > 0) words.push(cur);
+  const lines = [];
+  let line = [];
+  let lw = 0;
+  words.forEach((wd) => {
+    const ww = lineWidth(wd, s, track);
+    if (lw + ww > avail + 1 && line.length > 0) {
+      lines.push(line);
+      line = [];
+      lw = 0;
+    }
+    line = line.concat(wd);
+    lw += ww;
+  });
+  if (line.length > 0) lines.push(line);
+  return lines.map((l) => {
+    const out = l.slice();
+    while (out.length > 0 && out[out.length - 1].g === " ") out.pop();
+    return out;
+  });
+};
+
+/* ------------------------------------------------------------------ */
+/* Script builder: turns lesson description into timed strokes         */
+/* ------------------------------------------------------------------ */
+const TALL = /[A-Zbdfhklt0-9()[\]{}|/!?'"^]/;
+const DESC = /[gjpqy(),;[\]{}|/]/;
+
+const buildScript = (lesson, styleId, custom) => {
+  const cfg = STYLES[styleId];
+  const seedKey = lesson + "|" + styleId + "|" + custom.length;
+  const seedBase = hashStr(seedKey);
+  const strokes = [];
+  const steps = [];
+  let cur = 0;
+  let penX = 150;
+  let penY = 50;
+  let pend = 0.4;
+  let counter = 0;
+
+  const addStroke = (st, pre, v) => {
+    const p0 = pend + pre;
+    pend = 0;
+    const dist = Math.hypot(st.x[0] - penX, st.y[0] - penY);
+    const travel = strokes.length === 0 ? 0.3 : 0.02 + Math.min(0.5, dist / 2400);
+    st.t0 = cur + p0;
+    st.tw = st.t0 + travel;
+    st.t1 = st.tw + Math.max(0.05, st.len / v);
+    cur = st.t1;
+    const n = st.x.length;
+    penX = st.x[n - 1];
+    penY = st.y[n - 1];
+    strokes.push(st);
+    if (steps.length > 0) steps[steps.length - 1].end = cur;
+  };
+
+  const poly = (pts, o = {}) => {
+    counter++;
+    const rand = rng(seedBase + counter * 104729);
+    const st = makeStroke(pts, _nullishCoalesce(o.kind, () => ( 0)), (_nullishCoalesce(o.w, () => ( 2.8))) * cfg.wMul, _nullishCoalesce(o.wob, () => ( 1.5 * (0.5 + cfg.wob * 2))), rand);
+    addStroke(st, _nullishCoalesce(o.pre, () => ( 0.05)), _nullishCoalesce(o.v, () => ( 520)));
+  };
+
+  const ellipse = (cx, cy, rx, ry, o = {}) => {
+    counter++;
+    const rand = rng(seedBase + counter * 7717);
+    const a0 = -Math.PI / 2 - 0.5 + (rand() - 0.5) * 0.8;
+    const turns = 1.06 + rand() * 0.05;
+    const tilt = (rand() - 0.5) * 0.08;
+    const ph = rand() * 6;
+    const pts = [];
+    const N = 30;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      const a = a0 - t * turns * Math.PI * 2;
+      const r = 1 + 0.03 * Math.sin(t * 9 + ph) + 0.04 * t;
+      const ex = Math.cos(a) * rx * r;
+      const ey = Math.sin(a) * ry * r;
+      pts.push([cx + ex * Math.cos(tilt) - ey * Math.sin(tilt), cy + ex * Math.sin(tilt) + ey * Math.cos(tilt)]);
+    }
+    poly(pts, o);
+  };
+
+  const arrow = (x0, y0, x1, y1, bend, o = {}) => {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const len = Math.hypot(dx, dy) || 1;
+    const cx = (x0 + x1) / 2 + (dy / len) * bend * len;
+    const cy = (y0 + y1) / 2 - (dx / len) * bend * len;
+    const kind = _nullishCoalesce(o.kind, () => ( 1));
+    const pts = [];
+    for (let i = 0; i <= 14; i++) {
+      const t = i / 14;
+      const u = 1 - t;
+      pts.push([u * u * x0 + 2 * u * t * cx + t * t * x1, u * u * y0 + 2 * u * t * cy + t * t * y1]);
+    }
+    poly(pts, { kind, w: o.w, wob: o.wob, pre: _nullishCoalesce(o.pre, () => ( 0.15)), v: o.v });
+    const ang = Math.atan2(y1 - cy, x1 - cx);
+    const hl = _nullishCoalesce(o.head, () => ( Math.min(22, 0.35 * len + 6)));
+    const a1 = ang + Math.PI - 0.5;
+    const a2 = ang + Math.PI + 0.5;
+    poly(
+      [
+        [x1 + Math.cos(a1) * hl, y1 + Math.sin(a1) * hl],
+        [x1, y1],
+        [x1, y1],
+        [x1 + Math.cos(a2) * hl, y1 + Math.sin(a2) * hl],
+      ],
+      { kind, w: o.w, wob: 0.4, pre: 0.02, v: 380 }
+    );
+  };
+
+  const bracket = (x, y0, y1, dir, o = {}) => {
+    const mid = (y0 + y1) / 2;
+    poly(
+      [
+        [x - 4 * dir, y0],
+        [x + 8 * dir, y0 + 10],
+        [x + 10 * dir, mid - 22],
+        [x + 14 * dir, mid - 4],
+        [x + 28 * dir, mid],
+        [x + 14 * dir, mid + 4],
+        [x + 10 * dir, mid + 22],
+        [x + 8 * dir, y1 - 10],
+        [x - 4 * dir, y1],
+      ],
+      { kind: _nullishCoalesce(o.kind, () => ( 1)), w: _nullishCoalesce(o.w, () => ( 3.2)), wob: 1.2, pre: _nullishCoalesce(o.pre, () => ( 0.2)), v: _nullishCoalesce(o.v, () => ( 460)) }
+    );
+  };
+
+  const mark = (sp, cueOverride) => {
+    const cue = _nullishCoalesce(cueOverride, () => ( sp.cue));
+    counter++;
+    const rand = rng(seedBase + 99991 + Math.floor(sp.x0 * 7 + sp.top * 13) + counter);
+    const cx = (sp.x0 + sp.x1) / 2;
+    const cy = (sp.top + sp.bot) / 2;
+    const wA = 3.1;
+    if (cue === "circle") {
+      ellipse(cx, cy, (sp.x1 - sp.x0) / 2 + 16 + sp.s * 0.5, (sp.bot - sp.top) / 2 + 8, { kind: 1, w: wA, wob: 1.4, pre: 0.25, v: 620 });
+    } else if (cue === "underline") {
+      const yb = sp.bot + 5;
+      const len = sp.x1 - sp.x0 + 12;
+      const n = Math.max(3, Math.round(len / 50) + 1);
+      const ph = rand() * 6;
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        const u = i / (n - 1);
+        pts.push([sp.x0 - 6 + u * len, yb + (u - 0.5) * 3 + Math.sin(u * 7 + ph) * 2.2]);
+      }
+      poly(pts, { kind: 1, w: wA, wob: 1.0, pre: 0.2, v: 640 });
+    } else if (cue === "strike") {
+      poly(
+        [
+          [sp.x0 - 8, cy + 6],
+          [cx, cy - 1],
+          [sp.x1 + 8, cy - 7],
+        ],
+        { kind: 1, w: wA + 0.4, wob: 1.2, pre: 0.2, v: 700 }
+      );
+    } else {
+      poly(
+        [
+          [sp.x0 - 8, cy + 1],
+          [sp.x1 + 8, cy - 2],
+        ],
+        { kind: 2, w: (sp.bot - sp.top) * 0.9, wob: 0, pre: 0.2, v: 1100 }
+      );
+    }
+  };
+
+  const step = (cap, pause) => {
+    steps.push({ cap, start: cur, end: cur });
+    pend = _nullishCoalesce(pause, () => ( (steps.length === 1 ? 0.4 : 0.9)));
+  };
+
+  const measure = (str, s) => lineWidth(toAtoms(parseCues(str)), s, cfg.track);
+
+  let lineCounter = 0;
+  const text = (str, x, baseY, s0, o = {}) => {
+    const atoms = toAtoms(parseCues(str));
+    const avail = (_nullishCoalesce(o.maxX, () => ( W - 36))) - x;
+    let s = s0;
+    if (!o.wrap && o.align !== "center" && o.align !== "right") {
+      const w0 = lineWidth(atoms, s, cfg.track);
+      if (w0 > avail) s = (s0 * avail) / w0;
+    }
+    let lines = breakLines(atoms, s, cfg.track, avail, !!o.wrap);
+    if (o.maxLines !== undefined && lines.length > o.maxLines) lines = lines.slice(0, Math.max(0, o.maxLines));
+    const spansAll = [];
+    let minX = 1e9;
+    let maxX = -1e9;
+    const kind = _nullishCoalesce(o.color, () => ( 0));
+    lines.forEach((line, li) => {
+      lineCounter++;
+      const by = baseY + li * (_nullishCoalesce(o.step, () => ( 72)));
+      const w = lineWidth(line, s, cfg.track);
+      const ox = o.align === "center" ? x - w / 2 : o.align === "right" ? x - w : x;
+      minX = Math.min(minX, ox);
+      maxX = Math.max(maxX, ox + w);
+      const rand = rng(seedBase + lineCounter * 7919 + li * 131);
+      const slope = (rand() - 0.5) * 2 * cfg.drift * 0.004;
+      const ph = rand() * 6;
+      const sp = [];
+      let pxc = ox;
+      let wordStart = true;
+      let first = true;
+      line.forEach((a) => {
+        const aw = adv(a, s, cfg.track);
+        if (a.g === " ") {
+          pxc += aw;
+          wordStart = true;
+          return;
+        }
+        const g = getGlyph(a.g);
+        const jit = 1 + (rand() - 0.5) * 2 * cfg.jit;
+        const sl = cfg.slant + (rand() - 0.5) * 0.06;
+        const drift = (pxc - ox) * slope + Math.sin((pxc - ox) / 110 + ph) * cfg.drift * 0.6 + (rand() - 0.5) * cfg.drift;
+        const gs = s * a.k * jit;
+        const bl = by + drift - a.raise * s;
+        if (g) {
+          g.strokes.forEach((gst, si) => {
+            const pts = gst.map((p) => [pxc + (p[0] + sl * (8 - p[1])) * gs, bl + (p[1] - 8) * gs]);
+            const rr = rng(seedBase + lineCounter * 31337 + Math.floor(pxc * 3) + si * 17);
+            const st = makeStroke(pts, kind, s * 0.4 * cfg.wMul * (a.k < 1 ? 0.85 : 1), cfg.wob * gs, rr);
+            const pre = si === 0 ? (first ? 0.14 : wordStart ? 0.1 : 0.005) : 0.025;
+            addStroke(st, pre, 480);
+          });
+        }
+        if (a.cue) {
+          let rec = sp.length > 0 && sp[sp.length - 1].id === a.span ? sp[sp.length - 1] : undefined;
+          if (!rec) {
+            rec = { id: a.span, cue: a.cue, x0: pxc, x1: pxc + aw, tall: false, desc: false };
+            sp.push(rec);
+          }
+          rec.x1 = pxc + aw - cfg.track * s * 0.5;
+          if (TALL.test(a.g) && a.k === 1) rec.tall = true;
+          if (DESC.test(a.g) && a.k === 1) rec.desc = true;
+        }
+        pxc += aw;
+        wordStart = false;
+        first = false;
+      });
+      const made = sp.map(
+        (r) => ({
+          x0: r.x0,
+          x1: r.x1,
+          top: by - (r.tall ? 7.7 : 4.7) * s,
+          bot: by + (r.desc ? 3.2 : 0.5) * s,
+          cue: r.cue,
+          s,
+        })
+      );
+      made.forEach((m) => spansAll.push(m));
+      if (!o.defer) made.forEach((m) => mark(m));
+    });
+    return { x0: minX, x1: maxX, spans: spansAll, s, lines: lines.length };
+  };
+
+  const b = { track: cfg.track, step, text, mark, poly, ellipse, arrow, bracket, measure };
+  const pitch = LESSONS[lesson](b, custom);
+  return { strokes, steps, total: cur + 0.8, pitch };
+};
+
+/* ------------------------------------------------------------------ */
+/* Lessons                                                             */
+/* ------------------------------------------------------------------ */
+const BL = (k) => 100 + 72 * k;
+const LX = 140;
+const S0 = 6.3;
+
+const lessonMerge = (b) => {
+  b.step("Today's question: why does merge sort run in O(n log n) time? Let's work it out together.");
+  b.text("_Merge Sort_: why O(n log n)?", LX, BL(0), S0);
+
+  b.step("Merge sort sorts the left half, sorts the right half — that's the 2T(n/2) — and then merges them, which costs about n steps.");
+  b.text("T(n) = 2T(n/2) + *n*", LX, BL(1), S0);
+
+  const ns = 4.4;
+  const node = (cx, cy, r, label, s) => {
+    b.ellipse(cx, cy, r, r * 0.94, { kind: 0, w: 2.6, wob: 1.0, pre: 0.1 });
+    b.text(label, cx, cy + 3.75 * s, s, { align: "center" });
+  };
+  const edge = (px, py, cx, cy, r) => {
+    const dx = cx - px;
+    const dy = cy - py;
+    const l = Math.hypot(dx, dy);
+    const ux = dx / l;
+    const uy = dy / l;
+    b.poly(
+      [
+        [px + ux * r * 0.97, py + uy * r * 0.94],
+        [cx - ux * r * 0.97, cy - uy * r * 0.94],
+      ],
+      { kind: 0, w: 2.4, wob: 0.9, pre: 0.05 }
+    );
+  };
+  const rootX = 380;
+  const rootY = 282;
+  const y1 = 382;
+  const y2 = 482;
+  const l1 = [255, 505];
+  const l2 = [192, 318, 442, 568];
+
+  b.step("Unroll it. The top call does n work to merge, and it spawns two sub-problems of size n/2.");
+  node(rootX, rootY, 30, "n", 5);
+  l1.forEach((x) => edge(rootX, rootY, x, y1, 32));
+  l1.forEach((x) => node(x, y1, 34, "n/2", ns));
+
+  b.step("Each of those spawns two more with size n/4, and the halving continues until we hit single elements.");
+  l2.forEach((x, i) => edge(l1[Math.floor(i / 2)], y1, x, y2, 34));
+  l2.forEach((x) => node(x, y2, 34, "n/4", ns));
+  l2.forEach((x) => b.text("...", x, 548, 5, { align: "center" }));
+
+  b.step("Now add up the work on each level. Level one is n. Level two is two halves, still n. Level three is four quarters: n again.");
+  b.text("_work per level:_", 640, 236, 4.2, { color: 1 });
+  b.text("n", 640, rootY + 3.75 * 5, 5);
+  b.text("2 * n/2 = n", 640, y1 + 3.75 * 5, 5);
+  b.text("4 * n/4 = n", 640, y2 + 3.75 * 5, 5);
+
+  b.step("How many levels are there? We halve n until we reach 1, and that takes log base 2 of n halvings.");
+  b.bracket(955, 252, 516, 1);
+  b.text("log_{2}(n)", 995, 380, 4.8, { color: 1, maxX: 1180 });
+  b.text("levels", 995, 440, 4.8, { color: 1, maxX: 1180 });
+
+  b.step("So the total is n work on every level, times log n levels.");
+  b.text("total = n * log_{2}(n)", LX, BL(7), S0);
+
+  b.step("That's O(n log n). Circle it — that's the answer.");
+  const fin = b.text("-> ==O(n log n)==", LX, BL(8), S0);
+  if (fin.spans.length > 0) b.mark(fin.spans[0], "circle");
+  return 72;
+};
+
+const lessonChain = (b) => {
+  b.step("The chain rule peels a function from the outside in. Let's differentiate (3x² + 1) raised to the fourth power.");
+  b.text("Chain Rule: peel the onion", LX, BL(0), S0);
+  const prob = b.text("d/dx (_3x^2 + 1_)^4", LX, BL(1), S0, { defer: true });
+
+  b.step("The inside function is u equals 3x² plus 1 — I'll underline it. The outside function is just y equals u to the fourth.");
+  if (prob.spans.length > 0) b.mark(prob.spans[0]);
+  b.text("inner: u = 3x^2 + 1", LX, BL(2), S0);
+  b.text("outer: y = u^4", LX, BL(3), S0);
+
+  b.step("Differentiate the outside and leave the inside alone: dy/du is four u cubed.");
+  const r4 = b.text("dy/du = *4u^3*", LX, BL(4), S0);
+
+  b.step("Now differentiate the inside: du/dx is six x.");
+  const r5 = b.text("du/dx = *6x*", LX, BL(5), S0);
+
+  b.step("The chain rule says: multiply the two pieces — outer derivative times inner derivative.");
+  const a4 = r4.spans[0];
+  const a5 = r5.spans[0];
+  if (a4 && a5) {
+    const ax = Math.max(a4.x1, a5.x1) + 34;
+    b.arrow(ax, (a4.top + a4.bot) / 2, ax, (a5.top + a5.bot) / 2 - 6, 0.45, { head: 16 });
+    b.text("multiply!", ax + 46, (a4.top + a5.bot) / 2 + 12, 5, { color: 1 });
+  }
+
+  b.step("So dy/dx is 4u³ times 6x. Now substitute u back in: 3x² plus 1.");
+  b.text("dy/dx = 4u^3 * 6x", LX, BL(6), S0);
+  b.text("= 4(3x^2 + 1)^3 * 6x", LX, BL(7), S0);
+
+  b.step("Multiply 4 times 6x to get 24x. That's the derivative — circled.");
+  b.text("= *24x(3x^2 + 1)^3*", LX, BL(8), S0);
+
+  b.step("Geometrically, that expression is the slope of the tangent line to y = (3x² + 1)⁴ at each x.");
+  const ox = 850;
+  const oy = 668;
+  b.arrow(ox, oy, 1140, oy, 0, { kind: 0, head: 12, w: 2.4, wob: 0.8 });
+  b.arrow(ox, oy, ox, 440, 0, { kind: 0, head: 12, w: 2.4, wob: 0.8 });
+  b.text("x", 1146, oy + 14, 3.6);
+  b.text("y", ox - 6, 424, 3.6, { align: "center" });
+  const curve = [];
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10;
+    curve.push([ox + 6 + t * 270, oy - 4 - (20 * t + 180 * t * t * t)]);
+  }
+  b.poly(curve, { kind: 0, w: 3, wob: 1.2, pre: 0.2, v: 380 });
+  const t0 = 0.6;
+  const px = ox + 6 + t0 * 270;
+  const py = oy - 4 - (20 * t0 + 180 * t0 * t0 * t0);
+  const slope = -(20 + 540 * t0 * t0) / 270;
+  b.poly(
+    [
+      [px - 85, py - slope * 85],
+      [px + 85, py + slope * 85],
+    ],
+    { kind: 1, w: 3, wob: 0.8, pre: 0.2, v: 420 }
+  );
+  b.ellipse(px, py, 6, 6, { kind: 1, w: 2.6, wob: 0.4, pre: 0.1 });
+  b.text("tangent", 872, 520, 4, { color: 1 });
+  b.arrow(1015, 508, px + 38, py + slope * 38 - 10, 0.25, { head: 12 });
+  return 72;
+};
+
+const lessonBayes = (b) => {
+  b.step("Let's build some intuition for Bayes' theorem. We'll start with the rule itself.");
+  b.text("Bayes' Theorem: intuition", LX, BL(0), S0);
+  const f = b.text("P(A|B) = ==P(B|A)== * ==P(A)== / P(B)", LX, BL(1), S0, { defer: true });
+
+  b.step("Two pieces matter most. I'll highlight the likelihood, P(B given A), and the prior, P(A).");
+  f.spans.forEach((sp) => b.mark(sp));
+
+  b.step("The likelihood asks: if my hypothesis were true, how likely is this evidence? The prior asks: how plausible was the hypothesis before I saw anything?");
+  const names = ["likelihood", "prior"];
+  f.spans.forEach((sp, i) => {
+    const cx = (sp.x0 + sp.x1) / 2;
+    b.text(_nullishCoalesce(names[i], () => ( "")), cx, BL(3), 4.6, { align: "center", color: 1 });
+    b.arrow(cx, BL(3) - 4.6 * 7.7 - 10, cx, sp.bot + 12, 0.2, { head: 14 });
+  });
+
+  b.step("Careful — the classic mistake is treating P(A given B) as if it were P(B given A). They are not the same thing, so I'm crossing that out.");
+  const m = b.text("~P(A|B) = P(B|A)~", LX, BL(4), S0);
+  b.text("<- common mistake!", m.x1 + 40, BL(4), 5, { color: 1 });
+
+  b.step("Quick example: 1% of people are sick, the test catches 90% of the sick, and about 9.8% of everyone tests positive.");
+  b.text("prior 1%, hit rate 90%, P(+) ≈ 0.098", LX, BL(5), 5.6);
+
+  b.step("Plug it into Bayes: 0.9 times 0.01, divided by 0.098, is about 0.09.");
+  b.text("P(sick|+) = 0.9 * 0.01 / 0.098 ≈ 0.09", LX, BL(6), 5.6);
+
+  b.step("Only about 9% — because the prior was so low. That's why base rates matter so much.");
+  b.text("-> only *9%* even after a positive test!", LX, BL(7), 5.6);
+  return 72;
+};
+
+const lessonCustom = (b, custom) => {
+  const raw = custom.split("\n").map((l) => l.replace(/\s+$/, ""));
+  while (raw.length > 0 && raw[raw.length - 1] === "") raw.pop();
+  if (raw.length === 0) {
+    b.step("Type some notes below, then press Write it.");
+    b.text("Type your notes below, then press Write it", LX, BL(0), 5.6);
+    return 72;
+  }
+  const rowsFor = (p) => Math.floor((H - 100 - 30) / p) + 1;
+  const candidates = [72, 60, 50, 42, 36];
+  let pitch = 36;
+  for (let ci = 0; ci < candidates.length; ci++) {
+    const p = candidates[ci];
+    const s = p / 11.4;
+    let count = 0;
+    raw.forEach((l) => {
+      count += l === "" ? 1 : breakLines(toAtoms(parseCues(l)), s, b.track, 1020, true).length;
+    });
+    if (count <= rowsFor(p)) {
+      pitch = p;
+      break;
+    }
+  }
+  const rows = rowsFor(pitch);
+  let k = 0;
+  raw.forEach((l) => {
+    if (l === "") {
+      k++;
+      return;
+    }
+    if (k >= rows) return;
+    const plain = parseCues(l)
+      .map((c) => c.ch)
+      .join("")
+      .slice(0, 110);
+    b.step("Writing: \u201C" + plain + "\u201D", 0.6);
+    const res = b.text(l, LX, 100 + k * pitch, pitch / 11.4, { wrap: true, step: pitch, maxX: 1160, maxLines: rows - k });
+    k += res.lines;
+  });
+  return pitch;
+};
+
+const LESSONS = {
+  merge: lessonMerge,
+  chain: lessonChain,
+  bayes: lessonBayes,
+  custom: lessonCustom,
+};
+
+/* ------------------------------------------------------------------ */
+/* Rendering                                                           */
+/* ------------------------------------------------------------------ */
+const drawPaper = (ctx, paper, pitch, pageH) => {
+  const HH = pageH || H;
+  if (paper === "lined") {
+    ctx.fillStyle = "#fbf4e1";
+    ctx.fillRect(0, 0, W, HH);
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "rgba(255,255,255,0.35)");
+    g.addColorStop(1, "rgba(190,160,110,0.12)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "#a8c6e3";
+    ctx.lineWidth = 1.5;
+    for (let y = 100; y < HH - 6; y += pitch) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "rgba(222,110,110,0.7)";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(104, 0);
+    ctx.lineTo(104, HH);
+    ctx.stroke();
+    [140, 360, 580].forEach((y) => {
+      ctx.fillStyle = "#e2d8bf";
+      ctx.beginPath();
+      ctx.arc(44, y, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,0.12)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    });
+  } else if (paper === "graph") {
+    ctx.fillStyle = "#fdfdf7";
+    ctx.fillRect(0, 0, W, HH);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "#d3e3ea";
+    for (let x = 0; x <= W; x += 30) {
+      if (x % 150 === 0) continue;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, HH);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= HH; y += 30) {
+      if (y % 150 === 0) continue;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = "#a9c9d6";
+    ctx.lineWidth = 1.3;
+    for (let x = 0; x <= W; x += 150) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, HH);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= HH; y += 150) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+  } else {
+    const g = ctx.createLinearGradient(0, 0, W, HH);
+    g.addColorStop(0, "#f4f7f9");
+    g.addColorStop(0.5, "#ffffff");
+    g.addColorStop(1, "#f6f8fa");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, HH);
+    ctx.strokeStyle = "#cdd4da";
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, W - 10, HH - 10);
+    ctx.fillStyle = "#d9dee3";
+    ctx.fillRect(10, HH - 14, W - 20, 6);
+  }
+};
+
+const drawStroke = (ctx, st, frac, color, wMul) => {
+  const n = st.x.length;
+  const limit = st.len * frac;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  if (st.kind === 2) {
+    ctx.save();
+    ctx.globalAlpha = st.tint ? 0.38 : 0.42;
+    ctx.strokeStyle = st.tint || HL_COLOR;
+    ctx.lineWidth = st.w[0];
+    ctx.beginPath();
+    ctx.moveTo(st.x[0], st.y[0]);
+    for (let i = 1; i < n; i++) {
+      if (st.c[i] > limit) {
+        const u = (limit - st.c[i - 1]) / (st.c[i] - st.c[i - 1] || 1);
+        ctx.lineTo(st.x[i - 1] + (st.x[i] - st.x[i - 1]) * u, st.y[i - 1] + (st.y[i] - st.y[i - 1]) * u);
+        break;
+      }
+      ctx.lineTo(st.x[i], st.y[i]);
+    }
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  ctx.strokeStyle = color;
+  for (let i = 1; i < n; i++) {
+    let x1 = st.x[i];
+    let y1 = st.y[i];
+    const last = st.c[i] > limit;
+    if (last) {
+      const u = (limit - st.c[i - 1]) / (st.c[i] - st.c[i - 1] || 1);
+      x1 = st.x[i - 1] + (x1 - st.x[i - 1]) * u;
+      y1 = st.y[i - 1] + (y1 - st.y[i - 1]) * u;
+    }
+    ctx.lineWidth = ((st.w[i - 1] + st.w[i]) / 2) * wMul;
+    ctx.beginPath();
+    ctx.moveTo(st.x[i - 1], st.y[i - 1]);
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
+    if (last) break;
+  }
+};
+
+const drawNib = (ctx, x, y, lift, col) => {
+  if (lift > 0.5) {
+    ctx.fillStyle = "rgba(0,0,0,0.13)";
+    ctx.beginPath();
+    ctx.ellipse(x + 3, y + 4, 8 + lift * 0.3, 3.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.save();
+  ctx.translate(x, y - lift);
+  ctx.rotate(-0.95);
+  const L = 118;
+  ctx.globalAlpha = 0.96;
+  ctx.fillStyle = "#efece4";
+  ctx.strokeStyle = "rgba(0,0,0,0.35)";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(16, -4.5);
+  ctx.lineTo(L, -7.5);
+  ctx.lineTo(L, 7.5);
+  ctx.lineTo(16, 4.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(18, -4.8);
+  ctx.lineTo(18, 4.8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillRect(L - 30, -7.5, 30, 15);
+  ctx.restore();
+};
+
+const renderFrame = (E) => {
+  const ctx = E.ctx;
+  const cv = E.cv;
+  const layer = E.layer;
+  if (!ctx || !cv || !layer) return;
+  const lctx = layer.getContext("2d");
+  if (!lctx) return;
+  const k = E.k;
+  const sc = E.script;
+  const t = E.t;
+  const ink = INKS[E.ink];
+  const wMul = ink.w * (E.paper === "board" ? 1.4 : 1);
+  if (E.layerDirty || t < E.layerT - 1e-6) {
+    lctx.setTransform(1, 0, 0, 1, 0, 0);
+    lctx.clearRect(0, 0, layer.width, layer.height);
+    E.committed = 0;
+    E.layerDirty = false;
+  }
+  lctx.setTransform(k, 0, 0, k, 0, 0);
+  while (E.committed < sc.strokes.length && sc.strokes[E.committed].t1 <= t) {
+    const st = sc.strokes[E.committed];
+    drawStroke(lctx, st, 1, resolveStrokeColor(st, E.ink), wMul);
+    E.committed++;
+  }
+  E.layerT = t;
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  drawPaper(ctx, E.paper, sc.pitch, E.contentHeight || H);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(layer, 0, 0);
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+
+  const n = sc.strokes.length;
+  if (n === 0) {
+    E.activeMarker = null;
+    return;
+  }
+  const i = E.committed;
+  let nx = 150;
+  let ny = 50;
+  let lift = 6;
+  let activeStroke = null;
+  if (i >= n) {
+    const ls = sc.strokes[n - 1];
+    activeStroke = ls;
+    nx = ls.x[ls.x.length - 1];
+    ny = ls.y[ls.y.length - 1];
+  } else {
+    const st = sc.strokes[i];
+    activeStroke = st;
+    let sx = st.x[0] - 70;
+    let sy = st.y[0] - 55;
+    if (i > 0) {
+      const ps = sc.strokes[i - 1];
+      sx = ps.x[ps.x.length - 1];
+      sy = ps.y[ps.y.length - 1];
+    }
+    if (t < st.t0) {
+      nx = sx;
+      ny = sy;
+    } else if (t < st.tw) {
+      const u = (t - st.t0) / (st.tw - st.t0 || 1);
+      const e = u * u * (3 - 2 * u);
+      nx = sx + (st.x[0] - sx) * e;
+      ny = sy + (st.y[0] - sy) * e;
+      lift = 4 + 10 * Math.sin(Math.PI * u);
+    } else {
+      const frac = Math.min(1, (t - st.tw) / (st.t1 - st.tw || 1));
+      drawStroke(ctx, st, frac, resolveStrokeColor(st, E.ink), wMul);
+      const limit = st.len * frac;
+      let j = 1;
+      while (j < st.c.length - 1 && st.c[j] < limit) j++;
+      const u = (limit - st.c[j - 1]) / (st.c[j] - st.c[j - 1] || 1);
+      nx = st.x[j - 1] + (st.x[j] - st.x[j - 1]) * u;
+      ny = st.y[j - 1] + (st.y[j] - st.y[j - 1]) * u;
+      lift = 0;
+    }
+  }
+  if (lift > 0) {
+    nx += Math.sin(t * 3) * 1.2;
+    ny += Math.cos(t * 2.3) * 1.2;
+  }
+  const nibCol = activeStroke ? resolveStrokeColor(activeStroke, E.ink) : ink.c;
+  const markerId = activeStroke && activeStroke.marker ? activeStroke.marker : null;
+  if (markerId !== E.activeMarker) {
+    E.activeMarker = markerId;
+    if (typeof E.onActiveMarker === "function") {
+      try { E.onActiveMarker(markerId); } catch (err) { console.error(err); }
+    }
+  }
+  drawNib(ctx, nx, ny, lift, nibCol);
+  E.nibX = nx;
+  E.nibY = ny;
+};
+
+const EMPTY_SCRIPT = { strokes: [], steps: [], total: 1, pitch: 72 };
+
+
+/* ------------------------------------------------------------------ */
+/* Public API: streaming tutor steps -> script + playback engine       */
+/* ------------------------------------------------------------------ */
+
+function buildFromTutorSteps(steps, styleId, options) {
+  options = options || {};
+  const cfg = STYLES[styleId] || STYLES.neat;
+  const seedKey = "live|" + styleId + "|" + JSON.stringify(steps || []).slice(0, 240);
+  const seedBase = hashStr(seedKey);
+  const strokes = [];
+  const outSteps = [];
+  let cur = 0;
+  let penX = 150;
+  let penY = 50;
+  let pend = 0.4;
+  let counter = 0;
+  const Wlocal = options.width || W;
+  const Hlocal = options.height || H;
+  const marginX = options.marginX || 140;
+  const maxX = options.maxX || (Wlocal - 40);
+  let pitch = 64;
+  let cursorY = 100;
+  let lineCounter = 0;
+  let contentBottom = Hlocal;
+
+  const addStroke = (st, pre, v) => {
+    const p0 = pend + pre;
+    pend = 0;
+    const dist = Math.hypot(st.x[0] - penX, st.y[0] - penY);
+    const travel = strokes.length === 0 ? 0.3 : 0.02 + Math.min(0.5, dist / 2400);
+    st.t0 = cur + p0;
+    st.tw = st.t0 + travel;
+    st.t1 = st.tw + Math.max(0.05, st.len / v);
+    cur = st.t1;
+    const n = st.x.length;
+    penX = st.x[n - 1];
+    penY = st.y[n - 1];
+    strokes.push(st);
+    if (outSteps.length > 0) outSteps[outSteps.length - 1].end = cur;
+    for (let i = 0; i < st.y.length; i++) if (st.y[i] > contentBottom) contentBottom = st.y[i];
+  };
+
+  const poly = (pts, o) => {
+    o = o || {};
+    counter++;
+    const rand = rng(seedBase + counter * 104729);
+    const st = makeStroke(pts, o.kind != null ? o.kind : 0, (o.w != null ? o.w : 2.8) * cfg.wMul, o.wob != null ? o.wob : 1.5 * (0.5 + cfg.wob * 2), rand);
+    st.marker = o.marker || null;
+    addStroke(st, o.pre != null ? o.pre : 0.05, o.v != null ? o.v : 520);
+  };
+
+  const ellipse = (cx, cy, rx, ry, o) => {
+    o = o || {};
+    counter++;
+    const rand = rng(seedBase + counter * 7717);
+    const a0 = -Math.PI / 2 - 0.5 + (rand() - 0.5) * 0.8;
+    const turns = 1.06 + rand() * 0.05;
+    const tilt = (rand() - 0.5) * 0.08;
+    const ph = rand() * 6;
+    const pts = [];
+    const N = 30;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      const a = a0 - t * turns * Math.PI * 2;
+      const r = 1 + 0.03 * Math.sin(t * 9 + ph) + 0.04 * t;
+      const ex = Math.cos(a) * rx * r;
+      const ey = Math.sin(a) * ry * r;
+      pts.push([cx + ex * Math.cos(tilt) - ey * Math.sin(tilt), cy + ex * Math.sin(tilt) + ey * Math.cos(tilt)]);
+    }
+    poly(pts, o);
+  };
+
+  const arrow = (x0, y0, x1, y1, bend, o) => {
+    o = o || {};
+    const dx = x1 - x0, dy = y1 - y0;
+    const len = Math.hypot(dx, dy) || 1;
+    const cx = (x0 + x1) / 2 + (dy / len) * bend * len;
+    const cy = (y0 + y1) / 2 - (dx / len) * bend * len;
+    const kind = o.kind != null ? o.kind : 1;
+    const pts = [];
+    for (let i = 0; i <= 14; i++) {
+      const t = i / 14, u = 1 - t;
+      pts.push([u * u * x0 + 2 * u * t * cx + t * t * x1, u * u * y0 + 2 * u * t * cy + t * t * y1]);
+    }
+    poly(pts, { kind: kind, w: o.w, wob: o.wob, pre: o.pre != null ? o.pre : 0.15, v: o.v, marker: o.marker });
+    const ang = Math.atan2(y1 - cy, x1 - cx);
+    const hl = o.head != null ? o.head : Math.min(22, 0.35 * len + 6);
+    poly([[x1 + Math.cos(ang + Math.PI - 0.5) * hl, y1 + Math.sin(ang + Math.PI - 0.5) * hl], [x1, y1], [x1, y1], [x1 + Math.cos(ang + Math.PI + 0.5) * hl, y1 + Math.sin(ang + Math.PI + 0.5) * hl]], { kind: kind, w: o.w, wob: 0.4, pre: 0.02, v: 380, marker: o.marker });
+  };
+
+  const mark = (sp, cueOverride, marker) => {
+    const cue = cueOverride || sp.cue;
+    counter++;
+    const rand = rng(seedBase + 99991 + Math.floor(sp.x0 * 7 + sp.top * 13) + counter);
+    const cx = (sp.x0 + sp.x1) / 2, cy = (sp.top + sp.bot) / 2, wA = 3.1;
+    const mo = { marker: marker || null };
+    if (cue === "circle") ellipse(cx, cy, (sp.x1 - sp.x0) / 2 + 16 + sp.s * 0.5, (sp.bot - sp.top) / 2 + 8, Object.assign({ kind: 1, w: wA, wob: 1.4, pre: 0.25, v: 620 }, mo));
+    else if (cue === "underline") {
+      const yb = sp.bot + 5, len = sp.x1 - sp.x0 + 12, n = Math.max(3, Math.round(len / 50) + 1), ph = rand() * 6, pts = [];
+      for (let i = 0; i < n; i++) { const u = i / (n - 1); pts.push([sp.x0 - 6 + u * len, yb + (u - 0.5) * 3 + Math.sin(u * 7 + ph) * 2.2]); }
+      poly(pts, Object.assign({ kind: 1, w: wA, wob: 1.0, pre: 0.2, v: 640 }, mo));
+    } else if (cue === "strike") poly([[sp.x0 - 8, cy + 6], [cx, cy - 1], [sp.x1 + 8, cy - 7]], Object.assign({ kind: 1, w: wA + 0.4, wob: 1.2, pre: 0.2, v: 700 }, mo));
+    else poly([[sp.x0 - 8, cy + 1], [sp.x1 + 8, cy - 2]], Object.assign({ kind: 2, w: (sp.bot - sp.top) * 0.9, wob: 0, pre: 0.2, v: 1100 }, mo));
+  };
+
+  const stepCap = (cap, pause) => {
+    outSteps.push({ cap: cap, start: cur, end: cur });
+    pend = pause != null ? pause : (outSteps.length === 1 ? 0.4 : 0.9);
+  };
+
+  const text = (str, x, baseY, s0, o) => {
+    o = o || {};
+    const atoms = toAtoms(parseCues(str));
+    const avail = (o.maxX != null ? o.maxX : maxX) - x;
+    let s = s0;
+    if (!o.wrap && o.align !== "center" && o.align !== "right") {
+      const w0 = lineWidth(atoms, s, cfg.track);
+      if (w0 > avail) s = (s0 * avail) / w0;
+    }
+    let lines = breakLines(atoms, s, cfg.track, avail, !!o.wrap);
+    if (o.maxLines !== undefined) lines = lines.slice(0, Math.max(0, o.maxLines));
+    const spansAll = [];
+    let minX = 1e9, maxXv = -1e9;
+    const kind = o.kind != null ? o.kind : 0;
+    const marker = o.marker || null;
+    lines.forEach((line, li) => {
+      lineCounter++;
+      const by = baseY + li * (o.step != null ? o.step : pitch);
+      const w = lineWidth(line, s, cfg.track);
+      const ox = o.align === "center" ? x - w / 2 : o.align === "right" ? x - w : x;
+      minX = Math.min(minX, ox); maxXv = Math.max(maxXv, ox + w);
+      const rand = rng(seedBase + lineCounter * 7919 + li * 131);
+      const slope = (rand() - 0.5) * 2 * cfg.drift * 0.004;
+      const ph = rand() * 6;
+      const sp = [];
+      let pxc = ox, wordStart = true, first = true;
+      line.forEach((a) => {
+        const aw = adv(a, s, cfg.track);
+        if (a.g === " ") { pxc += aw; wordStart = true; return; }
+        const g = getGlyph(a.g);
+        const jit = 1 + (rand() - 0.5) * 2 * cfg.jit;
+        const sl = cfg.slant + (rand() - 0.5) * 0.06;
+        const drift = (pxc - ox) * slope + Math.sin((pxc - ox) / 110 + ph) * cfg.drift * 0.6 + (rand() - 0.5) * cfg.drift;
+        const gs = s * a.k * jit;
+        const bl = by + drift - a.raise * s;
+        if (g) {
+          g.strokes.forEach((gst, si) => {
+            const pts = gst.map((p) => [pxc + (p[0] + sl * (8 - p[1])) * gs, bl + (p[1] - 8) * gs]);
+            const rr = rng(seedBase + lineCounter * 31337 + Math.floor(pxc * 3) + si * 17);
+            const st = makeStroke(pts, kind, s * 0.4 * cfg.wMul * (a.k < 1 ? 0.85 : 1), cfg.wob * gs, rr);
+            st.marker = marker;
+            addStroke(st, si === 0 ? (first ? 0.14 : wordStart ? 0.1 : 0.005) : 0.025, 480);
+          });
+        }
+        if (a.cue) {
+          let rec = sp.length && sp[sp.length - 1].id === a.span ? sp[sp.length - 1] : null;
+          if (!rec) { rec = { id: a.span, cue: a.cue, x0: pxc, x1: pxc + aw, tall: false, desc: false }; sp.push(rec); }
+          rec.x1 = pxc + aw - cfg.track * s * 0.5;
+          if (TALL.test(a.g) && a.k === 1) rec.tall = true;
+          if (DESC.test(a.g) && a.k === 1) rec.desc = true;
+        }
+        pxc += aw; wordStart = false; first = false;
+      });
+      const made = sp.map((r) => ({ x0: r.x0, x1: r.x1, top: by - (r.tall ? 7.7 : 4.7) * s, bot: by + (r.desc ? 3.2 : 0.5) * s, cue: r.cue, s: s }));
+      made.forEach((m) => spansAll.push(m));
+      if (!o.defer) made.forEach((m) => mark(m, null, marker));
+    });
+    return { x0: minX, x1: maxXv, spans: spansAll, s: s, lines: lines.length };
+  };
+
+
+  const fill = (pts, tint) => {
+    let y0 = 1e9, y1 = -1e9;
+    pts.forEach((p) => { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+    const rw = Math.max(5, Math.min(14, (y1 - y0) / 3));
+    const path = hatchPath(pts, rw);
+    counter++;
+    const rand = rng(seedBase + counter * 5381);
+    const st = makeStroke(path, 2, rw * 1.08, 0, rand);
+    st.tint = TINTS[tint] || HL_COLOR;
+    st.marker = null;
+    addStroke(st, 0.1, 950);
+  };
+
+  const sketchColorToMarker = (c, color) => {
+    if (color && MARKERS[color]) return color;
+    if (!c) return null;
+    if (MARKERS[c]) return c;
+    if (c === "accent") return "red";
+    if (c === "teal") return "teal";
+    if (c === "ink") return null;
+    return null;
+  };
+
+  const sketch = (box, items, defaultMarker) => {
+    box = box || [100, 100, 1000, 520];
+    const bx = box[0], by = box[1], bw = box[2], bh = box[3];
+    const X = (n) => bx + (n * bw) / 100;
+    const Y = (n) => by + (n * bh) / 100;
+    const mn = Math.min(bw, bh) / 100;
+    const P = (p) => [X(p[0]), Y(p[1])];
+    const shape = (v, tint, marker, rand) => {
+      if (tint) fill(v, tint);
+      const vj = v.map((p) => [p[0] + (rand() - 0.5) * 2.2, p[1] + (rand() - 0.5) * 2.2]);
+      const seq = [vj[0]];
+      for (let i = 0; i < vj.length; i++) {
+        const a = vj[i];
+        const c2 = vj[(i + 1) % vj.length];
+        const dx = c2[0] - a[0], dy = c2[1] - a[1];
+        const l = Math.hypot(dx, dy) || 1;
+        const j = (rand() - 0.5) * 3;
+        seq.push([(a[0] + c2[0]) / 2 - (dy / l) * j, (a[1] + c2[1]) / 2 + (dx / l) * j]);
+        seq.push(c2);
+        if (i < vj.length - 1) seq.push(c2);
+      }
+      seq.push([seq[0][0] + (seq[1][0] - seq[0][0]) * 0.18, seq[0][1] + (seq[1][1] - seq[0][1]) * 0.18]);
+      poly(seq, { kind: 0, w: 2.8, wob: 0.8, pre: 0.12, marker: marker });
+    };
+    (items || []).forEach((it) => {
+      if (!it || !it.t) return;
+      counter++;
+      const rand = rng(seedBase + 777 + counter * 131);
+      const marker = sketchColorToMarker(it.c, it.color) || defaultMarker || null;
+      const mo = { marker: marker };
+      if (it.t === "dot") {
+        const cx = X(it.x != null ? it.x : 50), cy = Y(it.y != null ? it.y : 50);
+        const rr = (it.r != null ? it.r : 0.7) * mn;
+        ellipse(cx, cy, rr * 0.5, rr * 0.5, Object.assign({ kind: 0, w: rr * 1.2, wob: 0, pre: 0.06, v: 240 }, mo));
+        poly([[cx - rr * 0.2, cy - rr * 0.1], [cx + rr * 0.2, cy + rr * 0.1]], Object.assign({ kind: 0, w: rr * 1.1, wob: 0, pre: 0.01, v: 200 }, mo));
+      } else if (it.t === "ellipse" || it.t === "circle") {
+        const cx = X(it.x != null ? it.x : 50), cy = Y(it.y != null ? it.y : 50);
+        const rx = it.t === "circle" ? (it.r != null ? it.r : 5) * mn : ((it.rx != null ? it.rx : 10) * bw) / 100;
+        const ry = it.t === "circle" ? (it.r != null ? it.r : 5) * mn : ((it.ry != null ? it.ry : 10) * bh) / 100;
+        if (it.tint) {
+          const ideal = [];
+          for (let i = 0; i < 36; i++) ideal.push([cx + Math.cos((i / 36) * 6.2832) * rx, cy + Math.sin((i / 36) * 6.2832) * ry]);
+          fill(ideal, it.tint);
+        }
+        ellipse(cx, cy, rx, ry, Object.assign({ kind: 0, w: 2.8, wob: 1.0, pre: 0.1 }, mo));
+      } else if (it.t === "curve") {
+        const pp = (it.pts || []).map((p) => P(p));
+        if (pp.length < 2) return;
+        if (it.closed) {
+          const d = closedDense(pp, 5);
+          if (it.tint) fill(d, it.tint);
+          poly(d.concat(d.slice(1, 3)), Object.assign({ kind: 0, w: 2.8, wob: 1.0, pre: 0.12 }, mo));
+        } else {
+          poly(pp, Object.assign({ kind: 0, w: 2.8, wob: 1.0, pre: 0.1 }, mo));
+        }
+      } else if (it.t === "polygon" || it.t === "rect") {
+        const rx0 = it.x != null ? it.x : 0, ry0 = it.y != null ? it.y : 0;
+        const v = it.t === "rect"
+          ? [P([rx0, ry0]), P([rx0 + (it.w != null ? it.w : 10), ry0]), P([rx0 + (it.w != null ? it.w : 10), ry0 + (it.h != null ? it.h : 10)]), P([rx0, ry0 + (it.h != null ? it.h : 10)])]
+          : (it.pts || []).map((p) => P(p));
+        if (v.length >= 3) shape(v, it.tint, marker, rand);
+      } else if (it.t === "line" || it.t === "dashed") {
+        const a = P(it.from || [0, 0]), c2 = P(it.to || [0, 0]);
+        const dx = c2[0] - a[0], dy = c2[1] - a[1], l = Math.hypot(dx, dy) || 1;
+        if (it.t === "line") {
+          const j = (rand() - 0.5) * 3;
+          poly([a, [(a[0] + c2[0]) / 2 - (dy / l) * j, (a[1] + c2[1]) / 2 + (dx / l) * j], c2], Object.assign({ kind: 0, w: 2.6, wob: 0.8, pre: 0.1, v: 600 }, mo));
+        } else {
+          for (let d0 = 0; d0 < l; d0 += 24) {
+            const d1 = Math.min(l, d0 + 14);
+            poly([[a[0] + (dx / l) * d0, a[1] + (dy / l) * d0], [a[0] + (dx / l) * d1, a[1] + (dy / l) * d1]], Object.assign({ kind: 0, w: 2.6, wob: 0.3, pre: 0.02, v: 700 }, mo));
+          }
+        }
+      } else if (it.t === "arrow") {
+        const a = P(it.from || [0, 0]), c2 = P(it.to || [0, 0]);
+        arrow(a[0], a[1], c2[0], c2[1], it.bend != null ? it.bend : 0, Object.assign({ kind: 1, head: it.head }, mo));
+      } else if (it.t === "axes") {
+        const ax = it.x != null ? it.x : 0, ay = it.y != null ? it.y : 0;
+        const o = P([ax, ay + (it.h != null ? it.h : 60)]);
+        const ends = [P([ax, ay]), P([ax + (it.w != null ? it.w : 80), ay + (it.h != null ? it.h : 60)])];
+        ends.forEach((e) => arrow(o[0], o[1], e[0], e[1], 0, Object.assign({ kind: 0, head: 11, w: 2.6, wob: 0.8, pre: 0.15 }, mo)));
+      } else if (it.t === "bar") {
+        const vals = it.values || [];
+        if (!vals.length) return;
+        const mx = it.max != null ? it.max : vals.reduce((m, v) => Math.max(m, v), 0.001);
+        const g = it.group != null ? it.group : 1;
+        const slot = (it.w != null ? it.w : 80) / (vals.length / g);
+        const bwid = (slot * 0.7) / g;
+        const tints = it.tints || ["blue"];
+        const base = (it.y != null ? it.y : 0) + (it.h != null ? it.h : 60);
+        vals.forEach((v, i) => {
+          const gi = Math.floor(i / g), bi = i % g;
+          const x0 = (it.x != null ? it.x : 0) + gi * slot + slot * 0.15 + bi * bwid;
+          const hh = Math.max(0.8, (v / mx) * (it.h != null ? it.h : 60));
+          shape([P([x0, base - hh]), P([x0 + bwid, base - hh]), P([x0 + bwid, base]), P([x0, base])], tints[i % tints.length], marker, rand);
+        });
+      } else if (it.t === "label") {
+        const s = it.size != null ? it.size : 4.2;
+        const lx = X(it.x != null ? it.x : 0), ly = Y(it.y != null ? it.y : 0);
+        const res = text(it.text || "", lx, ly, s, { align: it.align || "left", marker: marker, maxX: W - 10 });
+        if (it.pointer) {
+          const pt = P(it.pointer);
+          const ym = ly - 3.7 * s, top = ly - 7.7 * s, bot = ly + 3.2 * s;
+          const cxm = (res.x0 + res.x1) / 2;
+          let st0;
+          if (pt[0] > res.x1 + 10) st0 = [res.x1 + 8, ym];
+          else if (pt[0] < res.x0 - 10) st0 = [res.x0 - 8, ym];
+          else if (pt[1] > ly) st0 = [cxm, bot + 4];
+          else st0 = [cxm, top - 6];
+          poly([st0, [(st0[0] + pt[0]) / 2 + (rand() - 0.5) * 3, (st0[1] + pt[1]) / 2 + (rand() - 0.5) * 3], pt], Object.assign({ kind: 0, w: 1.9, wob: 0.6, pre: 0.1, v: 600 }, mo));
+          ellipse(pt[0], pt[1], 3, 3, Object.assign({ kind: 0, w: 2, wob: 0.2, pre: 0.02, v: 300 }, mo));
+        }
+      }
+    });
+  };
+
+  const drawDiagram = (diagram, topY, defaultMarker) => {
+    if (!diagram || !diagram.type) return topY;
+    const marker = diagram.color && MARKERS[diagram.color] ? diagram.color : (defaultMarker || null);
+    const mo = { marker: marker };
+    if (diagram.type === "sketch") {
+      const placed = placeSketchBox(diagram, topY);
+      sketch(placed, diagram.items || [], marker);
+      // Keep the writing cursor at/below this shared sketch region (do not stack)
+      return Math.max(topY, placed[1] + placed[3]) + 16;
+    }
+    if (diagram.type === "tree") {
+      const levels = diagram.levels || [["root"], ["a", "b"]];
+      const startY = topY + 40, levelGap = 95, nodes = [];
+      levels.forEach((level, li) => {
+        const y = startY + li * levelGap, n = level.length, span = Math.min(900, 180 * n), left = 600 - span / 2;
+        level.forEach((label, i) => {
+          const x = left + (span * (i + 0.5)) / n, r = 28 + Math.min(10, String(label).length);
+          ellipse(x, y, r, r * 0.94, Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo));
+          text(String(label), x, y + 18, 4.6, Object.assign({ align: "center", maxX: x + 80 }, mo));
+          nodes.push({ x: x, y: y, r: r, level: li, i: i });
+        });
+      });
+      nodes.forEach((child) => {
+        if (child.level === 0) return;
+        const parents = nodes.filter((n) => n.level === child.level - 1);
+        const parent = parents[Math.min(parents.length - 1, Math.floor(child.i / Math.max(1, Math.ceil(levels[child.level].length / Math.max(1, parents.length)))))] || parents[0];
+        if (!parent) return;
+        const dx = child.x - parent.x, dy = child.y - parent.y, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
+        poly([[parent.x + ux * parent.r * 0.97, parent.y + uy * parent.r * 0.94], [child.x - ux * child.r * 0.97, child.y - uy * child.r * 0.94]], Object.assign({ kind: 0, w: 2.4, wob: 0.9, pre: 0.05 }, mo));
+      });
+      return startY + levels.length * levelGap + 20;
+    }
+    if (diagram.type === "flow") {
+      const boxes = diagram.boxes || ["A", "B", "C"], y = topY + 50, boxW = 140, gap = 70;
+      const total = boxes.length * boxW + (boxes.length - 1) * gap;
+      let x = Math.max(marginX, (Wlocal - total) / 2);
+      boxes.forEach((label, i) => {
+        poly([[x, y - 28], [x + boxW, y - 28], [x + boxW, y - 28], [x + boxW, y + 28], [x + boxW, y + 28], [x, y + 28], [x, y + 28], [x, y - 28]], Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo));
+        text(String(label), x + boxW / 2, y + 8, 4.4, Object.assign({ align: "center", maxX: x + boxW }, mo));
+        if (i < boxes.length - 1) arrow(x + boxW + 8, y, x + boxW + gap - 8, y, 0, Object.assign({ kind: 1, head: 14, w: 2.6 }, mo));
+        x += boxW + gap;
+      });
+      return y + 70;
+    }
+    if (diagram.type === "axes_curve") {
+      const ox = marginX + 40, oy = topY + 220;
+      arrow(ox, oy, ox + 280, oy, 0, Object.assign({ kind: 0, head: 12, w: 2.4, wob: 0.8 }, mo));
+      arrow(ox, oy, ox, oy - 180, 0, Object.assign({ kind: 0, head: 12, w: 2.4, wob: 0.8 }, mo));
+      text(diagram.label_x || "x", ox + 286, oy + 14, 3.6, mo);
+      text(diagram.label_y || "y", ox - 6, oy - 196, 3.6, Object.assign({ align: "center" }, mo));
+      const curve = [];
+      for (let i = 0; i <= 12; i++) { const t = i / 12; curve.push([ox + 10 + t * 240, oy - 8 - (18 * t + 140 * t * t)]); }
+      poly(curve, Object.assign({ kind: 0, w: 3, wob: 1.2, pre: 0.2, v: 380 }, mo));
+      if (diagram.annotate === "tangent") {
+        const t0 = 0.55, px = ox + 10 + t0 * 240, py = oy - 8 - (18 * t0 + 140 * t0 * t0), slope = -(18 + 280 * t0) / 240;
+        poly([[px - 70, py - slope * 70], [px + 70, py + slope * 70]], Object.assign({ kind: 1, w: 3, wob: 0.8, pre: 0.2, v: 420 }, mo));
+        ellipse(px, py, 6, 6, Object.assign({ kind: 1, w: 2.6, wob: 0.4, pre: 0.1 }, mo));
+      }
+      return oy + 40;
+    }
+    return topY;
+  };
+
+  const normalizeMarker = (c) => (c && MARKERS[c] ? c : null);
+
+  // Progressive science sketches (neuron, Lewis, …) must share ONE board box so
+  // later steps overlay axon/dendrites onto the same soma instead of stacking
+  // detached fragments down the page.
+  let sketchAnchor = null;
+
+  const placeSketchBox = (diagram, topY) => {
+    const fallback = [marginX, topY + 10, Math.min(1000, Wlocal - marginX - 40), 480];
+    const box = Array.isArray(diagram.box) && diagram.box.length >= 4
+      ? [Number(diagram.box[0]), Number(diagram.box[1]), Number(diagram.box[2]), Number(diagram.box[3])]
+      : fallback;
+    const relative = !(box[1] >= 40);
+    if (!relative) {
+      sketchAnchor = box.slice();
+      return box;
+    }
+    const key = box[0] + "," + box[2] + "," + box[3];
+    if (sketchAnchor && sketchAnchor._key === key) {
+      return [sketchAnchor[0], sketchAnchor[1], sketchAnchor[2], sketchAnchor[3]];
+    }
+    // Tall/full-board relative boxes pin near the top; otherwise sit under the pen.
+    const y0 = box[3] >= Hlocal * 0.7 ? Math.min(topY + 8, 60) : Math.max(topY + 10, 90);
+    sketchAnchor = [box[0], y0, box[2], box[3]];
+    sketchAnchor._key = key;
+    return sketchAnchor.slice(0, 4);
+  };
+
+  (steps || []).forEach((st, idx) => {
+    if (st && st.new_page) {
+      cursorY = 100;
+      sketchAnchor = null; // fresh page → allow a new shared sketch region
+    }
+    stepCap((st && (st.say || st.cap)) || "", idx === 0 ? 0.35 : 0.75);
+    const stepMarker = normalizeMarker(st && st.color);
+    ((st && st.lines) || []).forEach((line) => {
+      let textStr = "";
+      let lineMarker = stepMarker;
+      if (typeof line === "string") {
+        textStr = line;
+      } else if (line && typeof line === "object") {
+        textStr = String(line.text || line.line || line.content || "");
+        lineMarker = normalizeMarker(line.color) || stepMarker;
+      } else {
+        textStr = String(line);
+      }
+      const res = text(textStr, marginX, cursorY, pitch / 11.4, { wrap: true, step: pitch, maxX: maxX, marker: lineMarker });
+      cursorY += Math.max(pitch, res.lines * pitch);
+    });
+    if (st && st.diagram) cursorY = drawDiagram(st.diagram, cursorY, stepMarker) + 24;
+    if (st && Array.isArray(st.arrows)) {
+      st.arrows.forEach((a) => {
+        const am = normalizeMarker(a.color) || stepMarker;
+        arrow(a.x0, a.y0, a.x1, a.y1, a.bend != null ? a.bend : 0.2, { head: a.head || 14, kind: 1, marker: am });
+      });
+    }
+  });
+
+  return { strokes: strokes, steps: outSteps, total: cur + 0.8, pitch: pitch, contentHeight: Math.max(Hlocal, Math.ceil(contentBottom + 80)) };
+}
+
+function createEngine(canvas, wrap) {
+  const E = {
+    script: EMPTY_SCRIPT, t: 0, playing: false, stopAt: -1, rate: 1, paper: "lined", ink: "blue",
+    cv: null, ctx: null, layer: null, committed: 0, layerT: 0, dirty: true, layerDirty: true, k: 1,
+    stepIdx: 0, prog: 0, listeners: {}, awaitingMore: false, contentHeight: H,
+    activeMarker: null, onActiveMarker: null,
+  };
+  const emit = (name, payload) => { (E.listeners[name] || []).forEach((fn) => { try { fn(payload); } catch (err) { console.error(err); } }); };
+  const resize = () => {
+    if (!wrap || !canvas) return;
+    const cssW = Math.max(240, wrap.clientWidth);
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const contentH = Math.max(H, E.contentHeight || H);
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(((cssW * contentH) / W) * dpr);
+    canvas.style.height = ((cssW * contentH) / W) + "px";
+    const layer = document.createElement("canvas");
+    layer.width = canvas.width; layer.height = canvas.height;
+    E.cv = canvas; E.ctx = canvas.getContext("2d"); E.layer = layer; E.k = canvas.width / W;
+    E.layerDirty = true; E.dirty = true;
+  };
+  resize();
+  window.addEventListener("resize", resize);
+  let ro = null;
+  if (typeof ResizeObserver !== "undefined" && wrap) { ro = new ResizeObserver(() => resize()); ro.observe(wrap); }
+  let raf = 0, last = 0;
+  const frame = (now) => {
+    const dt = last === 0 ? 0 : Math.min(0.06, (now - last) / 1000);
+    last = now;
+    if (E.playing) {
+      E.t += dt * E.rate;
+      if (E.stopAt >= 0 && E.t >= E.stopAt) { E.t = E.stopAt; E.stopAt = -1; E.playing = false; emit("playing", false); }
+      else if (E.t >= E.script.total) {
+        E.t = E.script.total;
+        if (!E.awaitingMore) { E.playing = false; emit("playing", false); emit("ended", true); }
+      }
+      E.dirty = true;
+    }
+    if (E.dirty) {
+      E.dirty = false;
+      renderFrame(E);
+      let idx = 0;
+      E.script.steps.forEach((s, i) => { if (s.start < E.t - 1e-6) idx = i; });
+      if (idx !== E.stepIdx) { E.stepIdx = idx; emit("step", { index: idx, cap: (E.script.steps[idx] || {}).cap || "" }); }
+      const p = Math.round((1000 * E.t) / (E.script.total || 1));
+      if (p !== E.prog) { E.prog = p; emit("progress", p); }
+      // Keep the moving pen tip in view while writing/sketching
+      if (wrap && E.playing && E.nibY != null && canvas && canvas.clientHeight > 0) {
+        const scale = canvas.clientHeight / Math.max(H, E.contentHeight || H);
+        const tipCssY = E.nibY * scale;
+        const pad = Math.min(120, wrap.clientHeight * 0.28);
+        const top = wrap.scrollTop;
+        const bot = top + wrap.clientHeight;
+        if (tipCssY < top + pad) wrap.scrollTop = Math.max(0, tipCssY - pad);
+        else if (tipCssY > bot - pad) wrap.scrollTop = tipCssY - wrap.clientHeight + pad;
+      }
+    }
+    raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+  return {
+    on(name, fn) { (E.listeners[name] = E.listeners[name] || []).push(fn); },
+    setScript(script, opts) {
+      opts = opts || {};
+      E.contentHeight = script.contentHeight || Math.max(H, (function () {
+        let maxY = H; (script.strokes || []).forEach((st) => st.y.forEach((yy) => { if (yy > maxY) maxY = yy; })); return Math.ceil(maxY + 80);
+      })());
+      const keep = opts.preserveTime ? E.t : 0;
+      E.script = script;
+      if (!opts.preserveTime) { E.t = 0; E.committed = 0; E.layerT = 0; E.stepIdx = 0; E.prog = 0; }
+      else { E.t = Math.min(keep, script.total); E.committed = 0; E.layerT = 0; E.layerDirty = true; }
+      E.layerDirty = true; E.dirty = true; E.stopAt = -1;
+      if (opts.autoplay !== false) { E.playing = true; emit("playing", true); }
+      resize();
+    },
+    setAwaitingMore(v) { E.awaitingMore = !!v; if (!v && E.playing && E.t >= E.script.total - 0.01) { E.playing = false; emit("playing", false); emit("ended", true); } },
+    setPaper(p) { E.paper = p; E.layerDirty = true; E.dirty = true; },
+    setInk(i) { E.ink = i; E.layerDirty = true; E.dirty = true; },
+    setRate(r) { E.rate = r; },
+    setActiveMarkerHandler(fn) { E.onActiveMarker = fn; },
+    getActiveMarker() { return E.activeMarker; },
+    play() { if (E.t >= E.script.total - 0.01 && !E.awaitingMore) E.t = 0; E.stopAt = -1; E.playing = true; emit("playing", true); },
+    pause() { E.playing = false; emit("playing", false); },
+    toggle() { if (E.playing) this.pause(); else this.play(); },
+    step() {
+      const sc = E.script; let target = -1;
+      for (let i = 0; i < sc.steps.length; i++) if (sc.steps[i].end > E.t + 0.02) { target = sc.steps[i].end; break; }
+      if (target < 0 && sc.steps.length) { E.t = 0; target = sc.steps[0].end; }
+      E.stopAt = target; E.playing = true; E.dirty = true; emit("playing", true);
+    },
+    replay() { E.t = 0; E.stopAt = -1; E.playing = true; E.dirty = true; E.layerDirty = true; E.committed = 0; emit("playing", true); },
+    scrub(frac) { E.t = Math.max(0, Math.min(1, frac)) * E.script.total; E.playing = false; E.stopAt = -1; E.dirty = true; emit("playing", false); },
+    getState() { return { playing: E.playing, t: E.t, total: E.script.total, stepIdx: E.stepIdx, steps: E.script.steps, progress: E.prog }; },
+    clear() { this.setScript(Object.assign({}, EMPTY_SCRIPT, { contentHeight: H }), { autoplay: false }); },
+    destroy() { cancelAnimationFrame(raf); window.removeEventListener("resize", resize); if (ro) ro.disconnect(); },
+  };
+}
+
+global.LucidHandwriting = {
+  W: W, H: H, STYLES: STYLES, SPEED_F: SPEED_F, INKS: INKS, MARKERS: MARKERS, TINTS: TINTS,
+  resolveStrokeColor: resolveStrokeColor,
+  buildScript: buildScript, buildFromTutorSteps: buildFromTutorSteps,
+  createEngine: createEngine, EMPTY_SCRIPT: EMPTY_SCRIPT,
+};
+
+})(typeof window !== "undefined" ? window : globalThis);
