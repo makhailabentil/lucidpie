@@ -6,3 +6,4 @@ jwt_secret.txt
 __pycache__/
 *.pyc
 *.pyo
+data/uploads/
