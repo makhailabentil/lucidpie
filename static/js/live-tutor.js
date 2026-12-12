@@ -28,6 +28,8 @@
     voice: false,
     context: "",
     sessionId: null,
+    sectionId: null,
+    focusHeading: "",
     lastCaption: "",
   };
 
@@ -137,6 +139,7 @@
   async function loadContextFromQuery() {
     const params = new URLSearchParams(window.location.search);
     state.sessionId = params.get("session_id") || params.get("session") || null;
+    state.sectionId = params.get("section") || null;
     const q = params.get("q") || params.get("question") || "";
     const contextParam = params.get("context");
     if (contextParam) {
@@ -144,6 +147,32 @@
         state.context = decodeURIComponent(contextParam);
       } catch (_) {
         state.context = contextParam;
+      }
+    }
+    if (state.sessionId && state.sectionId) {
+      try {
+        const res = await fetch(
+          `/api/notes/${encodeURIComponent(state.sessionId)}/sections/${encodeURIComponent(state.sectionId)}`,
+          { headers: { Authorization: `Bearer ${getToken()}` } }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          state.context = data.context || state.context;
+          state.focusHeading = data.heading || "";
+          const badge = $("ltContextBadge");
+          if (badge) {
+            badge.hidden = false;
+            badge.textContent = state.focusHeading
+              ? `From your notes: ${state.focusHeading}`
+              : "From your LucidNotes";
+          }
+          if (!q && data.question) {
+            const box = $("ltQuestion");
+            if (box) box.value = data.question;
+          }
+        }
+      } catch (e) {
+        console.warn("Could not load note section", e);
       }
     }
     if (state.sessionId && !state.context) {
@@ -165,7 +194,7 @@
       } catch (e) {
         console.warn("Could not load session context", e);
       }
-    } else if (state.context) {
+    } else if (state.context && !state.focusHeading) {
       const badge = $("ltContextBadge");
       if (badge) {
         badge.hidden = false;
@@ -213,6 +242,7 @@
           conversation_history: state.history.slice(0, -1),
           context: state.context || null,
           session_id: state.sessionId || null,
+          section: state.sectionId || null,
         }),
         signal: controller.signal,
       });
@@ -453,12 +483,12 @@
     const signup = $("signupLink");
     const profile = $("profileContainer");
     const circle = $("profileCircle");
-    if (token && user) {
-      if (login) login.style.display = "none";
-      if (signup) signup.style.display = "none";
-      if (profile) profile.style.display = "block";
+    if (token) {
+      if (login) login.style.setProperty("display", "none", "important");
+      if (signup) signup.style.setProperty("display", "none", "important");
+      if (profile) profile.style.setProperty("display", "block", "important");
       if (circle) {
-        const name = user.name || user.email || "U";
+        const name = (user && (user.name || user.email)) || "U";
         circle.textContent = name.charAt(0).toUpperCase();
       }
     } else {
@@ -478,14 +508,18 @@
     setSegActive("speed", state.speed);
     syncMarkerTray();
     await loadContextFromQuery();
-    if (!getToken()) {
-      setStatus("Sign in to ask the live handwritten tutor");
-    } else {
-      setStatus("Ask a question — the pen starts as soon as the first step streams in");
-    }
-    // Auto-ask if question provided via URL
     const params = new URLSearchParams(window.location.search);
     const autoQ = params.get("q") || params.get("question");
+    if (!getToken()) {
+      setStatus("Sign in to ask the live handwritten tutor");
+    } else if (!(autoQ && getToken())) {
+      setStatus(
+        state.focusHeading
+          ? `Ready to explain “${state.focusHeading}” from your LucidNotes`
+          : "Ask a question — the pen starts as soon as the first step streams in"
+      );
+    }
+    // Auto-ask if question provided via URL (including a LucidNotes section handoff)
     if (autoQ && getToken()) {
       askQuestion(autoQ, { freshPage: true });
     }

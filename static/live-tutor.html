@@ -71,6 +71,14 @@
             font-size: 1.05rem;
             line-height: 1.45;
         }
+        .lt-crosslink {
+            margin-top: 0.35rem !important;
+            font-size: 0.95rem !important;
+        }
+        .lt-crosslink a {
+            color: var(--lt-accent);
+            font-weight: 700;
+        }
         .lt-badge {
             display: inline-flex;
             align-items: center;
@@ -531,7 +539,8 @@
     <main class="lt-shell">
         <header class="lt-hero">
             <h1>Live Tutor</h1>
-            <p>Ask anything — or tutor yourself on your notes — and watch the AI explain it stroke-by-stroke in realistic handwriting on a live notebook whiteboard.</p>
+            <p>Ask a question and watch an explanation appear stroke-by-stroke on a notebook whiteboard. This conversation stays here.</p>
+            <p class="lt-crosslink">Notes you want to keep, search, and review live in <a href="/lucidnotes">LucidNotes</a>.</p>
             <div class="lt-badge" id="ltContextBadge" hidden>Study material loaded</div>
         </header>
 
@@ -631,6 +640,7 @@
     </main>
 
     <script src="/static/dark-mode.js"></script>
+    <script src="/static/app.js"></script>
     <script src="/static/auth.js"></script>
     <script src="/static/js/handwriting-engine.js"></script>
     <script src="/static/js/live-tutor.js"></script>
