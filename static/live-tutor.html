@@ -23,6 +23,32 @@
                 </span>
                 <span class="nav-logo-text" style="font-size: 2rem; font-weight: 700; font-family: 'Lato', sans-serif; letter-spacing: -0.02em;">LucidPie</span>
             </a>
+            <div class="lt-bp-wrap" id="ltBpWrap">
+                <button type="button" class="lt-bp-pill" id="ltBpPill" aria-label="Brownie Points" aria-haspopup="dialog" aria-expanded="false" aria-controls="ltBpPop">
+                    <img class="lt-bp-icon" src="/static/images/brownie-final.svg" alt="" width="22" height="22" decoding="async">
+                    <span class="lt-bp-count" id="ltBpCount">140 Brownie Pts</span>
+                </button>
+                <span class="lt-bp-float" id="ltBpFloat" hidden aria-hidden="true"></span>
+                <button type="button" class="lt-bp-backdrop" id="ltBpBackdrop" hidden aria-label="Close Brownie Points"></button>
+                <div class="lt-bp-pop" id="ltBpPop" role="dialog" aria-label="Brownie Points" hidden>
+                    <div class="lt-bp-pop-head">
+                        <img class="lt-bp-icon" src="/static/images/brownie-final.svg" alt="" width="34" height="34" decoding="async">
+                        <div class="lt-bp-score"><strong id="ltBpScore">140</strong><span>Brownie Points</span></div>
+                        <span class="lt-bp-streak" id="ltBpStreak">4-day streak</span>
+                    </div>
+                    <div class="lt-bp-goal-row"><span id="ltBpGoalLabel">Midterm Ready</span><span id="ltBpGoalMeta">140 / 250 Brownie Points</span></div>
+                    <div class="lt-bp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="56" id="ltBpBar"><i id="ltBpBarFill" style="width:56%"></i></div>
+                    <div class="lt-bp-section">Recent activity</div>
+                    <div class="lt-bp-log" id="ltBpLog" aria-label="Recent activity"></div>
+                    <div class="lt-bp-section">How you earn</div>
+                    <div class="lt-bp-earn">
+                        <div><span>Lesson finished</span><span>+20</span></div>
+                        <div><span>Quick check nailed</span><span>+25</span></div>
+                        <div><span>Teach-It-Back</span><span>+40</span></div>
+                        <div><span>Daily streak</span><span>+15</span></div>
+                    </div>
+                </div>
+            </div>
             <button class="hamburger-menu" id="hamburgerMenu" aria-label="Toggle menu" aria-expanded="false">
                 <span></span><span></span><span></span>
             </button>
@@ -32,32 +58,6 @@
                 <a href="/pricing">Pricing</a>
                 <a href="/lucidnotes">LucidNotes</a>
                 <a href="/live-tutor" class="active-live">Live Tutor</a>
-                <div class="lt-bp-wrap" id="ltBpWrap">
-                    <button type="button" class="lt-bp-pill" id="ltBpPill" aria-label="Brownie Points" aria-haspopup="dialog" aria-expanded="false" aria-controls="ltBpPop">
-                        <img class="lt-bp-icon" src="/static/images/brownie-final.svg" alt="" width="22" height="22" decoding="async">
-                        <span class="lt-bp-count" id="ltBpCount">140 Brownie Pts</span>
-                    </button>
-                    <span class="lt-bp-float" id="ltBpFloat" hidden aria-hidden="true"></span>
-                    <button type="button" class="lt-bp-backdrop" id="ltBpBackdrop" hidden aria-label="Close Brownie Points"></button>
-                    <div class="lt-bp-pop" id="ltBpPop" role="dialog" aria-label="Brownie Points" hidden>
-                        <div class="lt-bp-pop-head">
-                            <img class="lt-bp-icon" src="/static/images/brownie-final.svg" alt="" width="34" height="34" decoding="async">
-                            <div class="lt-bp-score"><strong id="ltBpScore">140</strong><span>Brownie Points</span></div>
-                            <span class="lt-bp-streak" id="ltBpStreak">4-day streak</span>
-                        </div>
-                        <div class="lt-bp-goal-row"><span id="ltBpGoalLabel">Midterm Ready</span><span id="ltBpGoalMeta">140 / 250 Brownie Points</span></div>
-                        <div class="lt-bp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="56" id="ltBpBar"><i id="ltBpBarFill" style="width:56%"></i></div>
-                        <div class="lt-bp-section">Recent activity</div>
-                        <div class="lt-bp-log" id="ltBpLog" aria-label="Recent activity"></div>
-                        <div class="lt-bp-section">How you earn</div>
-                        <div class="lt-bp-earn">
-                            <div><span>Lesson finished</span><span>+20</span></div>
-                            <div><span>Quick check nailed</span><span>+25</span></div>
-                            <div><span>Teach-It-Back</span><span>+40</span></div>
-                            <div><span>Daily streak</span><span>+15</span></div>
-                        </div>
-                    </div>
-                </div>
                 <a href="/login" id="loginLink">Login</a>
                 <a href="/signup" id="signupLink">Sign Up</a>
                 <div class="profile-container" id="profileContainer" style="display: none;">

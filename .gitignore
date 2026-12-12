@@ -7,3 +7,4 @@ __pycache__/
 *.pyc
 *.pyo
 data/uploads/
+node_modules/

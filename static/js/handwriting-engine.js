@@ -1363,7 +1363,8 @@ const renderFrame = (E) => {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.setTransform(k, 0, 0, k, 0, 0);
-  drawPaper(ctx, E.paper, sc.pitch, E.contentHeight || H);
+  const paperH = Math.max(E.contentHeight || H, E.viewHeight || 0, H);
+  drawPaper(ctx, E.paper, sc.pitch, paperH);
   // Balanced Field watercolor under ink (native path fills + diagonal swipe clips; iOS-safe).
   const washTip = drawWashes(ctx, sc.washes || [], t);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1967,9 +1968,13 @@ function createEngine(canvas, wrap) {
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     const contentH = Math.max(H, E.contentHeight || H);
     const heroFill = wrap.getAttribute("data-hero") === "1" && wrap.clientHeight > 40;
-    const cssH = heroFill ? wrap.clientHeight : (cssW * contentH) / W;
+    const naturalH = (cssW * contentH) / W;
+    // Hero desktop stage: fill wrap height with matching bitmap (no CSS stretch)
+    // so ruled/graph lines continue across the entire stage, strokes stay top-anchored.
+    const cssH = heroFill ? wrap.clientHeight : naturalH;
     canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(((cssW * contentH) / W) * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    canvas.style.width = cssW + "px";
     canvas.style.height = cssH + "px";
     // Force light color-scheme so iPhone dark mode never inverts cream paper / ink.
     canvas.style.background = PAPER;
@@ -1981,6 +1986,7 @@ function createEngine(canvas, wrap) {
     const layer = document.createElement("canvas");
     layer.width = canvas.width; layer.height = canvas.height;
     E.cv = canvas; E.ctx = canvas.getContext("2d", { alpha: false }); E.layer = layer; E.k = canvas.width / W;
+    E.viewHeight = canvas.height / E.k;
     E.layerDirty = true; E.dirty = true;
   };
   resize();

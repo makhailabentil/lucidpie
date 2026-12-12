@@ -153,6 +153,19 @@
     return true;
   }
 
+  function placeBrownieInNav() {
+    const wrap = $("ltBpWrap");
+    const links = $("navLinks");
+    const login = $("loginLink");
+    const ham = $("hamburgerMenu");
+    if (!wrap || !links || !login) return;
+    if (isDesktop()) {
+      links.insertBefore(wrap, login);
+    } else if (ham && ham.parentNode) {
+      ham.parentNode.insertBefore(wrap, ham);
+    }
+  }
+
   function isDesktop() {
     try {
       return window.matchMedia("(min-width: 960px)").matches;
@@ -163,6 +176,7 @@
 
   function syncDeskLock() {
     document.body.classList.toggle("lt-desk-lock", isDesktop());
+    placeBrownieInNav();
   }
 
   function setStatus(msg) {
@@ -1128,12 +1142,12 @@
     const card = $("ltTutorCard");
     const floating = !!(card && card.classList.contains("is-floating"));
     if (btn) {
-      btn.setAttribute("aria-label", floating ? "Dock tutor" : "Float tutor to corner");
-      btn.title = floating ? "Dock tutor" : "Float tutor to corner";
+      btn.setAttribute("aria-label", floating ? "Dock tutor to bottom strip" : "Float tutor to corner");
+      btn.title = floating ? "Dock tutor to bottom strip" : "Float tutor to corner";
       const svg = btn.querySelector("svg");
       if (svg) {
         svg.innerHTML = floating
-          ? '<path d="M4 14h6v6M14 4h6v6M14 14l7-7M4 20l7-7"/>'
+          ? '<path d="M4 10h6V4M10 10L3 3M20 14h-6v6M14 14l7 7"/>'
           : '<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>';
       }
     }

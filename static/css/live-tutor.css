@@ -89,6 +89,58 @@ body .navbar .nav-container {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
+  z-index: 1002;
+}
+@media (min-width: 769px) {
+  .lt-live-tutor .nav-container {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+  }
+  .lt-live-tutor .nav-logo { order: 0; flex: 0 0 auto; }
+  .lt-live-tutor .nav-links {
+    order: 1;
+    margin-left: auto;
+    display: flex !important;
+    align-items: center;
+    gap: 1.35rem;
+    position: static !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .lt-live-tutor .lt-bp-wrap {
+    margin-left: 0.25rem;
+    margin-right: 0.25rem;
+  }
+  .lt-live-tutor .hamburger-menu { display: none !important; }
+}
+@media (max-width: 768px) {
+  .lt-live-tutor .nav-container {
+    position: relative;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+  }
+  .lt-live-tutor .lt-bp-wrap {
+    order: 2;
+    margin-left: auto;
+    margin-right: 0.55rem;
+    z-index: 1002;
+  }
+  .lt-live-tutor .hamburger-menu {
+    order: 3 !important;
+    margin-left: 0 !important;
+  }
+  .lt-bp-pill {
+    height: 30px;
+    font-size: 0.78rem;
+    padding: 0 10px 0 6px;
+  }
+  .lt-bp-pill .lt-bp-count {
+    font-size: 0.78rem;
+  }
 }
 .lt-bp-pill {
   position: relative;
@@ -337,6 +389,7 @@ body.lt-desk-lock .lt-hero p {
   color: var(--lt-muted);
 }
 body.lt-desk-lock .lt-badge { display: none; }
+.lt-badge[hidden] { display: none !important; }
 body.dark-mode .lt-badge { background: rgba(255,255,255,0.04); }
 
 /* 2-column workspace: board | chat */
@@ -1359,6 +1412,16 @@ body.dark-mode .lt-seg button.active {
   padding: 0 9px;
   cursor: pointer;
   font-family: inherit;
+}
+.lt-web-chip[hidden],
+.lt-plus-menu[hidden],
+.lt-bp-pop[hidden],
+.lt-url-row[hidden],
+.lt-attach-row[hidden],
+.lt-plus-backdrop[hidden],
+.lt-bp-backdrop[hidden],
+.lt-bp-float[hidden] {
+  display: none !important;
 }
 .lt-send-btn {
   width: 34px;
