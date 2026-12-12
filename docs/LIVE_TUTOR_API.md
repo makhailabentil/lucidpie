@@ -134,3 +134,18 @@ Uses existing Lucid Pie keys:
 - `OPENAI_API_KEY` / `OPENAI_MODEL` (preferred for streaming)
 - `OPENAI_API_KEY` also powers `POST /api/live-tutor/tts` (neural lecture voice). Without it, clients fall back to browser `speechSynthesis`.
 - `ANTHROPIC_API_KEY` is used elsewhere in the app; live tutor streaming currently uses the OpenAI client when available and falls back to deterministic offline steps if no client is configured.
+
+### Optional Kokoro-82M voice (Graham & Ginger)
+
+Local Apache-2.0 TTS for the talking pie tutors. **Disabled by default** so Render small instances never load weights at boot.
+
+| Env | Purpose |
+|-----|---------|
+| `LUCIDPIE_TTS_BACKEND=kokoro` | Opt in to Kokoro (lazy-loaded only on TTS requests) |
+| `KOKORO_MODEL_PATH` | Path to `kokoro-v1.0.onnx` (kokoro-onnx) |
+| `KOKORO_VOICES_PATH` | Path to `voices-v1.0.bin` |
+| `KOKORO_TTS_ENABLED=1` | Alternate enable flag |
+
+Voice mapping: **Graham → `am_puck`**, **Ginger → `af_heart`**. When Kokoro is off/unavailable, the API maps those tutors to OpenAI `onyx` / `nova`, then the client falls back to `speechSynthesis`.
+
+Teacher pacing on the client: **Slow `0.78×`**, **Natural `0.90×` (default)**, **Fast `1.08×`**, with HTML5 `<audio playsInline>` playback (iOS silent-switch safe).

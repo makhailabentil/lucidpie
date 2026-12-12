@@ -23,4 +23,5 @@ def test_csp_allows_blob_frames_for_document_viewer() -> None:
     csp = res.headers.get("Content-Security-Policy") or ""
     assert "frame-src" in csp
     assert "blob:" in csp
+    assert "media-src 'self' blob:" in csp
 

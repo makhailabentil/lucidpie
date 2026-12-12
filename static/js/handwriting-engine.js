@@ -16,13 +16,14 @@ const STYLES = {
   fast: { slant: 0.22, wob: 0.28, jit: 0.09, track: 0.5, drift: 2.0, wMul: 1.22, rate: 1.3 },
 };
 const SPEED_F = {
-  slow: 0.5,
-  natural: 1,
-  fast: 2.2,
-  // Explicit lecture speed labels (board pen multiplier)
-  "1x": 1,
-  "1.5x": 1.55,
-  "2x": 2.2,
+  // Teacher pacing — synced with narration Slow / Natural / Fast
+  slow: 0.78,
+  natural: 0.9,
+  fast: 1.08,
+  // Legacy aliases (fixtures / older UI)
+  "1x": 0.9,
+  "1.5x": 1.08,
+  "2x": 1.35,
 };
 const INKS = {
   blue: { c: "#1d3f9f", a: "#d92b3a", w: 0.95 },

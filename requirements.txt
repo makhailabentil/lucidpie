@@ -40,3 +40,12 @@ playwright>=1.40.0
 handanim @ git+https://github.com/subroy13/handanim.git
 imageio>=2.31.0
 tqdm>=4.64.0
+
+# Optional: Kokoro-82M local TTS for Graham (am_puck) / Ginger (af_heart).
+# NOT installed by default — Render free/small tiers will OOM if weights load at boot.
+# Enable only when you have RAM + model files, then set:
+#   LUCIDPIE_TTS_BACKEND=kokoro
+#   KOKORO_MODEL_PATH=/path/to/kokoro-v1.0.onnx
+#   KOKORO_VOICES_PATH=/path/to/voices-v1.0.bin
+# and pip install kokoro-onnx (preferred) or kokoro.
+# kokoro-onnx>=0.4.0

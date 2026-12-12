@@ -1,0 +1,410 @@
+/**
+ * LucidPie talking pie mascot (Graham & Ginger) — viseme lip-sync + Pointer Sweep.
+ *
+ * Renders stacked preloaded WebP viseme frames in a clean white overflow:hidden
+ * container. Only the pie and the approved stick-hand pointer bob/sweep during
+ * speech — never generated arms or extra hand poses.
+ */
+(function (global) {
+  "use strict";
+
+  const VIS_LIST = ["REST", "MBP", "FV", "LTH", "AI", "E", "O", "UWQ", "CDGKNST"];
+
+  const GRAHAM_SRC = {
+    REST: "/static/images/mascot/graham/graham-rest.webp",
+    MBP: "/static/images/mascot/graham/graham-mbp.webp",
+    FV: "/static/images/mascot/graham/graham-fv.webp",
+    LTH: "/static/images/mascot/graham/graham-lth.webp",
+    AI: "/static/images/mascot/graham/graham-ai.webp",
+    E: "/static/images/mascot/graham/graham-e.webp",
+    O: "/static/images/mascot/graham/graham-o.webp",
+    UWQ: "/static/images/mascot/graham/graham-uwq.webp",
+    CDGKNST: "/static/images/mascot/graham/graham-cdgknst.webp",
+  };
+
+  const GINGER_SRC = {
+    REST: "/static/images/mascot/ginger/g-rest.webp",
+    MBP: "/static/images/mascot/ginger/g-mbp.webp",
+    FV: "/static/images/mascot/ginger/g-fv.webp",
+    LTH: "/static/images/mascot/ginger/g-lth.webp",
+    AI: "/static/images/mascot/ginger/g-ai.webp",
+    E: "/static/images/mascot/ginger/g-e.webp",
+    O: "/static/images/mascot/ginger/g-o.webp",
+    UWQ: "/static/images/mascot/ginger/g-uwq.webp",
+    CDGKNST: "/static/images/mascot/ginger/g-cdgknst.webp",
+  };
+
+  const POINTER_SRC = "/static/images/mascot/pointer-sweep.png";
+
+  const PH_V = {
+    M: "MBP", B: "MBP", P: "MBP", F: "FV", V: "FV", L: "LTH", TH: "LTH", DH: "LTH",
+    AA: "AI", AE: "AI", AH: "AI", AY: "AI", AW: "AI", EY: "E", IY: "E", EH: "E", IH: "E",
+    OW: "O", AO: "O", OY: "O", UW: "UWQ", UH: "UWQ", W: "UWQ",
+    K: "CDGKNST", G: "CDGKNST", N: "CDGKNST", NG: "CDGKNST", S: "CDGKNST", Z: "CDGKNST",
+    T: "CDGKNST", D: "CDGKNST", R: "CDGKNST", ER: "CDGKNST", CH: "CDGKNST", SH: "CDGKNST",
+    JH: "CDGKNST", Y: "CDGKNST", ZH: "CDGKNST",
+  };
+  const GLIDE = { AY: ["AI", "E"], AW: ["AI", "UWQ"], OW: ["O", "UWQ"], OY: ["O", "E"] };
+  const VOWELS = new Set(["AA", "AE", "AH", "AO", "AW", "AY", "EH", "ER", "EY", "IH", "IY", "OW", "OY", "UH", "UW"]);
+  const PH_DUR = {
+    AA: 0.1, AE: 0.1, AH: 0.085, AO: 0.11, AW: 0.13, AY: 0.13, EH: 0.09, ER: 0.1, EY: 0.12,
+    IH: 0.08, IY: 0.1, OW: 0.12, OY: 0.13, UH: 0.085, UW: 0.11, B: 0.07, P: 0.075, M: 0.08,
+    F: 0.085, V: 0.075, TH: 0.085, DH: 0.06, L: 0.07, R: 0.07, W: 0.065, Y: 0.06, HH: 0.055,
+    K: 0.07, G: 0.065, T: 0.065, D: 0.06, N: 0.065, NG: 0.075, S: 0.09, Z: 0.075, SH: 0.095,
+    ZH: 0.085, CH: 0.095, JH: 0.09,
+  };
+  const EXC = {
+    the: "th:DH e:AH", to: "t:T o:UW", do: "d:D o:UW", you: "y:Y ou:UW", of: "o:AH f:V",
+    one: "o:W n:AH e:N", two: "t:T wo:UW", was: "w:W a:AH s:Z", what: "wh:W a:AH t:T",
+    is: "i:IH s:Z", has: "h:HH a:AE s:Z", are: "ar:AA e:R", eight: "eigh:EY t:T",
+    four: "f:F ou:AO r:R", said: "s:S ai:EH d:D", there: "th:DH e:EH re:R",
+    where: "wh:W e:EH re:R", here: "h:HH e:IY re:R", have: "h:HH a:AE v:V",
+    give: "g:G i:IH v:V", some: "s:S o:AH m:M", come: "c:K o:AH m:M", done: "d:D o:AH n:N",
+    love: "l:L o:AH v:V", why: "wh:W y:AY", who: "wh:HH o:UW", whole: "wh:HH o:OW le:L",
+    log: "l:L o:AO g:G", lets: "l:L e:EH t:T s:S", thats: "th:DH a:AE t:T s:S",
+    its: "i:IH t:T s:S", im: "i:AY m:M", work: "w:W or:ER k:K", sorts: "s:S or:AO r:R t:T s:S",
+    sort: "s:S or:AO r:R t:T", answer: "a:AE n:N s:S w:ER er:R",
+    quarters: "qu:K qu:W ar:AO r:R t:T er:ER s:Z", again: "a:AH g:G ai:EH n:N",
+    lucid: "l:L u:UW c:S i:IH d:D", pie: "p:P ie:AY", hi: "h:HH i:AY", o: "o:OW",
+  };
+  const LETTER = {
+    b: "bee", c: "see", d: "dee", e: "ee", f: "ef", g: "jee", h: "aitch", j: "jay",
+    k: "kay", l: "el", m: "em", n: "en", p: "pee", q: "kyoo", r: "ar", s: "es",
+    t: "tee", u: "yoo", v: "vee", w: "dubbel yoo", x: "ex", y: "why", z: "zee",
+  };
+  const NUM = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+  const DI = [
+    ["eigh", ["EY"], 0], ["ough", ["AO"], 0], ["augh", ["AO"], 0], ["tch", ["CH"], 0],
+    ["igh", ["AY"], 0], ["th", ["TH"], 0], ["sh", ["SH"], 0], ["ch", ["CH"], 0],
+    ["ph", ["F"], 0], ["wh", ["W"], 0], ["ck", ["K"], 0], ["ng", ["NG"], 0],
+    ["qu", ["K", "W"], 0], ["oo", ["UW"], 0], ["ee", ["IY"], 0], ["ea", ["IY"], 0],
+    ["ai", ["EY"], 0], ["ay", ["EY"], 0], ["ou", ["AW"], 0], ["ow", ["OW"], 0],
+    ["oa", ["OW"], 0], ["aw", ["AO"], 0], ["au", ["AO"], 0], ["oi", ["OY"], 0],
+    ["oy", ["OY"], 0], ["ew", ["UW"], 0], ["ue", ["UW"], 0], ["ie", ["IY"], 0],
+    ["ey", ["IY"], 2], ["er", ["ER"], 0], ["ir", ["ER"], 0], ["ur", ["ER"], 0],
+    ["ar", ["AA", "R"], 0], ["or", ["AO", "R"], 0], ["gh", [], 0], ["kn", ["N"], 1],
+    ["wr", ["R"], 1], ["mb", ["M"], 2], ["gn", ["N"], 0],
+  ];
+  const AWW = new Set(["how", "now", "cow", "wow", "down", "town", "brown", "allow", "power", "tower", "flower", "vowel"]);
+
+  function g2p(raw) {
+    const w = raw.toLowerCase().replace(/[^a-z]/g, "");
+    if (!w) return [];
+    const ex = EXC[w];
+    if (ex) {
+      return ex.split(" ").map((x) => {
+        const a = x.split(":");
+        return { g: a[0], p: a[1] };
+      });
+    }
+    if (w === "a") return [{ g: "a", p: "AH" }];
+    if (w === "i") return [{ g: "i", p: "AY" }];
+    if (w.length === 1 && LETTER[w]) {
+      return LETTER[w].split(" ").reduce((acc, part) => acc.concat(g2p(part)), []);
+    }
+    const out = [];
+    let end = w.length;
+    let magic = -1;
+    if (w.length > 3 && /[^aeiouy]e$/.test(w)) {
+      end = w.length - 1;
+      if (/[aeiouy][^aeiouy]e$/.test(w) && !/[aeiou]{2}[^aeiouy]e$/.test(w)) magic = w.length - 3;
+    }
+    let i = 0;
+    function single(ch, nx, last, at) {
+      const mg = at === magic;
+      switch (ch) {
+        case "a": return [mg ? "EY" : last ? "AH" : "AE"];
+        case "e": return [mg ? "IY" : last && w.length <= 3 ? "IY" : "EH"];
+        case "i": return [mg ? "AY" : "IH"];
+        case "o": return [mg || last ? "OW" : "AA"];
+        case "u": return [mg ? "UW" : "AH"];
+        case "y": return [at === 0 ? "Y" : last ? (/[aeiou]/.test(w) ? "IY" : "AY") : "IH"];
+        case "c": return [/[eiy]/.test(nx) ? "S" : "K"];
+        case "g": return [/[eiy]/.test(nx) && at > 0 ? "JH" : "G"];
+        case "s": return [last && at > 0 && /[aeiouybdglmnrvw]/.test(w[at - 1]) ? "Z" : "S"];
+        case "h": return ["HH"];
+        case "j": return ["JH"];
+        case "q": return ["K"];
+        case "x": return ["K", "S"];
+        default: return [ch.toUpperCase()];
+      }
+    }
+    while (i < end) {
+      let hit = false;
+      for (let di = 0; di < DI.length; di++) {
+        const d = DI[di];
+        const gr = d[0];
+        if (!w.startsWith(gr, i) || i + gr.length > end) continue;
+        if (d[2] === 1 && i !== 0) continue;
+        if (d[2] === 2 && i + gr.length !== end) continue;
+        let pp = d[1];
+        if (gr === "th" && i === 0 && /^th(e|is|at|an|ey|em|en|ose|ese|us|ough|ere|eir)/.test(w)) pp = ["DH"];
+        if (gr === "ow" && AWW.has(w)) pp = ["AW"];
+        pp.forEach((p) => out.push({ g: gr, p: p }));
+        i += gr.length;
+        hit = true;
+        break;
+      }
+      if (hit) continue;
+      const ch = w[i];
+      const nx = i + 1 < end ? w[i + 1] : "";
+      const last = i === end - 1;
+      if (ch === nx && !"aeiou".includes(ch)) {
+        single(ch, "", last, i).forEach((p) => out.push({ g: ch + ch, p: p }));
+        i += 2;
+        continue;
+      }
+      single(ch, nx, last, i).forEach((p) => out.push({ g: i === magic ? ch + "_e" : ch, p: p }));
+      i++;
+    }
+    return out;
+  }
+
+  function buildTimeline(text) {
+    const words = [];
+    const evs = [];
+    let t = 0;
+    const re = /\S+/g;
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const raw = m[0];
+      const wi = words.length;
+      words.push({ s: raw, c: m.index, t0: t });
+      const parts = raw.match(/[A-Za-z']+|[0-9]/g) || [];
+      const phs = [];
+      parts.forEach((pt) => {
+        g2p(/[0-9]/.test(pt) ? NUM[Number(pt)] : pt).forEach((x) => phs.push(x));
+      });
+      phs.forEach((x, i) => {
+        let v = PH_V[x.p] || "CDGKNST";
+        if (x.p === "HH") {
+          const nx = phs[i + 1];
+          v = nx && VOWELS.has(nx.p) ? (GLIDE[nx.p] ? GLIDE[nx.p][0] : PH_V[nx.p] || "AI") : "AI";
+        }
+        const d = PH_DUR[x.p] || 0.08;
+        const gl = GLIDE[x.p];
+        if (gl) {
+          evs.push({ p: x.p, g: x.g, v: gl[0], t0: t, d: d * 0.58, wi: wi });
+          evs.push({ p: x.p, g: x.g, v: gl[1], t0: t + d * 0.58, d: d * 0.42, wi: wi });
+        } else {
+          evs.push({ p: x.p, g: x.g, v: v, t0: t, d: d, wi: wi });
+        }
+        t += d;
+      });
+      const pz = /[.!?]["')]*$/.test(raw) ? 0.34 : /[,;:]["')]*$/.test(raw) ? 0.2 : 0.025;
+      evs.push({
+        p: "·",
+        g: " ",
+        v: pz > 0.1 || !evs.length ? "REST" : evs[evs.length - 1].v,
+        t0: t,
+        d: pz,
+        wi: wi,
+      });
+      t += pz;
+    }
+    return { evs: evs, words: words, total: t };
+  }
+
+  function preloadImages(urls) {
+    return Promise.all(
+      urls.map(
+        (src) =>
+          new Promise((resolve) => {
+            const img = new Image();
+            img.decoding = "async";
+            img.onload = () => resolve(img);
+            img.onerror = () => resolve(null);
+            img.src = src;
+          })
+      )
+    );
+  }
+
+  function createMascot(rootEl, opts) {
+    opts = opts || {};
+    const state = {
+      tutor: opts.tutor === "ginger" ? "ginger" : "graham",
+      vis: "REST",
+      talking: false,
+      wi: -1,
+      tl: null,
+      idx: 0,
+      shown: -1,
+      raf: 0,
+      getTime: null,
+      onWord: typeof opts.onWord === "function" ? opts.onWord : null,
+      ready: false,
+    };
+
+    const wrap = document.createElement("div");
+    wrap.className = "lt-mascot";
+    wrap.setAttribute("aria-label", "LucidPie talking mascot");
+    wrap.innerHTML =
+      '<div class="lt-mascot-bob">' +
+      '<div class="lt-mascot-scale">' +
+      '<div class="lt-mascot-stage"></div>' +
+      '<svg class="lt-mascot-hand" viewBox="0 0 760 535" aria-hidden="true">' +
+      '<g class="lt-sweep lt-sweep-rest" style="transform-origin:70px 230px">' +
+      '<image href="' +
+      POINTER_SRC +
+      '" x="2" y="95" width="122" height="177"></image>' +
+      "</g></svg>" +
+      "</div></div>";
+
+    const stage = wrap.querySelector(".lt-mascot-stage");
+    const bob = wrap.querySelector(".lt-mascot-bob");
+    const sweep = wrap.querySelector(".lt-sweep");
+    const frames = { graham: {}, ginger: {} };
+
+    VIS_LIST.forEach((v) => {
+      const g = document.createElement("img");
+      g.className = "lt-viseme lt-viseme-graham";
+      g.alt = "Graham, your pie tutor";
+      g.decoding = "async";
+      g.src = GRAHAM_SRC[v];
+      g.dataset.vis = v;
+      g.setAttribute("aria-hidden", "true");
+      stage.appendChild(g);
+      frames.graham[v] = g;
+
+      const gi = document.createElement("img");
+      gi.className = "lt-viseme lt-viseme-ginger";
+      gi.alt = "Ginger, your pie tutor";
+      gi.decoding = "async";
+      gi.src = GINGER_SRC[v];
+      gi.dataset.vis = v;
+      gi.setAttribute("aria-hidden", "true");
+      stage.appendChild(gi);
+      frames.ginger[v] = gi;
+    });
+
+    if (rootEl) {
+      rootEl.innerHTML = "";
+      rootEl.appendChild(wrap);
+    }
+
+    const allUrls = VIS_LIST.map((v) => GRAHAM_SRC[v])
+      .concat(VIS_LIST.map((v) => GINGER_SRC[v]))
+      .concat([POINTER_SRC]);
+    preloadImages(allUrls).then(() => {
+      state.ready = true;
+    });
+
+    function paint() {
+      const tutor = state.tutor;
+      VIS_LIST.forEach((v) => {
+        const show = v === state.vis;
+        const g = frames.graham[v];
+        const gi = frames.ginger[v];
+        if (g) {
+          g.style.opacity = tutor === "graham" && show ? "1" : "0";
+          g.setAttribute("aria-hidden", tutor === "graham" && show ? "false" : "true");
+        }
+        if (gi) {
+          gi.style.opacity = tutor === "ginger" && show ? "1" : "0";
+          gi.setAttribute("aria-hidden", tutor === "ginger" && show ? "false" : "true");
+        }
+      });
+      if (bob) bob.classList.toggle("is-talking", !!state.talking);
+      if (sweep) {
+        sweep.classList.toggle("lt-sweep-rest", !state.talking);
+        sweep.classList.toggle("is-moving", !!state.talking);
+      }
+    }
+
+    function setViseme(vis, wi) {
+      const v = VIS_LIST.indexOf(vis) >= 0 ? vis : "REST";
+      if (state.vis === v && state.wi === wi) return;
+      state.vis = v;
+      if (typeof wi === "number") state.wi = wi;
+      paint();
+      if (state.onWord && typeof wi === "number" && state.tl) {
+        try {
+          state.onWord(state.tl.words[wi] || null, wi, state.tl);
+        } catch (_) { /* ignore */ }
+      }
+    }
+
+    function rest() {
+      state.talking = false;
+      state.tl = null;
+      state.idx = 0;
+      state.shown = -1;
+      state.getTime = null;
+      if (state.raf) {
+        cancelAnimationFrame(state.raf);
+        state.raf = 0;
+      }
+      setViseme("REST", -1);
+    }
+
+    function tick() {
+      if (!state.tl || !state.getTime) {
+        state.raf = 0;
+        return;
+      }
+      const t = Math.max(0, state.getTime());
+      const evs = state.tl.evs;
+      if (!evs.length || t >= state.tl.total) {
+        rest();
+        return;
+      }
+      while (state.idx > 0 && state.idx < evs.length && evs[state.idx].t0 > t) state.idx--;
+      while (state.idx < evs.length - 1 && evs[state.idx].t0 + evs[state.idx].d <= t) state.idx++;
+      if (state.idx !== state.shown && state.idx < evs.length) {
+        state.shown = state.idx;
+        const ev = evs[state.idx];
+        setViseme(ev.v, ev.wi);
+      }
+      state.raf = requestAnimationFrame(tick);
+    }
+
+    function speakTimeline(text, getTime) {
+      const tl = buildTimeline(String(text || ""));
+      state.tl = tl;
+      state.idx = 0;
+      state.shown = -1;
+      state.talking = true;
+      state.getTime = typeof getTime === "function" ? getTime : null;
+      paint();
+      if (state.raf) cancelAnimationFrame(state.raf);
+      if (state.getTime) {
+        state.raf = requestAnimationFrame(tick);
+      } else {
+        // Approximate wall-clock lip-sync when audio clock is unavailable
+        const t0 = performance.now();
+        state.getTime = () => (performance.now() - t0) / 1000;
+        state.raf = requestAnimationFrame(tick);
+      }
+      return tl;
+    }
+
+    function setTutor(tutor) {
+      state.tutor = tutor === "ginger" ? "ginger" : "graham";
+      paint();
+    }
+
+    paint();
+
+    return {
+      el: wrap,
+      setTutor: setTutor,
+      getTutor: () => state.tutor,
+      speakTimeline: speakTimeline,
+      setViseme: setViseme,
+      rest: rest,
+      buildTimeline: buildTimeline,
+      VIS_LIST: VIS_LIST,
+      isReady: () => state.ready,
+    };
+  }
+
+  global.LucidTutorMascot = {
+    create: createMascot,
+    buildTimeline: buildTimeline,
+    VIS_LIST: VIS_LIST,
+    GRAHAM_SRC: GRAHAM_SRC,
+    GINGER_SRC: GINGER_SRC,
+    POINTER_SRC: POINTER_SRC,
+  };
+})(typeof window !== "undefined" ? window : globalThis);

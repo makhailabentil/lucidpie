@@ -8774,17 +8774,63 @@ def _openai_tts_available() -> bool:
     return bool(OPENAI_API_KEY)
 
 
+def _kokoro_status() -> dict:
+    """Safe status probe — never loads Kokoro weights at import/boot."""
+    try:
+        from lucidpie.kokoro_tts import status as kokoro_status
+
+        return kokoro_status()
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "requested": False,
+            "available": False,
+            "detail": f"unavailable:{exc}",
+            "voices": [],
+            "tutors": {"graham": "am_puck", "ginger": "af_heart"},
+        }
+
+
+def _map_tutor_to_openai_voice(voice: str) -> str:
+    """Map Graham/Ginger (or Kokoro ids) onto OpenAI neural voices when Kokoro is off."""
+    v = (voice or "").strip().lower()
+    if v in ("graham", "am_puck", "onyx", "echo"):
+        return "onyx"
+    if v in ("ginger", "af_heart", "nova", "shimmer"):
+        return "nova"
+    allowed = {"nova", "shimmer", "echo", "onyx", "fable", "alloy", "coral", "sage"}
+    return v if v in allowed else "nova"
+
+
 @app.get("/api/live-tutor/tts/status")
 async def live_tutor_tts_status():
-    """Discover whether neural TTS is configured (OpenAI). Clients fall back to speechSynthesis."""
-    available = _openai_tts_available()
+    """Discover neural TTS (Kokoro-82M optional, else OpenAI). Clients fall back to speechSynthesis."""
+    kokoro = _kokoro_status()
+    openai_ok = _openai_tts_available()
+    if kokoro.get("available"):
+        provider = "kokoro"
+        available = True
+        voices = kokoro.get("voices") or ["am_puck", "af_heart"]
+        model = "kokoro-82m"
+    elif openai_ok:
+        provider = "openai"
+        available = True
+        voices = ["nova", "shimmer", "echo", "onyx", "fable", "alloy", "graham", "ginger"]
+        model = "gpt-4o-mini-tts"
+    else:
+        provider = "none"
+        available = False
+        voices = []
+        model = None
     return JSONResponse(
         {
             "available": available,
-            "provider": "openai" if available else "none",
+            "provider": provider,
             "fallback": "browser_speech_synthesis",
-            "voices": ["nova", "shimmer", "echo", "onyx", "fable", "alloy"] if available else [],
-            "model": "gpt-4o-mini-tts" if available else None,
+            "voices": voices,
+            "tutors": {"graham": "am_puck", "ginger": "af_heart"},
+            "model": model,
+            "kokoro": kokoro,
+            "openai": {"available": openai_ok},
         }
     )
 
@@ -8795,9 +8841,13 @@ async def live_tutor_tts(
     authorization: Optional[str] = Header(None),
 ):
     """
-    Synthesize spoken lecture narration audio (OpenAI TTS when keyed).
+    Synthesize spoken lecture narration audio.
 
-    Body JSON: { "text": str, "voice"?: str, "speed"?: float }
+    Prefers optional Kokoro-82M when LUCIDPIE_TTS_BACKEND=kokoro and weights are
+    installed; otherwise OpenAI TTS when keyed. Clients fall back to
+    speechSynthesis when neither is available.
+
+    Body JSON: { "text": str, "voice"?: "graham"|"ginger"|openai-voice, "speed"?: float, "tutor"?: str }
     Speaks the conversational `narration` script — not board shorthand.
     """
     if not authorization or not authorization.startswith("Bearer "):
@@ -8813,24 +8863,48 @@ async def live_tutor_tts(
         raise HTTPException(status_code=400, detail="text is required")
     # Keep requests lecture-beat sized
     text = text[:1200]
-    voice = (body.get("voice") or "nova").strip().lower()
-    allowed_voices = {"nova", "shimmer", "echo", "onyx", "fable", "alloy", "coral", "sage"}
-    if voice not in allowed_voices:
-        voice = "nova"
+    voice_raw = (body.get("voice") or body.get("tutor") or "graham").strip().lower()
     try:
         speed = float(body.get("speed") or 1.0)
     except (TypeError, ValueError):
         speed = 1.0
-    speed = max(0.75, min(2.0, speed))
+    speed = max(0.5, min(2.0, speed))
 
+    # --- Optional Kokoro-82M (lazy; never crashes startup) ---
+    kokoro = _kokoro_status()
+    if kokoro.get("requested"):
+        try:
+            from lucidpie.kokoro_tts import synthesize as kokoro_synthesize
+
+            def _kokoro() -> Optional[bytes]:
+                return kokoro_synthesize(text, voice=voice_raw, speed=speed)
+
+            audio = await asyncio.to_thread(_kokoro)
+            if audio:
+                return Response(
+                    content=audio,
+                    media_type="audio/wav",
+                    headers={
+                        "Cache-Control": "no-store",
+                        "X-LucidPie-TTS-Provider": "kokoro",
+                        "X-LucidPie-TTS-Voice": voice_raw,
+                    },
+                )
+        except Exception as exc:  # noqa: BLE001
+            print(f"[tts] Kokoro unavailable, falling back: {exc}")
+
+    # --- OpenAI neural TTS fallback ---
     if not _openai_tts_available():
         return JSONResponse(
             status_code=503,
             content={
                 "detail": "Neural TTS not configured",
                 "fallback": "browser_speech_synthesis",
+                "kokoro": kokoro,
             },
         )
+
+    openai_voice = _map_tutor_to_openai_voice(voice_raw)
 
     try:
         from openai import OpenAI
@@ -8846,7 +8920,7 @@ async def live_tutor_tts(
             try:
                 kwargs: Dict[str, Any] = {
                     "model": model,
-                    "voice": voice,
+                    "voice": openai_voice,
                     "input": text,
                 }
                 # speed supported on tts-1 / tts-1-hd; mini may ignore
@@ -8883,6 +8957,7 @@ async def live_tutor_tts(
         headers={
             "Cache-Control": "no-store",
             "X-LucidPie-TTS-Provider": "openai",
+            "X-LucidPie-TTS-Voice": openai_voice,
         },
     )
 
@@ -8900,6 +8975,14 @@ async def live_tutor_schema():
                 "status": "GET /api/live-tutor/tts/status",
                 "synthesize": "POST /api/live-tutor/tts",
                 "fallback": "browser_speech_synthesis",
+                "providers": ["kokoro", "openai", "browser_speech_synthesis"],
+                "tutors": {"graham": "am_puck", "ginger": "af_heart"},
+                "speeds": {"slow": 0.78, "natural": 0.90, "fast": 1.08},
+                "env": {
+                    "LUCIDPIE_TTS_BACKEND": "Set to 'kokoro' to enable Kokoro-82M (optional; lazy-loaded)",
+                    "KOKORO_MODEL_PATH": "Path to kokoro-v1.0.onnx when using kokoro-onnx",
+                    "KOKORO_VOICES_PATH": "Path to voices-v1.0.bin when using kokoro-onnx",
+                },
             },
             "marker_colors": ["ink", "blue", "red", "green", "purple", "orange", "teal"],
             "marker_semantics": {

@@ -14,24 +14,59 @@
     "Why is merge sort O(n log n)?",
   ];
 
+  const LS_TUTOR = "lucidpie-tutor-voice";
+  const LS_SPEED = "lucidpie-tutor-speed";
+  const LS_VOICE = "lucidpie-tutor-voice-on";
+
+  function loadTutorPref() {
+    try {
+      const v = localStorage.getItem(LS_TUTOR);
+      return v === "ginger" ? "ginger" : "graham";
+    } catch (_) {
+      return "graham";
+    }
+  }
+  function loadSpeedPref() {
+    try {
+      const v = localStorage.getItem(LS_SPEED);
+      if (v === "slow" || v === "natural" || v === "fast") return v;
+      if (v === "1x") return "natural";
+      if (v === "1.5x" || v === "2x") return "fast";
+    } catch (_) { /* ignore */ }
+    return "natural";
+  }
+  function loadVoicePref() {
+    try {
+      const v = localStorage.getItem(LS_VOICE);
+      if (v === "0") return false;
+      if (v === "1") return true;
+    } catch (_) { /* ignore */ }
+    return true;
+  }
+
   const state = {
     engine: null,
     narrator: null,
+    mascot: null,
+    mascotMobile: null,
     steps: [],
     history: [],
     streaming: false,
     abort: null,
     style: "neat",
-    speed: "1x",
+    speed: loadSpeedPref(),
     paper: "lined",
     ink: "black",
     writingMarker: null,
-    voice: true,
+    voice: loadVoicePref(),
+    tutor: loadTutorPref(),
     context: "",
     sessionId: null,
     lastCaption: "",
     lastNarrationKey: "",
     activeCheckIn: null,
+    captionTimeline: null,
+    captionWordIdx: -1,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -54,15 +89,60 @@
     if (el) el.textContent = msg || "";
   }
 
-  function setCaption(text) {
+  function renderCaptionHtml(text, highlightIdx) {
+    const raw = text || "";
+    if (!raw) return "";
+    if (highlightIdx == null || highlightIdx < 0 || !state.captionTimeline) {
+      return escapeHtml(raw);
+    }
+    const words = state.captionTimeline.words || [];
+    if (!words.length) return escapeHtml(raw);
+    let html = "";
+    let cursor = 0;
+    words.forEach((w, i) => {
+      const start = w.c;
+      if (start > cursor) html += escapeHtml(raw.slice(cursor, start));
+      const end = start + w.s.length;
+      const piece = escapeHtml(raw.slice(start, end));
+      if (i === highlightIdx) html += '<span id="ltCaptionWord">' + piece + "</span>";
+      else html += piece;
+      cursor = end;
+    });
+    if (cursor < raw.length) html += escapeHtml(raw.slice(cursor));
+    return html;
+  }
+
+  function escapeHtml(s) {
+    return String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function setCaption(text, opts) {
+    opts = opts || {};
     const el = $("ltCaption");
-    if (el) el.textContent = text || "";
+    const elMob = $("ltCaptionMobile");
+    const html = opts.html != null ? opts.html : escapeHtml(text || "");
+    if (el) el.innerHTML = html || "Ask a question to begin.";
+    if (elMob) elMob.innerHTML = html || "Ask a question to begin.";
     const meta = $("ltStepMeta");
     const st = state.engine ? state.engine.getState() : null;
     if (meta && st) {
-      meta.textContent = st.steps.length ? `${Math.min(st.stepIdx + 1, st.steps.length)} / ${st.steps.length}` : "";
+      meta.textContent = st.steps.length
+        ? `${Math.min(st.stepIdx + 1, st.steps.length)}/${st.steps.length}`
+        : "0/0";
     }
     state.lastCaption = text || "";
+  }
+
+  function highlightCaptionWord(word, wi, tl) {
+    state.captionTimeline = tl || state.captionTimeline;
+    state.captionWordIdx = wi;
+    setCaption(state.lastCaption, {
+      html: renderCaptionHtml(state.lastCaption, wi),
+    });
   }
 
   function stepNarrationText(stepOrInfo) {
@@ -98,6 +178,8 @@
   function stopVoice() {
     state.lastNarrationKey = "";
     if (state.narrator) state.narrator.cancel();
+    if (state.mascot) state.mascot.rest();
+    if (state.mascotMobile) state.mascotMobile.rest();
   }
 
   function rebuildScript(opts) {
@@ -133,6 +215,7 @@
       const inkId = btn.getAttribute("data-ink");
       const isMain = !!inkId;
       const selected = isMain && inkId === state.ink;
+      // Stroke-synced nib: highlight the exact marker color currently drawing
       const isWriting = writing
         ? marker === writing
         : selected;
@@ -140,8 +223,6 @@
       btn.classList.toggle("is-writing", isWriting);
       btn.setAttribute("aria-pressed", selected || isWriting ? "true" : "false");
     });
-    const voiceBtn = $("ltDockVoice");
-    if (voiceBtn) voiceBtn.classList.toggle("is-active", !!state.voice);
     const styleBtn = $("ltDockStyle");
     if (styleBtn) {
       styleBtn.classList.toggle("is-active", state.style === "fast");
@@ -152,11 +233,58 @@
       paperBtn.title = "Paper: " + state.paper + " (click to cycle)";
       paperBtn.classList.toggle("is-active", state.paper === "board");
     }
+    setSegActive("tutor", state.tutor);
+    setSegActive("speed", state.speed);
+    setSegActive("voice", state.voice ? "on" : "off");
+    setSegActive("style", state.style);
+    setSegActive("paper", state.paper);
   }
 
   function updatePlayButton(playing) {
     const btn = $("ltPlay");
-    if (btn) btn.textContent = playing ? "Pause" : "Play";
+    const icon = $("ltPlayIcon");
+    if (btn) btn.setAttribute("aria-label", playing ? "Pause" : "Play");
+    if (icon) {
+      icon.innerHTML = playing
+        ? '<path d="M9 6v12M15 6v12"/>'
+        : '<path d="M8 5l11 7-11 7z"/>';
+    }
+  }
+
+  function setTutor(tutor) {
+    const next = tutor === "ginger" ? "ginger" : "graham";
+    state.tutor = next;
+    try {
+      localStorage.setItem(LS_TUTOR, next);
+    } catch (_) { /* ignore */ }
+    if (state.mascot) state.mascot.setTutor(next);
+    if (state.mascotMobile) state.mascotMobile.setTutor(next);
+    if (state.narrator) state.narrator.setTutor(next);
+    setSegActive("tutor", next);
+  }
+
+  function setVoiceEnabled(on) {
+    state.voice = !!on;
+    try {
+      localStorage.setItem(LS_VOICE, state.voice ? "1" : "0");
+    } catch (_) { /* ignore */ }
+    if (state.narrator) state.narrator.setEnabled(state.voice);
+    if (!state.voice) {
+      stopVoice();
+      if (state.mascot) state.mascot.rest();
+      if (state.mascotMobile) state.mascotMobile.rest();
+    }
+    setSegActive("voice", state.voice ? "on" : "off");
+  }
+
+  function setSpeed(value) {
+    state.speed = value;
+    try {
+      localStorage.setItem(LS_SPEED, value);
+    } catch (_) { /* ignore */ }
+    setSegActive("speed", value);
+    applyRate();
+    if (state.narrator) state.narrator.setRateKey(value);
   }
 
   async function loadContextFromQuery() {
@@ -437,12 +565,46 @@
     });
   }
 
+  function initMascot() {
+    if (!window.LucidTutorMascot) return;
+    const host = $("ltMascotHost");
+    const hostMob = $("ltMascotHostMobile");
+    const wordCb = (word, wi, tl) => highlightCaptionWord(word, wi, tl);
+    if (host) {
+      state.mascot = LucidTutorMascot.create(host, {
+        tutor: state.tutor,
+        onWord: wordCb,
+      });
+    }
+    if (hostMob) {
+      state.mascotMobile = LucidTutorMascot.create(hostMob, {
+        tutor: state.tutor,
+        onWord: wordCb,
+      });
+    }
+  }
+
   function initNarrator() {
     if (!window.LucidTutorNarration) return;
+    const audioEl = $("ltTutorAudio");
     state.narrator = LucidTutorNarration.create({
       getToken: getToken,
       enabled: state.voice,
       rateKey: state.speed,
+      tutor: state.tutor,
+      audioEl: audioEl,
+      onVisemeStart: (text, getTime) => {
+        state.captionTimeline = null;
+        state.captionWordIdx = -1;
+        if (state.mascot) state.mascot.speakTimeline(text, getTime);
+        if (state.mascotMobile) state.mascotMobile.speakTimeline(text, getTime);
+      },
+      onVisemeEnd: () => {
+        if (state.mascot) state.mascot.rest();
+        if (state.mascotMobile) state.mascotMobile.rest();
+        state.captionWordIdx = -1;
+        setCaption(state.lastCaption);
+      },
     });
   }
 
@@ -497,29 +659,22 @@
       askQuestion($("ltQuestion").value, { freshPage: fresh });
     });
 
-    $("ltPlay").addEventListener("click", () => {
-      if (state.narrator) state.narrator.unlock();
-      state.engine && state.engine.toggle();
-    });
-    $("ltStep").addEventListener("click", () => {
-      if (state.narrator) state.narrator.unlock();
-      stopVoice();
-      state.engine && state.engine.step();
-    });
-    $("ltReplay").addEventListener("click", () => {
-      if (state.narrator) state.narrator.unlock();
-      stopVoice();
-      state.engine && state.engine.replay();
-    });
-    $("ltClear").addEventListener("click", () => {
-      state.steps = [];
-      hideCheckIn();
-      stopVoice();
-      if (state.engine) state.engine.clear();
-      setCaption("");
-      setStatus("Board cleared");
-      syncPageNav({ page: 0, pages: 1 });
-    });
+    const playBtn = $("ltPlay");
+    if (playBtn) {
+      playBtn.addEventListener("click", () => {
+        if (state.narrator) state.narrator.unlock();
+        state.engine && state.engine.toggle();
+      });
+    }
+    const stepBtn = $("ltStep");
+    if (stepBtn) {
+      stepBtn.addEventListener("click", () => {
+        if (state.narrator) state.narrator.unlock();
+        stopVoice();
+        state.engine && state.engine.step();
+      });
+    }
+    // Replay / Clear live on the Promethean dock (ltDockReplay / ltDockClear)
 
     const skipBtn = $("ltCheckInSkip");
     if (skipBtn) skipBtn.addEventListener("click", () => skipCheckIn());
@@ -538,29 +693,52 @@
       hideCheckIn();
     });
 
-    $("ltVoice").addEventListener("change", (e) => {
-      state.voice = !!e.target.checked;
-      if (state.narrator) state.narrator.setEnabled(state.voice);
-      if (!state.voice) stopVoice();
-      syncMarkerTray();
-    });
+    const gearBtn = $("ltGearBtn");
+    const gearPop = $("ltGearPop");
+    const gearDone = $("ltGearDone");
+    function setGearOpen(open) {
+      if (gearPop) gearPop.classList.toggle("is-open", open);
+      if (gearBtn) {
+        gearBtn.classList.toggle("is-open", open);
+        gearBtn.setAttribute("aria-expanded", open ? "true" : "false");
+      }
+    }
+    if (gearBtn && gearPop) {
+      gearBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setGearOpen(!gearPop.classList.contains("is-open"));
+      });
+      document.addEventListener("click", (e) => {
+        if (!gearPop.classList.contains("is-open")) return;
+        if (gearPop.contains(e.target) || gearBtn.contains(e.target)) return;
+        setGearOpen(false);
+      });
+    }
+    if (gearDone) gearDone.addEventListener("click", () => setGearOpen(false));
 
     document.querySelectorAll(".lt-seg button").forEach((btn) => {
       btn.addEventListener("click", () => {
         const group = btn.getAttribute("data-group");
         const value = btn.getAttribute("data-value");
-        setSegActive(group, value);
         if (group === "paper") {
           state.paper = value;
+          setSegActive("paper", value);
           state.engine && state.engine.setPaper(value);
+          syncMarkerTray();
         } else if (group === "style") {
           state.style = value;
+          setSegActive("style", value);
           rebuildScript({ preserveTime: true, autoplay: false });
           applyRate();
+          syncMarkerTray();
         } else if (group === "speed") {
-          state.speed = value;
-          applyRate();
-          if (state.narrator) state.narrator.setRateKey(value);
+          setSpeed(value);
+        } else if (group === "tutor") {
+          if (state.narrator) state.narrator.unlock();
+          setTutor(value);
+        } else if (group === "voice") {
+          if (state.narrator) state.narrator.unlock();
+          setVoiceEnabled(value === "on");
         }
       });
     });
@@ -598,20 +776,6 @@
         setSegActive("style", state.style);
         rebuildScript({ preserveTime: true, autoplay: false });
         applyRate();
-        syncMarkerTray();
-      });
-    }
-    const dockVoice = $("ltDockVoice");
-    if (dockVoice) {
-      dockVoice.addEventListener("click", () => {
-        const voiceEl = $("ltVoice");
-        state.voice = !state.voice;
-        if (voiceEl) voiceEl.checked = state.voice;
-        if (state.narrator) {
-          state.narrator.unlock();
-          state.narrator.setEnabled(state.voice);
-        }
-        if (!state.voice) stopVoice();
         syncMarkerTray();
       });
     }
@@ -710,11 +874,8 @@
       },
     ];
     state.steps = fixture;
-    state.speed = "2x";
-    setSegActive("speed", "2x");
-    applyRate();
-    if (state.narrator) state.narrator.setRateKey("2x");
-    if (state.engine) state.engine.setRate(4.2);
+    setSpeed("fast");
+    if (state.engine) state.engine.setRate(2.4);
     rebuildScript({ autoplay: true });
     setStatus("Check-in fixture loaded — answer or tap Skip");
   }
@@ -722,19 +883,17 @@
   document.addEventListener("DOMContentLoaded", async () => {
     initNavAuth();
     renderStarters();
+    initMascot();
     initNarrator();
     initEngine();
     wireControls();
-    // Sync voice checkbox with default-on lecture voice
-    const voiceEl = $("ltVoice");
-    if (voiceEl) {
-      state.voice = !!voiceEl.checked;
-      if (state.narrator) state.narrator.setEnabled(state.voice);
-    }
+    setTutor(state.tutor);
+    setVoiceEnabled(state.voice);
     setSegActive("paper", state.paper);
     setSegActive("style", state.style);
     setSegActive("speed", state.speed);
     syncMarkerTray();
+    updatePlayButton(false);
     await loadContextFromQuery();
     if (!getToken()) {
       setStatus("Sign in to ask the live handwritten tutor");

@@ -35,6 +35,8 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; "
             "font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net data:; "
             "img-src 'self' data: https: http:; "
+            # Live Tutor TTS uses HTML5 <audio> with blob: object URLs (Kokoro WAV / OpenAI MP3).
+            "media-src 'self' blob:; "
             "connect-src 'self' https://www.lucidpie.com https://api.openai.com "
             "https://api.anthropic.com https://api.resend.com https://www.googleapis.com "
             "https://accounts.google.com https://api.paypal.com https://www.paypal.com "
