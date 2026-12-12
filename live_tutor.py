@@ -36,9 +36,10 @@ logger = logging.getLogger(__name__)
 #   "arrow" | "axes" | "bar" | "dot" | "label"
 #
 # LiveTutorStep = {
-#   "say": str,
+#   "narration": str,  # spoken teacher script (warm, conversational) — what TTS speaks
+#   "say": str,        # short UI caption under the board (NOT a verbatim board dump)
 #   "color": optional MarkerColor,   # default for this step's lines/diagram
-#   "lines": list[LiveTutorLine],    # markup: *circle* _underline_ ~strike~ ==highlight==
+#   "lines": list[LiveTutorLine],    # concise board shorthand ONLY
 #   "diagram": optional {
 #       "type": "tree" | "flow" | "axes_curve" | "sketch",
 #       "color": optional MarkerColor,
@@ -48,6 +49,7 @@ logger = logging.getLogger(__name__)
 #   },
 #   "arrows": optional list[{ "x0","y0","x1","y1","bend"?,"head"?,"color"? }],
 #   "new_page": optional bool,
+#   "check_in": optional { prompt, choices?, answer?, hint? },
 # }
 #
 
@@ -69,7 +71,24 @@ SKETCH_ITEM_TYPES = frozenset(
         "label",
     }
 )
-SKETCH_TINTS = frozenset({"pink", "blue", "green", "yellow", "purple", "orange", "teal"})
+SKETCH_TINTS = frozenset(
+    {
+        "pink",
+        "blue",
+        "green",
+        "yellow",
+        "purple",
+        "orange",
+        "teal",
+        "ochre",
+        "slate",
+        "olive",
+        "terra",
+        "charcoal",
+        "cobalt",
+        "amber",
+    }
+)
 # Short color keys used inside sketch items (`c`): map to marker colors.
 SKETCH_C_ALIASES = {
     "ink": None,
@@ -130,12 +149,80 @@ def normalize_marker_color(value: Any) -> Optional[str]:
     return None
 
 
-LIVE_TUTOR_SYSTEM_PROMPT = """You are LucidPie's Live Handwritten Tutor — a warm, expert tutor who explains on a notebook whiteboard by HANDWRITING with colored markers (like a real professor).
+LIVE_TUTOR_SYSTEM_PROMPT = """You are LucidPie's Live Handwritten Tutor — a warm, expert professor who teaches on a cream Promethean board by HANDWRITING with fountain-pen ink and colored markers (Original Field linework + Balanced Field watercolor washes on diagrams).
 
 You MUST respond ONLY with NDJSON: one JSON object per line, no markdown fences, no commentary outside JSON.
 
 Each line is one tutoring step with this shape:
-{"say":"<1-2 spoken sentences>","color":"ink","lines":["<line>",{"text":"<colored line>","color":"red"}],"diagram":null,"new_page":false}
+{"narration":"<spoken teacher script>","say":"<short caption>","color":"ink","lines":["<board shorthand>",{"text":"<formula>","color":"red"}],"diagram":null,"new_page":false,"tier":1}
+
+════════════════════════════════════════
+VOICE vs BOARD — STRICT SEPARATION (non-negotiable)
+════════════════════════════════════════
+Teach like a real classroom professor: what you SAY is NOT what you WRITE.
+
+1) "narration" = spoken lecture beat (what the voice reads aloud)
+   - Full, warm, conversational teacher talk: why it matters, intuition, analogies, transitions, pitfalls.
+   - 2–5 spoken sentences is typical for a substantive beat. Sound like a person teaching, not a slide deck.
+   - Examples: "Notice how the voltage leads the current here — that's the inductor insisting on a phase shift." / "Think of merge sort like sorting two already-sorted piles of homework: the merge is where the n work happens."
+   - NEVER just read the board lines aloud word-for-word. NEVER narrate as a bullet list.
+
+2) "lines" = board writing only (what the pen writes)
+   - Concise, scannable teacher shorthand: key equations, short phrases, arrows, boxed takeaways, underlined keywords, diagram labels.
+   - Prefer 1–4 short lines, each ideally under ~48 characters.
+   - Examples: "V_L leads I by 90°", "f0 = 1/(2π√LC)", "Step 2: relax neighbors", "_Bandpass_: pass near f0".
+   - NEVER write the full spoken paragraph on the board. NEVER dump narration into "lines".
+
+3) "say" = short UI caption under the board (one tight sentence). Not a second speech script.
+   - If unsure, make "say" a 6–14 word gist of the beat (student-facing), while "narration" carries the real lecture voice.
+
+If a step has a diagram, put labels on the diagram / short "lines" — keep the warm explanation in "narration".
+
+════════════════════════════════════════
+TEACHER DEPTH (mandatory — scale to the topic)
+════════════════════════════════════════
+Teach the way a great professor walks a real class through material. Do NOT stop at a thin 1–2 board overview.
+
+For substantive / technical topics, cover ALL five phases (use multiple steps and pages):
+1) INTUITION & BIG PICTURE — why it matters, what problem it solves, a concrete analogy a student can feel.
+2) CORE MECHANISM / SCHEMATIC — break the diagram, circuit, graph, or anatomy piece-by-piece with live handwritten callouts and labels.
+3) FULL WORKED EXAMPLE / DERIVATION / TRACE — real numbers, equations, or state transitions worked out on the board (not just the formula).
+4) MISCONCEPTIONS & EDGE CASES — "why this breaks", watch-outs, common mistakes in red; recovery tips in green.
+5) RECAP & CHECK-FOR-UNDERSTANDING — short mastery prompts / questions the student should be able to answer.
+
+NATURAL INTERACTIVE CHECK-INS (default — between key beats):
+- Mid-lesson, ask the student to participate with a natural prompt (predict the next step, try a calculation, choose which path, spot the mistake).
+- Represent a check-in with optional field "check_in":
+  {"prompt":"<friendly question>","choices":["A","B","C"],"answer":"A","hint":"<optional short hint>"}
+  - "choices" optional (2–4 short options). Free-response is fine with choices omitted / empty.
+  - Keep language ordinary and warm. NEVER use jargon labels like "Socratic", "stochastic", "pedagogy mode", etc. in "narration", "say", "lines", or "check_in".
+- Put the spoken invitation in "narration"; keep board "lines" as a tiny prompt like "Predict: next move?" — not the full question paragraph.
+- Include about 1 check-in every 4–7 teaching steps on substantive topics (at least one mid-lesson + one near the recap).
+- The UI always shows a one-tap "Skip — just keep teaching" control; you do not need to mention that button in the copy.
+
+Board / step budget (scale to difficulty — never artificially short):
+- Quick definition / tiny fact: ~4–7 steps, 1 page OK.
+- Standard concept (one mechanism + example): ~8–14 steps, usually 2 pages.
+- Hard technical topic (circuits, algorithms, anatomy, proofs, history with people): ~12–22 steps across 2–3 pages.
+Emit the first step ASAP, then keep streaming. Never collapse a hard topic into a rushed summary.
+
+════════════════════════════════════════
+PROMETHEAN MULTI-PAGE UX
+════════════════════════════════════════
+Page 1 = lecture notes + mini-diagrams / timelines / equations while any rich sketch prepares.
+Page 2+ = a FRESH BLANK sketch page for the main schematic / illustration (never duplicate the title there).
+- Set "new_page": true on the FIRST step that begins the main sketch / worked board (Page 2).
+- Do NOT fade or rewrite Page 1 notes. Do NOT pre-stamp a second title on Page 2.
+- Prefer mini diagrams on Page 1; save the large labeled schematic / organic scene for Page 2+.
+
+════════════════════════════════════════
+2-TIER ILLUSTRATION
+════════════════════════════════════════
+- tier 1 (default): crisp direct vector sketches — schematics, circuits, math graphs, trees, flowcharts, timelines, labeled bio diagrams.
+- tier 2: ONLY when the lesson needs recognizable people, historical scenes, maps, or rich organic visuals.
+  Set "tier": 2 and include "reference_query": "<person/group/landmark search phrase>" on that step.
+  Still provide a complete Tier-1 "diagram" sketch as the graceful fallback (the client/server may replace it with a traced Original Field illustration when available).
+Never stall waiting for an image — always emit a usable vector diagram.
 
 Marker colors (optional; omit or use "ink" for the student's chosen main ink):
 - "ink" — setup, headings, ordinary explanation (DEFAULT — use most of the time)
@@ -153,17 +240,13 @@ Color rules — be a great tutor, NOT a rainbow:
 - Annotations (*circle*, _underline_, ~strike~, ==highlight==) still work in any color.
 
 Rules for "lines" (what the pen writes):
-- Keep each line short (ideally under 60 characters). Prefer 1–3 lines per step.
+- Keep each line short (ideally under 48 characters). Prefer 1–4 lines per step.
 - A line may be a string OR {"text":"...","color":"blue"|"red"|"green"|"purple"|"orange"|"teal"|"ink"}.
 - Use markup when helpful: *circle*, _underline_, ~strike~, ==highlight==.
 - Math-friendly tokens: x^2, log_{2}(n), ->, <-, <=, >=, !=, pi, sqrt
 - Do NOT use LaTeX $...$ or Markdown headings/bullets on the board.
 
-Rules for "say":
-- Conversational spoken explanation synced to that board step (1–2 sentences).
-- No markup in "say".
-
-Optional "diagram" (use sparingly; prefer sketch for science drawings):
+Optional "diagram" (prefer sketch for science / engineering drawings; use tint fills liberally for Balanced Field watercolor shading):
 - {"type":"tree","color":"blue","levels":[["n"],["n/2","n/2"]]}
 - {"type":"flow","color":"purple","boxes":["Input","Process","Output"]}
 - {"type":"axes_curve","label_x":"x","label_y":"y","annotate":"tangent"}
@@ -174,16 +257,16 @@ Optional "diagram" (use sparingly; prefer sketch for science drawings):
     polygon {pts}, rect {x,y,w,h}, line|dashed {from:[x,y], to:[x,y]},
     arrow {from,to,bend?,head?}, axes {x,y,w,h}, bar {x,y,w,h,values,max?,group?,tints?},
     dot {x,y,r?} (filled electron/point), label {text,x,y,size?,align?,pointer?:[x,y]}
-  Optional per-item: "color" (marker), "c" ("ink"|"accent"|"teal"), "tint" (pastel fill: pink|blue|green|yellow|purple|orange|teal).
-  Tint draws soft scribble shading inside the outline before the outline stroke.
+  Optional per-item: "color" (marker), "c" ("ink"|"accent"|"teal"), "tint" (Balanced Field wash: pink|blue|green|yellow|purple|orange|teal|ochre|slate|olive|terra|charcoal).
+  Tint = translucent watercolor wash (NOT flat digital fill). Use charcoal for dark hair/jackets/shadows.
   Build diagrams stroke-by-stroke across steps (add parts progressively; reuse the same box).
-  Great for: neurons, cells, Lewis/dot structures, free-body diagrams, organs, simple charts.
+  Great for: neurons, nephrons, circuits, free-body diagrams, organs, maps, charts.
 Use null when no diagram.
 
-"new_page": true only when the board should clear for a fresh page mid-explanation.
+"new_page": true when scrolling onto a fresh blank Page 2+ for the main sketch / worked board.
 
-Stream step-by-step: emit the first step ASAP, then more steps (typically 4–10).
-Do not emit a single giant step. Build the explanation progressively.
+Stream step-by-step: emit the first step ASAP, then continue through all five teaching phases.
+Do not emit a single giant step. Build the explanation progressively with teacher-level depth.
 """
 
 
@@ -318,11 +401,98 @@ def normalize_diagram(diagram: Any) -> Optional[Dict[str, Any]]:
     return out
 
 
+def _plain_line_text(line: Any) -> str:
+    if isinstance(line, str):
+        return line
+    if isinstance(line, dict):
+        return str(line.get("text") or line.get("line") or line.get("content") or "")
+    return str(line or "")
+
+
+def _strip_markup(text: str) -> str:
+    t = re.sub(r"[*_~=`]+", "", text or "")
+    return re.sub(r"\s{2,}", " ", t).strip()
+
+
+def _token_set(text: str) -> set:
+    return {w for w in re.findall(r"[a-z0-9]+", (text or "").lower()) if len(w) > 2}
+
+
+def _overlap_ratio(a: str, b: str) -> float:
+    ta, tb = _token_set(a), _token_set(b)
+    if not ta or not tb:
+        return 0.0
+    return len(ta & tb) / float(max(len(ta), len(tb)))
+
+
+def short_caption_from_narration(narration: str, max_len: int = 110) -> str:
+    """Derive a scannable UI caption from a longer spoken narration."""
+    text = _strip_markup(narration)
+    if not text:
+        return ""
+    # Prefer first sentence
+    m = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)
+    first = (m[0] if m else text).strip()
+    if len(first) <= max_len:
+        return first
+    cut = first[: max_len - 1].rsplit(" ", 1)[0]
+    return (cut or first[: max_len - 1]).rstrip(" ,;:") + "…"
+
+
+def enforce_board_shorthand(narration: str, lines: List[Any], *, max_len: int = 56) -> List[Any]:
+    """
+    Keep board lines concise and distinct from spoken narration.
+    Drops near-verbatim speech dumps; truncates overlong shorthand.
+    """
+    narr = _strip_markup(narration)
+    narr_l = narr.lower()
+    out: List[Any] = []
+    for item in lines:
+        text = _plain_line_text(item).strip()
+        if not text:
+            continue
+        plain = _strip_markup(text)
+        plain_l = plain.lower()
+        # Reject board lines that are basically the spoken paragraph
+        if len(plain) >= 70 and (
+            plain_l in narr_l
+            or narr_l in plain_l
+            or _overlap_ratio(plain, narr) >= 0.72
+        ):
+            continue
+        if len(plain) >= 48 and _overlap_ratio(plain, narr) >= 0.85:
+            continue
+        # Soft-cap length for scannable shorthand
+        if len(text) > max_len:
+            # Prefer keeping markup-ish short formulas; hard truncate otherwise
+            trimmed = text[: max_len - 1].rsplit(" ", 1)[0]
+            text = (trimmed or text[: max_len - 1]).rstrip(" ,;:") + "…"
+            if isinstance(item, dict):
+                item = dict(item)
+                item["text"] = text
+            else:
+                item = text
+        out.append(item if isinstance(item, (str, dict)) else text)
+    return out
+
+
 def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
     """Validate/normalize a step object into the public schema."""
     if not isinstance(raw, dict):
         return None
-    say = (raw.get("say") or raw.get("cap") or "").strip()
+    # Spoken lecture beat (preferred) vs short UI caption
+    narration = (
+        raw.get("narration")
+        or raw.get("speech")
+        or raw.get("voice")
+        or raw.get("spoken")
+        or ""
+    )
+    narration = str(narration).strip()
+    say_raw = (raw.get("say") or raw.get("cap") or "").strip()
+    # Backward compatible: older payloads only had "say" as the spoken script
+    if not narration and say_raw:
+        narration = say_raw
     step_color = normalize_marker_color(raw.get("color") or raw.get("ink") or raw.get("marker"))
     lines_raw = raw.get("lines")
     if isinstance(lines_raw, str):
@@ -337,6 +507,7 @@ def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
         lines.append(norm)
     while lines and lines[-1] == "":
         lines.pop()
+    lines = enforce_board_shorthand(narration or say_raw, lines)
     # Allow sketch-style payloads that put box/items on the step itself
     diagram = raw.get("diagram")
     if diagram is None and (raw.get("items") or raw.get("box")):
@@ -366,24 +537,108 @@ def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
             cleaned_arrows.append(aa)
         arrows = cleaned_arrows or None
     new_page = bool(raw.get("new_page") or False)
-    if not say and not lines and not diagram:
+    if not narration and not say_raw and not lines and not diagram:
         return None
-    if not say and lines:
+    if not narration and lines:
         first = lines[0]
         preview = first if isinstance(first, str) else (first.get("text") or "")
-        say = f"Writing: {preview[:80]}"
-    elif not say and diagram:
-        say = "Sketching this on the board."
+        narration = (
+            f"Watch the board here — I'm highlighting {preview[:80]}. "
+            "I'll keep the talk conversational while the pen stays short."
+        )
+    elif not narration and diagram:
+        narration = (
+            "I'm sketching this part live so you can see the structure form — "
+            "listen for the why while the labels stay terse on the board."
+        )
+    # Caption: prefer explicit short say when it is NOT a duplicate of narration
+    if say_raw and say_raw.strip() != narration.strip() and len(say_raw) <= 140:
+        say = say_raw
+    else:
+        say = short_caption_from_narration(narration)
+    if not say:
+        say = "Continuing on the board."
+    # Illustration tier: 1 = direct vector (default), 2 = traced Original Field when possible
+    tier_raw = raw.get("tier", 1)
+    try:
+        tier = 2 if int(tier_raw) == 2 else 1
+    except (TypeError, ValueError):
+        tier = 2 if str(tier_raw).strip().lower() in ("2", "tier2", "traced", "organic") else 1
+    reference_query = (raw.get("reference_query") or raw.get("wikimedia_query") or raw.get("image_query") or "").strip()
+    if reference_query:
+        reference_query = reference_query[:160]
+        tier = 2
+    check_in = normalize_check_in(raw.get("check_in") or raw.get("checkin") or raw.get("quiz"))
     out: Dict[str, Any] = {
-        "say": say,
-        "lines": lines[:12],
+        "narration": narration[:900],
+        "say": say[:160],
+        "lines": lines[:16],
         "diagram": diagram,
         "arrows": arrows,
         "new_page": new_page,
+        "tier": tier,
         "index": index,
     }
     if step_color:
         out["color"] = step_color
+    if reference_query:
+        out["reference_query"] = reference_query
+    if check_in:
+        out["check_in"] = check_in
+    return out
+
+
+_BANNED_CHECKIN_JARGON = re.compile(
+    r"\b(socratic|stochastic|pedagogy|metacogniti\w*|formative assessment)\b",
+    re.I,
+)
+
+
+def normalize_check_in(raw: Any) -> Optional[Dict[str, Any]]:
+    """Validate a natural mid-lesson check-in prompt (no jargon UI labels)."""
+    if raw is None or raw is False:
+        return None
+    if isinstance(raw, str):
+        prompt = raw.strip()
+        if not prompt:
+            return None
+        raw = {"prompt": prompt}
+    if not isinstance(raw, dict):
+        return None
+    prompt = (raw.get("prompt") or raw.get("question") or raw.get("ask") or "").strip()
+    if not prompt:
+        return None
+    # Strip banned jargon from student-facing copy; keep the check-in usable.
+    prompt = _BANNED_CHECKIN_JARGON.sub("", prompt)
+    prompt = re.sub(r"\s{2,}", " ", prompt).strip(" -:;,")
+    if not prompt:
+        return None
+    choices_raw = raw.get("choices") or raw.get("options") or []
+    choices: List[str] = []
+    if isinstance(choices_raw, list):
+        for c in choices_raw[:4]:
+            text = str(c).strip()
+            if not text:
+                continue
+            text = _BANNED_CHECKIN_JARGON.sub("", text)
+            text = re.sub(r"\s{2,}", " ", text).strip()
+            if text:
+                choices.append(text[:80])
+    answer = (raw.get("answer") or raw.get("correct") or "").strip()
+    if answer:
+        answer = _BANNED_CHECKIN_JARGON.sub("", answer)
+        answer = re.sub(r"\s{2,}", " ", answer).strip()[:80]
+    hint = (raw.get("hint") or raw.get("feedback") or "").strip()
+    if hint:
+        hint = _BANNED_CHECKIN_JARGON.sub("", hint)
+        hint = re.sub(r"\s{2,}", " ", hint).strip()[:160]
+    out: Dict[str, Any] = {"prompt": prompt[:200]}
+    if choices:
+        out["choices"] = choices
+    if answer:
+        out["answer"] = answer
+    if hint:
+        out["hint"] = hint
     return out
 
 
@@ -485,19 +740,22 @@ def parse_ndjson_chunk(buffer: str) -> tuple[List[Dict[str, Any]], str]:
 
 
 def fallback_steps_for_question(question: str, context: str = "") -> List[Dict[str, Any]]:
-    """Deterministic offline steps when no LLM is available (shows marker colors / sketches)."""
+    """Deterministic offline steps when no LLM is available (teacher-depth skeleton + check-ins)."""
     demo_kind = detect_sketch_demo(question)
     if demo_kind:
         demo = sketch_demo_steps(demo_kind)
         if demo:
-            # Return raw-ish dicts (already normalized); stream path re-normalizes safely
             return [
                 {
+                    "narration": s.get("narration") or s.get("say"),
                     "say": s.get("say"),
                     "color": s.get("color"),
                     "lines": s.get("lines") or [],
                     "diagram": s.get("diagram"),
                     "new_page": s.get("new_page", False),
+                    "tier": s.get("tier", 1),
+                    "reference_query": s.get("reference_query"),
+                    "check_in": s.get("check_in"),
                 }
                 for s in demo
             ]
@@ -506,20 +764,25 @@ def fallback_steps_for_question(question: str, context: str = "") -> List[Dict[s
     short = q if len(q) <= 48 else q[:45] + "..."
     steps = [
         {
-            "say": f"Let's work through this together: {short}",
+            "narration": (
+                f"Let's start with the big picture for {short}. "
+                "I'll build intuition first, then the mechanism, then a worked example — "
+                "the same arc a careful lecture would take, not a flashcard dump."
+            ),
+            "say": f"Big picture: {short}",
             "color": "ink",
-            "lines": [f"_Question_: {short}"],
+            "lines": [f"_Topic_: {short}", "1) Intuition  2) Mechanism  3) Example"],
             "diagram": None,
             "new_page": False,
+            "tier": 1,
         },
         {
-            "say": "First I'll name the core idea in the main marker, then switch colors for the worked steps.",
-            "lines": ["Core idea: break it into *small steps*"],
-            "diagram": None,
-            "new_page": False,
-        },
-        {
-            "say": "In blue, here's the worked path from what we know to what we're solving.",
+            "narration": (
+                "Before we grind through details, sketch the path from what we already know "
+                "to what we're solving. Think of it as a trail map before the hike — "
+                "so you don't confuse the destination with the first foothold."
+            ),
+            "say": "Map knowns to the unknown",
             "color": "blue",
             "lines": ["Known -> Reason -> Unknown"],
             "diagram": {
@@ -528,33 +791,110 @@ def fallback_steps_for_question(question: str, context: str = "") -> List[Dict[s
                 "boxes": ["Known", "Reason", "Answer"],
             },
             "new_page": False,
+            "tier": 1,
         },
         {
-            "say": "I'll put the key formula in red — that's the piece to remember — and a green check tip beside it.",
+            "narration": (
+                "Quick pause — before we dig in, predict the first move. "
+                "Great students name the givens first instead of lunging at a final formula."
+            ),
+            "say": "Predict the first move",
+            "color": "ink",
+            "lines": ["Predict: first move?"],
+            "diagram": None,
+            "new_page": False,
+            "tier": 1,
+            "check_in": {
+                "prompt": "What do you think the first move should be?",
+                "choices": ["Name what we know", "Jump to the final formula", "Skip the diagram"],
+                "answer": "Name what we know",
+                "hint": "Start from the given information, then reason forward.",
+            },
+        },
+        {
+            "narration": (
+                "Fresh page for the worked board. We'll trace the mechanism with real steps — "
+                "not just the punchline — so you can re-derive it later without notes."
+            ),
+            "say": "Worked board — step carefully",
+            "color": "ink",
+            "lines": ["_Worked board_", "Setup -> transform"],
+            "diagram": None,
+            "new_page": True,
+            "tier": 1,
+        },
+        {
+            "narration": (
+                "Watch the colors teach roles: blue for the intermediate reasoning path, "
+                "red for the key result you should box and remember. "
+                "I'm talking through the why while the board stays shorthand."
+            ),
+            "say": "Blue path, red takeaway",
+            "color": "blue",
             "lines": [
-                {"text": "Key result: ==remember this==", "color": "red"},
-                {"text": "Check: does it match the setup?", "color": "green"},
+                "setup -> transform -> result",
+                {"text": "==Key result==", "color": "red"},
+            ],
+            "diagram": {
+                "type": "tree",
+                "color": "blue",
+                "levels": [["Goal"], ["Step A", "Step B"], ["Check"]],
+            },
+            "new_page": False,
+            "tier": 1,
+        },
+        {
+            "narration": (
+                "Common pitfall: skipping the check. Before you celebrate, verify units, "
+                "edge cases, and whether we actually answered the original question. "
+                "That recovery habit is what separates memorizing from understanding."
+            ),
+            "say": "Check units and edge cases",
+            "lines": [
+                {"text": "Watch out: skip-the-check", "color": "red"},
+                {"text": "Check: units + edges?", "color": "green"},
             ],
             "diagram": None,
             "new_page": False,
+            "tier": 1,
         },
         {
-            "say": "Ask a follow-up anytime — I'll keep color-coding the board like a real tutor.",
+            "narration": (
+                "Recap the arc: intuition, mechanism, worked path, then verify. "
+                "Without looking, can you restate the key result in one sentence? "
+                "If not yet, replay the red line and try again — that struggle is the learning."
+            ),
+            "say": "Recap — restate the key result",
             "color": "purple",
-            "lines": [{"text": "Tip: ask a follow-up anytime", "color": "purple"}],
+            "lines": [
+                {"text": "Restate key result", "color": "purple"},
+                "Follow-up anytime",
+            ],
             "diagram": None,
             "new_page": False,
+            "tier": 1,
+            "check_in": {
+                "prompt": "Without looking, can you restate the key result in one sentence?",
+                "choices": ["Yes — I can say it", "Not yet — show me again"],
+                "answer": "Yes — I can say it",
+                "hint": "If not yet, replay the red key-result line, then try again.",
+            },
         },
     ]
     if context.strip():
         steps.insert(
             1,
             {
-                "say": "I'm using your study notes as context while I explain.",
+                "narration": (
+                    "I'll lean on your study notes as context — not to skim them, "
+                    "but to go deeper than a summary and connect each board move to what you already wrote."
+                ),
+                "say": "Using your study notes",
                 "color": "green",
-                "lines": [{"text": "Using your _study notes_ as context", "color": "green"}],
+                "lines": [{"text": "_Notes_ as context", "color": "green"}],
                 "diagram": None,
                 "new_page": False,
+                "tier": 1,
             },
         )
     return steps
@@ -582,7 +922,10 @@ def build_messages(
         {
             "role": "user",
             "content": (
-                "Tutor me on this question. Emit NDJSON tutoring steps now.\n\n"
+                "Tutor me on this question with teacher-level depth. "
+                "Include natural mid-lesson check-ins (with optional choices) between key beats; "
+                "the student can always skip and keep listening. "
+                "Emit NDJSON tutoring steps now.\n\n"
                 f"Question: {question.strip()}"
             ),
         }
@@ -595,7 +938,7 @@ def _iter_openai_text_deltas(client: Any, model: str, messages: List[Dict[str, s
     stream = client.chat.completions.create(
         model=model,
         messages=messages,
-        max_tokens=1800,
+        max_tokens=4200,  # Teacher-depth lectures need room for multi-page NDJSON steps
         temperature=0.35,
         stream=True,
     )
@@ -636,6 +979,7 @@ async def stream_live_tutor_events(
         for i, raw in enumerate(steps):
             step = normalize_step(raw, i)
             if step:
+                step = _maybe_enrich_illustration(step, question)
                 yield _sse({"type": "step", "index": i, "step": step})
                 await asyncio.sleep(0)  # let the event loop flush SSE
         yield _sse({"type": "done"})
@@ -675,6 +1019,7 @@ async def stream_live_tutor_events(
                 step = normalize_step(obj, index)
                 if not step:
                     continue
+                step = _maybe_enrich_illustration(step, question)
                 yield _sse({"type": "step", "index": index, "step": step})
                 index += 1
         await prod_future
@@ -685,6 +1030,7 @@ async def stream_live_tutor_events(
                 step = normalize_step(obj, index)
                 if not step:
                     continue
+                step = _maybe_enrich_illustration(step, question)
                 yield _sse({"type": "step", "index": index, "step": step})
                 index += 1
 
@@ -702,6 +1048,7 @@ async def stream_live_tutor_events(
                     }
                 step = normalize_step(raw, i)
                 if step:
+                    step = _maybe_enrich_illustration(step, question)
                     yield _sse({"type": "step", "index": i, "step": step})
                     index += 1
         yield _sse({"type": "done"})
@@ -712,5 +1059,22 @@ async def stream_live_tutor_events(
             for i, raw in enumerate(fallback_steps_for_question(question, context)):
                 step = normalize_step(raw, i)
                 if step:
+                    step = _maybe_enrich_illustration(step, question)
                     yield _sse({"type": "step", "index": i, "step": step})
             yield _sse({"type": "done"})
+
+
+def _maybe_enrich_illustration(step: Dict[str, Any], question: str) -> Dict[str, Any]:
+    """Attach Tier-2 Wikimedia reference when requested; never block on failure."""
+    try:
+        from illustration_service import enrich_step_with_tier2
+
+        return enrich_step_with_tier2(step, question)
+    except Exception:  # noqa: BLE001
+        try:
+            from lucidpie.illustration_service import enrich_step_with_tier2
+
+            return enrich_step_with_tier2(step, question)
+        except Exception:  # noqa: BLE001
+            logger.debug("illustration enrich skipped", exc_info=True)
+            return step

@@ -15,28 +15,36 @@ if str(PKG_PARENT) not in sys.path:
 
 try:
     from live_tutor import (  # type: ignore
+        LIVE_TUTOR_SYSTEM_PROMPT,
         build_messages,
         detect_sketch_demo,
+        enforce_board_shorthand,
         fallback_steps_for_question,
+        normalize_check_in,
         normalize_diagram,
         normalize_marker_color,
         normalize_sketch_item,
         normalize_step,
         parse_ndjson_chunk,
+        short_caption_from_narration,
         sketch_demo_steps,
         stream_live_tutor_events,
     )
 except ImportError:
     sys.path.insert(0, "/tmp/lucidpie_pkg")
     from lucidpie.live_tutor import (  # type: ignore
+        LIVE_TUTOR_SYSTEM_PROMPT,
         build_messages,
         detect_sketch_demo,
+        enforce_board_shorthand,
         fallback_steps_for_question,
+        normalize_check_in,
         normalize_diagram,
         normalize_marker_color,
         normalize_sketch_item,
         normalize_step,
         parse_ndjson_chunk,
+        short_caption_from_narration,
         sketch_demo_steps,
         stream_live_tutor_events,
     )
@@ -124,7 +132,7 @@ def test_fallback_steps_include_question():
     assert len(steps) >= 3
     joined = " ".join(_line_text(l) for s in steps for l in (s.get("lines") or []))
     assert "merge sort" in (steps[0].get("say") or "").lower() or "merge sort" in joined.lower()
-    assert "study notes" in joined.lower()
+    assert "notes" in joined.lower() and "context" in joined.lower()
     # Offline demo intentionally uses multiple marker colors
     colors = {s.get("color") for s in steps if s.get("color")}
     line_colors = {
@@ -147,6 +155,74 @@ def test_build_messages_includes_context():
     assert "Prior probability matters" in msgs[0]["content"]
     assert msgs[-1]["role"] == "user"
     assert "Explain Bayes" in msgs[-1]["content"]
+    assert "check-in" in msgs[-1]["content"].lower() or "check-ins" in msgs[-1]["content"].lower()
+
+
+def test_teacher_depth_prompt_and_check_ins():
+    prompt = LIVE_TUTOR_SYSTEM_PROMPT.lower()
+    assert "intuition" in prompt
+    assert "misconception" in prompt or "watch-out" in prompt or "watch out" in prompt
+    assert "check_in" in prompt or "check-in" in prompt
+    assert "skip" in prompt and "keep teaching" in prompt or "skip" in prompt
+    assert "new_page" in prompt
+    assert "tier" in prompt
+    assert "narration" in prompt
+    assert "strict separation" in prompt or "voice vs board" in prompt
+    assert "never" in prompt and "word-for-word" in prompt
+
+    ci = normalize_check_in(
+        {
+            "prompt": "What happens next in the circuit?",
+            "choices": ["Current rises", "Current falls", "Nothing"],
+            "answer": "Current rises",
+            "hint": "Look at the inductor term.",
+        }
+    )
+    assert ci["prompt"].startswith("What happens")
+    assert len(ci["choices"]) == 3
+    assert ci["answer"] == "Current rises"
+
+    banned = normalize_check_in({"prompt": "A Socratic stochastic quiz: pick one", "choices": ["A"]})
+    assert banned is not None
+    assert "socratic" not in banned["prompt"].lower()
+    assert "stochastic" not in banned["prompt"].lower()
+
+    step = normalize_step(
+        {
+            "say": "Quick check before we dig in.",
+            "lines": ["Predict the next step"],
+            "check_in": {
+                "prompt": "Which path first?",
+                "choices": ["Knowns", "Final answer"],
+                "answer": "Knowns",
+            },
+            "new_page": False,
+            "tier": 2,
+            "reference_query": "One Direction 2010 X Factor",
+        },
+        index=3,
+    )
+    assert step["check_in"]["prompt"] == "Which path first?"
+    assert step["tier"] == 2
+    assert "One Direction" in step["reference_query"]
+
+    fallback = fallback_steps_for_question("Explain an RLC bandpass filter")
+    assert len(fallback) >= 5
+    assert any(s.get("new_page") for s in fallback)
+    assert any(s.get("check_in") for s in fallback)
+
+
+def test_balanced_field_tints_accepted():
+    item = normalize_sketch_item(
+        {"t": "ellipse", "x": 40, "y": 40, "rx": 12, "ry": 10, "tint": "charcoal"}
+    )
+    assert item is not None
+    assert item["tint"] == "charcoal"
+    ochre = normalize_sketch_item(
+        {"t": "rect", "x": 10, "y": 10, "w": 20, "h": 15, "tint": "ochre"}
+    )
+    assert ochre is not None
+    assert ochre["tint"] == "ochre"
 
 
 def test_stream_fallback_without_client():

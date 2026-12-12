@@ -453,6 +453,19 @@ TABLE_DATA_RULE = (
 )
 
 # Same quality/style as initial study notes generation—used when chat adds or expands notes
+NOTES_TEACHER_DEPTH_RULES = (
+    "TEACHER-LEVEL DEPTH (mirror a great classroom lecture — never thin bullet dumps):\n"
+    "- Scale depth to the topic: substantive/technical material needs multi-section coverage, not a 1-page skim.\n"
+    "- For each major concept include, in order when applicable:\n"
+    "  1) Intuition & big picture (why it matters + a concrete analogy),\n"
+    "  2) Core mechanism / labeled diagram or schematic description (piece-by-piece),\n"
+    "  3) Full worked example or step-by-step derivation/trace with real numbers or states,\n"
+    "  4) Common misconceptions, edge cases, and 'watch out' tips,\n"
+    "  5) Recap + study/recall cues (2–4 quick check-yourself prompts a student can answer from memory).\n"
+    "- Use clear callouts like **Definition**, **Worked example**, **Watch out**, and **Check yourself**.\n"
+    "- Prefer thorough structured notes over terse summaries. Do NOT use jargon labels like 'Socratic' or 'stochastic' in headings."
+)
+
 NOTES_APPEND_QUALITY_RULES = (
     "When writing content inside NOTES_APPEND, produce clean, well-structured STUDY NOTES in MARKDOWN that match "
     "the SAME style, depth, and quality as the initial study notes already in the document.\n"
@@ -465,7 +478,8 @@ NOTES_APPEND_QUALITY_RULES = (
     "NEVER leave table cells empty or use placeholder dashes when real data exists.\n"
     "- Do NOT wrap output in triple-backtick code fences.\n"
     "- Be comprehensive and educational—same depth and clarity as the rest of the document.\n"
-    "- When explaining a concept, include: definition, intuition, mathematical formulation (if relevant), and examples."
+    "- When explaining a concept, include: definition, intuition, mathematical formulation (if relevant), and examples.\n"
+    + NOTES_TEACHER_DEPTH_RULES
 )
 
 _LATEX_HINT_RE = re.compile(r"(\\[a-zA-Z]+|\\frac|\\log|\\left|\\right|[_^])")
@@ -4631,20 +4645,24 @@ async def stream_editor_generation(
                             {
                                 "role": "system",
                                 "content": (
-                                    "You are an expert note-taker. Produce clean, well-structured STUDY NOTES in MARKDOWN. "
+                                    "You are an expert classroom note-taker who writes teacher-grade STUDY NOTES in MARKDOWN. "
+                                    "Match the depth a great professor would expect students to leave lecture with — "
+                                    "structured sections, key definitions, worked examples, labeled diagram/schematic descriptions, "
+                                    "misconceptions, and study/recall cues. "
                                     "Use headings, subheadings, bullet lists, numbered lists, and short paragraphs. "
                                     f"{MATH_DELIMITER_RULE} "
                                     "When creating tables, ALWAYS fill out ALL columns and rows completely - never leave cells empty. "
                                     f"{TABLE_DATA_RULE} "
-                                    "Do NOT wrap output in triple-backtick code fences."
+                                    "Do NOT wrap output in triple-backtick code fences. "
+                                    "Never use jargon labels like 'Socratic' or 'stochastic' in headings or callouts."
                                 )
                             },
                             {
                                 "role": "user",
-                                "content": f"""Create comprehensive study notes in Markdown.
+                                "content": f"""Create comprehensive, teacher-depth study notes in Markdown.
 
 TITLE (hint only): {title_for_prompt}
-TARGET DEPTH: {max_pages} page(s) worth of dense, readable notes.
+TARGET DEPTH: {max_pages} page(s) worth of dense, readable notes — scale thoroughness UP for technical topics (do not artificially thin the notes).
 
 SOURCE FILES (each file is delimited exactly; DO NOT mix files):
 {combined_text_limited}
@@ -4660,7 +4678,7 @@ ABSOLUTE OUTPUT FORMAT (MUST FOLLOW EXACTLY):
 GENERAL REQUIREMENTS:
 - Output MARKDOWN format.
 - Do NOT add a document-level title heading like "# LucidNotes" or "# {title}". Start with "## FILE: ...".
-- Use bullet/numbered lists for details; keep paragraphs short.
+- Use bullet/numbered lists for details; keep paragraphs short but the overall coverage thorough.
 - Use **bold** for key terms, and inline code for variable names/symbols where helpful.
 - For ALL mathematical equations, use ONLY single $ as the delimiter (never $$):
   * Output every formula as $(formula)$ — e.g. $O_w = f_w / (1 - f_w)$ or $\\frac{{a}}{{b}}$.
@@ -4672,6 +4690,7 @@ GENERAL REQUIREMENTS:
   * All table rows must have the same number of columns as the header.
   * When reproducing a table from the source, copy every number EXACTLY as in the source. Do NOT swap or transpose columns (e.g. keep "Frequency in Republican Speech" and "Frequency in Democratic Speech" in the same order as the source; put the correct value in each column).
 - Do NOT use triple backticks at all.
+- {NOTES_TEACHER_DEPTH_RULES}
 
 If a file has little/no extractable content, still include its "## FILE: ..." heading and write "(Not enough content extracted)". """
                             }
@@ -8747,15 +8766,141 @@ async def live_tutor_stream(
     )
 
 
+def _openai_tts_available() -> bool:
+    try:
+        from lucidpie.production_config import OPENAI_API_KEY
+    except Exception:
+        OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+    return bool(OPENAI_API_KEY)
+
+
+@app.get("/api/live-tutor/tts/status")
+async def live_tutor_tts_status():
+    """Discover whether neural TTS is configured (OpenAI). Clients fall back to speechSynthesis."""
+    available = _openai_tts_available()
+    return JSONResponse(
+        {
+            "available": available,
+            "provider": "openai" if available else "none",
+            "fallback": "browser_speech_synthesis",
+            "voices": ["nova", "shimmer", "echo", "onyx", "fable", "alloy"] if available else [],
+            "model": "gpt-4o-mini-tts" if available else None,
+        }
+    )
+
+
+@app.post("/api/live-tutor/tts")
+async def live_tutor_tts(
+    request: Request,
+    authorization: Optional[str] = Header(None),
+):
+    """
+    Synthesize spoken lecture narration audio (OpenAI TTS when keyed).
+
+    Body JSON: { "text": str, "voice"?: str, "speed"?: float }
+    Speaks the conversational `narration` script — not board shorthand.
+    """
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    body = await request.json()
+    text = (body.get("text") or body.get("narration") or body.get("say") or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="text is required")
+    # Keep requests lecture-beat sized
+    text = text[:1200]
+    voice = (body.get("voice") or "nova").strip().lower()
+    allowed_voices = {"nova", "shimmer", "echo", "onyx", "fable", "alloy", "coral", "sage"}
+    if voice not in allowed_voices:
+        voice = "nova"
+    try:
+        speed = float(body.get("speed") or 1.0)
+    except (TypeError, ValueError):
+        speed = 1.0
+    speed = max(0.75, min(2.0, speed))
+
+    if not _openai_tts_available():
+        return JSONResponse(
+            status_code=503,
+            content={
+                "detail": "Neural TTS not configured",
+                "fallback": "browser_speech_synthesis",
+            },
+        )
+
+    try:
+        from openai import OpenAI
+        from lucidpie.production_config import OPENAI_API_KEY
+    except Exception as e:
+        raise HTTPException(status_code=503, detail=f"TTS unavailable: {e}")
+
+    def _synthesize() -> bytes:
+        client = OpenAI(api_key=OPENAI_API_KEY)
+        # Prefer mini TTS when available; fall back to tts-1
+        last_err = None
+        for model in ("gpt-4o-mini-tts", "tts-1"):
+            try:
+                kwargs: Dict[str, Any] = {
+                    "model": model,
+                    "voice": voice,
+                    "input": text,
+                }
+                # speed supported on tts-1 / tts-1-hd; mini may ignore
+                if model.startswith("tts-"):
+                    kwargs["speed"] = speed
+                result = client.audio.speech.create(**kwargs)
+                if hasattr(result, "content") and isinstance(result.content, (bytes, bytearray)):
+                    return bytes(result.content)
+                if hasattr(result, "read"):
+                    return result.read()
+                # SDK may return a stream-like object
+                if hasattr(result, "iter_bytes"):
+                    return b"".join(result.iter_bytes())
+                return bytes(result)
+            except Exception as err:  # noqa: BLE001
+                last_err = err
+                continue
+        raise RuntimeError(str(last_err) if last_err else "TTS failed")
+
+    try:
+        audio = await asyncio.to_thread(_synthesize)
+    except Exception as e:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "detail": f"TTS failed: {e}",
+                "fallback": "browser_speech_synthesis",
+            },
+        )
+
+    return Response(
+        content=audio,
+        media_type="audio/mpeg",
+        headers={
+            "Cache-Control": "no-store",
+            "X-LucidPie-TTS-Provider": "openai",
+        },
+    )
+
+
 @app.get("/api/live-tutor/schema")
 async def live_tutor_schema():
     """Return the public Live Tutor step schema for web + mobile clients."""
     return JSONResponse(
         {
-            "version": 3,
+            "version": 5,
             "endpoint": "POST /api/live-tutor/stream",
             "protocol": "SSE (text/event-stream)",
             "events": ["status", "step", "done", "error"],
+            "tts": {
+                "status": "GET /api/live-tutor/tts/status",
+                "synthesize": "POST /api/live-tutor/tts",
+                "fallback": "browser_speech_synthesis",
+            },
             "marker_colors": ["ink", "blue", "red", "green", "purple", "orange", "teal"],
             "marker_semantics": {
                 "ink": "student main ink / setup",
@@ -8767,9 +8912,10 @@ async def live_tutor_schema():
                 "teal": "secondary diagram accents",
             },
             "step": {
-                "say": "string — spoken caption",
+                "narration": "string — spoken teacher script (warm, conversational). What TTS speaks. NOT board lines.",
+                "say": "string — short UI caption under the board (not a speech dump)",
                 "color": "optional MarkerColor — default for this step",
-                "lines": "Array of string | {text, color?} — markup *circle* _underline_ ~strike~ ==highlight==",
+                "lines": "Array of string | {text, color?} — concise board shorthand ONLY; markup *circle* _underline_ ~strike~ ==highlight==",
                 "diagram": {
                     "nullable": True,
                     "types": ["tree", "flow", "axes_curve", "sketch"],
@@ -8791,12 +8937,35 @@ async def live_tutor_schema():
                             "dot",
                             "label",
                         ],
-                        "tints": ["pink", "blue", "green", "yellow", "purple", "orange", "teal"],
+                        "tints": [
+                            "pink",
+                            "blue",
+                            "green",
+                            "yellow",
+                            "purple",
+                            "orange",
+                            "teal",
+                            "ochre",
+                            "slate",
+                            "olive",
+                            "terra",
+                            "charcoal",
+                            "cobalt",
+                            "amber",
+                        ],
                         "c_aliases": ["ink", "accent", "teal"],
                     },
                 },
                 "arrows": "optional absolute sketch arrows (rare; prefer diagrams); may include color",
-                "new_page": "boolean — clear board before this step",
+                "new_page": "boolean — clear board before this step (Page 2 sketch after Page 1 notes)",
+                "check_in": {
+                    "nullable": True,
+                    "prompt": "string — natural mid-lesson question (no jargon labels)",
+                    "choices": "optional string[] — quick taps",
+                    "answer": "optional string — preferred choice for gentle feedback",
+                    "hint": "optional string — shown after an answer",
+                    "client_ui": "Always pair with a one-tap 'Skip — just keep teaching' control",
+                },
             },
             "docs": "/docs/LIVE_TUTOR_API.md",
         }

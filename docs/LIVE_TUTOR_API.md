@@ -42,12 +42,13 @@ Each event is one `data: <json>\n\n` frame.
 
 ```json
 {
-  "say": "Merge sort does n work on every level, and there are log n levels.",
+  "narration": "Think of merge sort like sorting two already-sorted piles of homework: each level does about n work, and there are log n levels — that's why the total is n log n.",
+  "say": "Why merge sort is O(n log n)",
   "color": "blue",
   "lines": [
-    "_Merge Sort_: why O(n log n)?",
-    { "text": "T(n) = 2T(n/2) + *n*", "color": "blue" },
-    { "text": "total = ==O(n log n)==", "color": "red" }
+    "_Merge Sort_",
+    { "text": "T(n)=2T(n/2)+*n*", "color": "blue" },
+    { "text": "==O(n log n)==", "color": "red" }
   ],
   "diagram": {
     "type": "tree",
@@ -56,6 +57,12 @@ Each event is one `data: <json>\n\n` frame.
   },
   "arrows": null,
   "new_page": false,
+  "check_in": {
+    "prompt": "What do you think the first move should be?",
+    "choices": ["Name what we know", "Jump to the final formula", "Skip the diagram"],
+    "answer": "Name what we know",
+    "hint": "Start from the given information, then reason forward."
+  },
   "index": 0
 }
 ```
@@ -80,9 +87,10 @@ Use color sparingly — most writing should stay on the main ink.
 
 ### Fields
 
-- **`say`** (string): Spoken tutor caption for the UI caption bar / TTS.
+- **`narration`** (string): Spoken lecture beat — warm, conversational teacher talk (why, intuition, analogies, pitfalls). This is what TTS speaks. **Never** just read board bullets aloud.
+- **`say`** (string): Short UI caption under the board (one tight sentence). Not a second speech script.
 - **`color`** (optional): Default marker for this step.
-- **`lines`** (`string | {text, color?}[]`): Handwritten board lines. Markup:
+- **`lines`** (`string | {text, color?}[]`): Concise board shorthand ONLY (equations, short phrases, boxed takeaways). **Never** dump the full narration onto the board. Markup:
   - `*circle*` — circle a term
   - `_underline_` — underline a phrase
   - `~strike~` — cross out
@@ -94,7 +102,11 @@ Use color sparingly — most writing should stay on the main ink.
   - `{ "type": "axes_curve", "label_x": "x", "label_y": "y", "annotate": "tangent" }`
   - `{ "type": "sketch", "box": [80, 0, 1000, 480], "items": [ ... ] }` — composable science / anatomy / chemistry / physics / chart drawings on a normalized **0–100** coordinate box. Item `t` values: `ellipse`, `circle`, `curve`, `polygon`, `rect`, `line`, `dashed`, `arrow`, `axes`, `bar`, `dot`, `label`. Optional `tint` (pastel scribble fill: `pink|blue|green|yellow|purple|orange|teal`), `color` (marker), or short `c` (`ink|accent|teal`). Labels may include a `pointer` leader ending in a small dot.
 - **`arrows`** (optional): Absolute sketch arrows — prefer `diagram` for mobile portability. May include `color`.
-- **`new_page`** (boolean): Clear the board before drawing this step.
+- **`new_page`** (boolean): Clear the board before drawing this step (use after Page 1 notes to open a blank Page 2 sketch board).
+- **`check_in`** (object \| null): Natural mid-lesson participation beat. Clients MUST pause playback and show the prompt with a one-tap **Skip — just keep teaching** control (answering OR skipping resumes the lesson). Never label this UI with jargon like “Socratic” or “stochastic”.
+  - `prompt` (string, required when present)
+  - `choices` (optional string[]): quick-tap answers
+  - `answer` / `hint` (optional): gentle feedback after a choice
 
 ## Schema discovery
 
@@ -111,11 +123,14 @@ Returns a machine-readable summary of this contract (`version`, events, step fie
 3. Resolve stroke color: named marker → palette; else student's main ink (annotations may use the ink's accent when no marker is set).
 4. Update the floating left Promethean dock “writing” highlight (active ink-dot caret/ring) from the active stroke’s marker (or main ink when unset).
 5. Preserve `conversation_history` across follow-ups; optionally set `new_page` / clear locally for a fresh page.
-6. Auth uses the same Lucid Pie JWT as other `/api/*` routes.
+6. On `check_in`, pause the pen, show the prompt + choices, and always offer **Skip — just keep teaching**. Resume via the engine’s check-in dismiss path after either answer or skip.
+7. Speak `narration` (not `lines`) in sync with each board beat. Prefer `POST /api/live-tutor/tts` when neural TTS is available; otherwise fall back to `window.speechSynthesis`. Prefetch the next beat while the current one plays. Honor Voice on/off, Play/Pause/Replay/Speed, cancel on skip/scrub, and unlock audio on the first user gesture (iOS Safari).
+8. Auth uses the same Lucid Pie JWT as other `/api/*` routes.
 
 ## Environment
 
 Uses existing Lucid Pie keys:
 
 - `OPENAI_API_KEY` / `OPENAI_MODEL` (preferred for streaming)
+- `OPENAI_API_KEY` also powers `POST /api/live-tutor/tts` (neural lecture voice). Without it, clients fall back to browser `speechSynthesis`.
 - `ANTHROPIC_API_KEY` is used elsewhere in the app; live tutor streaming currently uses the OpenAI client when available and falls back to deterministic offline steps if no client is configured.

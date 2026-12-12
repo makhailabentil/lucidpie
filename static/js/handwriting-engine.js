@@ -7,15 +7,26 @@
 
  function _nullishCoalesce(lhs, rhsFn) { if (lhs != null) { return lhs; } else { return rhsFn(); } }const W = 1200;
 const H = 720;
-
+const PAGE_H = 720;
+/** House art: 9. Original Field ink on cream paper + Balanced Field watercolor. */
+const PAPER = "#FCFBF7";
+const ORIGINAL_INK = "#1E1B18";
 const STYLES = {
-  neat: { slant: 0.1, wob: 0.1, jit: 0.035, track: 0.75, drift: 0.8, wMul: 1, rate: 0.9 },
-  fast: { slant: 0.22, wob: 0.3, jit: 0.1, track: 0.5, drift: 2.2, wMul: 1.25, rate: 1.3 },
+  neat: { slant: 0.17, wob: 0.14, jit: 0.032, track: 0.75, drift: 0.85, wMul: 1.05, rate: 0.9 },
+  fast: { slant: 0.22, wob: 0.28, jit: 0.09, track: 0.5, drift: 2.0, wMul: 1.22, rate: 1.3 },
 };
-const SPEED_F = { slow: 0.5, natural: 1, fast: 2.2 };
+const SPEED_F = {
+  slow: 0.5,
+  natural: 1,
+  fast: 2.2,
+  // Explicit lecture speed labels (board pen multiplier)
+  "1x": 1,
+  "1.5x": 1.55,
+  "2x": 2.2,
+};
 const INKS = {
   blue: { c: "#1d3f9f", a: "#d92b3a", w: 0.95 },
-  black: { c: "#18181d", a: "#d92b3a", w: 1.08 },
+  black: { c: ORIGINAL_INK, a: "#d92b3a", w: 1.1 },
   burgundy: { c: "#6b1030", a: "#17806a", w: 1.04 },
 };
 /** Named tutor markers (independent of the student's Ink selector). "ink" = use selector. */
@@ -28,15 +39,25 @@ const MARKERS = {
   teal: "#0f766e",
 };
 const HL_COLOR = "#ffe14a";
+/** Balanced Field midpoint hues (Winsor & Newton–style translucent washes). */
 const TINTS = {
-  pink: "#ffb3c7",
-  blue: "#a9d4ff",
-  green: "#b4e8b0",
-  yellow: "#ffe58a",
-  purple: "#d4bfff",
-  orange: "#ffc999",
-  teal: "#9be3d8",
+  pink: "#f2ae6c",
+  blue: "#7d9fe9",
+  green: "#5d7e4f",
+  yellow: "#fedc55",
+  purple: "#4c6ba0",
+  orange: "#bd7744",
+  teal: "#4569ce",
+  ochre: "#fedc55",
+  slate: "#7e7378",
+  olive: "#5d7e4f",
+  terra: "#bd7744",
+  charcoal: "#1b1715",
+  cobalt: "#4569ce",
+  amber: "#f2ae6c",
 };
+const WASH_A1 = 0.42;
+const WASH_A2 = 0.58;
 
 
 const resolveStrokeColor = (st, userInkId) => {
@@ -1023,42 +1044,32 @@ const LESSONS = {
 /* ------------------------------------------------------------------ */
 const drawPaper = (ctx, paper, pitch, pageH) => {
   const HH = pageH || H;
+  // Always force cream paper inside the board (iPhone dark-mode safe).
+  ctx.fillStyle = PAPER;
+  ctx.fillRect(0, 0, W, HH);
   if (paper === "lined") {
-    ctx.fillStyle = "#fbf4e1";
-    ctx.fillRect(0, 0, W, HH);
-    const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, "rgba(255,255,255,0.35)");
-    g.addColorStop(1, "rgba(190,160,110,0.12)");
+    const g = ctx.createLinearGradient(0, 0, 0, Math.min(H, HH));
+    g.addColorStop(0, "rgba(255,255,255,0.28)");
+    g.addColorStop(1, "rgba(190,160,110,0.08)");
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = "#a8c6e3";
-    ctx.lineWidth = 1.5;
+    ctx.fillRect(0, 0, W, Math.min(H, HH));
+    ctx.strokeStyle = "rgba(110,130,160,0.18)";
+    ctx.lineWidth = 1.2;
     for (let y = 100; y < HH - 6; y += pitch) {
       ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(W, y);
+      ctx.moveTo(30, y);
+      ctx.lineTo(W - 30, y);
       ctx.stroke();
     }
-    ctx.strokeStyle = "rgba(222,110,110,0.7)";
-    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = "rgba(200,110,110,0.22)";
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(104, 0);
-    ctx.lineTo(104, HH);
+    ctx.moveTo(104, 20);
+    ctx.lineTo(104, HH - 20);
     ctx.stroke();
-    [140, 360, 580].forEach((y) => {
-      ctx.fillStyle = "#e2d8bf";
-      ctx.beginPath();
-      ctx.arc(44, y, 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(0,0,0,0.12)";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-    });
   } else if (paper === "graph") {
-    ctx.fillStyle = "#fdfdf7";
-    ctx.fillRect(0, 0, W, HH);
     ctx.lineWidth = 1;
-    ctx.strokeStyle = "#d3e3ea";
+    ctx.strokeStyle = "rgba(150,170,185,0.28)";
     for (let x = 0; x <= W; x += 30) {
       if (x % 150 === 0) continue;
       ctx.beginPath();
@@ -1073,8 +1084,8 @@ const drawPaper = (ctx, paper, pitch, pageH) => {
       ctx.lineTo(W, y);
       ctx.stroke();
     }
-    ctx.strokeStyle = "#a9c9d6";
-    ctx.lineWidth = 1.3;
+    ctx.strokeStyle = "rgba(120,150,165,0.38)";
+    ctx.lineWidth = 1.2;
     for (let x = 0; x <= W; x += 150) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
@@ -1088,18 +1099,160 @@ const drawPaper = (ctx, paper, pitch, pageH) => {
       ctx.stroke();
     }
   } else {
-    const g = ctx.createLinearGradient(0, 0, W, HH);
-    g.addColorStop(0, "#f4f7f9");
-    g.addColorStop(0.5, "#ffffff");
-    g.addColorStop(1, "#f6f8fa");
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, HH);
-    ctx.strokeStyle = "#cdd4da";
-    ctx.lineWidth = 10;
-    ctx.strokeRect(5, 5, W - 10, HH - 10);
-    ctx.fillStyle = "#d9dee3";
-    ctx.fillRect(10, HH - 14, W - 20, 6);
+    // Clean cream Promethean board (no dark washes).
+    ctx.strokeStyle = "rgba(120,100,70,0.18)";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(8, 8, W - 16, HH - 16);
   }
+  // Soft page separators for multi-page boards
+  for (let p = PAGE_H; p < HH - 2; p += PAGE_H) {
+    ctx.fillStyle = "rgba(120,100,70,0.45)";
+    ctx.fillRect(0, p - 1, W, 2);
+    ctx.fillStyle = "rgba(90,70,40,0.08)";
+    ctx.fillRect(0, p - 10, W, 10);
+    ctx.fillRect(0, p + 1, W, 8);
+  }
+};
+
+/** Hex / named tint → [r,g,b] for Balanced Field path fills (no ImageData). */
+const tintRGB = (tint) => {
+  const hex = (TINTS[tint] || tint || TINTS.blue || "#7d9fe9").replace("#", "");
+  if (hex.length !== 6) return [125, 159, 233];
+  return [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
+};
+
+/** Brisk diagonal / curved painterly swipe polygons (~3.5–4.5s wash phase). */
+const planWashSwipes = (box, seed, t0) => {
+  const r = rng(seed >>> 0);
+  const x0 = box[0], y0 = box[1], bw = box[2], bh = box[3];
+  const cx = x0 + bw / 2, cy = y0 + bh / 2;
+  const hx = bw / 2, hy = bh / 2;
+  const out = [];
+  const defs = [
+    { n: 7, ang: 41, delay: 0, dur: 2.35, bow: 0.2, seed: seed + 11 },
+    { n: 6, ang: 36, delay: 1.45, dur: 2.55, bow: 0.18, seed: seed + 29 },
+  ];
+  defs.forEach((d, g) => {
+    const rr = rng((d.seed * 131 + 7) >>> 0);
+    const th = (d.ang * Math.PI) / 180;
+    const rn = hx * Math.sin(th) + hy * Math.cos(th);
+    const ru = hx * Math.cos(th) + hy * Math.sin(th);
+    const sp = (2 * rn) / d.n;
+    const hw = sp * 0.9;
+    for (let k = 0; k < d.n; k++) {
+      const a2 = th + (rr() - 0.5) * 0.09;
+      const u = [Math.cos(a2), -Math.sin(a2)];
+      const nv = [Math.sin(a2), Math.cos(a2)];
+      const nn = -rn + (k + 0.5) * sp + (rr() - 0.5) * sp * 0.12;
+      const half = ru + hw * 1.15 + (rr() - 0.5) * 16;
+      const m = [cx + nv[0] * nn, cy + nv[1] * nn];
+      const dir = (k + g) % 2 === 0 ? 1 : -1;
+      const bow = (k % 2 === 0 ? 1 : -1) * sp * d.bow * (0.45 + 0.55 * rr()) * (g ? -1 : 1);
+      const A = [m[0] - u[0] * half * dir, m[1] - u[1] * half * dir];
+      const B = [m[0] + u[0] * half * dir, m[1] + u[1] * half * dir];
+      const C = [m[0] + nv[0] * bow * 2, m[1] + nv[1] * bow * 2];
+      const iv = (d.dur / d.n) * 0.92;
+      out.push({
+        a: A, c: C, b: B, hw,
+        start: t0 + d.delay + k * iv,
+        dur: iv * 1.35,
+        glaze: g,
+        seed: d.seed * 17 + k,
+      });
+    }
+  });
+  void r;
+  return out;
+};
+
+const swipePos = (s, f) => {
+  const m = 1 - f;
+  return [
+    m * m * s.a[0] + 2 * m * f * s.c[0] + f * f * s.b[0],
+    m * m * s.a[1] + 2 * m * f * s.c[1] + f * f * s.b[1],
+  ];
+};
+
+const swipePoly = (s, e) => {
+  const N = 16;
+  const L = [], R = [];
+  let lastT = [1, 0], lastP = s.a, lastW = s.hw;
+  for (let i = 0; i <= N; i++) {
+    const f = e * (i / N);
+    const p = swipePos(s, f);
+    const p1 = swipePos(s, Math.max(0, f - 0.012));
+    const p2 = swipePos(s, Math.min(1, f + 0.012));
+    let tx = p2[0] - p1[0], ty = p2[1] - p1[1];
+    const ln = Math.hypot(tx, ty) || 1;
+    tx /= ln; ty /= ln;
+    const w = s.hw * (0.93 + 0.07 * Math.sin((Math.PI * i) / N)) * (1 + 0.05 * Math.sin(i * 1.9 + s.seed));
+    L.push([p[0] - ty * w, p[1] + tx * w]);
+    R.push([p[0] + ty * w, p[1] - tx * w]);
+    lastT = [tx, ty]; lastP = p; lastW = w;
+  }
+  const poly = L.slice();
+  for (let j = 1; j <= 6; j++) {
+    const ph = (Math.PI * j) / 7;
+    poly.push([
+      lastP[0] - lastT[1] * lastW * Math.cos(ph) + lastT[0] * lastW * Math.sin(ph),
+      lastP[1] + lastT[0] * lastW * Math.cos(ph) + lastT[1] * lastW * Math.sin(ph),
+    ]);
+  }
+  for (let i = N; i >= 0; i--) poly.push(R[i]);
+  return poly;
+};
+
+const fillWashPath = (ctx, pts, rgb, alpha) => {
+  if (!pts || pts.length < 3) return;
+  ctx.beginPath();
+  const n = pts.length;
+  ctx.moveTo((pts[n - 1][0] + pts[0][0]) / 2, (pts[n - 1][1] + pts[0][1]) / 2);
+  for (let i = 0; i < n; i++) {
+    const q = pts[(i + 1) % n];
+    ctx.quadraticCurveTo(pts[i][0], pts[i][1], (pts[i][0] + q[0]) / 2, (pts[i][1] + q[1]) / 2);
+  }
+  ctx.closePath();
+  ctx.fillStyle = "rgba(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + "," + alpha + ")";
+  ctx.fill("evenodd");
+};
+
+const drawWashes = (ctx, washes, t) => {
+  if (!washes || !washes.length) return null;
+  let tip = null;
+  washes.forEach((w) => {
+    if (!w || t < w.t0) return;
+    const rgb = w.rgb || tintRGB(w.tint);
+    const local = t - w.t0;
+    // Two translucent glazes revealed by diagonal swipe clips (source-over path fills only).
+    [0, 1].forEach((glaze) => {
+      const swipes = (w.swipes || []).filter((s) => s.glaze === glaze);
+      if (!swipes.length) {
+        if (local >= 0.05) fillWashPath(ctx, w.pts, rgb, glaze ? WASH_A2 : WASH_A1);
+        return;
+      }
+      ctx.save();
+      ctx.beginPath();
+      let any = false;
+      swipes.forEach((s) => {
+        if (t < s.start) return;
+        const p = Math.max(0, Math.min(1, (t - s.start) / (s.dur || 1)));
+        const e = p * p * (3 - 2 * p);
+        if (e < 0.004) return;
+        const poly = swipePoly(s, e);
+        ctx.moveTo(poly[0][0], poly[0][1]);
+        for (let i = 1; i < poly.length; i++) ctx.lineTo(poly[i][0], poly[i][1]);
+        ctx.closePath();
+        any = true;
+        if (p < 1) tip = swipePos(s, e);
+      });
+      if (any) {
+        ctx.clip();
+        fillWashPath(ctx, w.pts, rgb, glaze ? WASH_A2 : WASH_A1);
+      }
+      ctx.restore();
+    });
+  });
+  return tip;
 };
 
 const drawStroke = (ctx, st, frac, color, wMul) => {
@@ -1210,13 +1363,20 @@ const renderFrame = (E) => {
   ctx.clearRect(0, 0, cv.width, cv.height);
   ctx.setTransform(k, 0, 0, k, 0, 0);
   drawPaper(ctx, E.paper, sc.pitch, E.contentHeight || H);
+  // Balanced Field watercolor under ink (native path fills + diagonal swipe clips; iOS-safe).
+  const washTip = drawWashes(ctx, sc.washes || [], t);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = "source-over";
   ctx.drawImage(layer, 0, 0);
   ctx.setTransform(k, 0, 0, k, 0, 0);
 
   const n = sc.strokes.length;
   if (n === 0) {
     E.activeMarker = null;
+    if (washTip) {
+      E.nibY = washTip[1];
+      drawNib(ctx, washTip[0], washTip[1], 2, "rgb(" + ((sc.washes[0] && sc.washes[0].rgb) || [125, 159, 233]).join(",") + ")");
+    }
     return;
   }
   const i = E.committed;
@@ -1277,7 +1437,18 @@ const renderFrame = (E) => {
   E.nibY = ny;
 };
 
-const EMPTY_SCRIPT = { strokes: [], steps: [], total: 1, pitch: 72 };
+const EMPTY_SCRIPT = {
+  strokes: [],
+  washes: [],
+  steps: [],
+  total: 1,
+  pitch: 72,
+  contentHeight: H,
+  pageHeight: PAGE_H,
+  pages: 1,
+  pageStarts: [0],
+  pageOffsets: [0],
+};
 
 
 /* ------------------------------------------------------------------ */
@@ -1451,17 +1622,31 @@ function buildFromTutorSteps(steps, styleId, options) {
   };
 
 
+  const washes = [];
   const fill = (pts, tint) => {
-    let y0 = 1e9, y1 = -1e9;
-    pts.forEach((p) => { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
-    const rw = Math.max(5, Math.min(14, (y1 - y0) / 3));
-    const path = hatchPath(pts, rw);
+    // Balanced Field: translucent vector wash (2 glazes via diagonal swipes) — never hatch ImageData.
+    if (!pts || pts.length < 3) return;
     counter++;
-    const rand = rng(seedBase + counter * 5381);
-    const st = makeStroke(path, 2, rw * 1.08, 0, rand);
-    st.tint = TINTS[tint] || HL_COLOR;
-    st.marker = null;
-    addStroke(st, 0.1, 950);
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    pts.forEach((p) => {
+      x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]);
+      x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]);
+    });
+    const pad = 8;
+    const box = [x0 - pad, y0 - pad, Math.max(24, x1 - x0 + pad * 2), Math.max(24, y1 - y0 + pad * 2)];
+    const tWash = cur + 0.05;
+    const swipes = planWashSwipes(box, seedBase + counter * 97, tWash);
+    washes.push({
+      pts: pts.map((p) => [p[0], p[1]]),
+      tint: tint,
+      rgb: tintRGB(tint),
+      t0: tWash,
+      swipes: swipes,
+      box: box,
+    });
+    // Advance timeline through the ~3.5–4.5s wash phase without blocking ink forever on tiny fills.
+    const washEnd = swipes.reduce((m, s) => Math.max(m, s.start + s.dur), tWash) + 0.02;
+    cur = Math.max(cur, Math.min(washEnd, tWash + 0.55));
   };
 
   const sketchColorToMarker = (c, color) => {
@@ -1681,11 +1866,23 @@ function buildFromTutorSteps(steps, styleId, options) {
     return sketchAnchor.slice(0, 4);
   };
 
+  let pageIndex = 0;
+  const pageStarts = [0]; // time markers when a fresh page begins
+  const pageOffsets = [0]; // y offsets for each page
+
   (steps || []).forEach((st, idx) => {
     if (st && st.new_page) {
-      cursorY = 100;
+      // True Promethean page break: leave Page N intact, scroll onto a blank fresh page.
+      const pageBottom = Math.max(contentBottom + 60, (pageIndex + 1) * PAGE_H);
+      contentBottom = pageBottom;
+      pageIndex += 1;
+      pageOffsets.push(pageIndex * PAGE_H);
+      cursorY = pageIndex * PAGE_H + 100;
       sketchAnchor = null; // fresh page → allow a new shared sketch region
+      pageStarts.push(cur + 0.15);
+      // Never pre-stamp a duplicate title on the fresh page — only what this step writes.
     }
+    const stepStart = cur;
     stepCap((st && (st.say || st.cap)) || "", idx === 0 ? 0.35 : 0.75);
     const stepMarker = normalizeMarker(st && st.color);
     ((st && st.lines) || []).forEach((line) => {
@@ -1709,19 +1906,60 @@ function buildFromTutorSteps(steps, styleId, options) {
         arrow(a.x0, a.y0, a.x1, a.y1, a.bend != null ? a.bend : 0.2, { head: a.head || 14, kind: 1, marker: am });
       });
     }
+    if (outSteps.length) {
+      outSteps[outSteps.length - 1].page = pageIndex;
+      outSteps[outSteps.length - 1].check_in = (st && st.check_in) || null;
+      outSteps[outSteps.length - 1].tier = (st && st.tier) || 1;
+      outSteps[outSteps.length - 1].narration = (st && (st.narration || st.speech || st.say)) || "";
+      // Ensure step window covers washes started during this step
+      outSteps[outSteps.length - 1].end = Math.max(outSteps[outSteps.length - 1].end || stepStart, cur);
+    }
   });
 
-  return { strokes: strokes, steps: outSteps, total: cur + 0.8, pitch: pitch, contentHeight: Math.max(Hlocal, Math.ceil(contentBottom + 80)) };
+  const pages = pageIndex + 1;
+  const contentHeight = Math.max(pages * PAGE_H, Math.ceil(contentBottom + 80));
+  return {
+    strokes: strokes,
+    washes: washes,
+    steps: outSteps,
+    total: cur + 0.8,
+    pitch: pitch,
+    contentHeight: contentHeight,
+    pageHeight: PAGE_H,
+    pages: pages,
+    pageStarts: pageStarts,
+    pageOffsets: pageOffsets,
+  };
 }
 
 function createEngine(canvas, wrap) {
   const E = {
-    script: EMPTY_SCRIPT, t: 0, playing: false, stopAt: -1, rate: 1, paper: "lined", ink: "blue",
+    script: EMPTY_SCRIPT, t: 0, playing: false, stopAt: -1, rate: 1, paper: "lined", ink: "black",
     cv: null, ctx: null, layer: null, committed: 0, layerT: 0, dirty: true, layerDirty: true, k: 1,
     stepIdx: 0, prog: 0, listeners: {}, awaitingMore: false, contentHeight: H,
     activeMarker: null, onActiveMarker: null,
+    checkInPaused: false, dismissedCheckIns: {},
+    pageOverride: null,
   };
   const emit = (name, payload) => { (E.listeners[name] || []).forEach((fn) => { try { fn(payload); } catch (err) { console.error(err); } }); };
+  const pageHeightCss = () => {
+    if (!canvas || !canvas.clientHeight) return wrap ? wrap.clientHeight : PAGE_H;
+    return (canvas.clientHeight / Math.max(H, E.contentHeight || H)) * PAGE_H;
+  };
+  const scrollToPage = (page, smooth) => {
+    if (!wrap) return;
+    const pages = Math.max(1, (E.script && E.script.pages) || 1);
+    const p = Math.max(0, Math.min(pages - 1, page | 0));
+    const y = p * pageHeightCss();
+    if (smooth && typeof wrap.scrollTo === "function") wrap.scrollTo({ top: y, behavior: "smooth" });
+    else wrap.scrollTop = y;
+    emit("page", { page: p, pages: pages });
+  };
+  const currentPageFromScroll = () => {
+    if (!wrap) return 0;
+    const ph = pageHeightCss() || 1;
+    return Math.max(0, Math.min(((E.script && E.script.pages) || 1) - 1, Math.round(wrap.scrollTop / ph)));
+  };
   const resize = () => {
     if (!wrap || !canvas) return;
     const cssW = Math.max(240, wrap.clientWidth);
@@ -1730,9 +1968,16 @@ function createEngine(canvas, wrap) {
     canvas.width = Math.round(cssW * dpr);
     canvas.height = Math.round(((cssW * contentH) / W) * dpr);
     canvas.style.height = ((cssW * contentH) / W) + "px";
+    // Force light color-scheme so iPhone dark mode never inverts cream paper / ink.
+    canvas.style.background = PAPER;
+    canvas.style.colorScheme = "light";
+    if (wrap) {
+      wrap.style.background = PAPER;
+      wrap.style.colorScheme = "light";
+    }
     const layer = document.createElement("canvas");
     layer.width = canvas.width; layer.height = canvas.height;
-    E.cv = canvas; E.ctx = canvas.getContext("2d"); E.layer = layer; E.k = canvas.width / W;
+    E.cv = canvas; E.ctx = canvas.getContext("2d", { alpha: false }); E.layer = layer; E.k = canvas.width / W;
     E.layerDirty = true; E.dirty = true;
   };
   resize();
@@ -1740,16 +1985,64 @@ function createEngine(canvas, wrap) {
   let ro = null;
   if (typeof ResizeObserver !== "undefined" && wrap) { ro = new ResizeObserver(() => resize()); ro.observe(wrap); }
   let raf = 0, last = 0;
+  const emitStepMeta = (idx) => {
+    const step = E.script.steps[idx] || {};
+    emit("step", {
+      index: idx,
+      cap: step.cap || "",
+      narration: step.narration || step.cap || "",
+      page: step.page || 0,
+      check_in: step.check_in || null,
+      tier: step.tier || 1,
+      step: step,
+    });
+    if (typeof step.page === "number" && E.pageOverride == null) scrollToPage(step.page, true);
+  };
+  /** Pause after a check-in step finishes writing (never skip when rate jumps ahead). */
+  const pauseForCheckIn = (idx) => {
+    const step = E.script.steps[idx] || {};
+    if (!step.check_in || E.dismissedCheckIns[idx]) return false;
+    E.stepIdx = idx;
+    E.checkInPaused = true;
+    E.playing = false;
+    emit("playing", false);
+    emitStepMeta(idx);
+    emit("checkin", { index: idx, check_in: step.check_in, step: step });
+    return true;
+  };
   const frame = (now) => {
     const dt = last === 0 ? 0 : Math.min(0.06, (now - last) / 1000);
     last = now;
-    if (E.playing) {
-      E.t += dt * E.rate;
-      if (E.stopAt >= 0 && E.t >= E.stopAt) { E.t = E.stopAt; E.stopAt = -1; E.playing = false; emit("playing", false); }
-      else if (E.t >= E.script.total) {
-        E.t = E.script.total;
+    if (E.playing && !E.checkInPaused) {
+      const prevT = E.t;
+      let nextT = prevT + dt * E.rate;
+      if (E.stopAt >= 0 && nextT >= E.stopAt) {
+        nextT = E.stopAt;
+        E.stopAt = -1;
+        E.playing = false;
+        emit("playing", false);
+      } else if (nextT >= E.script.total) {
+        nextT = E.script.total;
         if (!E.awaitingMore) { E.playing = false; emit("playing", false); emit("ended", true); }
       }
+      // Clamp to the earliest undismissed check-in boundary in (prevT, nextT]
+      const steps = E.script.steps || [];
+      let paused = false;
+      for (let i = 0; i < steps.length; i++) {
+        const s = steps[i];
+        if (!s || !s.check_in || E.dismissedCheckIns[i]) continue;
+        const boundary = (typeof s.end === "number") ? s.end : (s.start || 0);
+        if (boundary > prevT + 1e-6 && boundary <= nextT + 1e-6) {
+          E.t = boundary;
+          pauseForCheckIn(i);
+          paused = true;
+          break;
+        }
+      }
+      if (!paused) E.t = nextT;
+      E.dirty = true;
+    } else if (E.dirty || (E.script.washes && E.script.washes.length)) {
+      // Keep wash animation frames ticking even briefly after pause edges
       E.dirty = true;
     }
     if (E.dirty) {
@@ -1757,11 +2050,14 @@ function createEngine(canvas, wrap) {
       renderFrame(E);
       let idx = 0;
       E.script.steps.forEach((s, i) => { if (s.start < E.t - 1e-6) idx = i; });
-      if (idx !== E.stepIdx) { E.stepIdx = idx; emit("step", { index: idx, cap: (E.script.steps[idx] || {}).cap || "" }); }
+      if (idx !== E.stepIdx && !E.checkInPaused) {
+        E.stepIdx = idx;
+        emitStepMeta(idx);
+      }
       const p = Math.round((1000 * E.t) / (E.script.total || 1));
       if (p !== E.prog) { E.prog = p; emit("progress", p); }
       // Keep the moving pen tip in view while writing/sketching
-      if (wrap && E.playing && E.nibY != null && canvas && canvas.clientHeight > 0) {
+      if (wrap && E.playing && !E.checkInPaused && E.nibY != null && canvas && canvas.clientHeight > 0 && E.pageOverride == null) {
         const scale = canvas.clientHeight / Math.max(H, E.contentHeight || H);
         const tipCssY = E.nibY * scale;
         const pad = Math.min(120, wrap.clientHeight * 0.28);
@@ -1782,12 +2078,16 @@ function createEngine(canvas, wrap) {
         let maxY = H; (script.strokes || []).forEach((st) => st.y.forEach((yy) => { if (yy > maxY) maxY = yy; })); return Math.ceil(maxY + 80);
       })());
       const keep = opts.preserveTime ? E.t : 0;
-      E.script = script;
-      if (!opts.preserveTime) { E.t = 0; E.committed = 0; E.layerT = 0; E.stepIdx = 0; E.prog = 0; }
+      E.script = Object.assign({}, EMPTY_SCRIPT, script || {});
+      if (!opts.preserveTime) {
+        E.t = 0; E.committed = 0; E.layerT = 0; E.stepIdx = 0; E.prog = 0;
+        E.dismissedCheckIns = {}; E.checkInPaused = false; E.pageOverride = null;
+      }
       else { E.t = Math.min(keep, script.total); E.committed = 0; E.layerT = 0; E.layerDirty = true; }
       E.layerDirty = true; E.dirty = true; E.stopAt = -1;
       if (opts.autoplay !== false) { E.playing = true; emit("playing", true); }
       resize();
+      emit("page", { page: currentPageFromScroll(), pages: E.script.pages || 1 });
     },
     setAwaitingMore(v) { E.awaitingMore = !!v; if (!v && E.playing && E.t >= E.script.total - 0.01) { E.playing = false; emit("playing", false); emit("ended", true); } },
     setPaper(p) { E.paper = p; E.layerDirty = true; E.dirty = true; },
@@ -1795,25 +2095,74 @@ function createEngine(canvas, wrap) {
     setRate(r) { E.rate = r; },
     setActiveMarkerHandler(fn) { E.onActiveMarker = fn; },
     getActiveMarker() { return E.activeMarker; },
-    play() { if (E.t >= E.script.total - 0.01 && !E.awaitingMore) E.t = 0; E.stopAt = -1; E.playing = true; emit("playing", true); },
+    play() {
+      if (E.checkInPaused) return;
+      if (E.t >= E.script.total - 0.01 && !E.awaitingMore) E.t = 0;
+      E.stopAt = -1; E.playing = true; emit("playing", true);
+    },
     pause() { E.playing = false; emit("playing", false); },
-    toggle() { if (E.playing) this.pause(); else this.play(); },
+    toggle() {
+      if (E.checkInPaused) return;
+      if (E.playing) this.pause(); else this.play();
+    },
     step() {
+      if (E.checkInPaused) return;
       const sc = E.script; let target = -1;
       for (let i = 0; i < sc.steps.length; i++) if (sc.steps[i].end > E.t + 0.02) { target = sc.steps[i].end; break; }
       if (target < 0 && sc.steps.length) { E.t = 0; target = sc.steps[0].end; }
       E.stopAt = target; E.playing = true; E.dirty = true; emit("playing", true);
     },
-    replay() { E.t = 0; E.stopAt = -1; E.playing = true; E.dirty = true; E.layerDirty = true; E.committed = 0; emit("playing", true); },
-    scrub(frac) { E.t = Math.max(0, Math.min(1, frac)) * E.script.total; E.playing = false; E.stopAt = -1; E.dirty = true; emit("playing", false); },
-    getState() { return { playing: E.playing, t: E.t, total: E.script.total, stepIdx: E.stepIdx, steps: E.script.steps, progress: E.prog }; },
+    replay() {
+      E.t = 0; E.stopAt = -1; E.playing = true; E.dirty = true; E.layerDirty = true; E.committed = 0;
+      E.dismissedCheckIns = {}; E.checkInPaused = false; E.pageOverride = null;
+      emit("playing", true); scrollToPage(0, false);
+    },
+    scrub(frac) {
+      E.t = Math.max(0, Math.min(1, frac)) * E.script.total; E.playing = false; E.stopAt = -1; E.dirty = true;
+      E.checkInPaused = false; emit("playing", false);
+    },
+    /** Dismiss the current check-in and keep teaching (Skip or after an answer). */
+    resumeAfterCheckIn(index) {
+      const idx = index != null ? index : E.stepIdx;
+      E.dismissedCheckIns[idx] = true;
+      E.checkInPaused = false;
+      E.playing = true;
+      emit("playing", true);
+      emit("checkin-done", { index: idx });
+    },
+    goToPage(page) {
+      const pages = Math.max(1, (E.script && E.script.pages) || 1);
+      const p = Math.max(0, Math.min(pages - 1, page | 0));
+      E.pageOverride = p;
+      scrollToPage(p, true);
+      // If jumping back to notes while a check-in is open, keep it paused; clearing override on Page 2 sketch resume.
+      if (p === pages - 1 || p > 0) {
+        // allow auto-follow again after a beat
+        setTimeout(() => { if (E.pageOverride === p) E.pageOverride = null; }, 900);
+      }
+    },
+    getPage() { return { page: currentPageFromScroll(), pages: (E.script && E.script.pages) || 1 }; },
+    getState() {
+      return {
+        playing: E.playing,
+        t: E.t,
+        total: E.script.total,
+        stepIdx: E.stepIdx,
+        steps: E.script.steps,
+        progress: E.prog,
+        pages: E.script.pages || 1,
+        checkInPaused: E.checkInPaused,
+        washes: (E.script.washes || []).length,
+      };
+    },
     clear() { this.setScript(Object.assign({}, EMPTY_SCRIPT, { contentHeight: H }), { autoplay: false }); },
     destroy() { cancelAnimationFrame(raf); window.removeEventListener("resize", resize); if (ro) ro.disconnect(); },
   };
 }
 
 global.LucidHandwriting = {
-  W: W, H: H, STYLES: STYLES, SPEED_F: SPEED_F, INKS: INKS, MARKERS: MARKERS, TINTS: TINTS,
+  W: W, H: H, PAGE_H: PAGE_H, PAPER: PAPER, ORIGINAL_INK: ORIGINAL_INK,
+  STYLES: STYLES, SPEED_F: SPEED_F, INKS: INKS, MARKERS: MARKERS, TINTS: TINTS,
   resolveStrokeColor: resolveStrokeColor,
   buildScript: buildScript, buildFromTutorSteps: buildFromTutorSteps,
   createEngine: createEngine, EMPTY_SCRIPT: EMPTY_SCRIPT,
