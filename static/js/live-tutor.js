@@ -67,6 +67,11 @@
     activeCheckIn: null,
     captionTimeline: null,
     captionWordIdx: -1,
+    fullscreen: false,
+    fsMode: null, // 'native' | 'css' | null
+    fsChatOpen: false,
+    chatHome: null,
+    unreadChat: false,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -451,6 +456,7 @@
     row.textContent = text;
     list.appendChild(row);
     list.scrollTop = list.scrollHeight;
+    if (state.fullscreen && !state.fsChatOpen) setChatBadge(true);
   }
 
   function renderStarters() {
@@ -652,11 +658,272 @@
     syncPageNav({ page: 0, pages: 1 });
   }
 
+  function isIOSLike() {
+    const ua = navigator.userAgent || "";
+    if (/iPad|iPhone|iPod/.test(ua)) return true;
+    // iPadOS desktop UA
+    return navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
+  }
+
+  function supportsNativeFullscreen(el) {
+    if (!el) return false;
+    if (isIOSLike()) return false; // iOS Safari: element.requestFullscreen is unreliable outside <video>
+    return !!(el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen);
+  }
+
+  function getFullscreenElement() {
+    return (
+      document.fullscreenElement ||
+      document.webkitFullscreenElement ||
+      document.msFullscreenElement ||
+      null
+    );
+  }
+
+  function updateFsIcon(active) {
+    const btn = $("ltFullscreen");
+    const icon = $("ltFsIcon");
+    if (btn) {
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+      btn.setAttribute("aria-label", active ? "Exit fullscreen" : "Enter fullscreen");
+      btn.title = active ? "Exit fullscreen" : "Fullscreen";
+      btn.classList.toggle("is-active", !!active);
+    }
+    if (icon) {
+      icon.innerHTML = active
+        ? '<path d="M9 4v3H6M15 4v3h3M9 20v-3H6M15 20v-3h3"/>'
+        : '<path d="M8 4H5v3M16 4h3v3M8 20H5v-3M16 20h3v-3"/>';
+    }
+  }
+
+  function bumpEngineLayout() {
+    // Force handwriting canvas to reflow after FS / drawer resize
+    try {
+      window.dispatchEvent(new Event("resize"));
+    } catch (_) { /* ignore */ }
+    const wrap = $("ltCanvasWrap");
+    if (wrap && state.engine && typeof state.engine.resize === "function") {
+      try {
+        state.engine.resize();
+      } catch (_) { /* ignore */ }
+    }
+    setTimeout(() => {
+      try {
+        window.dispatchEvent(new Event("resize"));
+      } catch (_) { /* ignore */ }
+    }, 80);
+  }
+
+  function setChatBadge(on) {
+    state.unreadChat = !!on;
+    const badge = $("ltChatBadge");
+    if (badge) badge.classList.toggle("is-on", !!on);
+  }
+
+  function syncFsChatUi() {
+    const root = $("ltFsRoot");
+    const toggle = $("ltChatToggle");
+    const drawer = $("ltFsChat");
+    if (root) root.classList.toggle("lt-fs-chat-open", !!(state.fullscreen && state.fsChatOpen));
+    if (toggle) {
+      toggle.classList.toggle("is-active", !!(state.fullscreen && state.fsChatOpen));
+      toggle.setAttribute("aria-expanded", state.fullscreen && state.fsChatOpen ? "true" : "false");
+    }
+    if (drawer) {
+      if (state.fullscreen && state.fsChatOpen) drawer.removeAttribute("hidden");
+      else drawer.setAttribute("hidden", "");
+    }
+  }
+
+  function placeChatInDrawer(intoDrawer) {
+    const panel = $("ltChatPanel");
+    const body = $("ltFsChatBody");
+    const layout = $("ltLayout");
+    const root = $("ltFsRoot");
+    if (!panel || !body || !layout || !root) return;
+    if (intoDrawer) {
+      if (!state.chatHome) state.chatHome = { parent: layout, next: root };
+      body.appendChild(panel);
+      panel.style.border = "0";
+      panel.style.padding = "0";
+      panel.style.background = "transparent";
+      panel.style.height = "100%";
+      panel.style.display = "flex";
+      panel.style.flexDirection = "column";
+      panel.style.minHeight = "0";
+      panel.style.overflow = "hidden";
+      const chat = $("ltChat");
+      if (chat) {
+        chat.style.flex = "1 1 auto";
+        chat.style.maxHeight = "none";
+        chat.style.minHeight = "48px";
+        chat.style.overflow = "auto";
+      }
+      const ask = panel.querySelector(".lt-ask");
+      if (ask) {
+        ask.style.flex = "0 0 auto";
+        ask.style.marginTop = "auto";
+      }
+    } else if (state.chatHome && state.chatHome.parent) {
+      const parent = state.chatHome.parent;
+      const next = state.chatHome.next;
+      if (next && next.parentNode === parent) parent.insertBefore(panel, next);
+      else parent.appendChild(panel);
+      panel.style.border = "";
+      panel.style.padding = "";
+      panel.style.background = "";
+      panel.style.height = "";
+      panel.style.display = "";
+      panel.style.flexDirection = "";
+      panel.style.minHeight = "";
+      const chat = $("ltChat");
+      if (chat) {
+        chat.style.flex = "";
+        chat.style.maxHeight = "";
+        chat.style.minHeight = "";
+      }
+    }
+  }
+
+  function setFsChatOpen(open) {
+    if (!state.fullscreen) {
+      // Outside fullscreen: jump to the conversation panel
+      const panel = $("ltChatPanel");
+      if (panel) {
+        panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        const q = $("ltQuestion");
+        if (q) q.focus();
+      }
+      return;
+    }
+    state.fsChatOpen = !!open;
+    if (state.fsChatOpen) {
+      placeChatInDrawer(true);
+      setChatBadge(false);
+      const q = $("ltQuestion");
+      if (q) setTimeout(() => q.focus(), 60);
+    } else {
+      placeChatInDrawer(false);
+    }
+    syncFsChatUi();
+    bumpEngineLayout();
+  }
+
+  function applyFullscreenState(active, mode) {
+    const root = $("ltFsRoot");
+    const was = state.fullscreen;
+    state.fullscreen = !!active;
+    state.fsMode = active ? mode || state.fsMode || "css" : null;
+    if (root) {
+      root.classList.toggle("lt-fs-active", !!(active && state.fsMode === "css"));
+    }
+    document.body.classList.toggle("lt-fs-lock", !!active);
+    updateFsIcon(!!active);
+    if (!active) {
+      state.fsChatOpen = false;
+      placeChatInDrawer(false);
+    }
+    syncFsChatUi();
+    bumpEngineLayout();
+    if (was !== active && typeof window !== "undefined") {
+      // Notify for any external listeners / tests
+      try {
+        window.dispatchEvent(
+          new CustomEvent("lucidpie:fullscreen", { detail: { active: !!active, mode: state.fsMode } })
+        );
+      } catch (_) { /* ignore */ }
+    }
+  }
+
+  async function enterFullscreen() {
+    const root = $("ltFsRoot");
+    if (!root || state.fullscreen) return;
+    if (supportsNativeFullscreen(root)) {
+      try {
+        const req =
+          root.requestFullscreen ||
+          root.webkitRequestFullscreen ||
+          root.msRequestFullscreen;
+        const ret = req.call(root);
+        if (ret && ret.then) await ret;
+        // fullscreenchange handler will apply state; set optimistic CSS-less native
+        if (getFullscreenElement() === root) {
+          applyFullscreenState(true, "native");
+          return;
+        }
+      } catch (_) {
+        // fall through to CSS mode
+      }
+    }
+    applyFullscreenState(true, "css");
+  }
+
+  async function exitFullscreen() {
+    if (!state.fullscreen) return;
+    if (state.fsMode === "native" && getFullscreenElement()) {
+      try {
+        const exit =
+          document.exitFullscreen ||
+          document.webkitExitFullscreen ||
+          document.msExitFullscreen;
+        if (exit) {
+          const ret = exit.call(document);
+          if (ret && ret.then) await ret;
+        }
+      } catch (_) { /* ignore */ }
+    }
+    applyFullscreenState(false, null);
+  }
+
+  function toggleFullscreen() {
+    if (state.narrator) state.narrator.unlock();
+    if (state.fullscreen) exitFullscreen();
+    else enterFullscreen();
+  }
+
+  function wireFullscreen() {
+    const fsBtn = $("ltFullscreen");
+    if (fsBtn) fsBtn.addEventListener("click", () => toggleFullscreen());
+
+    const chatToggle = $("ltChatToggle");
+    if (chatToggle) {
+      chatToggle.addEventListener("click", () => {
+        if (state.narrator) state.narrator.unlock();
+        if (!state.fullscreen) {
+          setFsChatOpen(false); // focuses conversation in page layout
+          return;
+        }
+        setFsChatOpen(!state.fsChatOpen);
+      });
+    }
+    const chatClose = $("ltFsChatClose");
+    if (chatClose) chatClose.addEventListener("click", () => setFsChatOpen(false));
+    const backdrop = $("ltFsBackdrop");
+    if (backdrop) backdrop.addEventListener("click", () => setFsChatOpen(false));
+
+    const onFsChange = () => {
+      const root = $("ltFsRoot");
+      const el = getFullscreenElement();
+      if (el === root) applyFullscreenState(true, "native");
+      else if (state.fsMode === "native") applyFullscreenState(false, null);
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    document.addEventListener("webkitfullscreenchange", onFsChange);
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && state.fullscreen && state.fsMode === "css") {
+        if (state.fsChatOpen) setFsChatOpen(false);
+        else exitFullscreen();
+      }
+    });
+  }
+
   function wireControls() {
     $("ltAskForm").addEventListener("submit", (e) => {
       e.preventDefault();
       const fresh = $("ltFreshPage").checked;
       askQuestion($("ltQuestion").value, { freshPage: fresh });
+      if (state.fullscreen && !state.fsChatOpen) setChatBadge(true);
     });
 
     const playBtn = $("ltPlay");
@@ -887,6 +1154,7 @@
     initNarrator();
     initEngine();
     wireControls();
+    wireFullscreen();
     setTutor(state.tutor);
     setVoiceEnabled(state.voice);
     setSegActive("paper", state.paper);
@@ -894,6 +1162,8 @@
     setSegActive("speed", state.speed);
     syncMarkerTray();
     updatePlayButton(false);
+    updateFsIcon(false);
+    syncFsChatUi();
     await loadContextFromQuery();
     if (!getToken()) {
       setStatus("Sign in to ask the live handwritten tutor");

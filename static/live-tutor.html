@@ -198,7 +198,7 @@
             color: var(--lt-muted);
             user-select: none;
         }
-        .lt-board-panel { padding: 0.75rem; }
+        .lt-board-panel { padding: 0.75rem; position: relative; }
         .lt-label {
             font-size: 0.72rem;
             letter-spacing: 0.06em;
@@ -236,6 +236,7 @@
             display: flex;
             gap: 0.6rem;
             align-items: stretch;
+            position: relative;
         }
         .lt-board-main {
             flex: 1;
@@ -337,31 +338,32 @@
             0%, 100% { transform: rotate(-9deg) translate(0, 0); }
             50% { transform: rotate(11deg) translate(4px, -7px); }
         }
-        /* Quiet gear settings */
+        /* Quiet gear settings — anchored in the bottom bar */
         .lt-gear-wrap {
-            position: absolute;
-            right: 8px;
-            top: 8px;
-            z-index: 6;
+            position: relative;
+            z-index: 8;
+            flex: 0 0 auto;
         }
         .lt-gear-btn {
             width: 30px;
             height: 30px;
             border-radius: 999px;
-            border: 1px solid rgba(15, 23, 42, 0.1);
-            background: rgba(255, 255, 255, 0.7);
+            border: 0;
+            background: transparent;
             color: #3f4654;
             display: grid;
             place-items: center;
             padding: 0;
             cursor: pointer;
         }
-        .lt-gear-btn.is-open { background: #fff; }
+        .lt-gear-btn:hover { background: rgba(15, 23, 42, 0.08); }
+        .lt-gear-btn.is-open { background: rgba(15, 23, 42, 0.12); color: #111; }
         .lt-gear-btn svg { width: 16px; height: 16px; }
         .lt-gear-pop {
             position: absolute;
             right: 0;
-            top: 36px;
+            bottom: 36px;
+            top: auto;
             width: 230px;
             background: #fff;
             border: 1px solid var(--lt-line);
@@ -388,13 +390,15 @@
         .lt-bottom-bar {
             display: flex;
             align-items: center;
-            gap: 8px;
+            gap: 6px;
             margin-top: 6px;
             padding: 4px 8px;
             border: 1px solid var(--lt-line);
             border-radius: 999px;
             background: rgba(255, 255, 255, 0.85);
             color-scheme: light;
+            position: relative;
+            z-index: 7;
         }
         .lt-ico {
             width: 30px;
@@ -408,9 +412,24 @@
             padding: 0;
             cursor: pointer;
             flex: 0 0 auto;
+            position: relative;
         }
         .lt-ico:hover { background: rgba(15, 23, 42, 0.08); }
+        .lt-ico.is-active { background: rgba(15, 23, 42, 0.12); color: #111; }
         .lt-ico svg { width: 16px; height: 16px; }
+        .lt-ico-badge {
+            position: absolute;
+            top: 2px;
+            right: 2px;
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #1d3f9f;
+            box-shadow: 0 0 0 1.5px #fff;
+            display: none;
+        }
+        .lt-ico-badge.is-on { display: block; }
+        .lt-bottom-spacer { flex: 0 0 2px; }
         #ltScrub {
             flex: 1;
             min-width: 0;
@@ -428,12 +447,370 @@
             background: #d8dde3;
             padding: 0;
             overflow: visible;
+            flex: 1;
+            min-height: 0;
+        }
+        .lt-chat-panel { min-width: 0; }
+        /* Fullscreen chat drawer (inside board panel FS root) */
+        .lt-fs-chat {
+            display: none;
+            flex-direction: column;
+            background: #fff;
+            color: #1E1B18;
+            color-scheme: light;
+            border: 1px solid var(--lt-line);
+            z-index: 20;
+            min-height: 0;
+        }
+        .lt-fs-chat-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            padding: 0.65rem 0.8rem;
+            border-bottom: 1px solid var(--lt-line);
+            flex: 0 0 auto;
+        }
+        .lt-fs-chat-head h2 {
+            margin: 0;
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--lt-muted);
+        }
+        .lt-fs-chat-body {
+            flex: 1;
+            min-height: 0;
+            overflow: auto;
+            padding: 0.75rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.65rem;
+        }
+        .lt-fs-backdrop {
+            display: none;
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.28);
+            z-index: 18;
+            border: 0;
+            padding: 0;
+            cursor: pointer;
         }
         @media (max-width: 920px) {
             .lt-board-body { flex-direction: column; }
             .lt-tutor-rail { display: none; }
             .lt-tutor-strip { display: flex; }
             .lt-mascot-host { width: 138px; max-width: 138px; flex: 0 0 auto; }
+        }
+
+        /* ===== Fullscreen (native :fullscreen + CSS fallback for iOS) ===== */
+        .lt-board-panel.lt-fs-active,
+        .lt-board-panel:fullscreen,
+        .lt-board-panel:-webkit-full-screen {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            max-width: none;
+            height: 100dvh;
+            height: 100vh;
+            margin: 0;
+            z-index: 9999;
+            border: 0;
+            border-radius: 0;
+            padding:
+                max(0.45rem, env(safe-area-inset-top, 0px))
+                max(0.55rem, env(safe-area-inset-right, 0px))
+                max(0.45rem, env(safe-area-inset-bottom, 0px))
+                max(0.55rem, env(safe-area-inset-left, 0px));
+            background: #f3f1ec;
+            color-scheme: light;
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+        .lt-board-panel.lt-fs-active {
+            /* CSS fallback when native Fullscreen API is unavailable (iOS Safari) */
+        }
+        .lt-board-panel.lt-fs-active .lt-board-body,
+        .lt-board-panel:fullscreen .lt-board-body,
+        .lt-board-panel:-webkit-full-screen .lt-board-body {
+            flex: 1;
+            min-height: 0;
+            align-items: stretch;
+            gap: 0.5rem;
+        }
+        .lt-board-panel.lt-fs-active .lt-board-main,
+        .lt-board-panel:fullscreen .lt-board-main,
+        .lt-board-panel:-webkit-full-screen .lt-board-main {
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            flex: 1;
+        }
+        .lt-board-panel.lt-fs-active .lt-board-stage,
+        .lt-board-panel:fullscreen .lt-board-stage,
+        .lt-board-panel:-webkit-full-screen .lt-board-stage {
+            background: #FCFBF7;
+            border-color: rgba(30, 27, 24, 0.12);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        .lt-board-panel.lt-fs-active .lt-canvas-wrap,
+        .lt-board-panel:fullscreen .lt-canvas-wrap,
+        .lt-board-panel:-webkit-full-screen .lt-canvas-wrap {
+            max-height: none;
+            flex: 1;
+            min-height: 0;
+            height: 100%;
+            padding-bottom: 0;
+        }
+        /* Keep Promethean dock vertical on the left in FS (never the mobile bottom strip) */
+        .lt-board-panel.lt-fs-active .lt-promethean-dock,
+        .lt-board-panel:fullscreen .lt-promethean-dock,
+        .lt-board-panel:-webkit-full-screen .lt-promethean-dock {
+            left: 8px;
+            top: 50%;
+            bottom: auto;
+            transform: translateY(-50%);
+            flex-direction: column;
+            width: 44px;
+            max-width: 44px;
+            max-height: calc(100% - 16px);
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: 0.45rem 0.32rem;
+            gap: 0.28rem;
+            border-radius: 999px;
+        }
+        .lt-board-panel.lt-fs-active .lt-dock-tools,
+        .lt-board-panel:fullscreen .lt-dock-tools,
+        .lt-board-panel:-webkit-full-screen .lt-dock-tools,
+        .lt-board-panel.lt-fs-active .lt-dock-inks,
+        .lt-board-panel:fullscreen .lt-dock-inks,
+        .lt-board-panel:-webkit-full-screen .lt-dock-inks {
+            flex-direction: column;
+            width: 100%;
+        }
+        .lt-board-panel.lt-fs-active .lt-dock-divider,
+        .lt-board-panel:fullscreen .lt-dock-divider,
+        .lt-board-panel:-webkit-full-screen .lt-dock-divider {
+            width: 18px;
+            height: 1px;
+            margin: 0.1rem 0;
+        }
+        .lt-board-panel.lt-fs-active #ltStatus,
+        .lt-board-panel:fullscreen #ltStatus,
+        .lt-board-panel:-webkit-full-screen #ltStatus {
+            display: none;
+        }
+        .lt-fs-chat .lt-chat-panel > h2 { display: none; }
+        .lt-fs-chat .lt-chat-panel {
+            min-height: 0;
+            overflow: hidden;
+        }
+        .lt-fs-chat .lt-starters {
+            max-height: 72px;
+            overflow: auto;
+            margin-bottom: 0.35rem;
+            flex: 0 0 auto;
+        }
+        .lt-fs-chat .lt-chat {
+            flex: 1 1 auto;
+            max-height: none;
+            min-height: 48px;
+            overflow: auto;
+        }
+        .lt-fs-chat .lt-ask {
+            flex: 0 0 auto;
+            margin-top: auto;
+        }
+        .lt-fs-chat .lt-ask textarea {
+            min-height: 52px;
+            font-size: 16px; /* iOS: avoid focus zoom */
+        }
+        .lt-fs-chat .lt-ask-actions {
+            flex-wrap: wrap;
+        }
+        /* Mascot stays visible as a crisp floating corner card in FS */
+        .lt-board-panel.lt-fs-active .lt-tutor-strip,
+        .lt-board-panel:fullscreen .lt-tutor-strip,
+        .lt-board-panel:-webkit-full-screen .lt-tutor-strip {
+            display: none !important;
+        }
+        .lt-board-panel.lt-fs-active .lt-tutor-rail,
+        .lt-board-panel:fullscreen .lt-tutor-rail,
+        .lt-board-panel:-webkit-full-screen .lt-tutor-rail {
+            display: flex !important;
+            position: absolute;
+            right: max(10px, env(safe-area-inset-right, 0px));
+            bottom: calc(52px + env(safe-area-inset-bottom, 0px));
+            top: auto;
+            left: auto;
+            transform: none;
+            flex: 0 0 auto;
+            width: min(168px, 28vw);
+            max-width: 168px;
+            padding: 0.35rem 0.3rem 0.45rem;
+            border-radius: 14px;
+            box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+            z-index: 12;
+            pointer-events: none;
+            background: rgba(255, 255, 255, 0.96);
+        }
+        .lt-board-panel.lt-fs-active .lt-tutor-rail .lt-mascot-host,
+        .lt-board-panel:fullscreen .lt-tutor-rail .lt-mascot-host,
+        .lt-board-panel:-webkit-full-screen .lt-tutor-rail .lt-mascot-host {
+            width: 100%;
+            max-width: none;
+        }
+        .lt-board-panel.lt-fs-active .lt-tutor-rail .lt-tutor-caption,
+        .lt-board-panel:fullscreen .lt-tutor-rail .lt-tutor-caption,
+        .lt-board-panel:-webkit-full-screen .lt-tutor-rail .lt-tutor-caption {
+            font-size: 0.72rem;
+            max-height: 64px;
+            overflow: hidden;
+            pointer-events: none;
+        }
+        .lt-board-panel.lt-fs-active .lt-page-nav,
+        .lt-board-panel:fullscreen .lt-page-nav,
+        .lt-board-panel:-webkit-full-screen .lt-page-nav,
+        .lt-board-panel.lt-fs-active #ltStatus,
+        .lt-board-panel:fullscreen #ltStatus,
+        .lt-board-panel:-webkit-full-screen #ltStatus {
+            flex: 0 0 auto;
+        }
+        .lt-board-panel.lt-fs-active .lt-checkin,
+        .lt-board-panel:fullscreen .lt-checkin,
+        .lt-board-panel:-webkit-full-screen .lt-checkin {
+            flex: 0 0 auto;
+            max-height: 40%;
+            overflow: auto;
+        }
+        .lt-board-panel.lt-fs-active .lt-bottom-bar,
+        .lt-board-panel:fullscreen .lt-bottom-bar,
+        .lt-board-panel:-webkit-full-screen .lt-bottom-bar {
+            margin-top: 0;
+            background: rgba(255, 255, 255, 0.94);
+            box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.06);
+        }
+        /* Chat drawer open in fullscreen */
+        .lt-board-panel.lt-fs-active.lt-fs-chat-open .lt-fs-backdrop,
+        .lt-board-panel:fullscreen.lt-fs-chat-open .lt-fs-backdrop,
+        .lt-board-panel:-webkit-full-screen.lt-fs-chat-open .lt-fs-backdrop {
+            display: block;
+        }
+        .lt-board-panel.lt-fs-active.lt-fs-chat-open .lt-fs-chat,
+        .lt-board-panel:fullscreen.lt-fs-chat-open .lt-fs-chat,
+        .lt-board-panel:-webkit-full-screen.lt-fs-chat-open .lt-fs-chat {
+            display: flex;
+            position: absolute;
+            top: max(0.45rem, env(safe-area-inset-top, 0px));
+            bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+            left: max(0.45rem, env(safe-area-inset-left, 0px));
+            width: min(340px, 86vw);
+            border-radius: 14px;
+            box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22);
+        }
+        /* Portrait phone: bottom sheet */
+        @media (max-width: 720px) and (orientation: portrait) {
+            .lt-board-panel.lt-fs-active .lt-tutor-rail,
+            .lt-board-panel:fullscreen .lt-tutor-rail,
+            .lt-board-panel:-webkit-full-screen .lt-tutor-rail {
+                width: min(120px, 34vw);
+                max-width: 120px;
+                right: max(8px, env(safe-area-inset-right, 0px));
+                bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+            }
+            .lt-board-panel.lt-fs-active.lt-fs-chat-open .lt-fs-chat,
+            .lt-board-panel:fullscreen.lt-fs-chat-open .lt-fs-chat,
+            .lt-board-panel:-webkit-full-screen.lt-fs-chat-open .lt-fs-chat {
+                top: auto;
+                left: max(0.4rem, env(safe-area-inset-left, 0px));
+                right: max(0.4rem, env(safe-area-inset-right, 0px));
+                bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+                width: auto;
+                max-height: min(58dvh, 480px);
+                border-radius: 16px 16px 12px 12px;
+            }
+            .lt-board-panel.lt-fs-active.lt-fs-chat-open .lt-tutor-rail,
+            .lt-board-panel:fullscreen.lt-fs-chat-open .lt-tutor-rail,
+            .lt-board-panel:-webkit-full-screen.lt-fs-chat-open .lt-tutor-rail {
+                /* Keep pie visible above the sheet */
+                bottom: calc(min(58dvh, 480px) + 56px + env(safe-area-inset-bottom, 0px));
+            }
+        }
+        /* Landscape phone: side rail chat + compact mascot + compact dock */
+        @media (max-height: 500px) and (orientation: landscape) {
+            .lt-board-panel.lt-fs-active .lt-tutor-rail,
+            .lt-board-panel:fullscreen .lt-tutor-rail,
+            .lt-board-panel:-webkit-full-screen .lt-tutor-rail {
+                width: min(96px, 16vw);
+                max-width: 96px;
+                bottom: calc(44px + env(safe-area-inset-bottom, 0px));
+                padding: 0.2rem;
+            }
+            .lt-board-panel.lt-fs-active .lt-tutor-rail .lt-tutor-caption,
+            .lt-board-panel:fullscreen .lt-tutor-rail .lt-tutor-caption,
+            .lt-board-panel:-webkit-full-screen .lt-tutor-rail .lt-tutor-caption {
+                display: none;
+            }
+            .lt-board-panel.lt-fs-active .lt-promethean-dock,
+            .lt-board-panel:fullscreen .lt-promethean-dock,
+            .lt-board-panel:-webkit-full-screen .lt-promethean-dock {
+                width: 36px;
+                max-width: 36px;
+                padding: 0.28rem 0.2rem;
+                gap: 0.15rem;
+                max-height: calc(100% - 12px);
+            }
+            .lt-board-panel.lt-fs-active .lt-dock-tool,
+            .lt-board-panel:fullscreen .lt-dock-tool,
+            .lt-board-panel:-webkit-full-screen .lt-dock-tool,
+            .lt-board-panel.lt-fs-active .lt-ink-dot,
+            .lt-board-panel:fullscreen .lt-ink-dot,
+            .lt-board-panel:-webkit-full-screen .lt-ink-dot {
+                width: 22px;
+                height: 22px;
+            }
+            .lt-board-panel.lt-fs-active .lt-ink-dot-swatch,
+            .lt-board-panel:fullscreen .lt-ink-dot-swatch,
+            .lt-board-panel:-webkit-full-screen .lt-ink-dot-swatch {
+                width: 12px;
+                height: 12px;
+            }
+            .lt-board-panel.lt-fs-active.lt-fs-chat-open .lt-fs-chat,
+            .lt-board-panel:fullscreen.lt-fs-chat-open .lt-fs-chat,
+            .lt-board-panel:-webkit-full-screen.lt-fs-chat-open .lt-fs-chat {
+                width: min(300px, 46vw);
+                top: max(0.3rem, env(safe-area-inset-top, 0px));
+                bottom: calc(44px + env(safe-area-inset-bottom, 0px));
+            }
+            .lt-fs-chat .lt-starters { display: none; } /* reclaim height for Ask tutor */
+            .lt-fs-chat .lt-ask textarea { min-height: 40px; }
+            .lt-fs-chat-body { padding: 0.45rem 0.55rem; }
+        }
+        @media (max-width: 720px) {
+            .lt-board-panel.lt-fs-active .lt-canvas-wrap,
+            .lt-board-panel:fullscreen .lt-canvas-wrap,
+            .lt-board-panel:-webkit-full-screen .lt-canvas-wrap {
+                padding-left: 54px;
+                padding-bottom: 0;
+            }
+            .lt-board-panel.lt-fs-active .lt-tutor-rail,
+            .lt-board-panel:fullscreen .lt-tutor-rail,
+            .lt-board-panel:-webkit-full-screen .lt-tutor-rail {
+                /* Don't cover the left dock */
+                right: max(8px, env(safe-area-inset-right, 0px));
+            }
+        }
+        body.lt-fs-lock {
+            overflow: hidden !important;
+            overscroll-behavior: none;
         }
         .lt-canvas-wrap {
             position: relative;
@@ -825,8 +1202,8 @@
             <div class="lt-badge" id="ltContextBadge" hidden>Study material loaded</div>
         </header>
 
-        <div class="lt-layout">
-            <aside class="lt-panel">
+        <div class="lt-layout" id="ltLayout">
+            <aside class="lt-panel lt-chat-panel" id="ltChatPanel">
                 <h2>Conversation</h2>
                 <div class="lt-starters" id="ltStarters" aria-label="Starter prompts"></div>
                 <div class="lt-chat" id="ltChat" aria-live="polite"></div>
@@ -840,7 +1217,17 @@
                 </form>
             </aside>
 
-            <section class="lt-panel lt-board-panel">
+            <section class="lt-panel lt-board-panel" id="ltFsRoot">
+                <button type="button" class="lt-fs-backdrop" id="ltFsBackdrop" aria-label="Close conversation" tabindex="-1"></button>
+                <aside class="lt-fs-chat" id="ltFsChat" aria-label="Conversation drawer" hidden>
+                    <div class="lt-fs-chat-head">
+                        <h2>Conversation</h2>
+                        <button type="button" class="lt-ico" id="ltFsChatClose" aria-label="Close conversation">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                        </button>
+                    </div>
+                    <div class="lt-fs-chat-body" id="ltFsChatBody"></div>
+                </aside>
                 <div class="lt-tutor-strip" id="ltTutorStrip">
                     <div class="lt-mascot-host" id="ltMascotHostMobile"></div>
                     <div class="lt-tutor-caption" id="ltCaptionMobile">Ask a question to begin.</div>
@@ -876,6 +1263,25 @@
                                 </div>
                             </aside>
 
+                            <div class="lt-canvas-wrap" id="ltCanvasWrap">
+                                <canvas id="ltCanvas" aria-label="Live handwritten tutor board"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="lt-bottom-bar" id="ltBottomBar">
+                            <button type="button" class="lt-ico" id="ltPlay" aria-label="Play">
+                                <svg id="ltPlayIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>
+                            </button>
+                            <button type="button" class="lt-ico" id="ltStep" aria-label="Step">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5l9 7-9 7zM18 5v14"/></svg>
+                            </button>
+                            <input type="range" id="ltScrub" min="0" max="1000" value="0" aria-label="Scrub lesson">
+                            <span id="ltStepMeta">0/0</span>
+                            <span class="lt-bottom-spacer" aria-hidden="true"></span>
+                            <button type="button" class="lt-ico" id="ltChatToggle" aria-label="Conversation" aria-expanded="false" aria-controls="ltFsChat" title="Conversation / Ask tutor">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6A2.5 2.5 0 0 1 16.5 15H11l-4 3.2V15H7.5A2.5 2.5 0 0 1 5 12.5z"/></svg>
+                                <span class="lt-ico-badge" id="ltChatBadge" aria-hidden="true"></span>
+                            </button>
                             <div class="lt-gear-wrap">
                                 <button type="button" class="lt-gear-btn" id="ltGearBtn" aria-label="Board settings" aria-expanded="false" aria-controls="ltGearPop">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
@@ -911,21 +1317,9 @@
                                     <button type="button" class="lt-done" id="ltGearDone">Done</button>
                                 </div>
                             </div>
-
-                            <div class="lt-canvas-wrap" id="ltCanvasWrap">
-                                <canvas id="ltCanvas" aria-label="Live handwritten tutor board"></canvas>
-                            </div>
-                        </div>
-
-                        <div class="lt-bottom-bar">
-                            <button type="button" class="lt-ico" id="ltPlay" aria-label="Play">
-                                <svg id="ltPlayIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>
+                            <button type="button" class="lt-ico" id="ltFullscreen" aria-label="Enter fullscreen" aria-pressed="false" title="Fullscreen">
+                                <svg id="ltFsIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4H5v3M16 4h3v3M8 20H5v-3M16 20h3v-3"/></svg>
                             </button>
-                            <button type="button" class="lt-ico" id="ltStep" aria-label="Step">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 5l9 7-9 7zM18 5v14"/></svg>
-                            </button>
-                            <input type="range" id="ltScrub" min="0" max="1000" value="0" aria-label="Scrub lesson">
-                            <span id="ltStepMeta">0/0</span>
                         </div>
                     </div>
 
