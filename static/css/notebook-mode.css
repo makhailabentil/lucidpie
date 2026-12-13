@@ -1,0 +1,99 @@
+/* LucidPie notebook mode (body.lt-nb): pages are notes, not a video. */
+/* 1) no YouTube-style timeline */
+body.lt-nb #ltPlay, body.lt-nb #ltStep, body.lt-nb #ltScrub, body.lt-nb #ltStepMeta { display: none !important; }
+body.lt-nb #ltDockReplay { display: none !important; }
+
+/* 2) pages scroll vertically like a notebook, one page per snap */
+body.lt-nb .lt-canvas-wrap {
+  overflow-y: auto !important; overflow-x: hidden !important;
+  scroll-snap-type: y mandatory; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  scrollbar-width: none; touch-action: pan-y;
+}
+body.lt-nb .lt-canvas-wrap::-webkit-scrollbar { display: none; }
+.lt-nb-snaps { position: absolute; left: 0; top: 0; width: 1px; height: 0; pointer-events: none; }
+.lt-nb-snap { position: absolute; left: 0; width: 1px; scroll-snap-align: start; scroll-snap-stop: always; }
+
+.lt-nb-rail {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%); z-index: 6;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 7px 4px;
+  background: rgba(255, 255, 255, 0.9); border: 1px solid #eadfce; border-radius: 999px; box-shadow: 0 2px 8px rgba(60, 40, 20, 0.08);
+}
+.lt-nb-rail.is-single { display: none; }
+.lt-nb-dots { display: flex; flex-direction: column; gap: 7px; }
+.lt-nb-dot { position: relative; width: 9px; height: 9px; padding: 0; border-radius: 50%; border: 1.5px solid #b9a78f; background: transparent; cursor: pointer; }
+.lt-nb-dot.is-on { background: #E86A17; border-color: #E86A17; }
+.lt-nb-dot .q {
+  position: absolute; right: 13px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; border-radius: 50%;
+  display: grid; place-items: center; background: #fff4ea; border: 1px solid #f0b88d; color: #E86A17; font: 800 9px/1 system-ui, sans-serif;
+}
+.lt-nb-arrow { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #8a6a4a; display: grid; place-items: center; cursor: pointer; }
+.lt-nb-arrow:hover { background: #fff4ea; color: #E86A17; }
+.lt-nb-label { margin-right: auto; font-size: 0.84rem; color: #6b6259; white-space: nowrap; padding-left: 6px; }
+.lt-nb-label .nb { font-weight: 800; color: #3b3025; }
+
+/* 3) tap a step to replay it */
+.lt-nb-layer { position: absolute; z-index: 3; pointer-events: none; }
+.lt-nb-step { position: absolute; pointer-events: auto; background: transparent; border: 0; padding: 0; border-radius: 10px; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background 0.2s, box-shadow 0.2s; }
+.lt-nb-step:hover { background: rgba(232, 106, 23, 0.05); }
+.lt-nb-step.is-replaying { background: rgba(232, 106, 23, 0.07); box-shadow: inset 0 0 0 1.5px rgba(232, 106, 23, 0.32); }
+.lt-nb-circle { position: absolute; overflow: visible; pointer-events: none; transition: opacity 0.45s; }
+.lt-nb-circle path { fill: none; stroke: #E86A17; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; opacity: 0.92; }
+.lt-nb-circle.is-out { opacity: 0; }
+.lt-nb-hint {
+  position: absolute; z-index: 4; background: #1C1917; color: #fff; font: 700 12.5px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif;
+  padding: 7px 11px; border-radius: 10px; white-space: nowrap; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2); animation: nbPop 0.32s cubic-bezier(.2,1.3,.4,1);
+  transition: opacity 0.25s;
+}
+.lt-nb-hint .pip { position: absolute; top: -5px; left: 18px; width: 10px; height: 10px; background: #1C1917; transform: rotate(45deg); border-radius: 2px; }
+.lt-nb-hint.is-out { opacity: 0; }
+@keyframes nbPop { from { opacity: 0; transform: translateY(6px) scale(0.96); } to { opacity: 1; transform: none; } }
+
+/* 4) peek: hidden chrome by default */
+.lt-nb-sheet-head, .lt-nb-backrow { display: none; }
+.lt-nb-back {
+  display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 9px 16px;
+  background: #E86A17; color: #fff; font-weight: 800; font-size: 0.9rem; cursor: pointer; box-shadow: 0 4px 12px rgba(232, 106, 23, 0.3);
+}
+/* desktop: the board itself flips; pill floats on the board */
+body.lt-nb-desk.lt-nb-peek .lt-nb-backrow { display: flex; position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 7; }
+body.lt-nb-desk.lt-nb-peek .lt-board-stage { box-shadow: 0 0 0 3px rgba(232, 106, 23, 0.28); transition: box-shadow 0.3s; }
+/* iPhone: sheet over the top ~55% while the pinned card stays visible below */
+.lt-board-stage.lt-nb-sheet {
+  position: fixed !important; top: 0; left: 0; right: 0; height: 55vh; z-index: 1000; margin: 0 !important;
+  display: flex; flex-direction: column; background: #FCFBF7; border: 0 !important; border-radius: 0 0 18px 18px !important;
+  box-shadow: 0 18px 44px rgba(60, 40, 20, 0.3); overflow: hidden;
+}
+.lt-nb-sheet .lt-nb-sheet-head {
+  display: flex; align-items: center; gap: 8px; flex: 0 0 auto; padding: 12px 14px 9px; background: #fff; border-bottom: 1px solid #efe6d8;
+  font-weight: 800; font-size: 0.92rem; color: #3b3025; touch-action: none;
+}
+.lt-nb-sheet .lt-nb-sheet-head .pg { margin-left: auto; font-weight: 600; font-size: 0.8rem; color: #8a7f73; padding-right: 2px; }
+.lt-nb-sheet .lt-nb-sheet-head .grab { display: none; }
+.lt-nb-sheet .lt-canvas-wrap { flex: 1 1 auto; height: auto !important; max-height: none !important; min-height: 0; width: 100% !important; }
+.lt-nb-sheet .lt-nb-backrow { display: flex; justify-content: center; flex: 0 0 auto; padding: 8px 0 16px; background: #fff; border-top: 1px solid #efe6d8; position: relative; touch-action: none; }
+.lt-nb-sheet .lt-nb-backrow::after { content: ""; position: absolute; bottom: 6px; left: 50%; width: 38px; height: 4px; margin-left: -19px; border-radius: 4px; background: #d9cdbd; }
+.lt-nb-sheet .lt-nb-rail { top: calc(50% - 4px); }
+
+/* card: Notes next to Help me */
+.lt-qcx-help.lt-nb-notes { margin-left: 8px; }
+/* step link chip in Graham's messages */
+.lt-nb-link {
+  display: inline-flex; align-items: center; gap: 4px; margin: 1px 0; border: 1px solid #f0b88d; background: #fff4ea; color: #b4500f;
+  border-radius: 999px; padding: 2px 9px; font: inherit; font-weight: 800; font-size: 0.86em; cursor: pointer; vertical-align: baseline; white-space: nowrap;
+}
+.lt-nb-link:hover { background: #ffe9d6; }
+/* no-penalty recap note */
+.lt-nb-peeked { font-size: 0.72rem; color: #8a7f73; margin-top: 3px; }
+/* 7) saved notebook */
+.lt-nb-saved {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 9px; margin: 6px 8px; padding: 9px 9px 9px 11px;
+  border: 1px solid #cfe9d8; background: #f3fbf6; border-radius: 14px; font-size: 0.86rem; color: #1f3a2a;
+}
+.lt-nb-saved .ic { flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%; background: #16A34A; color: #fff; display: grid; place-items: center; }
+.lt-nb-saved .tx { flex: 1; min-width: 0; line-height: 1.3; }
+.lt-nb-export {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 999px; padding: 8px 12px;
+  background: #1C1917; color: #fff; font-weight: 800; font-size: 0.8rem; white-space: nowrap; cursor: pointer;
+}
+.lt-nb-saved.is-done .lt-nb-export { background: #16A34A; }
+body.lt-qcp-desk .lt-nb-saved { font-size: 0.95rem; padding: 12px 12px 12px 14px; }
