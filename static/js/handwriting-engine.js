@@ -1116,14 +1116,11 @@ const drawPaper = (ctx, paper, pitch, pageH, opts) => {
     ctx.lineWidth = 3;
     ctx.strokeRect(8, 8, W - 16, HH - 16);
   }
-  // Soft page separators only between actual multi-page content (new_page),
-  // never for hero viewport padding below a single page.
+  // Hairline only between real pages — never a shaded band. Pages flip as whole
+  // viewports; a heavy seam must not read as two half-pages in view.
   for (let p = PAGE_H; p < contentH - 2; p += PAGE_H) {
-    ctx.fillStyle = "rgba(120,100,70,0.45)";
-    ctx.fillRect(0, p - 1, W, 2);
-    ctx.fillStyle = "rgba(90,70,40,0.08)";
-    ctx.fillRect(0, p - 10, W, 10);
-    ctx.fillRect(0, p + 1, W, 8);
+    ctx.fillStyle = "rgba(120,100,70,0.10)";
+    ctx.fillRect(0, p, W, 1);
   }
 };
 
@@ -2045,40 +2042,96 @@ function createEngine(canvas, wrap) {
     pageOverride: null,
   };
   const emit = (name, payload) => { (E.listeners[name] || []).forEach((fn) => { try { fn(payload); } catch (err) { console.error(err); } }); };
+  const isPhonePageBoard = () => {
+    try {
+      if (typeof document !== "undefined" && document.body && document.body.classList.contains("lt-desk-lock")) {
+        return false;
+      }
+    } catch (_) { /* ignore */ }
+    // Phone / narrow layout: one PAGE_H viewport + snap (not the desktop hero stage).
+    try {
+      if (typeof window !== "undefined" && window.matchMedia) {
+        return window.matchMedia("(max-width: 959px)").matches;
+      }
+    } catch (_) { /* ignore */ }
+    return !!(wrap && wrap.classList && wrap.classList.contains("lt-page-snap"));
+  };
   const pageHeightCss = () => {
     if (!canvas || !canvas.clientHeight) return wrap ? wrap.clientHeight : PAGE_H;
     return (canvas.clientHeight / Math.max(H, E.contentHeight || H)) * PAGE_H;
   };
+  let snapLock = false;
   const scrollToPage = (page, smooth) => {
     if (!wrap) return;
     const pages = Math.max(1, (E.script && E.script.pages) || 1);
     const p = Math.max(0, Math.min(pages - 1, page | 0));
     const y = p * pageHeightCss();
+    snapLock = true;
     if (smooth && typeof wrap.scrollTo === "function") wrap.scrollTo({ top: y, behavior: "smooth" });
     else wrap.scrollTop = y;
     emit("page", { page: p, pages: pages });
+    setTimeout(() => { snapLock = false; }, smooth ? 320 : 40);
   };
   const currentPageFromScroll = () => {
     if (!wrap) return 0;
     const ph = pageHeightCss() || 1;
     return Math.max(0, Math.min(((E.script && E.script.pages) || 1) - 1, Math.round(wrap.scrollTop / ph)));
   };
+  const settleScrollToPage = () => {
+    if (!wrap || snapLock) return;
+    const ph = pageHeightCss();
+    if (!(ph > 1)) return;
+    const pages = Math.max(1, (E.script && E.script.pages) || 1);
+    const p = Math.max(0, Math.min(pages - 1, Math.round(wrap.scrollTop / ph)));
+    const target = p * ph;
+    if (Math.abs(wrap.scrollTop - target) <= 1) {
+      emit("page", { page: p, pages: pages });
+      return;
+    }
+    snapLock = true;
+    if (typeof wrap.scrollTo === "function") wrap.scrollTo({ top: target, behavior: "smooth" });
+    else wrap.scrollTop = target;
+    emit("page", { page: p, pages: pages });
+    setTimeout(() => { snapLock = false; }, 280);
+  };
+  let scrollSettleTimer = null;
+  const onWrapScroll = () => {
+    if (!isPhonePageBoard() || snapLock) return;
+    if (scrollSettleTimer) clearTimeout(scrollSettleTimer);
+    scrollSettleTimer = setTimeout(settleScrollToPage, 90);
+  };
   const resize = () => {
     if (!wrap || !canvas) return;
-    const cssW = Math.max(240, wrap.clientWidth);
+    const cssW = Math.max(240, wrap.clientWidth || 240);
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     const contentH = Math.max(H, E.contentHeight || H);
     const naturalH = (cssW * contentH) / W;
+    const onePageCss = (cssW * PAGE_H) / W;
+    const phonePage = isPhonePageBoard();
+    if (phonePage) {
+      // Viewport is exactly one board page tall so a page fills the visible board
+      // (no split page / seam in view). Canvas stays naturalH so pages 2+ scroll.
+      const h = Math.max(120, Math.round(onePageCss));
+      wrap.style.height = h + "px";
+      wrap.style.maxHeight = h + "px";
+      wrap.classList.add("lt-page-snap");
+    } else {
+      wrap.style.height = "";
+      wrap.style.maxHeight = "";
+      wrap.classList.remove("lt-page-snap");
+    }
     // Hero fill only when the wrap is a fixed-height stage taller than natural content.
     // On phone (wrap height:auto + max-height) clientHeight tracks the canvas, so
     // treating that as heroFill is circular and clips later pages off-canvas.
     const heroFill =
+      !phonePage &&
       wrap.getAttribute("data-hero") === "1" &&
       wrap.clientHeight > 40 &&
       naturalH <= wrap.clientHeight + 1;
     // Hero desktop stage: fill wrap height with matching bitmap (no CSS stretch)
     // so ruled/graph lines continue across the entire stage, strokes stay top-anchored.
-    const cssH = heroFill ? wrap.clientHeight : naturalH;
+    // Phone always uses naturalH (full multi-page canvas) with a one-page viewport.
+    const cssH = phonePage ? naturalH : heroFill ? wrap.clientHeight : naturalH;
     canvas.width = Math.round(cssW * dpr);
     canvas.height = Math.round(cssH * dpr);
     canvas.style.width = cssW + "px";
@@ -2100,6 +2153,9 @@ function createEngine(canvas, wrap) {
   window.addEventListener("resize", resize);
   let ro = null;
   if (typeof ResizeObserver !== "undefined" && wrap) { ro = new ResizeObserver(() => resize()); ro.observe(wrap); }
+  if (wrap && typeof wrap.addEventListener === "function") {
+    wrap.addEventListener("scroll", onWrapScroll, { passive: true });
+  }
   let raf = 0, last = 0;
   const emitStepMeta = (idx) => {
     const step = E.script.steps[idx] || {};
@@ -2272,7 +2328,15 @@ function createEngine(canvas, wrap) {
       };
     },
     clear() { this.setScript(Object.assign({}, EMPTY_SCRIPT, { contentHeight: H }), { autoplay: false }); },
-    destroy() { cancelAnimationFrame(raf); window.removeEventListener("resize", resize); if (ro) ro.disconnect(); },
+    destroy() {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", resize);
+      if (ro) ro.disconnect();
+      if (scrollSettleTimer) clearTimeout(scrollSettleTimer);
+      if (wrap && typeof wrap.removeEventListener === "function") {
+        wrap.removeEventListener("scroll", onWrapScroll);
+      }
+    },
   };
 }
 
