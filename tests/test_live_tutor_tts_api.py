@@ -47,7 +47,19 @@ def test_schema_includes_narration_and_tts(client):
     res = client.get("/api/live-tutor/schema")
     assert res.status_code == 200
     data = res.json()
-    assert data.get("version") >= 5
+    assert data.get("version") >= 7
     assert "narration" in data["step"]
     assert "tts" in data
     assert "lines" in data["step"]
+    assert "draw_vector" in (data.get("draw_modes") or [])
+    assert "draw_notebook_sketch" in (data.get("draw_modes") or [])
+    assert "sketch" in data
+    assert "draw" in data["step"]
+    assert "sketch_subject" in data["step"]
+
+
+def test_sketch_endpoint_requires_auth(client):
+    res = client.post("/api/live-tutor/sketch", json={"subject": "human heart"})
+    assert res.status_code == 401
+    res2 = client.post("/api/sketch", json={"subject": "human heart"})
+    assert res2.status_code == 401

@@ -297,6 +297,78 @@
       autoplay: opts.autoplay !== false,
     });
     applyRate();
+    // Kick off any missing notebook-sketch fetches (cache-first server strokes).
+    ensureNotebookSketches({ preserveTime: !!opts.preserveTime, autoplay: opts.autoplay !== false });
+  }
+
+  const _sketchFetchInflight = Object.create(null);
+
+  async function fetchNotebookSketch(subject) {
+    const key = String(subject || "").trim().toLowerCase();
+    if (!key) return null;
+    if (_sketchFetchInflight[key]) return _sketchFetchInflight[key];
+    const token = getToken();
+    if (!token) return null;
+    _sketchFetchInflight[key] = (async () => {
+      try {
+        const res = await fetch("/api/live-tutor/sketch", {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer " + token,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ subject: subject, allow_generate: true }),
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        return data && data.sketch ? data.sketch : null;
+      } catch (err) {
+        console.warn("[live-tutor] sketch fetch failed", err);
+        return null;
+      } finally {
+        delete _sketchFetchInflight[key];
+      }
+    })();
+    return _sketchFetchInflight[key];
+  }
+
+  function ensureNotebookSketches(rebuildOpts) {
+    if (!state.steps || !state.steps.length) return;
+    const pending = [];
+    state.steps.forEach((step, idx) => {
+      if (!step) return;
+      const mode = String(step.draw || step.draw_mode || "").toLowerCase().replace(/-/g, "_");
+      const wants =
+        mode === "draw_notebook_sketch" ||
+        (!!step.sketch_subject && !(step.notebook_sketch && step.notebook_sketch.strokes));
+      if (!wants) return;
+      if (step.notebook_sketch && Array.isArray(step.notebook_sketch.strokes) && step.notebook_sketch.strokes.length) {
+        return;
+      }
+      const subject = step.sketch_subject || step.reference_query || step.say || "";
+      if (!subject) return;
+      pending.push(
+        fetchNotebookSketch(subject).then((sketch) => {
+          if (!sketch || !sketch.strokes || !sketch.strokes.length) return false;
+          if (!state.steps[idx]) return false;
+          state.steps[idx].draw = "draw_notebook_sketch";
+          state.steps[idx].notebook_sketch = sketch;
+          state.steps[idx].sketch_status = "ready";
+          return true;
+        })
+      );
+    });
+    if (!pending.length) return;
+    Promise.all(pending).then((results) => {
+      if (!results.some(Boolean)) return;
+      if (!state.engine || !window.LucidHandwriting) return;
+      const script = LucidHandwriting.buildFromTutorSteps(state.steps, state.style, {});
+      state.engine.setScript(script, {
+        preserveTime: !!(rebuildOpts && rebuildOpts.preserveTime),
+        autoplay: !rebuildOpts || rebuildOpts.autoplay !== false,
+      });
+      applyRate();
+    });
   }
 
   function applyRate() {

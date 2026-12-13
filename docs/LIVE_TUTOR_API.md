@@ -45,6 +45,7 @@ Each event is one `data: <json>\n\n` frame.
   "narration": "Think of merge sort like sorting two already-sorted piles of homework: each level does about n work, and there are log n levels — that's why the total is n log n.",
   "say": "Why merge sort is O(n log n)",
   "color": "blue",
+  "draw": "draw_vector",
   "lines": [
     "_Merge Sort_",
     { "text": "T(n)=2T(n/2)+*n*", "color": "blue" },
@@ -66,6 +67,38 @@ Each event is one `data: <json>\n\n` frame.
   "index": 0
 }
 ```
+
+### Hybrid draw modes
+
+Each beat chooses a whiteboard mode:
+
+| `draw` | Use for |
+|--------|---------|
+| `draw_vector` (default) | Precision math/logic: equations, graphs, free-body diagrams, circuits, molecules, CS trees/flows/tables, callout arrows/labels |
+| `draw_notebook_sketch` | Scenes / organisms / story beats (cells, heart, volcano, historical stick-figure scenes, literary scenes). Set `sketch_subject`. |
+
+Supported combinations:
+
+1. **Vector-only** — `draw_vector` + `diagram` / `lines` / `arrows`
+2. **Sketch-only** — `draw_notebook_sketch` + `sketch_subject` (server attaches `notebook_sketch` stroke JSON)
+3. **Layered** — notebook sketch base first, then vector arrows/labels/equations on top (`diagram` items / `arrows` / `lines`)
+4. **Sequenced** — later beats may switch modes freely
+
+Notebook sketches are rendered with a strict single-pen-tip `<canvas>` 2D path (ink strokes sequentially, then colored-pencil hatch sweeps). Clients must not use `getImageData()`, `new Image()` with `data:` URLs, `source-in`, `multiply`, or `shadowBlur` for this path.
+
+### Notebook sketch endpoint
+
+```
+POST /api/live-tutor/sketch
+Alias: POST /api/sketch
+Authorization: Bearer <JWT>
+```
+
+```json
+{ "subject": "human heart blood flow", "allow_generate": true }
+```
+
+Cache-first (persistent `data/sketch_cache`, keyed by normalized subject + `notebook_v1`). Without an image-gen key (`OPENAI_API_KEY` / `GEMINI_API_KEY` / `XAI_API_KEY`), returns procedural seed strokes so tutoring never crashes.
 
 ### Marker colors
 
@@ -134,6 +167,7 @@ Uses existing Lucid Pie keys:
 - `OPENAI_API_KEY` / `OPENAI_MODEL` (preferred for streaming)
 - `OPENAI_API_KEY` also powers `POST /api/live-tutor/tts` (neural lecture voice). Without it, clients fall back to browser `speechSynthesis`.
 - `ANTHROPIC_API_KEY` is used elsewhere in the app; live tutor streaming currently uses the OpenAI client when available and falls back to deterministic offline steps if no client is configured.
+- Notebook sketches (`draw_notebook_sketch`): optional image generation via `OPENAI_API_KEY` (preferred), `GEMINI_API_KEY` / `GOOGLE_API_KEY`, or `XAI_API_KEY`. Without any image key, the server serves cached / procedural fineliner stroke JSON (still `$0` for cache hits). Override cache dir with `LUCIDPIE_SKETCH_CACHE_DIR` (default `data/sketch_cache` on the persistent disk).
 
 ### Optional Kokoro-82M voice (Graham & Ginger)
 

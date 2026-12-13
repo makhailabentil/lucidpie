@@ -9248,16 +9248,86 @@ async def live_tutor_tts(
     )
 
 
+@app.post("/api/live-tutor/sketch")
+@app.post("/api/sketch")
+async def live_tutor_sketch(
+    request: Request,
+    authorization: Optional[str] = Header(None),
+):
+    """
+    Resolve a notebook sketch into sequential stroke JSON (cache-first).
+
+    Body JSON:
+      {
+        "subject": str,                 # what to sketch
+        "force_refresh": bool = false,  # bypass cache
+        "allow_generate": bool = true   # try image API when keyed
+      }
+
+    Returns compact stroke payload for the iOS-safe <canvas> renderer.
+    Never crashes when image-gen keys are missing — falls back to procedural strokes.
+    """
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    subject = (body.get("subject") or body.get("sketch_subject") or body.get("query") or "").strip()
+    if not subject:
+        raise HTTPException(status_code=400, detail="subject is required")
+    force_refresh = bool(body.get("force_refresh") or body.get("refresh") or False)
+    allow_generate = body.get("allow_generate")
+    if allow_generate is None:
+        allow_generate = True
+
+    try:
+        from lucidpie.sketch_service import (
+            STYLE_VERSION,
+            image_gen_provider,
+            resolve_notebook_sketch,
+        )
+    except ImportError:
+        from sketch_service import (  # type: ignore
+            STYLE_VERSION,
+            image_gen_provider,
+            resolve_notebook_sketch,
+        )
+
+    sketch = resolve_notebook_sketch(
+        subject,
+        force_refresh=force_refresh,
+        allow_generate=bool(allow_generate),
+    )
+    return JSONResponse(
+        {
+            "ok": True,
+            "style_version": sketch.get("style_version") or STYLE_VERSION,
+            "provider_available": image_gen_provider(),
+            "sketch": sketch,
+        }
+    )
+
+
 @app.get("/api/live-tutor/schema")
 async def live_tutor_schema():
     """Return the public Live Tutor step schema for web + mobile clients."""
     return JSONResponse(
         {
-            "version": 6,
+            "version": 7,
             "endpoint": "POST /api/live-tutor/stream",
             "materials": "POST /api/live-tutor/materials",
+            "sketch": "POST /api/live-tutor/sketch (alias POST /api/sketch)",
             "protocol": "SSE (text/event-stream)",
             "events": ["status", "step", "done", "error"],
+            "draw_modes": ["draw_vector", "draw_notebook_sketch"],
             "tts": {
                 "status": "GET /api/live-tutor/tts/status",
                 "synthesize": "POST /api/live-tutor/tts",
@@ -9270,6 +9340,14 @@ async def live_tutor_schema():
                     "KOKORO_MODEL_PATH": "Path to kokoro-v1.0.onnx when using kokoro-onnx",
                     "KOKORO_VOICES_PATH": "Path to voices-v1.0.bin when using kokoro-onnx",
                 },
+            },
+            "sketch_env": {
+                "OPENAI_API_KEY": "Preferred image generation (gpt-image / images API)",
+                "OPENAI_IMAGE_MODEL": "Optional OpenAI image model override",
+                "GEMINI_API_KEY": "Optional Gemini image generation",
+                "GOOGLE_API_KEY": "Alternate Gemini key",
+                "XAI_API_KEY": "Optional xAI / Grok image generation",
+                "LUCIDPIE_SKETCH_CACHE_DIR": "Optional persistent sketch cache path (default data/sketch_cache)",
             },
             "marker_colors": ["ink", "blue", "red", "green", "purple", "orange", "teal"],
             "marker_semantics": {
@@ -9285,11 +9363,15 @@ async def live_tutor_schema():
                 "narration": "string — spoken teacher script (warm, conversational). What TTS speaks. NOT board lines.",
                 "say": "string — short UI caption under the board (not a speech dump)",
                 "color": "optional MarkerColor — default for this step",
+                "draw": "draw_vector (default) | draw_notebook_sketch — hybrid whiteboard mode for this beat",
+                "sketch_subject": "string — required when draw=draw_notebook_sketch; subject for cached/generated notebook sketch",
+                "notebook_sketch": "optional server-attached stroke JSON (ink then color sweeps; iOS-safe canvas playback)",
                 "lines": "Array of string | {text, color?} — concise board shorthand ONLY; markup *circle* _underline_ ~strike~ ==highlight==",
                 "diagram": {
                     "nullable": True,
                     "types": ["tree", "flow", "axes_curve", "sketch"],
                     "color": "optional MarkerColor",
+                    "note": "When draw=draw_notebook_sketch, diagram/arrows/lines are vector overlays after the sketch base",
                     "sketch": {
                         "box": "[x,y,w,h] — board box; item coords are 0–100 inside the box",
                         "items": "array of primitives",

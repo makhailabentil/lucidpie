@@ -39,6 +39,8 @@ logger = logging.getLogger(__name__)
 #   "narration": str,  # spoken teacher script (warm, conversational) — what TTS speaks
 #   "say": str,        # short UI caption under the board (NOT a verbatim board dump)
 #   "color": optional MarkerColor,   # default for this step's lines/diagram
+#   "draw": "draw_vector" | "draw_notebook_sketch",  # hybrid whiteboard mode for this beat
+#   "sketch_subject": optional str,  # required when draw=draw_notebook_sketch
 #   "lines": list[LiveTutorLine],    # concise board shorthand ONLY
 #   "diagram": optional {
 #       "type": "tree" | "flow" | "axes_curve" | "sketch",
@@ -46,6 +48,8 @@ logger = logging.getLogger(__name__)
 #       ... type-specific fields ...
 #       # sketch: { "box": [x,y,w,h], "items": [ SketchItem, ... ] }
 #       #   coords are normalized 0–100 inside the box
+#       # When draw=draw_notebook_sketch, diagram/arrows/lines are VECTOR OVERLAYS
+#       # layered on top of the notebook sketch (arrows, labels, equations).
 #   },
 #   "arrows": optional list[{ "x0","y0","x1","y1","bend"?,"head"?,"color"? }],
 #   "new_page": optional bool,
@@ -158,7 +162,7 @@ LIVE_TUTOR_SYSTEM_PROMPT = """You are LucidPie's Live Handwritten Tutor — a wa
 You MUST respond ONLY with NDJSON: one JSON object per line, no markdown fences, no commentary outside JSON.
 
 Each line is one tutoring step with this shape:
-{"narration":"<spoken teacher script>","say":"<short caption>","color":"ink","lines":["<board shorthand>",{"text":"<formula>","color":"red"}],"diagram":null,"new_page":false,"tier":1}
+{"narration":"<spoken teacher script>","say":"<short caption>","color":"ink","draw":"draw_vector","lines":["<board shorthand>",{"text":"<formula>","color":"red"}],"diagram":null,"new_page":false,"tier":1}
 
 ════════════════════════════════════════
 VOICE vs BOARD — STRICT SEPARATION (non-negotiable)
@@ -220,13 +224,31 @@ Page 2+ = a FRESH BLANK sketch page for the main schematic / illustration (never
 - Prefer mini diagrams on Page 1; save the large labeled schematic / organic scene for Page 2+.
 
 ════════════════════════════════════════
-2-TIER ILLUSTRATION
+HYBRID WHITEBOARD — draw_vector + draw_notebook_sketch
 ════════════════════════════════════════
-- tier 1 (default): crisp direct vector sketches — schematics, circuits, math graphs, trees, flowcharts, timelines, labeled bio diagrams.
-- tier 2: ONLY when the lesson needs recognizable people, historical scenes, maps, or rich organic visuals.
-  Set "tier": 2 and include "reference_query": "<person/group/landmark search phrase>" on that step.
-  Still provide a complete Tier-1 "diagram" sketch as the graceful fallback (the client/server may replace it with a traced Original Field illustration when available).
-Never stall waiting for an image — always emit a usable vector diagram.
+Every beat MUST set "draw" to exactly one of:
+- "draw_vector" (DEFAULT): precision math/logic visuals drawn as native vector strokes —
+  equations, graphs, free-body diagrams, circuits, molecules, CS trees/flows/tables,
+  and live callout arrows / labels / highlights.
+- "draw_notebook_sketch": any scene, object, organism, or story beat across Science,
+  History, Literature, Books, and Media (cells, heart, neuron, volcano, stick-figure
+  historical scenes, literary scenes, etc.). Set "sketch_subject": "<short subject>"
+  describing what to sketch (no labels in the subject — labels are vector overlays).
+
+Combinations (all required to work seamlessly across a lesson):
+1) Vector-only beat: "draw":"draw_vector" + diagram/lines/arrows as usual.
+2) Sketch-only beat: "draw":"draw_notebook_sketch" + "sketch_subject", diagram null/empty.
+3) Layered sketch + vector: "draw":"draw_notebook_sketch" + "sketch_subject", THEN put
+   callout arrows / labels / equations in "diagram" (type sketch items), "arrows", and/or
+   "lines". The notebook sketch is the BASE layer; vector accents animate AFTER the pen
+   finishes the sketch. Prefer new_page for the main sketch board.
+4) Sequenced modes: later beats may switch freely between draw_vector and draw_notebook_sketch.
+
+Also keep legacy "tier" hints:
+- tier 1 ≈ draw_vector; tier 2 ≈ draw_notebook_sketch / organic reference.
+- Optional "reference_query" still allowed for Wikimedia enrichment on historical people.
+Never stall waiting for an image — always emit usable vector content (or a sketch_subject
+the server can resolve from cache / procedural fallback).
 
 Marker colors (optional; omit or use "ink" for the student's chosen main ink):
 - "ink" — setup, headings, ordinary explanation (DEFAULT — use most of the time)
@@ -566,16 +588,51 @@ def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
         say = short_caption_from_narration(narration)
     if not say:
         say = "Continuing on the board."
-    # Illustration tier: 1 = direct vector (default), 2 = traced Original Field when possible
+    # Hybrid draw mode: draw_vector (default) | draw_notebook_sketch
+    try:
+        from sketch_service import normalize_draw_mode
+    except Exception:  # noqa: BLE001
+        try:
+            from lucidpie.sketch_service import normalize_draw_mode
+        except Exception:  # noqa: BLE001
+            normalize_draw_mode = lambda v: (  # noqa: E731
+                "draw_notebook_sketch"
+                if str(v or "").lower().replace("-", "_")
+                in ("draw_notebook_sketch", "notebook_sketch", "notebook", "sketch")
+                else "draw_vector"
+            )
+
+    draw_raw = raw.get("draw") or raw.get("draw_mode") or raw.get("mode")
+    sketch_subject = (
+        raw.get("sketch_subject")
+        or raw.get("notebook_subject")
+        or raw.get("sketch_query")
+        or ""
+    )
+    sketch_subject = str(sketch_subject).strip()[:200]
+    # Illustration tier: 1 = direct vector (default), 2 = notebook / organic sketch
     tier_raw = raw.get("tier", 1)
     try:
         tier = 2 if int(tier_raw) == 2 else 1
     except (TypeError, ValueError):
-        tier = 2 if str(tier_raw).strip().lower() in ("2", "tier2", "traced", "organic") else 1
+        tier = 2 if str(tier_raw).strip().lower() in ("2", "tier2", "traced", "organic", "notebook") else 1
     reference_query = (raw.get("reference_query") or raw.get("wikimedia_query") or raw.get("image_query") or "").strip()
     if reference_query:
         reference_query = reference_query[:160]
         tier = 2
+    if sketch_subject and not draw_raw:
+        draw_raw = "draw_notebook_sketch"
+    if tier == 2 and not draw_raw:
+        draw_raw = "draw_notebook_sketch"
+    draw = normalize_draw_mode(draw_raw) if draw_raw else "draw_vector"
+    if draw == "draw_notebook_sketch":
+        tier = 2
+        if not sketch_subject:
+            # Fall back to first line / say as a soft subject so the pipeline can still resolve.
+            first_line = ""
+            if lines:
+                first_line = lines[0] if isinstance(lines[0], str) else (lines[0].get("text") or "")
+            sketch_subject = (reference_query or first_line or say or narration or "notebook sketch")[:160]
     check_in = normalize_check_in(raw.get("check_in") or raw.get("checkin") or raw.get("quiz"))
     citations = normalize_citations(
         raw.get("citations") or raw.get("sources") or raw.get("refs")
@@ -587,6 +644,7 @@ def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
         "diagram": diagram,
         "arrows": arrows,
         "new_page": new_page,
+        "draw": draw,
         "tier": tier,
         "index": index,
     }
@@ -594,10 +652,17 @@ def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
         out["color"] = step_color
     if reference_query:
         out["reference_query"] = reference_query
+    if sketch_subject and draw == "draw_notebook_sketch":
+        out["sketch_subject"] = sketch_subject
     if check_in:
         out["check_in"] = check_in
     if citations:
         out["citations"] = citations
+    # Preserve pre-attached notebook_sketch payloads (tests / offline demos)
+    nb = raw.get("notebook_sketch")
+    if isinstance(nb, dict) and isinstance(nb.get("strokes"), list):
+        out["notebook_sketch"] = nb
+        out["sketch_status"] = raw.get("sketch_status") or "ready"
     return out
 
 
@@ -1268,16 +1333,30 @@ async def stream_live_tutor_events(
 
 
 def _maybe_enrich_illustration(step: Dict[str, Any], question: str) -> Dict[str, Any]:
-    """Attach Tier-2 Wikimedia reference when requested; never block on failure."""
+    """Attach notebook sketch strokes and/or Tier-2 Wikimedia refs; never block on failure."""
+    out = step
+    # Hybrid notebook sketch (cache-first; procedural if no image key)
+    try:
+        from sketch_service import enrich_step_with_notebook_sketch
+
+        out = enrich_step_with_notebook_sketch(out, question)
+    except Exception:  # noqa: BLE001
+        try:
+            from lucidpie.sketch_service import enrich_step_with_notebook_sketch
+
+            out = enrich_step_with_notebook_sketch(out, question)
+        except Exception:  # noqa: BLE001
+            logger.debug("notebook sketch enrich skipped", exc_info=True)
+    # Legacy Wikimedia reference enrichment for historical people / landmarks
     try:
         from illustration_service import enrich_step_with_tier2
 
-        return enrich_step_with_tier2(step, question)
+        return enrich_step_with_tier2(out, question)
     except Exception:  # noqa: BLE001
         try:
             from lucidpie.illustration_service import enrich_step_with_tier2
 
-            return enrich_step_with_tier2(step, question)
+            return enrich_step_with_tier2(out, question)
         except Exception:  # noqa: BLE001
             logger.debug("illustration enrich skipped", exc_info=True)
-            return step
+            return out

@@ -63,7 +63,9 @@ const WASH_A2 = 0.58;
 
 const resolveStrokeColor = (st, userInkId) => {
   const ink = INKS[userInkId] || INKS.blue;
-  if (st.kind === 2) return HL_COLOR;
+  // Notebook-sketch / callout strokes may lock an absolute hex (iOS-safe path stroke only).
+  if (st.fixedColor) return st.fixedColor;
+  if (st.kind === 2) return st.tint || HL_COLOR;
   const m = st.marker;
   if (m && MARKERS[m]) return MARKERS[m];
   // Default: main ink for writing, accent for annotations (circle/underline/strike)
@@ -1268,9 +1270,10 @@ const drawStroke = (ctx, st, frac, color, wMul) => {
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   if (st.kind === 2) {
+    // Highlighter swipe OR notebook colored-pencil hatch (source-over only; no multiply/shadowBlur).
     ctx.save();
-    ctx.globalAlpha = st.tint ? 0.38 : 0.42;
-    ctx.strokeStyle = st.tint || HL_COLOR;
+    ctx.globalAlpha = st.pencil ? 0.55 : (st.tint ? 0.38 : 0.42);
+    ctx.strokeStyle = st.fixedColor || st.tint || HL_COLOR;
     ctx.lineWidth = st.w[0];
     ctx.beginPath();
     ctx.moveTo(st.x[0], st.y[0]);
@@ -1508,6 +1511,9 @@ function buildFromTutorSteps(steps, styleId, options) {
     const rand = rng(seedBase + counter * 104729);
     const st = makeStroke(pts, o.kind != null ? o.kind : 0, (o.w != null ? o.w : 2.8) * cfg.wMul, o.wob != null ? o.wob : 1.5 * (0.5 + cfg.wob * 2), rand);
     st.marker = o.marker || null;
+    if (o.fixedColor) st.fixedColor = o.fixedColor;
+    if (o.tint) st.tint = o.tint;
+    if (o.pencil) st.pencil = true;
     addStroke(st, o.pre != null ? o.pre : 0.05, o.v != null ? o.v : 520);
   };
 
@@ -1666,6 +1672,65 @@ function buildFromTutorSteps(steps, styleId, options) {
     if (c === "teal") return "teal";
     if (c === "ink") return null;
     return null;
+  };
+
+  /**
+   * Play server-traced notebook sketch strokes (strict 1-pen-tip):
+   * Stage 1 ink centerlines sequentially, then Stage 2 colored-pencil hatches.
+   * Coords: normalized 0–100 inside box (coord_space normalized_0_100) OR pixel space scaled into box.
+   */
+  const playNotebookSketch = (box, sketchPayload) => {
+    if (!sketchPayload || !Array.isArray(sketchPayload.strokes) || !sketchPayload.strokes.length) return;
+    box = box || [100, 80, 1000, 520];
+    const bx = box[0], by = box[1], bw = box[2], bh = box[3];
+    const srcW = Number(sketchPayload.width) || 100;
+    const srcH = Number(sketchPayload.height) || 100;
+    const normalized = String(sketchPayload.coord_space || "").indexOf("normalized") === 0 || (srcW <= 100 && srcH <= 100);
+    const mapX = (x) => (normalized ? bx + (Number(x) * bw) / 100 : bx + (Number(x) * bw) / srcW);
+    const mapY = (y) => (normalized ? by + (Number(y) * bh) / 100 : by + (Number(y) * bh) / srcH);
+    const ink = [];
+    const color = [];
+    sketchPayload.strokes.forEach((raw) => {
+      if (!raw || !Array.isArray(raw.pts) || raw.pts.length < 2) return;
+      const phase = raw.phase === "color" ? "color" : "ink";
+      (phase === "color" ? color : ink).push(raw);
+    });
+    const emitPhase = (list, isColor) => {
+      list.forEach((raw) => {
+        const pts = raw.pts.map((p) => [mapX(p[0]), mapY(p[1])]);
+        // Build engine stroke via poly() so timing / pen tip stay unified.
+        const w0 = Number(raw.width) || (isColor ? 7 : 2.4);
+        if (isColor) {
+          poly(pts, {
+            kind: 2,
+            w: w0,
+            wob: 0.35,
+            pre: 0.04,
+            v: 560,
+            pencil: true,
+            tint: raw.color || TINTS.blue,
+            fixedColor: raw.color || TINTS.blue,
+          });
+        } else {
+          poly(pts, {
+            kind: 0,
+            w: w0,
+            wob: 0.55,
+            pre: 0.06,
+            v: 480,
+            fixedColor: raw.color || ORIGINAL_INK,
+          });
+        }
+      });
+    };
+    emitPhase(ink, false);
+    // Brief lift between ink and color (pen rises; no pixels elsewhere).
+    pend = Math.max(pend, 0.18);
+    emitPhase(color, true);
+    // Lift / hide pen cleanly before any vector callouts on this beat.
+    pend = Math.max(pend, 0.28);
+    penX = bx + bw * 0.92;
+    penY = by + bh * 0.08;
   };
 
   const sketch = (box, items, defaultMarker) => {
@@ -1894,6 +1959,20 @@ function buildFromTutorSteps(steps, styleId, options) {
     const stepStart = cur;
     stepCap((st && (st.say || st.cap)) || "", idx === 0 ? 0.35 : 0.75);
     const stepMarker = normalizeMarker(st && st.color);
+    const drawMode = String((st && (st.draw || st.draw_mode)) || "draw_vector").toLowerCase().replace(/-/g, "_");
+    const isNotebook = drawMode === "draw_notebook_sketch" || (st && st.notebook_sketch && st.notebook_sketch.strokes);
+    // Sketch-only / layered: notebook base FIRST (ink→color), then vector overlays.
+    // Leave room for the floating tutor PiP (bottom-right) — keep sketch box left/center.
+    if (isNotebook && st.notebook_sketch) {
+      const nbBox = (st.diagram && Array.isArray(st.diagram.box) && st.diagram.box.length >= 4)
+        ? placeSketchBox(st.diagram, cursorY)
+        : placeSketchBox({ box: (st.notebook_sketch && st.notebook_sketch.box) || [100, 60, 920, 500] }, cursorY);
+      // Clamp width so callouts + mascot PiP are not clipped on the right edge.
+      if (nbBox[0] + nbBox[2] > Wlocal - 160) nbBox[2] = Math.max(420, Wlocal - 160 - nbBox[0]);
+      playNotebookSketch(nbBox, st.notebook_sketch);
+      cursorY = Math.max(cursorY, nbBox[1] + nbBox[3] * 0.15);
+      contentBottom = Math.max(contentBottom, nbBox[1] + nbBox[3]);
+    }
     ((st && st.lines) || []).forEach((line) => {
       let textStr = "";
       let lineMarker = stepMarker;
@@ -1908,7 +1987,17 @@ function buildFromTutorSteps(steps, styleId, options) {
       const res = text(textStr, marginX, cursorY, pitch / 11.4, { wrap: true, step: pitch, maxX: maxX, marker: lineMarker });
       cursorY += Math.max(pitch, res.lines * pitch);
     });
-    if (st && st.diagram) cursorY = drawDiagram(st.diagram, cursorY, stepMarker) + 24;
+    // Vector diagrams: primary for draw_vector; after notebook base, prefer callout overlays
+    // (arrows/labels/lines) so filled shapes do not redraw on top of the traced sketch.
+    if (st && st.diagram) {
+      let diagram = st.diagram;
+      if (isNotebook && st.notebook_sketch && diagram.type === "sketch" && Array.isArray(diagram.items)) {
+        const overlayTypes = { arrow: 1, label: 1, line: 1, dashed: 1, dot: 1 };
+        const overlays = diagram.items.filter((it) => it && overlayTypes[it.t]);
+        diagram = Object.assign({}, diagram, { items: overlays.length ? overlays : diagram.items });
+      }
+      cursorY = drawDiagram(diagram, cursorY, stepMarker) + 24;
+    }
     if (st && Array.isArray(st.arrows)) {
       st.arrows.forEach((a) => {
         const am = normalizeMarker(a.color) || stepMarker;
@@ -1919,6 +2008,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       outSteps[outSteps.length - 1].page = pageIndex;
       outSteps[outSteps.length - 1].check_in = (st && st.check_in) || null;
       outSteps[outSteps.length - 1].tier = (st && st.tier) || 1;
+      outSteps[outSteps.length - 1].draw = drawMode === "draw_notebook_sketch" ? "draw_notebook_sketch" : "draw_vector";
       outSteps[outSteps.length - 1].narration = (st && (st.narration || st.speech || st.say)) || "";
       // Ensure step window covers washes started during this step
       outSteps[outSteps.length - 1].end = Math.max(outSteps[outSteps.length - 1].end || stepStart, cur);
