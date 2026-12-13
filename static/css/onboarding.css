@@ -21,12 +21,19 @@ body.lt-ob-first .lt-mobile-tutor, body.lt-ob-first .lt-tutor-dock-slot { displa
 
 
 /* chat head: course chip + saved status stay visible on phones too */
-body.lt-ob-demo .lt-chat-head { display: flex !important; align-items: center; gap: 8px; padding: 6px 10px; }
-body.lt-ob-demo:not(.lt-ob-desk) #ltNewChat, body.lt-ob-demo:not(.lt-ob-desk) #ltChatMinBtn { display: none !important; }
-body.lt-ob-demo .lt-course-pill { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: box-shadow 0.3s, transform 0.2s; }
-body.lt-ob-demo .lt-course-pill .caret { font-size: 0.7rem; opacity: 0.7; margin-left: 1px; }
-body.lt-ob-demo .lt-course-pill.is-new { animation: obPop 0.7s cubic-bezier(.3,1.6,.5,1); box-shadow: 0 0 0 3px rgba(232,106,23,0.25); }
-body.lt-ob-demo .lt-course-pill.is-empty { color: #8c7f70; border-style: dashed; }
+body.lt-ob-demo .lt-chat-head,
+body.lt-live-product .lt-chat-head { display: flex !important; align-items: center; gap: 8px; padding: 6px 10px; }
+body.lt-ob-demo:not(.lt-ob-desk) #ltNewChat,
+body.lt-live-product:not(.lt-ob-desk) #ltNewChat { display: none !important; }
+body.lt-ob-demo:not(.lt-ob-desk) #ltChatMinBtn { display: none !important; }
+body.lt-ob-demo .lt-course-pill,
+body.lt-live-product .lt-course-pill { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: box-shadow 0.3s, transform 0.2s; }
+body.lt-ob-demo .lt-course-pill .caret,
+body.lt-live-product .lt-course-pill .caret { font-size: 0.7rem; opacity: 0.7; margin-left: 1px; }
+body.lt-ob-demo .lt-course-pill.is-new,
+body.lt-live-product .lt-course-pill.is-new { animation: obPop 0.7s cubic-bezier(.3,1.6,.5,1); box-shadow: 0 0 0 3px rgba(232,106,23,0.25); }
+body.lt-ob-demo .lt-course-pill.is-empty,
+body.lt-live-product .lt-course-pill.is-empty { color: #8c7f70; border-style: dashed; }
 @keyframes obPop { 0% { transform: scale(0.85); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
 .lt-ob-saved { display: inline-flex; align-items: center; gap: 4px; font: 700 0.74rem "Lato", system-ui, sans-serif; color: #6b7d76; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .lt-ob-saved[hidden] { display: none; }
