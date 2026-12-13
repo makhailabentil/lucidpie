@@ -1,0 +1,210 @@
+/* ===== upload: two variants (body.lt-ob-up-clip / body.lt-ob-up-cloud) ===== */
+body.lt-ob-demo .lt-plus-btn.lt-ob-upbtn { width: 38px; height: 38px; color: #5c4f43; border-color: #e3d6c4; }
+body.lt-ob-demo .lt-plus-btn.lt-ob-upbtn svg { width: 21px; height: 21px; transform: none !important; }
+body.lt-ob-up-cloud .lt-plus-btn.lt-ob-upbtn { color: #b4500f; background: #fff8f2; border-color: #f3c8a4; }
+.lt-ob-big .ic svg { color: #E86A17; }
+.lt-ob-zone {
+  appearance: none; width: 100%; display: flex; align-items: center; gap: 12px; padding: 16px 14px; border-radius: 14px;
+  border: 2px dashed #e0b894; background: #fffaf5; text-align: left; font-family: "Lato", system-ui, sans-serif; color: var(--ob-ink); transition: background 0.2s, border-color 0.2s, transform 0.2s;
+}
+.lt-ob-zone .ic { width: 46px; height: 46px; border-radius: 50%; background: #fff0e2; color: #E86A17; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.lt-ob-zone b { display: block; font-weight: 900; font-size: 1rem; }
+.lt-ob-zone b u { text-decoration: none; color: #c4560e; border-bottom: 2px solid #f3b78a; }
+.lt-ob-zone small { display: block; margin-top: 2px; font-weight: 600; font-size: 0.8rem; color: #8c7f70; }
+.lt-ob-zone.is-over { border-color: #E86A17; background: #fff1e4; transform: scale(1.015); box-shadow: 0 0 0 4px rgba(232, 106, 23, 0.16); }
+.lt-ob-zone.is-over .tx b { font-size: 0; }
+.lt-ob-zone.is-over .tx b::after { content: "Drop to upload"; font-size: 1rem; }
+
+/* full chat-window drag overlay */
+.lt-ob-droppanel { position: relative; }
+.lt-ob-drop {
+  position: absolute; inset: 0; z-index: 60; border-radius: inherit; background: rgba(255, 250, 244, 0.95); display: flex; align-items: center; justify-content: center;
+  opacity: 0; pointer-events: none; transition: opacity 0.18s;
+}
+.lt-ob-drop.is-on { opacity: 1; }
+.lt-ob-drop::before { content: ""; position: absolute; inset: 10px; border: 3px dashed #E86A17; border-radius: 16px; }
+.lt-ob-drop .in { position: relative; text-align: center; font-family: "Lato", system-ui, sans-serif; color: var(--ob-ink); padding: 0 24px; }
+.lt-ob-drop .big { width: 96px; height: 96px; margin: 0 auto 12px; border-radius: 50%; background: #fff0e2; color: #E86A17; display: flex; align-items: center; justify-content: center; }
+.lt-ob-drop .in b { display: block; font-weight: 900; font-size: 1.5rem; }
+.lt-ob-drop .in small { display: block; margin-top: 5px; font-weight: 700; font-size: 0.92rem; color: #8c7f70; }
+.lt-ob-up-clip .lt-ob-drop .big { width: 78px; height: 78px; }
+
+/* attachment chip above the input */
+.lt-ob-chip { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 9px 10px 11px 10px; background: #fff; border: 1.5px solid #efe1cc; border-radius: 12px; overflow: hidden; font-family: "Lato", system-ui, sans-serif; }
+.lt-ob-chip .ft { flex: 0 0 auto; width: 34px; height: 40px; border-radius: 7px; background: #d9443b; color: #fff; display: inline-flex; align-items: center; justify-content: center; font: 900 0.62rem "Lato", sans-serif; letter-spacing: 0.02em; }
+.lt-ob-chip .mt { flex: 1 1 auto; min-width: 0; }
+.lt-ob-chip .mt b { display: block; font-weight: 800; font-size: 0.9rem; color: var(--ob-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lt-ob-chip .mt small { display: block; margin-top: 1px; font-weight: 700; font-size: 0.76rem; color: #8c7f70; }
+.lt-ob-chip .x { flex: 0 0 auto; width: 24px; height: 24px; border: 0; border-radius: 50%; background: #f3ede4; color: #6b5d4f; font-size: 1rem; line-height: 1; padding: 0; }
+.lt-ob-chip .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #f3e7d8; transition: opacity 0.4s 0.3s; }
+.lt-ob-chip .bar u { display: block; height: 100%; width: 0; background: #E86A17; border-radius: 0 3px 3px 0; text-decoration: none; }
+.lt-ob-chip.is-done { border-color: #bfe3d6; background: #f6fcf9; transition: background 0.4s, border-color 0.4s; }
+.lt-ob-chip.is-done .bar { opacity: 0; }
+.lt-ob-chip.is-done .mt small { color: #0f766e; }
+body.lt-ob-demo .lt-attach-row:not([hidden]) { display: block; width: 100%; flex: 0 0 100%; order: -1; margin-bottom: 6px; }
+
+/* iOS-style action menu */
+.lt-ob-ios { position: fixed; inset: 0; z-index: 5000; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 8px 14px; font-family: -apple-system, "SF Pro Text", system-ui, "Lato", sans-serif; }
+.lt-ob-ios .shade { position: absolute; inset: 0; background: rgba(0, 0, 0, 0); transition: background 0.25s; }
+.lt-ob-ios.is-in .shade { background: rgba(0, 0, 0, 0.34); }
+.lt-ob-ios .grp, .lt-ob-ios .cancel { position: relative; transform: translateY(120%); transition: transform 0.32s cubic-bezier(.2,.9,.3,1); }
+.lt-ob-ios.is-in .grp, .lt-ob-ios.is-in .cancel { transform: none; }
+.lt-ob-ios .grp { background: rgba(250, 250, 250, 0.96); border-radius: 14px; overflow: hidden; }
+.lt-ob-ios button { appearance: none; border: 0; background: transparent; width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; height: 56px; font-size: 1.3rem; color: #0a64d8; }
+.lt-ob-ios .grp button + button { border-top: 1px solid rgba(60, 60, 67, 0.2); }
+.lt-ob-ios button svg { color: #0a64d8; }
+.lt-ob-ios .cancel { margin-top: 8px; justify-content: center; background: #fff; border-radius: 14px; font-weight: 600; }
+
+/* course pill: chevron ALWAYS visible, rotates up while the subjects list is open */
+body.lt-ob-demo .lt-chat-head { flex-wrap: wrap; row-gap: 2px; }
+body.lt-ob-demo .lt-chat-head .lt-course-pill { flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: nowrap; }
+body.lt-ob-demo .lt-course-pill #ltCourseLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+body.lt-ob-demo .lt-course-pill .caret { display: inline-flex !important; flex: 0 0 auto; width: 16px; height: 16px; opacity: 1; margin: 0 -2px 0 2px; color: #6b5d4f; transition: transform 0.25s cubic-bezier(.3,1.2,.5,1); }
+body.lt-ob-demo .lt-course-pill .caret svg { width: 16px; height: 16px; }
+body.lt-ob-demo .lt-course-pill.is-open .caret { transform: rotate(180deg); color: #b4500f; }
+body.lt-ob-demo .lt-course-pill.is-open { box-shadow: 0 0 0 3px rgba(232, 106, 23, 0.22); }
+body.lt-ob-demo .lt-ob-saved { flex: 1 1 90px; overflow: visible; text-overflow: clip; }
+@media (max-width: 959px) { body.lt-ob-demo .lt-ob-saved .det { display: none; } }
+
+/* subjects list: per-subject menu */
+.lt-ob-crow { position: relative; display: flex; align-items: stretch; gap: 2px; }
+.lt-ob-crow .lt-ob-course { flex: 1 1 auto; min-width: 0; }
+.lt-ob-more { appearance: none; flex: 0 0 auto; width: 30px; border: 0; background: transparent; color: #8c7f70; font: 900 1.2rem/1 "Lato", sans-serif; border-radius: 10px; letter-spacing: 1px; padding: 0; }
+.lt-ob-more.is-on { background: #f3ede4; color: #3b3025; }
+.lt-ob-cmenu { position: absolute; right: 4px; top: calc(100% - 6px); z-index: 5; min-width: 210px; background: #fff; border: 1px solid #eadfce; border-radius: 12px; box-shadow: 0 10px 26px rgba(60, 40, 20, 0.2); padding: 4px; font-family: "Lato", system-ui, sans-serif; }
+.lt-ob-cmenu button { appearance: none; display: flex; align-items: center; gap: 9px; width: 100%; border: 0; background: transparent; text-align: left; padding: 9px 10px; border-radius: 8px; font: 800 0.88rem "Lato", system-ui, sans-serif; color: var(--ob-ink); }
+.lt-ob-cmenu button:hover { background: #fff4ea; }
+.lt-ob-cmenu button svg { color: #8c7f70; flex: 0 0 auto; }
+.lt-ob-cmenu button.warn { color: #b3261e; }
+.lt-ob-cmenu button.warn svg { color: #b3261e; }
+.lt-ob-subjects { padding-bottom: 10px; }
+
+/* first visit (desktop): one sheet on a slightly darker desk, so no empty half-page looks like a seam */
+/* desktop: the page is exactly the wrap; the area around it is the same cream paper, so no darker band or shadow edge reads as a seam */
+body.lt-ob-desk #ltBoardStage, body.lt-ob-desk #ltCanvasWrap { background: #FCFBF7 !important; }
+body.lt-ob-desk #ltCanvasWrap { box-shadow: none; border-radius: 0; }
+
+body.lt-ob-demo .lt-ob-saved { flex: 0 1 auto; min-width: max-content; overflow: visible; }
+body.lt-ob-demo .lt-chat-head .lt-ob-saved + * { margin-left: auto; }
+body.lt-ob-desk .lt-chat-head { row-gap: 4px; }
+
+/* header stays on ONE row: [course pill + chevron] [Saved] ........ [icons]; the save detail lives in the notebook label */
+body.lt-ob-demo .lt-chat-head { flex-wrap: nowrap; }
+body.lt-ob-demo .lt-ob-saved .det { display: none; }
+body.lt-ob-demo .lt-ob-saved { flex: 0 0 auto; min-width: 0; }
+body.lt-ob-demo .lt-chat-head .lt-ob-saved + * { margin-left: 0; }
+
+/* first visit on desktop: stretch the single page's ruled paper down over the empty stage area (same colour, no seam) */
+body.lt-ob-first.lt-ob-desk #ltCanvasWrap { position: relative; }
+body.lt-ob-first.lt-ob-desk #ltBoardStage { position: relative; }
+.lt-ob-paper-ext { position: absolute; pointer-events: none; z-index: 0; }
+
+/* line icons: same stroke and colour as the cloud-upload icon */
+.lt-ob-big .ic svg { color: #E86A17; }
+.lt-ob-style .em svg { width: 22px; height: 22px; color: #b4500f; }
+.lt-ob-course .tile svg { width: 20px; height: 20px; color: #5c4f43; }
+
+/* "+" menu: line icons share the cloud icon's stroke colour */
+body.lt-ob-demo .lt-plus-menu .lt-plus-row svg { color: #5c4f43; stroke-width: 1.9; }
+body.lt-ob-demo .lt-plus-menu #ltAttachFiles svg { color: #b4500f; }
+
+/* LucidNotes: official pie logo, same box as the menu line icons */
+body.lt-ob-demo .lt-plus-menu .lt-ob-pie { width: 19px; height: 19px; object-fit: contain; flex: 0 0 auto; }
+.lt-ob-notes .lt-qcx-head .lt-ob-pie { object-fit: contain; }
+.lt-ob-notes { max-height: 62%; overflow-y: auto; }
+.lt-ob-ngrp { display: flex; align-items: center; gap: 7px; margin: 8px 2px 4px; font: 900 0.72rem "Lato", system-ui, sans-serif; letter-spacing: 0.05em; text-transform: uppercase; color: #8c7f70; }
+.lt-ob-ngrp .dot { width: 8px; height: 8px; border-radius: 50%; }
+.lt-ob-nrow { appearance: none; width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 9px; margin-bottom: 3px; border: 1.5px solid #efe1cc; border-radius: 12px; background: #fff; text-align: left; font-family: "Lato", system-ui, sans-serif; color: #1C1917; }
+.lt-ob-nrow .lt-ob-pie { width: 20px; height: 20px; object-fit: contain; flex: 0 0 auto; }
+.lt-ob-nrow b { display: block; font-weight: 800; font-size: 0.9rem; }
+.lt-ob-nrow small { display: block; font-weight: 600; font-size: 0.74rem; color: #8c7f70; }
+
+body .lt-qcx.lt-qcp-card.lt-ob-notes { position: fixed; z-index: 26; margin: 0; background: #fff; box-shadow: 0 14px 34px rgba(60, 40, 20, 0.18); }
+
+
+/* first-visit empty state: one personal line */
+.lt-ob-hello { font: 900 1.35rem/1.25 "Lato", system-ui, sans-serif; color: #1C1917; padding: 10px 2px 4px; letter-spacing: -0.01em; }
+body.lt-qcp-desk .lt-ob-hello { font-size: 1.4rem; }
+/* first-visit greeting: Graham moves with the handwritten greeting so the group is centred in the visible board (desktop) */
+
+
+/* first-visit chat empty state: greeting centred in the empty area, starter chips right above the composer */
+body.lt-ob-chat-empty #ltChat { display: flex; flex-direction: column; }
+body.lt-ob-chat-empty #ltChatEmpty { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; margin: 0; padding: 12px 14px; text-align: center; }
+body.lt-ob-chat-empty #ltChatEmpty[hidden] { display: none; }
+body.lt-ob-chat-empty .lt-ob-hello { font: 700 1.45rem/1.3 "Lato", system-ui, sans-serif; color: #1C1917; padding: 0; letter-spacing: -0.015em; text-align: center; text-wrap: balance; }
+body.lt-ob-desk.lt-ob-chat-empty .lt-ob-hello { font-size: 1.4rem; }
+.lt-ob-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; flex: 0 0 auto; }
+.lt-ob-chips[hidden] { display: none; }
+/* while the + menu or the LucidNotes picker is open on the first visit, tuck away the starter chips and greeting so they don't peek out beside it */
+body.lt-ob-chat-empty:has(#ltPlusMenu:not([hidden])) .lt-ob-chips { visibility: hidden; }
+body.lt-ob-chat-empty:has(#ltPlusMenu:not([hidden])) .lt-ob-hello { visibility: hidden; }
+
+/* first-visit greeting: official pie logo centred just above the heading; the group stays centred in the empty area */
+body.lt-ob-chat-empty .lt-ob-hello-group { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 100%; }
+body.lt-ob-chat-empty .lt-ob-hello-logo { width: 40px; height: 40px; object-fit: contain; display: block; }
+body.lt-ob-desk.lt-ob-chat-empty .lt-ob-hello-logo { width: 44px; height: 44px; }
+body.lt-ob-chat-empty:has(#ltPlusMenu:not([hidden])) .lt-ob-hello-logo { visibility: hidden; }
+
+/* returning-visit empty state: the board tutor card/bubble carries no text (the chat greeting does), so hide the empty bubble */
+body.lt-ob-returning #ltCaption, body.lt-ob-returning #ltCaptionMobile { display: none !important; }
+/* returning visit on iPhone: Graham's card stays, but its empty speech bubble is gone */
+body.lt-ob-returning:not(.lt-ob-desk) #ltMobileTutor .lt-tutor-caption { display: none !important; }
+
+/* top nav: match the live site header (lucidpie.onrender.com) container width and side padding */
+@media (min-width: 769px) {
+  body.lt-ob-demo .navbar .nav-container { max-width: 2000px !important; padding-left: 3rem !important; padding-right: 3rem !important; margin-left: auto; margin-right: auto; }
+}
+@media (min-width: 1200px) {
+  body.lt-ob-demo .navbar .nav-container { max-width: 2200px !important; padding-left: 3.5rem !important; padding-right: 3.5rem !important; }
+}
+@media (min-width: 1600px) {
+  body.lt-ob-demo .navbar .nav-container { max-width: 2600px !important; padding-left: 4.5rem !important; padding-right: 4.5rem !important; }
+}
+@media (min-width: 1920px) {
+  body.lt-ob-demo .navbar .nav-container { max-width: 2800px !important; padding-left: 5rem !important; padding-right: 5rem !important; }
+}
+
+/* iPhone: collapse chat to just the composer bar (same control as the desktop ») */
+body.lt-ob-demo:not(.lt-ob-desk) #ltChatMinBtn { display: inline-flex !important; }
+body.lt-ob-demo #ltChatMinBtn svg { transition: transform 0.25s; }
+body.lt-ob-demo.lt-ob-chat-collapsed #ltChatMinBtn svg { transform: rotate(180deg); }
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltChatPanel .lt-chat-head,
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltChat,
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltObCard,
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltObChips { display: none !important; }
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltChatPanel,
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltChatInner { height: auto !important; min-height: 0 !important; flex: 0 0 auto !important; }
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltCanvasWrap { max-height: none !important; }
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) .lt-board-body,
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltBoardMain,
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltBoardStage { flex: 0 0 auto !important; }
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) .lt-page-footer { display: none !important; }
+
+body.lt-ob-demo #ltObExpandBtn { display: none !important; }
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltObExpandBtn { display: inline-flex !important; position: absolute; right: 12px; bottom: 12px; z-index: 6; width: 34px; height: 34px; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid rgba(120,100,80,0.22); background: rgba(255,253,249,0.92); color: #5b4a3a; padding: 0; box-shadow: 0 1px 3px rgba(60,40,20,0.08); }
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltObExpandBtn svg { width: 18px; height: 18px; }
+
+/* Header matches the live site: live nav logo is the "LucidPie" wordmark only (no pie icon),
+   and the demo-only Brownie Points pill is taken out of the nav flow so the links sit where they do on live. */
+@media (min-width: 769px) {
+  body.lt-ob-demo .navbar .nav-logo .logo-icon { display: none !important; }
+  body.lt-ob-demo .navbar .nav-links { position: relative !important; }
+  body.lt-ob-demo .navbar .nav-links > .lt-bp-wrap { position: absolute !important; right: calc(100% + 1.25rem); top: 50%; transform: translateY(-50%); margin: 0 !important; }
+}
+@media (min-width: 769px) {
+  body.lt-ob-demo .navbar .nav-links { gap: 1.25rem !important; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important; }
+  body.lt-ob-demo .navbar .nav-links > a { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important; }
+  body.lt-ob-demo .navbar .nav-links > a:first-child { font-weight: 600 !important; }
+  body.lt-ob-demo .navbar .nav-links > a.active-live { font-weight: 500 !important; }
+  body.lt-ob-demo .navbar .nav-links > a#loginLink { padding: 0.5rem 1.25rem !important; }
+}
+/* live site reserves a stable scrollbar gutter on <html>, so its layout is 15px narrower at 1920 */
+@media (min-width: 769px) {
+  html:has(body.lt-ob-demo) { scrollbar-gutter: stable; overflow-y: auto; }
+}
+
+/* returning visit: the tutor has nothing to say, so no empty Graham card / empty speech area */
+body.lt-ob-returning.lt-ob-desk #ltTutorDockSlot { display: none !important; }
+body.lt-ob-returning:not(.lt-ob-desk) #ltMobileTutor { display: none !important; }
+body.lt-ob-demo .lt-ob-margin-bridge { position: absolute; pointer-events: none; z-index: 1; }

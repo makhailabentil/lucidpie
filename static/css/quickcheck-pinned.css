@@ -1,0 +1,77 @@
+/* Version B2: A's Quick Check card pinned in the regular chat (local demo: ?fixture=quickcheck-pinned) */
+body.lt-qcp-demo .lt-chat-inner { display: flex; flex-direction: column; min-height: 0; }
+body.lt-qcp-demo .lt-chat { flex: 1 1 auto; min-height: 0; overflow-y: auto; scroll-behavior: smooth; }
+body.lt-qcp-demo .lt-composer { flex: 0 0 auto; }
+
+/* pinned card = A's .lt-qcx card, docked just above the composer */
+.lt-qcx.lt-qcp-card {
+  flex: 0 0 auto; position: relative; z-index: 2; margin: 6px 8px 6px;
+  box-shadow: 0 -4px 16px rgba(120, 72, 20, 0.10), 0 4px 14px rgba(120, 72, 20, 0.06);
+  animation: none; min-height: 0 !important;
+}
+.lt-qcx.lt-qcp-card.is-spring {
+  animation: qcpLift 0.62s cubic-bezier(.2,1.25,.4,1), qcpGlow 1.5s ease-out;
+}
+@keyframes qcpLift {
+  0% { transform: translateY(70px) scale(0.97); opacity: 0; }
+  60% { transform: translateY(-7px) scale(1.01); opacity: 1; }
+  100% { transform: none; }
+}
+@keyframes qcpGlow {
+  0%, 35% { box-shadow: 0 0 0 3px rgba(232, 106, 23, 0.45), 0 16px 36px rgba(120, 72, 20, 0.30); border-color: #f3b98a; }
+  100% { box-shadow: 0 -4px 16px rgba(120, 72, 20, 0.10), 0 4px 14px rgba(120, 72, 20, 0.06); }
+}
+.lt-qcp-dim { opacity: 0.55; transition: opacity 0.4s; }
+.lt-msg-tutor, .lt-msg-user { transition: opacity 0.4s; }
+
+/* Graham's bubble over the board -> brief live captions */
+body.lt-qcp-demo .lt-tutor-caption { transition: opacity 0.55s ease; }
+body.lt-qcp-demo .lt-tutor-caption.is-faded { opacity: 0; }
+
+/* collapsed Quick Check in history */
+.lt-qcp-done { border: 1px solid #b4e3c5; background: #f3fbf6; border-radius: 12px; padding: 7px 10px; }
+.lt-qcp-done-h { display: flex; align-items: center; gap: 6px; font-size: 0.68rem; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; color: #E86A17; }
+.lt-qcp-done-h .pts { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; color: #8a4b1f; letter-spacing: 0; }
+.lt-qcp-done-q { font-weight: 700; font-size: 0.9rem; margin-top: 2px; }
+.lt-qcp-done-a { display: flex; align-items: center; gap: 6px; font-weight: 800; color: #14532d; font-size: 0.9rem; margin-top: 3px; }
+.lt-qcx-check.sm { width: 18px; height: 18px; animation: none; }
+
+/* iPhone: straight-down eye path; trim chrome so card + >=1 message fit under a readable board */
+@media (max-width: 959px) {
+  body.lt-qcp-demo .lt-bottom-bar { display: none !important; }
+  body.lt-qcp-demo .lt-chat-head { display: none !important; }
+  body.lt-qcp-demo .lt-layout { gap: 8px !important; }
+  body.lt-qcp-demo .lt-chat-panel { overflow: hidden; }
+  body.lt-qcp-demo .lt-chat-inner { height: 100%; }
+  body.lt-qcp-demo .lt-chat { padding: 8px 10px 4px; }
+  body.lt-qcp-demo .lt-mobile-tutor { padding-top: 4px; padding-bottom: 4px; min-height: 0; }
+  body.lt-qcp-demo .lt-mobile-tutor .lt-mascot-host { max-width: 92px; }
+  body.lt-qcp-demo .lt-mobile-tutor .lt-tutor-caption { font-size: 0.84rem; max-height: 58px; }
+  body.lt-qcp-demo #ltFreshPage { display: none !important; }
+  body.lt-qcp-demo .lt-ask-box { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 12px; }
+  body.lt-qcp-demo .lt-ask-box textarea { flex: 1; min-height: 34px; padding: 7px 0; }
+  body.lt-qcp-demo .lt-ask-actions { margin: 0 !important; gap: 6px; flex: 0 0 auto; }
+  body.lt-qcp-demo .lt-composer { padding: 4px 8px 6px !important; }
+  .lt-qcx.lt-qcp-card { padding: 9px 10px 10px; }
+  .lt-qcp-card .lt-qcx-head { margin-bottom: 6px; }
+  .lt-qcp-card .lt-qcx-choices { gap: 6px; }
+  .lt-qcp-card .lt-qcx-choice { padding: 8px 12px; }
+  .lt-qcp-card .lt-qcx-row { margin-top: 6px; }
+  .lt-qcp-card .lt-qcx-feedback { margin-top: 6px; padding: 7px 10px; }
+}
+
+/* desktop: chat column wide enough for the full-size card */
+body.lt-qcp-desk .lt-layout { grid-template-columns: minmax(0, 1fr) 460px !important; }
+body.lt-qcx-desk .lt-qcx, body.lt-qcp-desk .lt-qcp-card { padding: 16px 18px 18px; }
+body.lt-qcx-desk .lt-qcx-tag, body.lt-qcp-desk .lt-qcp-card .lt-qcx-tag { font-size: 0.9rem; }
+body.lt-qcx-desk .lt-qcx-tag.is-soft, body.lt-qcp-desk .lt-qcp-card .lt-qcx-tag.is-soft { font-size: 1.05rem; }
+body.lt-qcx-desk .lt-qcx-pts, body.lt-qcp-desk .lt-qcp-card .lt-qcx-pts { font-size: 0.85rem; }
+body.lt-qcx-desk .lt-qcx-choice, body.lt-qcp-desk .lt-qcp-card .lt-qcx-choice { font-size: 1.18rem; padding: 12px 16px; }
+body.lt-qcx-desk .lt-qcx-choices, body.lt-qcp-desk .lt-qcp-card .lt-qcx-choices { gap: 9px; }
+body.lt-qcx-desk .lt-qcx-help, body.lt-qcp-desk .lt-qcp-card .lt-qcx-help { font-size: 0.98rem; padding: 8px 16px; }
+body.lt-qcx-desk .lt-qcx-feedback, body.lt-qcp-desk .lt-qcp-card .lt-qcx-feedback,
+body.lt-qcx-desk .lt-qcx-working, body.lt-qcp-desk .lt-qcp-card .lt-qcx-working { font-size: 1.02rem; }
+body.lt-qcx-desk .lt-qcx-chip, body.lt-qcp-desk .lt-qcp-card .lt-qcx-chip { font-size: 0.95rem; padding: 7px 13px; }
+body.lt-qcx-desk .lt-qcx-next, body.lt-qcp-desk .lt-qcp-card .lt-qcx-next { font-size: 1.05rem; padding: 13px; }
+/* A desktop: no tall empty box during the lesson */
+body.lt-qcx-desk .lt-qcx-deskrow .lt-qcx { flex: 1; }

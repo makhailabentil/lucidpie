@@ -1365,7 +1365,7 @@ const renderFrame = (E) => {
   lctx.setTransform(k, 0, 0, k, 0, 0);
   while (E.committed < sc.strokes.length && sc.strokes[E.committed].t1 <= t) {
     const st = sc.strokes[E.committed];
-    drawStroke(lctx, st, 1, resolveStrokeColor(st, E.ink), wMul);
+    if (!(E.replay && E.replay.set[E.committed])) drawStroke(lctx, st, 1, resolveStrokeColor(st, E.ink), wMul);
     E.committed++;
   }
   E.layerT = t;
@@ -1375,13 +1375,16 @@ const renderFrame = (E) => {
   ctx.setTransform(k, 0, 0, k, 0, 0);
   const contentH = Math.max(H, E.contentHeight || H);
   const paperH = Math.max(contentH, E.viewHeight || 0, H);
-  drawPaper(ctx, E.paper, sc.pitch, paperH, { contentHeight: contentH });
+  drawPaper(ctx, E.paper, sc.pitch, paperH, { contentHeight: contentH, pages: sc.pages });
   // Balanced Field watercolor under ink (native path fills + diagonal swipe clips; iOS-safe).
   const washTip = drawWashes(ctx, sc.washes || [], t);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = "source-over";
   ctx.drawImage(layer, 0, 0);
   ctx.setTransform(k, 0, 0, k, 0, 0);
+  if (E.replay) { renderReplay(E, ctx, wMul); return; }
+  // Notebook mode: once written, a page is static notes (no idle pencil parked on it).
+  if (E.hideIdleNib && !E.playing && E.committed >= sc.strokes.length) { E.nibY = null; return; }
 
   const n = sc.strokes.length;
   if (n === 0) {
@@ -1448,6 +1451,68 @@ const renderFrame = (E) => {
   drawNib(ctx, nx, ny, lift, nibCol);
   E.nibX = nx;
   E.nibY = ny;
+};
+
+// Pencil flipped to its eraser end (step replay: erase, then rewrite).
+const drawEraser = (ctx, x, y) => {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-0.95);
+  ctx.globalAlpha = 0.97;
+  ctx.strokeStyle = "rgba(0,0,0,0.35)";
+  ctx.lineWidth = 1.2;
+  ctx.fillStyle = "#eab5ad";
+  ctx.beginPath(); ctx.moveTo(4, -8); ctx.lineTo(18, -8); ctx.lineTo(18, 8); ctx.lineTo(4, 8); ctx.quadraticCurveTo(-2, 8, -2, 0); ctx.quadraticCurveTo(-2, -8, 4, -8); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#c9c3b6"; ctx.fillRect(18, -8, 12, 16); ctx.strokeRect(18, -8, 12, 16);
+  ctx.fillStyle = "#efece4"; ctx.fillRect(30, -7.5, 96, 15); ctx.strokeRect(30, -7.5, 96, 15);
+  ctx.restore();
+};
+/** Step replay: wipe one step's strokes with the eraser, then rewrite just those strokes. */
+const renderReplay = (E, ctx, wMul) => {
+  const R = E.replay;
+  const sc = E.script;
+  const ERASE = R.erase;
+  const col = (st) => resolveStrokeColor(st, E.ink);
+  if (R.lt < ERASE) {
+    const u = R.lt / ERASE;
+    const sweep = R.x0 - 30 + (R.x1 - R.x0 + 70) * u;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(sweep, R.y0 - 400, 6000, R.y1 - R.y0 + 800); ctx.clip();
+    R.idx.forEach((i) => drawStroke(ctx, sc.strokes[i], 1, col(sc.strokes[i]), wMul));
+    ctx.restore();
+    const ey = (R.y0 + R.y1) / 2 + Math.sin(R.lt * 38) * Math.min(18, (R.y1 - R.y0) / 3);
+    drawEraser(ctx, sweep, ey);
+    E.nibY = ey;
+    return;
+  }
+  const tl = R.a + (R.lt - ERASE) * E.rate * R.speed;
+  let nx = sc.strokes[R.idx[0]].x[0] - 70, ny = sc.strokes[R.idx[0]].y[0] - 55, lift = 8, active = sc.strokes[R.idx[0]];
+  for (let j = 0; j < R.idx.length; j++) {
+    const st = sc.strokes[R.idx[j]];
+    if (tl >= st.t1) { drawStroke(ctx, st, 1, col(st), wMul); nx = st.x[st.x.length - 1]; ny = st.y[st.y.length - 1]; active = st; continue; }
+    active = st;
+    if (tl < st.t0) break;
+    if (tl < st.tw) {
+      const u = (tl - st.t0) / (st.tw - st.t0 || 1);
+      const e = u * u * (3 - 2 * u);
+      nx = nx + (st.x[0] - nx) * e; ny = ny + (st.y[0] - ny) * e; lift = 4 + 10 * Math.sin(Math.PI * u);
+      break;
+    }
+    const frac = Math.min(1, (tl - st.tw) / (st.t1 - st.tw || 1));
+    drawStroke(ctx, st, frac, col(st), wMul);
+    const limit = st.len * frac;
+    let q = 1;
+    while (q < st.c.length - 1 && st.c[q] < limit) q++;
+    const uu = (limit - st.c[q - 1]) / (st.c[q] - st.c[q - 1] || 1);
+    nx = st.x[q - 1] + (st.x[q] - st.x[q - 1]) * uu; ny = st.y[q - 1] + (st.y[q] - st.y[q - 1]) * uu; lift = 0;
+    break;
+  }
+  drawNib(ctx, nx, ny, lift, col(active));
+  E.nibY = ny;
+  if (tl >= R.b) {
+    E.replay = null; E.layerDirty = true; E.dirty = true;
+    try { R.resolve(); } catch (_) {}
+  }
 };
 
 const EMPTY_SCRIPT = {
@@ -1997,7 +2062,10 @@ function buildFromTutorSteps(steps, styleId, options) {
         const overlays = diagram.items.filter((it) => it && overlayTypes[it.t]);
         diagram = Object.assign({}, diagram, { items: overlays.length ? overlays : diagram.items });
       }
-      cursorY = drawDiagram(diagram, cursorY, stepMarker) + 24;
+      const afterDiagram = drawDiagram(diagram, cursorY, stepMarker) + 24;
+      // keep_cursor: margin notes / callouts placed at absolute board coords
+      // must not push the next written line off the ruling.
+      if (!diagram.keep_cursor) cursorY = afterDiagram;
     }
     if (st && Array.isArray(st.arrows)) {
       st.arrows.forEach((a) => {
@@ -2115,7 +2183,10 @@ function createEngine(canvas, wrap) {
       wrap.style.height = h + "px";
       wrap.style.maxHeight = h + "px";
       wrap.classList.add("lt-page-snap");
-    } else {
+    } else if (wrap.classList.contains("lt-page-snap")) {
+      // Only undo the phone one-page sizing when leaving the phone layout; on desktop the
+      // notebook/onboarding code owns the wrap height, and clearing it on every resize made the
+      // ResizeObserver re-fire forever (canvas kept being reset to opaque black).
       wrap.style.height = "";
       wrap.style.maxHeight = "";
       wrap.classList.remove("lt-page-snap");
@@ -2217,6 +2288,7 @@ function createEngine(canvas, wrap) {
       // Keep wash animation frames ticking even briefly after pause edges
       E.dirty = true;
     }
+    if (E.replay) { E.replay.lt += dt; E.dirty = true; }
     if (E.dirty) {
       E.dirty = false;
       renderFrame(E);
@@ -2229,7 +2301,7 @@ function createEngine(canvas, wrap) {
       const p = Math.round((1000 * E.t) / (E.script.total || 1));
       if (p !== E.prog) { E.prog = p; emit("progress", p); }
       // Keep the moving pen tip in view while writing/sketching
-      if (wrap && E.playing && !E.checkInPaused && E.nibY != null && canvas && canvas.clientHeight > 0 && E.pageOverride == null) {
+      if (wrap && !(wrap.dataset && wrap.dataset.noFollow === "1") && E.playing && !E.checkInPaused && E.nibY != null && canvas && canvas.clientHeight > 0 && E.pageOverride == null) {
         const scale = canvas.clientHeight / Math.max(H, E.contentHeight || H);
         const tipCssY = E.nibY * scale;
         const pad = Math.min(120, wrap.clientHeight * 0.28);
@@ -2312,6 +2384,31 @@ function createEngine(canvas, wrap) {
         // allow auto-follow again after a beat
         setTimeout(() => { if (E.pageOverride === p) E.pageOverride = null; }, 900);
       }
+    },
+    /** Notebook mode: the built script (strokes + per-step windows), read-only. */
+    getScript() { return E.script; },
+    setHideIdleNib(v) { E.hideIdleNib = !!v; E.dirty = true; },
+    isReplaying() { return !!E.replay; },
+    /** Erase and rewrite one written step in place; resolves when the rewrite finishes. */
+    replayStep(index, opts) {
+      opts = opts || {};
+      const sc = E.script;
+      const s = sc.steps[index];
+      if (!s || E.replay) return Promise.resolve(false);
+      const next = sc.steps[index + 1];
+      const a = s.start, b = next ? next.start : sc.total;
+      const idx = [];
+      sc.strokes.forEach((st, i) => { if (st.t0 >= a - 1e-6 && st.t0 < b - 1e-6 && st.t1 <= E.t + 1e-6) idx.push(i); });
+      if (!idx.length) return Promise.resolve(false);
+      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+      idx.forEach((i) => { const st = sc.strokes[i]; st.x.forEach((v) => { if (v < x0) x0 = v; if (v > x1) x1 = v; }); st.y.forEach((v) => { if (v < y0) y0 = v; if (v > y1) y1 = v; }); });
+      const set = {}; idx.forEach((i) => { set[i] = true; });
+      return new Promise((resolve) => {
+        E.replay = { idx: idx, set: set, a: sc.strokes[idx[0]].t0, b: Math.max.apply(null, idx.map((i) => sc.strokes[i].t1)),
+          x0: x0, x1: x1, y0: y0, y1: y1, lt: 0, erase: opts.erase || 0.6, speed: opts.speed || 1, resolve: () => resolve(true) };
+        E.layerDirty = true; E.dirty = true;
+        emit("replay", { index: index });
+      });
     },
     getPage() { return { page: currentPageFromScroll(), pages: (E.script && E.script.pages) || 1 }; },
     getState() {

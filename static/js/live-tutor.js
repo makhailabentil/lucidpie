@@ -895,6 +895,7 @@
   }
 
   function maybeAwardLessonFinish() {
+    if (state.demoMode) return;
     if (state.lessonBpAwardedForTurn) return;
     if (!state.steps.length) return;
     state.lessonBpAwardedForTurn = true;
@@ -2024,6 +2025,20 @@
     formatMaterialsPayload,
     bpApplyAward,
     bpAward,
+    // Local demo hooks (Quick Check clarify prototype, ?fixture=quickcheck).
+    _demo: {
+      state: state,
+      setCaption: setCaption,
+      rebuildScript: rebuildScript,
+      renderBrownieUi: renderBrownieUi,
+      persistBrownie: persistBrownie,
+      bpAward: bpAward,
+      setSpeed: setSpeed,
+      setVoiceEnabled: setVoiceEnabled,
+      stopVoice: stopVoice,
+      addMaterialEntry: addMaterialEntry,
+      renderAttachChips: renderAttachChips,
+    },
   };
 
   document.addEventListener("DOMContentLoaded", async () => {
@@ -2065,6 +2080,26 @@
     const fixture = params.get("fixture");
     if (fixture === "checkin") {
       loadCheckInFixture();
+      return;
+    }
+    if (fixture === "onboarding" && window.LucidOnboardingDemo) {
+      window.LucidOnboardingDemo.start(window.LucidLiveTutor._demo);
+      return;
+    }
+    if (fixture === "notebook" && window.LucidNotebookDemo) {
+      window.LucidNotebookDemo.start(window.LucidLiveTutor._demo);
+      return;
+    }
+    if (fixture === "quickcheck-pinned" && window.LucidQuickCheckPinnedDemo) {
+      window.LucidQuickCheckPinnedDemo.start(window.LucidLiveTutor._demo);
+      return;
+    }
+    if (fixture === "quickcheck-chat" && window.LucidQuickCheckChatDemo) {
+      window.LucidQuickCheckChatDemo.start(window.LucidLiveTutor._demo);
+      return;
+    }
+    if ((fixture === "quickcheck" || params.get("demo") === "quickcheck") && window.LucidQuickCheckDemo) {
+      window.LucidQuickCheckDemo.start(window.LucidLiveTutor._demo);
       return;
     }
     const autoQ = params.get("q") || params.get("question");
