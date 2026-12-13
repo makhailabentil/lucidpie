@@ -8686,6 +8686,278 @@ async def whiteboard_status():
 
 # ---------- Live Handwritten AI Tutor (LLM → stroke canvas) ----------
 
+_LIVE_TUTOR_MATERIAL_SUFFIXES = {
+    ".pdf",
+    ".ppt",
+    ".pptx",
+    ".doc",
+    ".docx",
+    ".txt",
+    ".md",
+    ".markdown",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".webp",
+    ".bmp",
+    ".tiff",
+    ".tif",
+}
+
+
+def _live_tutor_parse_uploaded_material(file_path: Path) -> tuple[str, Dict[str, Any]]:
+    """Extract text + metadata from one class-material file."""
+    ext = file_path.suffix.lower()
+    meta: Dict[str, Any] = {}
+    if ext in (".txt", ".md", ".markdown"):
+        try:
+            return file_path.read_text(encoding="utf-8", errors="replace"), meta
+        except OSError:
+            return "", meta
+    try:
+        try:
+            from lucidpie.parsers import parse_file as parsers_parse_file
+        except ImportError:
+            from parsers import parse_file as parsers_parse_file  # type: ignore
+
+        parsed = parsers_parse_file(str(file_path))
+        if isinstance(parsed, dict):
+            text = (parsed.get("text") or "").strip()
+            meta = dict(parsed.get("metadata") or {})
+            pages = parsed.get("pages")
+            if isinstance(pages, list) and pages:
+                meta["pages"] = pages
+                meta.setdefault("num_pages", len(pages))
+            return text, meta
+    except Exception as exc:  # noqa: BLE001
+        print(f"[live-tutor] material parse failed for {file_path.name}: {exc}")
+    return "", meta
+
+
+def _live_tutor_material_record(
+    *,
+    name: str,
+    kind: Optional[str],
+    text: str,
+    meta: Optional[Dict[str, Any]] = None,
+    material_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    try:
+        from lucidpie.live_tutor import (
+            MATERIAL_EXCERPT_CHARS,
+            infer_material_kind,
+            material_badge_for_kind,
+        )
+    except ImportError:
+        from live_tutor import (  # type: ignore
+            MATERIAL_EXCERPT_CHARS,
+            infer_material_kind,
+            material_badge_for_kind,
+        )
+
+    kind_id = infer_material_kind(name, kind)
+    badge = material_badge_for_kind(kind_id)
+    excerpt = text[:MATERIAL_EXCERPT_CHARS]
+    if len(text) > MATERIAL_EXCERPT_CHARS:
+        excerpt = excerpt.rstrip() + "…"
+    rec: Dict[str, Any] = {
+        "id": material_id or str(uuid.uuid4()),
+        "name": name,
+        "kind": kind_id,
+        "badge": badge,
+        "text": text,
+        "text_excerpt": excerpt,
+        "chars": len(text),
+    }
+    if meta:
+        rec["metadata"] = meta
+        if meta.get("num_pages"):
+            rec["page_count"] = meta.get("num_pages")
+    return rec
+
+
+def _live_tutor_merge_materials_context(
+    context: str,
+    materials: Optional[List[Dict[str, Any]]],
+) -> str:
+    if not materials:
+        return context
+    try:
+        from lucidpie.live_tutor import build_materials_context
+    except ImportError:
+        from live_tutor import build_materials_context  # type: ignore
+    mat_ctx = build_materials_context(materials)
+    if not mat_ctx:
+        return context
+    base = (context or "").strip()
+    if not base:
+        return mat_ctx
+    return f"{base}\n\n{mat_ctx}"[:8000]
+
+
+def _live_tutor_session_notes_context(user_id: str, session_id: str) -> str:
+    try:
+        generation = get_generation_by_session_id(user_id, session_id)
+        if not generation:
+            return ""
+        notes = generation.get("latex_content") or generation.get("markdown_content") or ""
+        if not notes:
+            return ""
+        notes = re.sub(r"\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*", "", notes)
+        notes = re.sub(r"\{|\}", "", notes)
+        return notes[:8000]
+    except Exception as exc:  # noqa: BLE001
+        print(f"[live-tutor] failed to load session context: {exc}")
+        return ""
+
+
+@app.post("/api/live-tutor/materials")
+async def live_tutor_materials(
+    request: Request,
+    authorization: Optional[str] = Header(None),
+    files: Optional[List[UploadFile]] = File(None),
+):
+    """
+    Upload class materials for Live Tutor (multipart files and/or JSON links/text).
+
+    Multipart: one or more files (PDF/PPTX/DOCX/TXT/MD/images).
+    JSON body: { "links": [{url, title?}|str, ...], "text"?: str, "lucidnotes_session_id"?: str }
+    """
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    token = authorization.replace("Bearer ", "")
+    payload = verify_token(token)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    user_id = payload["user_id"]
+    upload_id = str(uuid.uuid4())
+    base_dir = UPLOAD_DIR / "live_tutor_materials" / user_id / upload_id
+    base_dir.mkdir(parents=True, exist_ok=True)
+    loop = asyncio.get_event_loop()
+
+    internal_materials: List[Dict[str, Any]] = []
+    content_type = (request.headers.get("content-type") or "").lower()
+
+    if "multipart/form-data" in content_type:
+        form = await request.form()
+        upload_files = list(files or [])
+        if not upload_files:
+            upload_files = [
+                f
+                for f in form.getlist("files")
+                if hasattr(f, "filename") and getattr(f, "filename", None)
+            ]
+            if not upload_files and form.get("file") is not None:
+                upload_files = [form.get("file")]  # type: ignore[list-item]
+        links_json = form.get("links")
+        if links_json:
+            try:
+                parsed_links = json.loads(links_json) if isinstance(links_json, str) else links_json
+                if isinstance(parsed_links, list):
+                    for entry in parsed_links:
+                        internal_materials.extend(
+                            _live_tutor_link_materials(entry, base_dir)
+                        )
+            except json.JSONDecodeError:
+                raise HTTPException(status_code=400, detail="Invalid links JSON in form")
+        for upload in upload_files:
+            if not upload or not upload.filename:
+                continue
+            safe_name = Path(upload.filename).name
+            ext = Path(safe_name).suffix.lower()
+            if ext and ext not in _LIVE_TUTOR_MATERIAL_SUFFIXES:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Unsupported material type: {ext or safe_name}",
+                )
+            dest = base_dir / safe_name
+            data = await upload.read()
+            if len(data) > MAX_UPLOAD_SIZE:
+                raise HTTPException(status_code=413, detail="File too large")
+            await loop.run_in_executor(None, lambda p=dest, b=data: p.write_bytes(b))
+            text, meta = await loop.run_in_executor(None, _live_tutor_parse_uploaded_material, dest)
+            internal_materials.append(
+                _live_tutor_material_record(name=safe_name, kind=None, text=text, meta=meta)
+            )
+    else:
+        try:
+            body = await request.json()
+        except json.JSONDecodeError:
+            raise HTTPException(status_code=400, detail="Invalid JSON body")
+        if not isinstance(body, dict):
+            raise HTTPException(status_code=400, detail="JSON body must be an object")
+        for entry in body.get("links") or []:
+            internal_materials.extend(_live_tutor_link_materials(entry, base_dir))
+        free_text = (body.get("text") or body.get("notes") or "").strip()
+        if free_text:
+            note_path = base_dir / "pasted-notes.txt"
+            await loop.run_in_executor(
+                None, lambda p=note_path, t=free_text: p.write_text(t, encoding="utf-8")
+            )
+            internal_materials.append(
+                _live_tutor_material_record(name="pasted-notes.txt", kind="note", text=free_text)
+            )
+        session_id = (body.get("lucidnotes_session_id") or body.get("session_id") or "").strip()
+        if session_id:
+            notes_ctx = _live_tutor_session_notes_context(user_id, session_id)
+            if notes_ctx:
+                fname = f"lucidnotes-{session_id[:8]}.txt"
+                note_path = base_dir / fname
+                await loop.run_in_executor(
+                    None, lambda p=note_path, t=notes_ctx: p.write_text(t, encoding="utf-8")
+                )
+                internal_materials.append(
+                    _live_tutor_material_record(name=fname, kind="note", text=notes_ctx)
+                )
+
+    if not internal_materials:
+        raise HTTPException(status_code=400, detail="No materials provided")
+
+    try:
+        from lucidpie.live_tutor import build_materials_context
+    except ImportError:
+        from live_tutor import build_materials_context  # type: ignore
+
+    context = build_materials_context(internal_materials)
+    public_materials = [
+        {
+            "id": m["id"],
+            "name": m["name"],
+            "kind": m["kind"],
+            "badge": m["badge"],
+            "text_excerpt": m["text_excerpt"],
+            "chars": m["chars"],
+        }
+        for m in internal_materials
+    ]
+    return JSONResponse({"materials": public_materials, "context": context})
+
+
+def _live_tutor_link_materials(entry: Any, base_dir: Path) -> List[Dict[str, Any]]:
+    """Store link references as note materials without remote fetching."""
+    if isinstance(entry, str):
+        url = entry.strip()
+        title = ""
+    elif isinstance(entry, dict):
+        url = (entry.get("url") or entry.get("href") or entry.get("link") or "").strip()
+        title = (entry.get("title") or entry.get("name") or "").strip()
+    else:
+        return []
+    if not url:
+        return []
+    safe_slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", (title or "link"))[:40].strip("-") or "link"
+    link_id = str(uuid.uuid4())[:8]
+    fname = f"link-{safe_slug}-{link_id}.url.txt"
+    body = f"Reference link: {title or url}\nURL: {url}\n"
+    try:
+        (base_dir / fname).write_text(body, encoding="utf-8")
+    except OSError:
+        pass
+    return [_live_tutor_material_record(name=fname, kind="link", text=body)]
+
+
 @app.post("/api/live-tutor/stream")
 async def live_tutor_stream(
     request: Request,
@@ -8699,6 +8971,9 @@ async def live_tutor_stream(
         "question": str,
         "conversation_history": [{"role":"user"|"assistant","content":str}, ...],
         "context": str | null,          # optional study notes / cheatsheet excerpt
+        "materials": [                  # optional parsed class materials (from POST /api/live-tutor/materials)
+          {"name": str, "kind"?: str, "text": str}
+        ],
         "session_id": str | null        # optional LucidNotes session to load notes from
       }
 
@@ -8720,20 +8995,30 @@ async def live_tutor_stream(
     history = body.get("conversation_history") or body.get("history") or []
     context = (body.get("context") or body.get("notes") or "").strip()
     session_id = body.get("session_id")
+    materials_raw = body.get("materials") or []
+    stream_materials: List[Dict[str, Any]] = []
+    if isinstance(materials_raw, list):
+        for item in materials_raw:
+            if not isinstance(item, dict):
+                continue
+            name = (item.get("name") or item.get("file") or "").strip()
+            text = (item.get("text") or item.get("content") or "").strip()
+            if not name and not text:
+                continue
+            stream_materials.append(
+                _live_tutor_material_record(
+                    name=name or "material",
+                    kind=item.get("kind"),
+                    text=text,
+                    material_id=item.get("id"),
+                )
+            )
 
     # Optionally preload study notes from an existing generation/session
     if not context and session_id:
-        try:
-            generation = get_generation_by_session_id(user_id, session_id)
-            if generation:
-                notes = generation.get("latex_content") or generation.get("markdown_content") or ""
-                if notes:
-                    # Strip crude LaTeX commands if present; keep readable text
-                    notes = re.sub(r"\\[a-zA-Z]+\*?(\[[^\]]*\])?(\{[^\}]*\})*", "", notes)
-                    notes = re.sub(r"\{|\}", "", notes)
-                    context = notes[:8000]
-        except Exception as e:
-            print(f"[live-tutor] failed to load session context: {e}")
+        context = _live_tutor_session_notes_context(user_id, session_id)
+
+    context = _live_tutor_merge_materials_context(context, stream_materials or None)
 
     try:
         from lucidpie.openai_processor import OpenAIProcessor
@@ -8751,6 +9036,7 @@ async def live_tutor_stream(
             question=question,
             history=history if isinstance(history, list) else [],
             context=context,
+            materials=stream_materials or None,
             processor=processor,
         ):
             yield event
@@ -8967,8 +9253,9 @@ async def live_tutor_schema():
     """Return the public Live Tutor step schema for web + mobile clients."""
     return JSONResponse(
         {
-            "version": 5,
+            "version": 6,
             "endpoint": "POST /api/live-tutor/stream",
+            "materials": "POST /api/live-tutor/materials",
             "protocol": "SSE (text/event-stream)",
             "events": ["status", "step", "done", "error"],
             "tts": {
@@ -9041,6 +9328,15 @@ async def live_tutor_schema():
                 },
                 "arrows": "optional absolute sketch arrows (rare; prefer diagrams); may include color",
                 "new_page": "boolean — clear board before this step (Page 2 sketch after Page 1 notes)",
+                "citations": {
+                    "nullable": True,
+                    "items": {
+                        "file": "string — uploaded material filename",
+                        "kind": "optional pdf|img|doc|link|note|drive",
+                        "at": "optional page/slide/problem reference",
+                        "step": "optional problem index",
+                    },
+                },
                 "check_in": {
                     "nullable": True,
                     "prompt": "string — natural mid-lesson question (no jargon labels)",

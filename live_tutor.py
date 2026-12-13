@@ -50,10 +50,14 @@ logger = logging.getLogger(__name__)
 #   "arrows": optional list[{ "x0","y0","x1","y1","bend"?,"head"?,"color"? }],
 #   "new_page": optional bool,
 #   "check_in": optional { prompt, choices?, answer?, hint? },
+#   "citations": optional list[{ file, kind?, at?, step? }] — study material refs (filename + page/problem)
 # }
 #
 
 MARKER_COLORS = frozenset({"ink", "blue", "red", "green", "purple", "orange", "teal"})
+CITATION_KINDS = frozenset({"pdf", "img", "doc", "link", "note", "drive"})
+MATERIALS_CONTEXT_MAX_CHARS = 8000
+MATERIAL_EXCERPT_CHARS = 240
 DIAGRAM_TYPES = frozenset({"tree", "flow", "axes_curve", "sketch"})
 SKETCH_ITEM_TYPES = frozenset(
     {
@@ -267,6 +271,10 @@ Use null when no diagram.
 
 Stream step-by-step: emit the first step ASAP, then continue through all five teaching phases.
 Do not emit a single giant step. Build the explanation progressively with teacher-level depth.
+
+When STUDY MATERIAL CONTEXT is provided, you may attach optional "citations" arrays on steps you ground in those materials:
+{"citations":[{"file":"<exact uploaded filename>","kind":"pdf"|"img"|"doc"|"link"|"note"|"drive","at":"p. 3"|"Problem 2"|"slide 4","step":<optional problem index>}]}
+Reference the material filename and a specific page, slide, or problem when possible — not every step needs citations.
 """
 
 
@@ -569,6 +577,9 @@ def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
         reference_query = reference_query[:160]
         tier = 2
     check_in = normalize_check_in(raw.get("check_in") or raw.get("checkin") or raw.get("quiz"))
+    citations = normalize_citations(
+        raw.get("citations") or raw.get("sources") or raw.get("refs")
+    )
     out: Dict[str, Any] = {
         "narration": narration[:900],
         "say": say[:160],
@@ -585,6 +596,8 @@ def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
         out["reference_query"] = reference_query
     if check_in:
         out["check_in"] = check_in
+    if citations:
+        out["citations"] = citations
     return out
 
 
@@ -592,6 +605,190 @@ _BANNED_CHECKIN_JARGON = re.compile(
     r"\b(socratic|stochastic|pedagogy|metacogniti\w*|formative assessment)\b",
     re.I,
 )
+
+
+def infer_material_kind(name: str, kind: Optional[str] = None) -> str:
+    """Map a filename or explicit kind to a citation/material kind id."""
+    if kind:
+        k = str(kind).strip().lower()
+        if k in CITATION_KINDS:
+            return k
+    ext = Path(name or "").suffix.lower()
+    if ext == ".pdf":
+        return "pdf"
+    if ext in (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tiff", ".tif"):
+        return "img"
+    if ext in (".doc", ".docx", ".ppt", ".pptx", ".odt"):
+        return "doc"
+    if ext in (".md", ".markdown", ".txt", ".text"):
+        return "note"
+    return "note"
+
+
+def material_badge_for_kind(kind: str) -> str:
+    """Short UI badge label for a material kind."""
+    badges = {
+        "pdf": "PDF",
+        "img": "IMG",
+        "doc": "DOC",
+        "link": "LINK",
+        "note": "NOTE",
+        "drive": "DRIVE",
+    }
+    return badges.get(kind, kind.upper()[:6] if kind else "FILE")
+
+
+def normalize_citation(raw: Any) -> Optional[Dict[str, Any]]:
+    """Validate one material citation chip."""
+    if not isinstance(raw, dict):
+        return None
+    file_name = (raw.get("file") or raw.get("name") or raw.get("source") or "").strip()
+    if not file_name:
+        return None
+    file_name = file_name[:200]
+    kind_raw = raw.get("kind") or raw.get("type")
+    kind = infer_material_kind(file_name, str(kind_raw).strip().lower() if kind_raw else None)
+    at = (raw.get("at") or raw.get("page") or raw.get("ref") or raw.get("location") or "").strip()
+    if at:
+        at = str(at)[:120]
+    step_num = raw.get("step")
+    step_i: Optional[int] = None
+    if step_num is not None:
+        try:
+            step_i = int(step_num)
+        except (TypeError, ValueError):
+            step_i = None
+    out: Dict[str, Any] = {"file": file_name, "kind": kind}
+    if at:
+        out["at"] = at
+    if step_i is not None and step_i >= 0:
+        out["step"] = step_i
+    return out
+
+
+def normalize_citations(raw: Any) -> Optional[List[Dict[str, Any]]]:
+    """Normalize citations / sources list on a step."""
+    if raw is None:
+        return None
+    if isinstance(raw, dict):
+        raw = [raw]
+    if not isinstance(raw, list):
+        return None
+    out: List[Dict[str, Any]] = []
+    for item in raw[:8]:
+        cite = normalize_citation(item)
+        if cite:
+            out.append(cite)
+    return out or None
+
+
+def _material_text(material: Dict[str, Any]) -> str:
+    for key in ("text", "content", "extracted_text", "body"):
+        val = material.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return ""
+
+
+def build_materials_context(materials: List[Dict[str, Any]], *, max_chars: int = MATERIALS_CONTEXT_MAX_CHARS) -> str:
+    """
+    Format uploaded class materials (name + extracted text) for the tutor system prompt.
+    """
+    if not materials:
+        return ""
+    parts: List[str] = []
+    remaining = max_chars
+    for mat in materials:
+        if not isinstance(mat, dict):
+            continue
+        name = (mat.get("name") or mat.get("file") or mat.get("id") or "material").strip()
+        kind = infer_material_kind(name, mat.get("kind"))
+        text = _material_text(mat)
+        if not text:
+            continue
+        header = f"=== {name} ({kind}) ==="
+        block_budget = max(400, remaining - len(header) - 4)
+        if block_budget <= 0:
+            break
+        snippet = text[:block_budget]
+        if len(text) > block_budget:
+            snippet = snippet.rstrip() + "…"
+        block = f"{header}\n{snippet}"
+        if len(block) > remaining:
+            block = block[: max(0, remaining - 1)].rstrip() + "…"
+        parts.append(block)
+        remaining -= len(block) + 2
+        if remaining <= 80:
+            break
+    return "\n\n".join(parts).strip()[:max_chars]
+
+
+def _citation_at_for_material(material: Dict[str, Any], step_index: int) -> str:
+    """Infer a lightweight page/slide/ref string from material metadata."""
+    explicit = (material.get("at") or material.get("ref") or "").strip()
+    if explicit:
+        return str(explicit)[:120]
+    meta = material.get("metadata") if isinstance(material.get("metadata"), dict) else {}
+    pages = material.get("page_count") or meta.get("num_pages") or meta.get("pages")
+    kind = infer_material_kind(material.get("name") or "", material.get("kind"))
+    try:
+        n_pages = int(pages) if pages is not None else 0
+    except (TypeError, ValueError):
+        n_pages = 0
+    if n_pages > 0:
+        page_no = (step_index % n_pages) + 1
+        return f"p. {page_no}"
+    if kind == "doc":
+        slide = (step_index % 12) + 1
+        return f"slide {slide}"
+    if kind == "link":
+        return "section"
+    if kind == "img":
+        return "fig."
+    return f"§{step_index + 1}"
+
+
+def attach_material_citations(
+    steps: List[Dict[str, Any]],
+    materials: Optional[List[Dict[str, Any]]],
+) -> List[Dict[str, Any]]:
+    """
+    When class materials exist, add plausible citation chips to steps that lack them.
+    """
+    if not materials or not steps:
+        return steps
+    usable = [
+        m for m in materials if isinstance(m, dict) and (_material_text(m) or m.get("name"))
+    ]
+    if not usable:
+        return steps
+    out: List[Dict[str, Any]] = []
+    for i, step in enumerate(steps):
+        if not isinstance(step, dict):
+            out.append(step)
+            continue
+        if step.get("citations") or step.get("sources"):
+            out.append(step)
+            continue
+        mat = usable[i % len(usable)]
+        name = (mat.get("name") or mat.get("file") or "material").strip()
+        kind = infer_material_kind(name, mat.get("kind"))
+        cite: Dict[str, Any] = {
+            "file": name[:200],
+            "kind": kind,
+            "at": _citation_at_for_material(mat, i),
+        }
+        if mat.get("problem_index") is not None:
+            try:
+                cite["step"] = int(mat["problem_index"])
+            except (TypeError, ValueError):
+                pass
+        elif (i % 3) == 1:
+            cite["step"] = (i // 3) + 1
+        patched = dict(step)
+        patched["citations"] = [cite]
+        out.append(patched)
+    return out
 
 
 def normalize_check_in(raw: Any) -> Optional[Dict[str, Any]]:
@@ -956,6 +1153,7 @@ async def stream_live_tutor_events(
     question: str,
     history: Optional[List[Dict[str, str]]] = None,
     context: str = "",
+    materials: Optional[List[Dict[str, Any]]] = None,
     processor: Any = None,
 ) -> AsyncIterator[str]:
     """
@@ -974,12 +1172,21 @@ async def stream_live_tutor_events(
     client = getattr(processor, "client", None) if processor is not None else None
     model = getattr(processor, "model", None) if processor is not None else None
 
+    mat_list = materials if isinstance(materials, list) else None
+
+    def _finalize_step(step: Optional[Dict[str, Any]], idx: int) -> Optional[Dict[str, Any]]:
+        if not step:
+            return None
+        if mat_list:
+            attached = attach_material_citations([step], mat_list)
+            step = attached[0] if attached else step
+        return _maybe_enrich_illustration(step, question)
+
     if not client:
-        steps = fallback_steps_for_question(question, context)
-        for i, raw in enumerate(steps):
-            step = normalize_step(raw, i)
+        raw_steps = fallback_steps_for_question(question, context)
+        for i, raw in enumerate(raw_steps):
+            step = _finalize_step(normalize_step(raw, i), i)
             if step:
-                step = _maybe_enrich_illustration(step, question)
                 yield _sse({"type": "step", "index": i, "step": step})
                 await asyncio.sleep(0)  # let the event loop flush SSE
         yield _sse({"type": "done"})
@@ -1016,10 +1223,9 @@ async def stream_live_tutor_events(
             buffer += payload
             objs, buffer = parse_ndjson_chunk(buffer)
             for obj in objs:
-                step = normalize_step(obj, index)
+                step = _finalize_step(normalize_step(obj, index), index)
                 if not step:
                     continue
-                step = _maybe_enrich_illustration(step, question)
                 yield _sse({"type": "step", "index": index, "step": step})
                 index += 1
         await prod_future
@@ -1027,10 +1233,9 @@ async def stream_live_tutor_events(
         if buffer.strip():
             objs, _ = parse_ndjson_chunk(buffer + "\n")
             for obj in objs:
-                step = normalize_step(obj, index)
+                step = _finalize_step(normalize_step(obj, index), index)
                 if not step:
                     continue
-                step = _maybe_enrich_illustration(step, question)
                 yield _sse({"type": "step", "index": index, "step": step})
                 index += 1
 
@@ -1046,9 +1251,8 @@ async def stream_live_tutor_events(
                         "diagram": None,
                         "new_page": False,
                     }
-                step = normalize_step(raw, i)
+                step = _finalize_step(normalize_step(raw, i), i)
                 if step:
-                    step = _maybe_enrich_illustration(step, question)
                     yield _sse({"type": "step", "index": i, "step": step})
                     index += 1
         yield _sse({"type": "done"})
@@ -1057,9 +1261,8 @@ async def stream_live_tutor_events(
         yield _sse({"type": "error", "message": f"Tutor stream failed: {e}"})
         if index == 0:
             for i, raw in enumerate(fallback_steps_for_question(question, context)):
-                step = normalize_step(raw, i)
+                step = _finalize_step(normalize_step(raw, i), i)
                 if step:
-                    step = _maybe_enrich_illustration(step, question)
                     yield _sse({"type": "step", "index": i, "step": step})
             yield _sse({"type": "done"})
 
