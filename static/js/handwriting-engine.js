@@ -1063,11 +1063,15 @@ const drawPaper = (ctx, paper, pitch, pageH, opts) => {
     ctx.fillRect(0, 0, W, HH);
     ctx.strokeStyle = "rgba(110,130,160,0.18)";
     ctx.lineWidth = 1.2;
-    for (let y = 100; y < HH - 6; y += pitch) {
-      ctx.beginPath();
-      ctx.moveTo(30, y);
-      ctx.lineTo(W - 30, y);
-      ctx.stroke();
+    // Rule each page from its own top so fresh-page text (cursor = page*PAGE_H + 100)
+    // sits on the ruled lines instead of drifting off by a fraction of a pitch.
+    for (let base = 0; base < HH; base += PAGE_H) {
+      for (let y = base + 100; y < Math.min(HH - 6, base + PAGE_H - 24); y += pitch) {
+        ctx.beginPath();
+        ctx.moveTo(30, y);
+        ctx.lineTo(W - 30, y);
+        ctx.stroke();
+      }
     }
     ctx.strokeStyle = "rgba(200,110,110,0.22)";
     ctx.lineWidth = 1.5;
@@ -1483,7 +1487,7 @@ function buildFromTutorSteps(steps, styleId, options) {
   const Hlocal = options.height || H;
   const marginX = options.marginX || 140;
   const maxX = options.maxX || (Wlocal - 40);
-  let pitch = 64;
+  let pitch = options.pitch || 64;
   let cursorY = 100;
   let lineCounter = 0;
   let contentBottom = Hlocal;
@@ -2064,8 +2068,14 @@ function createEngine(canvas, wrap) {
     const cssW = Math.max(240, wrap.clientWidth);
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     const contentH = Math.max(H, E.contentHeight || H);
-    const heroFill = wrap.getAttribute("data-hero") === "1" && wrap.clientHeight > 40;
     const naturalH = (cssW * contentH) / W;
+    // Hero fill only when the wrap is a fixed-height stage taller than natural content.
+    // On phone (wrap height:auto + max-height) clientHeight tracks the canvas, so
+    // treating that as heroFill is circular and clips later pages off-canvas.
+    const heroFill =
+      wrap.getAttribute("data-hero") === "1" &&
+      wrap.clientHeight > 40 &&
+      naturalH <= wrap.clientHeight + 1;
     // Hero desktop stage: fill wrap height with matching bitmap (no CSS stretch)
     // so ruled/graph lines continue across the entire stage, strokes stay top-anchored.
     const cssH = heroFill ? wrap.clientHeight : naturalH;

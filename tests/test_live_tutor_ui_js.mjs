@@ -221,4 +221,17 @@ if (!/\.lt-dock-tool\s*\{[^}]*width:\s*22px/s.test(css) || !/\.lt-ink-dot\s*\{[^
   process.exit(1);
 }
 
+if (!/\.lt-cap-text\s*\{[^}]*display:\s*inline/s.test(css)) {
+  console.error("caption text wrapper .lt-cap-text must be display:inline");
+  process.exit(1);
+}
+if (!/lt-cap-text/.test(src) || !/state\.boardOptions/.test(src)) {
+  console.error("live-tutor must wrap captions in lt-cap-text and pass state.boardOptions");
+  process.exit(1);
+}
+if (!/w\s*<=\s*480\s*\?\s*80\s*:\s*64/.test(src) && !/innerWidth[^\n]*480[\s\S]*?pitch:\s*80/.test(src)) {
+  console.error("phone widths (<=480) must use board pitch 80");
+  process.exit(1);
+}
+
 console.log("OK live-tutor.js smoke tests");

@@ -557,6 +557,9 @@ body.lt-desk-lock #ltCanvas {
   display: flex;
   align-items: center;
 }
+.lt-cap-text {
+  display: inline;
+}
 .lt-tutor-card.is-floating .lt-tutor-caption {
   font-size: 0.82rem;
   max-height: 84px;
