@@ -1,7 +1,19 @@
 /* LucidPie notebook mode (body.lt-nb): pages are notes, not a video. */
-/* 1) no YouTube-style timeline */
+/* 1) no YouTube-style timeline — ever */
 body.lt-nb #ltPlay, body.lt-nb #ltStep, body.lt-nb #ltScrub, body.lt-nb #ltStepMeta { display: none !important; }
 body.lt-nb #ltDockReplay { display: none !important; }
+body.lt-nb #ltBottomBar,
+body.lt-live-product #ltBottomBar { display: none !important; }
+body.lt-live-product .lt-hero { display: none !important; }
+body.lt-live-product #ltPageNav { display: none !important; }
+body.lt-live-product #ltCheckIn { display: none !important; }
+body.lt-live-product #ltStatus { display: none !important; }
+/* First-visit intro: never let an opaque black canvas spill below the one-page wrap. */
+body.lt-ob-first #ltCanvasWrap { overflow: hidden !important; }
+body.lt-ob-first #ltBoardStage,
+body.lt-ob-first #ltCanvasWrap,
+body.lt-ob-first #ltCanvasWrap canvas { background-color: #FCFBF7 !important; }
+body.lt-live-product.lt-ob-desk #ltBoardStage { background: #FCFBF7 !important; }
 
 /* 2) pages scroll vertically like a notebook, one page per snap */
 body.lt-nb .lt-canvas-wrap {

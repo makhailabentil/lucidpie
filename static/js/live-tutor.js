@@ -306,6 +306,7 @@
     opts = opts || {};
     if (!state.engine || !window.LucidHandwriting) return;
     refreshBoardOptions();
+    ensureTutorStepIds();
     const script = LucidHandwriting.buildFromTutorSteps(state.steps, state.style, state.boardOptions || {});
     state.engine.setScript(script, {
       preserveTime: !!opts.preserveTime,
@@ -314,6 +315,9 @@
     applyRate();
     // Kick off any missing notebook-sketch fetches (cache-first server strokes).
     ensureNotebookSketches({ preserveTime: !!opts.preserveTime, autoplay: opts.autoplay !== false });
+    if (state.notebook && typeof state.notebook.refresh === "function") {
+      setTimeout(() => state.notebook.refresh(), 40);
+    }
   }
 
   const _sketchFetchInflight = Object.create(null);
@@ -651,6 +655,14 @@
   function hideChatEmpty() {
     const empty = $("ltChatEmpty");
     if (empty) empty.hidden = true;
+    const chips = $("ltObChips");
+    if (chips) chips.hidden = true;
+    document.body.classList.remove("lt-ob-chat-empty", "lt-ob-first");
+    if (window.LucidLiveTutorProduct && typeof window.LucidLiveTutorProduct.endWelcome === "function") {
+      try {
+        /* product module owns hero teardown when a real ask starts */
+      } catch (_) { /* ignore */ }
+    }
   }
 
   function citationLabel(cite) {
@@ -684,15 +696,25 @@
 
   function jumpToLessonStep(stepIndex) {
     if (!state.engine || stepIndex == null) return;
+    const tutorStep = state.steps[stepIndex];
     const st = state.engine.getState();
     const scriptStep = st.steps[stepIndex];
-    if (!scriptStep || !st.total) return;
+    if (!scriptStep) return;
     stopVoice();
     hideCheckIn();
+    // Notebook mode: jump + circle only — never auto-replay (chips are suggestions).
+    const nb = state.notebook || window.__ltNotebook;
+    if (nb && tutorStep && tutorStep.id) {
+      const page = typeof scriptStep.page === "number" ? scriptStep.page : 0;
+      nb.peek(page, { circle: tutorStep.id, hint: false });
+      setCaption(scriptStep.cap || tutorStep.say || "");
+      return;
+    }
+    if (!st.total) return;
     const start = typeof scriptStep.start === "number" ? scriptStep.start : 0;
     state.engine.scrub(start / st.total);
     flashBoardStage();
-    setCaption(scriptStep.cap || state.steps[stepIndex]?.say || "");
+    setCaption(scriptStep.cap || (tutorStep && tutorStep.say) || "");
   }
 
   function tutorAvatarHtml() {
@@ -751,62 +773,21 @@
     return row;
   }
 
-  function shouldOfferQuickCheck(question) {
-    const q = (question || "").toLowerCase();
-    if (/merge\s*sort/.test(q)) return true;
-    if (state.materials.length) return true;
-    if (/merge\s*sort/.test((state.context || "").toLowerCase())) return true;
+  function shouldOfferQuickCheck() {
+    // Fake merge-sort Quick Check removed: real Quick Checks come from step.check_in via the pinned card.
     return false;
   }
 
   function appendQuickCheckCard() {
-    if (state.quickCheckShown) return;
-    state.quickCheckShown = true;
-    const prompt = "How many levels are in the merge sort recursion tree?";
-    const choices = ["log₂(n)", "n²", "n/2"];
-    const correct = "log₂(n)";
-    let qc =
-      '<div class="lt-qc" role="group" aria-label="Quick Check">' +
-      '<div class="lt-qc-head">Quick Check <span class="pts">+25 pts</span></div>' +
-      '<div class="lt-qc-q">' +
-      escapeHtml(prompt) +
-      '</div><div class="lt-qc-opts">';
-    choices.forEach((c) => {
-      qc +=
-        '<button type="button" class="lt-qc-opt" data-choice="' +
-        escapeHtml(c) +
-        '">' +
-        escapeHtml(c) +
-        "</button>";
-    });
-    qc += '</div><div class="lt-qc-hint" hidden aria-live="polite"></div><div class="lt-qc-ok" hidden></div></div>';
-    const row = appendChatMessage(
-      '<div class="lt-msg-tutor">' + tutorAvatarHtml() + '<div class="body">' + qc + "</div></div>"
-    );
-    if (!row) return;
-    const hint = row.querySelector(".lt-qc-hint");
-    const okLine = row.querySelector(".lt-qc-ok");
-    row.querySelectorAll(".lt-qc-opt").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const choice = btn.getAttribute("data-choice");
-        const ok = choice === correct;
-        row.querySelectorAll(".lt-qc-opt").forEach((b) => {
-          b.disabled = true;
-          b.classList.toggle("is-ok", b.getAttribute("data-choice") === correct);
-          b.classList.toggle("is-bad", !ok && b === btn);
-        });
-        if (ok) {
-          const msg = "You ate that! +25 Brownie Points — not a crumb left.";
-          if (okLine) {
-            okLine.hidden = false;
-            okLine.textContent = msg;
-          }
-          bpAward(25, "Quick check nailed", { celebrate: msg });
-        } else if (hint) {
-          hint.hidden = false;
-          hint.textContent = "It's log₂(n) — each split adds a level until single elements.";
-        }
-      });
+    /* no-op: production uses pinned check_in cards, never canned merge-sort content */
+  }
+
+  function ensureTutorStepIds() {
+    (state.steps || []).forEach((st, i) => {
+      if (st && !st.id) {
+        const seed = (st.say || (Array.isArray(st.lines) ? st.lines.join(" ") : "") || "step").toString();
+        st.id = "s" + i + "_" + seed.replace(/\W+/g, "").slice(0, 16);
+      }
     });
   }
 
@@ -909,6 +890,14 @@
     const hasAttach = state.materials.length > 0;
     if (!question && hasAttach) question = "Walk me through my attached class materials.";
     if (!question || state.streaming) return;
+
+    if (
+      document.body.classList.contains("lt-live-product") &&
+      window.LucidLiveTutorProduct &&
+      typeof window.LucidLiveTutorProduct.endWelcome === "function"
+    ) {
+      window.LucidLiveTutorProduct.endWelcome();
+    }
 
     state.lessonBpAwardedForTurn = false;
 
@@ -1051,6 +1040,21 @@
   }
 
   function showCheckIn(payload) {
+    // Prefer pinned in-chat Quick Check (B2) on the product path.
+    if (
+      window.LucidLiveTutorProduct &&
+      typeof window.LucidLiveTutorProduct.showPinnedCheckIn === "function" &&
+      document.body.classList.contains("lt-live-product")
+    ) {
+      const shown = window.LucidLiveTutorProduct.showPinnedCheckIn(payload);
+      if (shown) {
+        const stepNarr = stepNarrationText(payload.step || payload);
+        const ci = payload && payload.check_in;
+        const spoken = stepNarr || (ci && ci.prompt ? "Quick check. " + ci.prompt : "");
+        if (spoken) speakNarration(spoken, "checkin-" + (payload.index != null ? payload.index : "x"));
+        return;
+      }
+    }
     const panel = $("ltCheckIn");
     const promptEl = $("ltCheckInPrompt");
     const choicesEl = $("ltCheckInChoices");
@@ -1803,11 +1807,23 @@
           const empty = document.createElement("div");
           empty.className = "lt-chat-empty";
           empty.id = "ltChatEmpty";
-          empty.innerHTML =
-            "<h3>What are we learning today?</h3><p>Tap + to attach slides, a homework photo, or your syllabus, then ask " +
-            shortName(state.tutor) +
-            ".</p>";
           list.appendChild(empty);
+          if (
+            document.body.classList.contains("lt-live-product") &&
+            window.LucidLiveTutorProduct &&
+            typeof window.LucidLiveTutorProduct.welcome === "function"
+          ) {
+            const line =
+              typeof window.LucidLiveTutorProduct.greetingLine === "function"
+                ? window.LucidLiveTutorProduct.greetingLine(false)
+                : "Ready when you are.";
+            window.LucidLiveTutorProduct.welcome(line);
+          } else {
+            empty.innerHTML =
+              "<h3>What are we learning today?</h3><p>Tap + to attach slides, a homework photo, or your syllabus, then ask " +
+              shortName(state.tutor) +
+              ".</p>";
+          }
         }
         setStatus("New conversation");
       });
@@ -2038,6 +2054,9 @@
       stopVoice: stopVoice,
       addMaterialEntry: addMaterialEntry,
       renderAttachChips: renderAttachChips,
+      setChatMin: setChatMin,
+      toggleDesktopChat: toggleDesktopChat,
+      setStatus: setStatus,
     },
   };
 
@@ -2101,6 +2120,14 @@
     if ((fixture === "quickcheck" || params.get("demo") === "quickcheck") && window.LucidQuickCheckDemo) {
       window.LucidQuickCheckDemo.start(window.LucidLiveTutor._demo);
       return;
+    }
+    // Default product experience: notebook + onboarding empty state + collapse + pinned QC.
+    if (window.LucidLiveTutorProduct && typeof window.LucidLiveTutorProduct.mount === "function") {
+      try {
+        await window.LucidLiveTutorProduct.mount(window.LucidLiveTutor._demo);
+      } catch (err) {
+        console.error("Live Tutor product mount failed", err);
+      }
     }
     const autoQ = params.get("q") || params.get("question");
     if (autoQ && getToken()) {

@@ -56,13 +56,22 @@ body.lt-ob-demo .lt-attach-row:not([hidden]) { display: block; width: 100%; flex
 .lt-ob-ios .cancel { margin-top: 8px; justify-content: center; background: #fff; border-radius: 14px; font-weight: 600; }
 
 /* course pill: chevron ALWAYS visible, rotates up while the subjects list is open */
-body.lt-ob-demo .lt-chat-head { flex-wrap: wrap; row-gap: 2px; }
-body.lt-ob-demo .lt-chat-head .lt-course-pill { flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: nowrap; }
-body.lt-ob-demo .lt-course-pill #ltCourseLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-body.lt-ob-demo .lt-course-pill .caret { display: inline-flex !important; flex: 0 0 auto; width: 16px; height: 16px; opacity: 1; margin: 0 -2px 0 2px; color: #6b5d4f; transition: transform 0.25s cubic-bezier(.3,1.2,.5,1); }
-body.lt-ob-demo .lt-course-pill .caret svg { width: 16px; height: 16px; }
-body.lt-ob-demo .lt-course-pill.is-open .caret { transform: rotate(180deg); color: #b4500f; }
-body.lt-ob-demo .lt-course-pill.is-open { box-shadow: 0 0 0 3px rgba(232, 106, 23, 0.22); }
+body.lt-ob-demo .lt-chat-head,
+body.lt-live-product .lt-chat-head { flex-wrap: wrap; row-gap: 2px; }
+body.lt-ob-demo .lt-chat-head .lt-course-pill,
+body.lt-live-product .lt-chat-head .lt-course-pill { flex: 0 1 auto; min-width: 0; max-width: 100%; white-space: nowrap; }
+body.lt-ob-demo .lt-course-pill #ltCourseLabel,
+body.lt-live-product .lt-course-pill #ltCourseLabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+body.lt-ob-demo .lt-course-pill .caret,
+body.lt-live-product .lt-course-pill .caret,
+.lt-course-pill .caret { display: inline-flex !important; flex: 0 0 auto; width: 16px; height: 16px; opacity: 1; margin: 0 -2px 0 2px; color: #6b5d4f; transition: transform 0.25s cubic-bezier(.3,1.2,.5,1); }
+body.lt-ob-demo .lt-course-pill .caret svg,
+body.lt-live-product .lt-course-pill .caret svg,
+.lt-course-pill .caret svg { width: 16px; height: 16px; }
+body.lt-ob-demo .lt-course-pill.is-open .caret,
+body.lt-live-product .lt-course-pill.is-open .caret { transform: rotate(180deg); color: #b4500f; }
+body.lt-ob-demo .lt-course-pill.is-open,
+body.lt-live-product .lt-course-pill.is-open { box-shadow: 0 0 0 3px rgba(232, 106, 23, 0.22); }
 body.lt-ob-demo .lt-ob-saved { flex: 1 1 90px; overflow: visible; text-overflow: clip; }
 @media (max-width: 959px) { body.lt-ob-demo .lt-ob-saved .det { display: none; } }
 
@@ -105,11 +114,15 @@ body.lt-ob-first.lt-ob-desk #ltBoardStage { position: relative; }
 .lt-ob-course .tile svg { width: 20px; height: 20px; color: #5c4f43; }
 
 /* "+" menu: line icons share the cloud icon's stroke colour */
-body.lt-ob-demo .lt-plus-menu .lt-plus-row svg { color: #5c4f43; stroke-width: 1.9; }
-body.lt-ob-demo .lt-plus-menu #ltAttachFiles svg { color: #b4500f; }
+body.lt-ob-demo .lt-plus-menu .lt-plus-row svg,
+body.lt-live-product .lt-plus-menu .lt-plus-row svg { color: #5c4f43; stroke-width: 1.9; }
+body.lt-ob-demo .lt-plus-menu #ltAttachFiles svg,
+body.lt-live-product .lt-plus-menu #ltAttachFiles svg { color: #b4500f; }
 
 /* LucidNotes: official pie logo, same box as the menu line icons */
-body.lt-ob-demo .lt-plus-menu .lt-ob-pie { width: 19px; height: 19px; object-fit: contain; flex: 0 0 auto; }
+body.lt-ob-demo .lt-plus-menu .lt-ob-pie,
+body.lt-live-product .lt-plus-menu .lt-ob-pie,
+.lt-plus-menu .lt-ob-pie { width: 19px; height: 19px; object-fit: contain; flex: 0 0 auto; }
 .lt-ob-notes .lt-qcx-head .lt-ob-pie { object-fit: contain; }
 .lt-ob-notes { max-height: 62%; overflow-y: auto; }
 .lt-ob-ngrp { display: flex; align-items: center; gap: 7px; margin: 8px 2px 4px; font: 900 0.72rem "Lato", system-ui, sans-serif; letter-spacing: 0.05em; text-transform: uppercase; color: #8c7f70; }
@@ -166,12 +179,16 @@ body.lt-ob-returning:not(.lt-ob-desk) #ltMobileTutor .lt-tutor-caption { display
 }
 
 /* iPhone: collapse chat to just the composer bar (same control as the desktop ») */
-body.lt-ob-demo:not(.lt-ob-desk) #ltChatMinBtn { display: inline-flex !important; }
-body.lt-ob-demo #ltChatMinBtn svg { transition: transform 0.25s; }
-body.lt-ob-demo.lt-ob-chat-collapsed #ltChatMinBtn svg { transform: rotate(180deg); }
+body.lt-ob-demo:not(.lt-ob-desk) #ltChatMinBtn,
+body.lt-live-product:not(.lt-ob-desk) #ltChatMinBtn { display: inline-flex !important; }
+body.lt-ob-demo #ltChatMinBtn svg,
+body.lt-live-product #ltChatMinBtn svg { transition: transform 0.25s; }
+body.lt-ob-demo.lt-ob-chat-collapsed #ltChatMinBtn svg,
+body.lt-live-product.lt-ob-chat-collapsed #ltChatMinBtn svg { transform: rotate(180deg); }
 body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltChatPanel .lt-chat-head,
 body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltChat,
 body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltObCard,
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltQcx,
 body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltObChips { display: none !important; }
 body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltChatPanel,
 body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltChatInner { height: auto !important; min-height: 0 !important; flex: 0 0 auto !important; }
@@ -181,7 +198,8 @@ body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltBoardMain,
 body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltBoardStage { flex: 0 0 auto !important; }
 body.lt-ob-chat-collapsed:not(.lt-ob-desk) .lt-page-footer { display: none !important; }
 
-body.lt-ob-demo #ltObExpandBtn { display: none !important; }
+body.lt-ob-demo #ltObExpandBtn,
+body.lt-live-product #ltObExpandBtn { display: none !important; }
 body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltObExpandBtn { display: inline-flex !important; position: absolute; right: 12px; bottom: 12px; z-index: 6; width: 34px; height: 34px; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid rgba(120,100,80,0.22); background: rgba(255,253,249,0.92); color: #5b4a3a; padding: 0; box-shadow: 0 1px 3px rgba(60,40,20,0.08); }
 body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltObExpandBtn svg { width: 18px; height: 18px; }
 
