@@ -9,1165 +9,11 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
     <title>Live Tutor — Handwritten AI Explanations | LucidPie</title>
-    <meta name="description" content="Ask any question and watch LucidPie's AI tutor explain it live in stroke-by-stroke handwriting on an interactive notebook whiteboard.">
+    <meta name="description" content="Attach your slides, homework photos, or syllabus, then watch LucidPie's AI tutor work it out stroke by stroke in your class's own notation.">
     <link rel="stylesheet" href="/static/styles.css">
-    <style>
-        :root {
-            --lt-ink: #1E1B18;
-            --lt-muted: #5c5c66;
-            --lt-line: #e4e4e7;
-            --lt-paper: #FCFBF7;
-            --lt-accent: #1d3f9f;
-            --lt-bg: #f7f6f3;
-            --lt-panel: #ffffff;
-        }
-        html, body {
-            margin: 0;
-            min-height: 100%;
-            background:
-                radial-gradient(1200px 500px at 10% -10%, rgba(29, 63, 159, 0.08), transparent 55%),
-                radial-gradient(900px 420px at 100% 0%, rgba(107, 16, 48, 0.06), transparent 50%),
-                linear-gradient(180deg, #fbfbf8 0%, var(--lt-bg) 40%, #f3f1ec 100%);
-            color: var(--lt-ink);
-            font-family: 'Lato', sans-serif;
-        }
-        body.dark-mode {
-            --lt-ink: #f4f4f5;
-            --lt-muted: #a1a1aa;
-            --lt-line: #2a2a2e;
-            --lt-bg: #121214;
-            --lt-panel: #1a1a1e;
-            background:
-                radial-gradient(1000px 480px at 0% 0%, rgba(29, 63, 159, 0.18), transparent 50%),
-                linear-gradient(180deg, #0e0e10, #151518);
-        }
-        .lt-shell {
-            max-width: 1280px;
-            margin: 0 auto;
-            padding: 1.25rem 1.25rem 3rem;
-        }
-        /* Match navbar inner width/padding to .lt-shell so logo aligns with Live Tutor / Conversation */
-        body .navbar .nav-container {
-            max-width: 1280px;
-            padding-left: 1.25rem !important;
-            padding-right: 1.25rem !important;
-        }
-        .lt-hero {
-            display: grid;
-            gap: 0.35rem;
-            margin: 0.5rem 0 1.25rem;
-        }
-        .lt-hero h1 {
-            margin: 0;
-            font-size: clamp(1.85rem, 3.5vw, 2.55rem);
-            font-weight: 900;
-            letter-spacing: -0.03em;
-            line-height: 1.1;
-        }
-        .lt-hero p {
-            margin: 0;
-            max-width: 46rem;
-            color: var(--lt-muted);
-            font-size: 1.05rem;
-            line-height: 1.45;
-        }
-        .lt-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.4rem;
-            width: fit-content;
-            margin-top: 0.35rem;
-            padding: 0.35rem 0.7rem;
-            border: 1px solid var(--lt-line);
-            background: rgba(255,255,255,0.55);
-            font-size: 0.82rem;
-            color: var(--lt-muted);
-        }
-        body.dark-mode .lt-badge { background: rgba(255,255,255,0.04); }
-        .lt-layout {
-            display: grid;
-            grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
-            gap: 1rem;
-            align-items: start;
-        }
-        @media (max-width: 920px) {
-            .lt-layout {
-                grid-template-columns: 1fr;
-                display: flex;
-                flex-direction: column;
-            }
-            .lt-board-panel { order: 1; }
-            .lt-panel:not(.lt-board-panel) { order: 2; }
-            .lt-canvas-wrap { max-height: min(52vh, 480px); }
-            .lt-chat { max-height: 140px; }
-            .lt-hero p { font-size: 0.95rem; }
-        }
-        .lt-panel {
-            background: var(--lt-panel);
-            border: 1px solid var(--lt-line);
-            padding: 0.9rem;
-        }
-        .lt-panel h2 {
-            margin: 0 0 0.65rem;
-            font-size: 0.78rem;
-            font-weight: 700;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-            color: var(--lt-muted);
-        }
-        .lt-chat {
-            max-height: 180px;
-            overflow: auto;
-            display: flex;
-            flex-direction: column;
-            gap: 0.45rem;
-            margin-bottom: 0.75rem;
-            padding-right: 0.25rem;
-        }
-        .lt-chat-row {
-            font-size: 0.92rem;
-            line-height: 1.35;
-            padding: 0.55rem 0.65rem;
-            border-left: 3px solid transparent;
-        }
-        .lt-chat-user {
-            background: rgba(29, 63, 159, 0.07);
-            border-left-color: var(--lt-accent);
-        }
-        .lt-chat-tutor-step {
-            color: var(--lt-muted);
-            border-left-color: #c4c4c8;
-            font-size: 0.86rem;
-        }
-        .lt-starters {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.4rem;
-            margin-bottom: 0.75rem;
-        }
-        .lt-chip {
-            border: 1px solid var(--lt-line);
-            background: transparent;
-            color: var(--lt-ink);
-            font: inherit;
-            font-size: 0.8rem;
-            padding: 0.35rem 0.55rem;
-            cursor: pointer;
-            text-align: left;
-        }
-        .lt-chip:hover { border-color: var(--lt-ink); }
-        .lt-ask {
-            display: grid;
-            gap: 0.5rem;
-        }
-        .lt-ask textarea {
-            width: 100%;
-            min-height: 88px;
-            resize: vertical;
-            border: 1px solid var(--lt-line);
-            background: transparent;
-            color: var(--lt-ink);
-            font: inherit;
-            padding: 0.65rem 0.7rem;
-            box-sizing: border-box;
-        }
-        .lt-ask-actions {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.5rem;
-            align-items: center;
-        }
-        .lt-ask button[type="submit"] {
-            border: none;
-            background: #000;
-            color: #fff;
-            font: inherit;
-            font-weight: 700;
-            padding: 0.55rem 1rem;
-            cursor: pointer;
-        }
-        body.dark-mode .lt-ask button[type="submit"] {
-            background: #f4f4f5;
-            color: #111;
-        }
-        .lt-check {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.35rem;
-            font-size: 0.85rem;
-            color: var(--lt-muted);
-            user-select: none;
-        }
-        .lt-board-panel { padding: 0.75rem; position: relative; }
-        .lt-label {
-            font-size: 0.72rem;
-            letter-spacing: 0.06em;
-            text-transform: uppercase;
-            color: var(--lt-muted);
-            font-weight: 700;
-        }
-        .lt-seg {
-            display: inline-flex;
-            border: 1px solid var(--lt-line);
-            border-radius: 8px;
-            overflow: hidden;
-        }
-        .lt-seg button {
-            border: 0;
-            background: transparent;
-            color: var(--lt-ink);
-            font: inherit;
-            font-size: 0.78rem;
-            padding: 0.38rem 0.5rem;
-            cursor: pointer;
-            white-space: nowrap;
-        }
-        .lt-seg button + button { border-left: 1px solid var(--lt-line); }
-        .lt-seg button.active {
-            background: #111;
-            color: #fff;
-        }
-        body.dark-mode .lt-seg button.active {
-            background: #f4f4f5;
-            color: #111;
-        }
-        /* Immersive board: zero toolbar above; gear + slim bottom bar only */
-        .lt-board-body {
-            display: flex;
-            gap: 0.6rem;
-            align-items: stretch;
-            position: relative;
-        }
-        .lt-board-main {
-            flex: 1;
-            min-width: 0;
-            padding-left: 0;
-        }
-        .lt-tutor-rail {
-            flex: 0 0 210px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 0.5rem;
-            padding: 0.55rem 0.4rem;
-            border: 1px solid var(--lt-line);
-            border-radius: 10px;
-            background: #ffffff;
-            color-scheme: light;
-        }
-        .lt-tutor-strip {
-            display: none;
-            align-items: center;
-            gap: 0.65rem;
-            padding: 0.4rem 0.65rem 0.4rem 0.35rem;
-            border: 1px solid var(--lt-line);
-            border-radius: 10px;
-            background: #ffffff;
-            margin-bottom: 0.55rem;
-            color-scheme: light;
-        }
-        .lt-tutor-caption {
-            font-size: 0.84rem;
-            line-height: 1.35;
-            color: #1E1B18;
-            max-height: 190px;
-            overflow: auto;
-            width: 100%;
-        }
-        .lt-tutor-strip .lt-tutor-caption {
-            flex: 1;
-            min-width: 0;
-            max-height: 96px;
-            overflow: hidden;
-            font-size: 0.9rem;
-        }
-        /* Talking pie mascot */
-        .lt-mascot-host { width: 100%; max-width: 196px; }
-        .lt-mascot {
-            position: relative;
-            width: 100%;
-            background: #ffffff;
-            overflow: hidden;
-            padding: 3.5%;
-            color-scheme: light;
-        }
-        .lt-mascot-bob {
-            position: relative;
-            transform-origin: 50% 100%;
-            animation: lpBreathe 3.2s ease-in-out infinite;
-        }
-        .lt-mascot-bob.is-talking { animation: lpBob 0.34s ease-in-out infinite; }
-        .lt-mascot-scale {
-            position: relative;
-            transform: scale(1.06);
-            transform-origin: 50% 50%;
-        }
-        .lt-mascot-stage {
-            position: relative;
-            width: 100%;
-            aspect-ratio: 760 / 535;
-            background: #ffffff;
-        }
-        .lt-viseme {
-            position: absolute;
-            left: 0; top: 0;
-            width: 100%; height: 100%;
-            object-fit: contain;
-            display: block;
-            opacity: 0;
-            pointer-events: none;
-        }
-        .lt-mascot-hand {
-            position: absolute;
-            left: 0; top: 0;
-            width: 100%; height: 100%;
-            pointer-events: none;
-            overflow: visible;
-        }
-        .lt-sweep { animation: none; transform: rotate(0deg); }
-        .lt-sweep.is-moving { animation: lpSweep 2.2s ease-in-out infinite; }
-        @keyframes lpBreathe {
-            0%, 100% { transform: translateY(0) scale(1); }
-            50% { transform: translateY(-2px) scale(1.012); }
-        }
-        @keyframes lpBob {
-            0%, 100% { transform: translateY(0) rotate(0deg); }
-            50% { transform: translateY(-2px) rotate(-0.8deg); }
-        }
-        @keyframes lpSweep {
-            0%, 100% { transform: rotate(-9deg) translate(0, 0); }
-            50% { transform: rotate(11deg) translate(4px, -7px); }
-        }
-        /* Quiet gear settings — anchored in the bottom bar */
-        .lt-gear-wrap {
-            position: relative;
-            z-index: 8;
-            flex: 0 0 auto;
-        }
-        .lt-gear-btn {
-            width: 30px;
-            height: 30px;
-            border-radius: 999px;
-            border: 0;
-            background: transparent;
-            color: #3f4654;
-            display: grid;
-            place-items: center;
-            padding: 0;
-            cursor: pointer;
-        }
-        .lt-gear-btn:hover { background: rgba(15, 23, 42, 0.08); }
-        .lt-gear-btn.is-open { background: rgba(15, 23, 42, 0.12); color: #111; }
-        .lt-gear-btn svg { width: 16px; height: 16px; }
-        .lt-gear-pop {
-            position: absolute;
-            right: 0;
-            bottom: 36px;
-            top: auto;
-            width: 230px;
-            background: #fff;
-            border: 1px solid var(--lt-line);
-            border-radius: 12px;
-            box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
-            padding: 12px;
-            display: none;
-            grid-template-columns: 1fr;
-            gap: 8px;
-            color: #1E1B18;
-            color-scheme: light;
-        }
-        .lt-gear-pop.is-open { display: grid; }
-        .lt-gear-pop .lt-done {
-            border: 0;
-            background: #111;
-            color: #fff;
-            border-radius: 8px;
-            padding: 0.45rem;
-            font-weight: 700;
-            cursor: pointer;
-        }
-        /* Slim bottom transport */
-        .lt-bottom-bar {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            margin-top: 6px;
-            padding: 4px 8px;
-            border: 1px solid var(--lt-line);
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.85);
-            color-scheme: light;
-            position: relative;
-            z-index: 7;
-        }
-        .lt-ico {
-            width: 30px;
-            height: 30px;
-            border: 0;
-            border-radius: 999px;
-            background: transparent;
-            color: #3f4654;
-            display: grid;
-            place-items: center;
-            padding: 0;
-            cursor: pointer;
-            flex: 0 0 auto;
-            position: relative;
-        }
-        .lt-ico:hover { background: rgba(15, 23, 42, 0.08); }
-        .lt-ico.is-active { background: rgba(15, 23, 42, 0.12); color: #111; }
-        .lt-ico svg { width: 16px; height: 16px; }
-        .lt-ico-badge {
-            position: absolute;
-            top: 2px;
-            right: 2px;
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            background: #1d3f9f;
-            box-shadow: 0 0 0 1.5px #fff;
-            display: none;
-        }
-        .lt-ico-badge.is-on { display: block; }
-        .lt-bottom-spacer { flex: 0 0 2px; }
-        #ltScrub {
-            flex: 1;
-            min-width: 0;
-            margin: 0;
-            accent-color: #111;
-        }
-        #ltStepMeta {
-            font-size: 0.76rem;
-            color: var(--lt-muted);
-            white-space: nowrap;
-        }
-        .lt-board-stage {
-            position: relative;
-            border: 1px solid var(--lt-line);
-            background: #d8dde3;
-            padding: 0;
-            overflow: visible;
-            flex: 1;
-            min-height: 0;
-        }
-        .lt-chat-panel { min-width: 0; }
-        /* Fullscreen chat drawer (inside board panel FS root) */
-        .lt-fs-chat {
-            display: none;
-            flex-direction: column;
-            background: #fff;
-            color: #1E1B18;
-            color-scheme: light;
-            border: 1px solid var(--lt-line);
-            z-index: 20;
-            min-height: 0;
-        }
-        .lt-fs-chat-head {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 0.5rem;
-            padding: 0.65rem 0.8rem;
-            border-bottom: 1px solid var(--lt-line);
-            flex: 0 0 auto;
-        }
-        .lt-fs-chat-head h2 {
-            margin: 0;
-            font-size: 0.78rem;
-            font-weight: 700;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-            color: var(--lt-muted);
-        }
-        .lt-fs-chat-body {
-            flex: 1;
-            min-height: 0;
-            overflow: auto;
-            padding: 0.75rem;
-            display: flex;
-            flex-direction: column;
-            gap: 0.65rem;
-        }
-        .lt-fs-backdrop {
-            display: none;
-            position: absolute;
-            inset: 0;
-            background: rgba(15, 23, 42, 0.28);
-            z-index: 18;
-            border: 0;
-            padding: 0;
-            cursor: pointer;
-        }
-        @media (max-width: 920px) {
-            .lt-board-body { flex-direction: column; }
-            .lt-tutor-rail { display: none; }
-            .lt-tutor-strip { display: flex; }
-            .lt-mascot-host { width: 138px; max-width: 138px; flex: 0 0 auto; }
-        }
-
-        /* ===== Fullscreen (native :fullscreen + CSS fallback for iOS) ===== */
-        .lt-board-panel.lt-fs-active,
-        .lt-board-panel:fullscreen,
-        .lt-board-panel:-webkit-full-screen {
-            position: fixed;
-            inset: 0;
-            width: 100%;
-            max-width: none;
-            height: 100dvh;
-            height: 100vh;
-            margin: 0;
-            z-index: 9999;
-            border: 0;
-            border-radius: 0;
-            padding:
-                max(0.45rem, env(safe-area-inset-top, 0px))
-                max(0.55rem, env(safe-area-inset-right, 0px))
-                max(0.45rem, env(safe-area-inset-bottom, 0px))
-                max(0.55rem, env(safe-area-inset-left, 0px));
-            background: #f3f1ec;
-            color-scheme: light;
-            display: flex;
-            flex-direction: column;
-            gap: 0.4rem;
-            box-sizing: border-box;
-            overflow: hidden;
-        }
-        .lt-board-panel.lt-fs-active {
-            /* CSS fallback when native Fullscreen API is unavailable (iOS Safari) */
-        }
-        .lt-board-panel.lt-fs-active .lt-board-body,
-        .lt-board-panel:fullscreen .lt-board-body,
-        .lt-board-panel:-webkit-full-screen .lt-board-body {
-            flex: 1;
-            min-height: 0;
-            align-items: stretch;
-            gap: 0.5rem;
-        }
-        .lt-board-panel.lt-fs-active .lt-board-main,
-        .lt-board-panel:fullscreen .lt-board-main,
-        .lt-board-panel:-webkit-full-screen .lt-board-main {
-            display: flex;
-            flex-direction: column;
-            min-height: 0;
-            flex: 1;
-        }
-        .lt-board-panel.lt-fs-active .lt-board-stage,
-        .lt-board-panel:fullscreen .lt-board-stage,
-        .lt-board-panel:-webkit-full-screen .lt-board-stage {
-            background: #FCFBF7;
-            border-color: rgba(30, 27, 24, 0.12);
-            overflow: hidden;
-            display: flex;
-            flex-direction: column;
-        }
-        .lt-board-panel.lt-fs-active .lt-canvas-wrap,
-        .lt-board-panel:fullscreen .lt-canvas-wrap,
-        .lt-board-panel:-webkit-full-screen .lt-canvas-wrap {
-            max-height: none;
-            flex: 1;
-            min-height: 0;
-            height: 100%;
-            padding-bottom: 0;
-        }
-        /* Keep Promethean dock vertical on the left in FS (never the mobile bottom strip) */
-        .lt-board-panel.lt-fs-active .lt-promethean-dock,
-        .lt-board-panel:fullscreen .lt-promethean-dock,
-        .lt-board-panel:-webkit-full-screen .lt-promethean-dock {
-            left: 8px;
-            top: 50%;
-            bottom: auto;
-            transform: translateY(-50%);
-            flex-direction: column;
-            width: 44px;
-            max-width: 44px;
-            max-height: calc(100% - 16px);
-            overflow-y: auto;
-            overflow-x: hidden;
-            padding: 0.45rem 0.32rem;
-            gap: 0.28rem;
-            border-radius: 999px;
-        }
-        .lt-board-panel.lt-fs-active .lt-dock-tools,
-        .lt-board-panel:fullscreen .lt-dock-tools,
-        .lt-board-panel:-webkit-full-screen .lt-dock-tools,
-        .lt-board-panel.lt-fs-active .lt-dock-inks,
-        .lt-board-panel:fullscreen .lt-dock-inks,
-        .lt-board-panel:-webkit-full-screen .lt-dock-inks {
-            flex-direction: column;
-            width: 100%;
-        }
-        .lt-board-panel.lt-fs-active .lt-dock-divider,
-        .lt-board-panel:fullscreen .lt-dock-divider,
-        .lt-board-panel:-webkit-full-screen .lt-dock-divider {
-            width: 18px;
-            height: 1px;
-            margin: 0.1rem 0;
-        }
-        .lt-board-panel.lt-fs-active #ltStatus,
-        .lt-board-panel:fullscreen #ltStatus,
-        .lt-board-panel:-webkit-full-screen #ltStatus {
-            display: none;
-        }
-        .lt-fs-chat .lt-chat-panel > h2 { display: none; }
-        .lt-fs-chat .lt-chat-panel {
-            min-height: 0;
-            overflow: hidden;
-        }
-        .lt-fs-chat .lt-starters {
-            max-height: 72px;
-            overflow: auto;
-            margin-bottom: 0.35rem;
-            flex: 0 0 auto;
-        }
-        .lt-fs-chat .lt-chat {
-            flex: 1 1 auto;
-            max-height: none;
-            min-height: 48px;
-            overflow: auto;
-        }
-        .lt-fs-chat .lt-ask {
-            flex: 0 0 auto;
-            margin-top: auto;
-        }
-        .lt-fs-chat .lt-ask textarea {
-            min-height: 52px;
-            font-size: 16px; /* iOS: avoid focus zoom */
-        }
-        .lt-fs-chat .lt-ask-actions {
-            flex-wrap: wrap;
-        }
-        /* Mascot stays visible as a crisp floating corner card in FS */
-        .lt-board-panel.lt-fs-active .lt-tutor-strip,
-        .lt-board-panel:fullscreen .lt-tutor-strip,
-        .lt-board-panel:-webkit-full-screen .lt-tutor-strip {
-            display: none !important;
-        }
-        .lt-board-panel.lt-fs-active .lt-tutor-rail,
-        .lt-board-panel:fullscreen .lt-tutor-rail,
-        .lt-board-panel:-webkit-full-screen .lt-tutor-rail {
-            display: flex !important;
-            position: absolute;
-            right: max(10px, env(safe-area-inset-right, 0px));
-            bottom: calc(52px + env(safe-area-inset-bottom, 0px));
-            top: auto;
-            left: auto;
-            transform: none;
-            flex: 0 0 auto;
-            width: min(168px, 28vw);
-            max-width: 168px;
-            padding: 0.35rem 0.3rem 0.45rem;
-            border-radius: 14px;
-            box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
-            z-index: 12;
-            pointer-events: none;
-            background: rgba(255, 255, 255, 0.96);
-        }
-        .lt-board-panel.lt-fs-active .lt-tutor-rail .lt-mascot-host,
-        .lt-board-panel:fullscreen .lt-tutor-rail .lt-mascot-host,
-        .lt-board-panel:-webkit-full-screen .lt-tutor-rail .lt-mascot-host {
-            width: 100%;
-            max-width: none;
-        }
-        .lt-board-panel.lt-fs-active .lt-tutor-rail .lt-tutor-caption,
-        .lt-board-panel:fullscreen .lt-tutor-rail .lt-tutor-caption,
-        .lt-board-panel:-webkit-full-screen .lt-tutor-rail .lt-tutor-caption {
-            font-size: 0.72rem;
-            max-height: 64px;
-            overflow: hidden;
-            pointer-events: none;
-        }
-        .lt-board-panel.lt-fs-active .lt-page-nav,
-        .lt-board-panel:fullscreen .lt-page-nav,
-        .lt-board-panel:-webkit-full-screen .lt-page-nav,
-        .lt-board-panel.lt-fs-active #ltStatus,
-        .lt-board-panel:fullscreen #ltStatus,
-        .lt-board-panel:-webkit-full-screen #ltStatus {
-            flex: 0 0 auto;
-        }
-        .lt-board-panel.lt-fs-active .lt-checkin,
-        .lt-board-panel:fullscreen .lt-checkin,
-        .lt-board-panel:-webkit-full-screen .lt-checkin {
-            flex: 0 0 auto;
-            max-height: 40%;
-            overflow: auto;
-        }
-        .lt-board-panel.lt-fs-active .lt-bottom-bar,
-        .lt-board-panel:fullscreen .lt-bottom-bar,
-        .lt-board-panel:-webkit-full-screen .lt-bottom-bar {
-            margin-top: 0;
-            background: rgba(255, 255, 255, 0.94);
-            box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.06);
-        }
-        /* Chat drawer open in fullscreen */
-        .lt-board-panel.lt-fs-active.lt-fs-chat-open .lt-fs-backdrop,
-        .lt-board-panel:fullscreen.lt-fs-chat-open .lt-fs-backdrop,
-        .lt-board-panel:-webkit-full-screen.lt-fs-chat-open .lt-fs-backdrop {
-            display: block;
-        }
-        .lt-board-panel.lt-fs-active.lt-fs-chat-open .lt-fs-chat,
-        .lt-board-panel:fullscreen.lt-fs-chat-open .lt-fs-chat,
-        .lt-board-panel:-webkit-full-screen.lt-fs-chat-open .lt-fs-chat {
-            display: flex;
-            position: absolute;
-            top: max(0.45rem, env(safe-area-inset-top, 0px));
-            bottom: calc(48px + env(safe-area-inset-bottom, 0px));
-            left: max(0.45rem, env(safe-area-inset-left, 0px));
-            width: min(340px, 86vw);
-            border-radius: 14px;
-            box-shadow: 0 16px 40px rgba(15, 23, 42, 0.22);
-        }
-        /* Portrait phone: bottom sheet */
-        @media (max-width: 720px) and (orientation: portrait) {
-            .lt-board-panel.lt-fs-active .lt-tutor-rail,
-            .lt-board-panel:fullscreen .lt-tutor-rail,
-            .lt-board-panel:-webkit-full-screen .lt-tutor-rail {
-                width: min(120px, 34vw);
-                max-width: 120px;
-                right: max(8px, env(safe-area-inset-right, 0px));
-                bottom: calc(56px + env(safe-area-inset-bottom, 0px));
-            }
-            .lt-board-panel.lt-fs-active.lt-fs-chat-open .lt-fs-chat,
-            .lt-board-panel:fullscreen.lt-fs-chat-open .lt-fs-chat,
-            .lt-board-panel:-webkit-full-screen.lt-fs-chat-open .lt-fs-chat {
-                top: auto;
-                left: max(0.4rem, env(safe-area-inset-left, 0px));
-                right: max(0.4rem, env(safe-area-inset-right, 0px));
-                bottom: calc(48px + env(safe-area-inset-bottom, 0px));
-                width: auto;
-                max-height: min(58dvh, 480px);
-                border-radius: 16px 16px 12px 12px;
-            }
-            .lt-board-panel.lt-fs-active.lt-fs-chat-open .lt-tutor-rail,
-            .lt-board-panel:fullscreen.lt-fs-chat-open .lt-tutor-rail,
-            .lt-board-panel:-webkit-full-screen.lt-fs-chat-open .lt-tutor-rail {
-                /* Keep pie visible above the sheet */
-                bottom: calc(min(58dvh, 480px) + 56px + env(safe-area-inset-bottom, 0px));
-            }
-        }
-        /* Landscape phone: side rail chat + compact mascot + compact dock */
-        @media (max-height: 500px) and (orientation: landscape) {
-            .lt-board-panel.lt-fs-active .lt-tutor-rail,
-            .lt-board-panel:fullscreen .lt-tutor-rail,
-            .lt-board-panel:-webkit-full-screen .lt-tutor-rail {
-                width: min(96px, 16vw);
-                max-width: 96px;
-                bottom: calc(44px + env(safe-area-inset-bottom, 0px));
-                padding: 0.2rem;
-            }
-            .lt-board-panel.lt-fs-active .lt-tutor-rail .lt-tutor-caption,
-            .lt-board-panel:fullscreen .lt-tutor-rail .lt-tutor-caption,
-            .lt-board-panel:-webkit-full-screen .lt-tutor-rail .lt-tutor-caption {
-                display: none;
-            }
-            .lt-board-panel.lt-fs-active .lt-promethean-dock,
-            .lt-board-panel:fullscreen .lt-promethean-dock,
-            .lt-board-panel:-webkit-full-screen .lt-promethean-dock {
-                width: 36px;
-                max-width: 36px;
-                padding: 0.28rem 0.2rem;
-                gap: 0.15rem;
-                max-height: calc(100% - 12px);
-            }
-            .lt-board-panel.lt-fs-active .lt-dock-tool,
-            .lt-board-panel:fullscreen .lt-dock-tool,
-            .lt-board-panel:-webkit-full-screen .lt-dock-tool,
-            .lt-board-panel.lt-fs-active .lt-ink-dot,
-            .lt-board-panel:fullscreen .lt-ink-dot,
-            .lt-board-panel:-webkit-full-screen .lt-ink-dot {
-                width: 22px;
-                height: 22px;
-            }
-            .lt-board-panel.lt-fs-active .lt-ink-dot-swatch,
-            .lt-board-panel:fullscreen .lt-ink-dot-swatch,
-            .lt-board-panel:-webkit-full-screen .lt-ink-dot-swatch {
-                width: 12px;
-                height: 12px;
-            }
-            .lt-board-panel.lt-fs-active.lt-fs-chat-open .lt-fs-chat,
-            .lt-board-panel:fullscreen.lt-fs-chat-open .lt-fs-chat,
-            .lt-board-panel:-webkit-full-screen.lt-fs-chat-open .lt-fs-chat {
-                width: min(300px, 46vw);
-                top: max(0.3rem, env(safe-area-inset-top, 0px));
-                bottom: calc(44px + env(safe-area-inset-bottom, 0px));
-            }
-            .lt-fs-chat .lt-starters { display: none; } /* reclaim height for Ask tutor */
-            .lt-fs-chat .lt-ask textarea { min-height: 40px; }
-            .lt-fs-chat-body { padding: 0.45rem 0.55rem; }
-        }
-        @media (max-width: 720px) {
-            .lt-board-panel.lt-fs-active .lt-canvas-wrap,
-            .lt-board-panel:fullscreen .lt-canvas-wrap,
-            .lt-board-panel:-webkit-full-screen .lt-canvas-wrap {
-                padding-left: 54px;
-                padding-bottom: 0;
-            }
-            .lt-board-panel.lt-fs-active .lt-tutor-rail,
-            .lt-board-panel:fullscreen .lt-tutor-rail,
-            .lt-board-panel:-webkit-full-screen .lt-tutor-rail {
-                /* Don't cover the left dock */
-                right: max(8px, env(safe-area-inset-right, 0px));
-            }
-        }
-        body.lt-fs-lock {
-            overflow: hidden !important;
-            overscroll-behavior: none;
-        }
-        .lt-canvas-wrap {
-            position: relative;
-            width: 100%;
-            overflow: auto;
-            background: #FCFBF7;
-            color-scheme: light;
-            max-height: min(58vh, 640px);
-            /* Leave room for the floating left Promethean dock so ink never sits under it */
-            padding-left: 54px;
-            box-sizing: border-box;
-        }
-        body.dark-mode .lt-canvas-wrap,
-        body.dark-mode #ltCanvas {
-            background: #FCFBF7 !important;
-            color-scheme: light;
-        }
-        #ltCanvas {
-            display: block;
-            width: 100%;
-            height: auto;
-            background: #FCFBF7;
-            color-scheme: light;
-        }
-        .lt-page-nav {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.4rem;
-            align-items: center;
-            margin: 0.55rem 0 0.35rem;
-        }
-        .lt-page-nav[hidden] { display: none !important; }
-        .lt-page-btn {
-            border: 1px solid var(--lt-line);
-            background: rgba(252, 251, 247, 0.95);
-            color: var(--lt-ink);
-            border-radius: 999px;
-            padding: 0.35rem 0.75rem;
-            font-size: 0.82rem;
-            font-weight: 700;
-            cursor: pointer;
-            color-scheme: light;
-        }
-        .lt-page-btn.is-active {
-            border-color: #1E1B18;
-            background: #1E1B18;
-            color: #FCFBF7;
-        }
-        body.dark-mode .lt-page-btn {
-            background: #FCFBF7;
-            color: #1E1B18;
-            border-color: rgba(30, 27, 24, 0.25);
-        }
-        body.dark-mode .lt-page-btn.is-active {
-            background: #1E1B18;
-            color: #FCFBF7;
-        }
-        .lt-checkin {
-            margin-top: 0.65rem;
-            padding: 0.85rem 0.95rem;
-            border: 1px solid rgba(30, 27, 24, 0.14);
-            border-radius: 14px;
-            background:
-                linear-gradient(180deg, rgba(252,251,247,0.98), rgba(245,242,234,0.96));
-            color: #1E1B18;
-            color-scheme: light;
-            box-shadow: 0 8px 22px rgba(30, 27, 24, 0.08);
-        }
-        body.dark-mode .lt-checkin {
-            background: #FCFBF7;
-            color: #1E1B18;
-            border-color: rgba(30, 27, 24, 0.18);
-        }
-        .lt-checkin[hidden] { display: none !important; }
-        .lt-checkin-label {
-            font-size: 0.72rem;
-            font-weight: 800;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
-            color: #6b6560;
-            margin-bottom: 0.25rem;
-        }
-        .lt-checkin-prompt {
-            font-size: 1rem;
-            line-height: 1.4;
-            font-weight: 700;
-            margin: 0 0 0.65rem;
-        }
-        .lt-checkin-choices {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.4rem;
-            margin-bottom: 0.55rem;
-        }
-        .lt-checkin-choice {
-            border: 1px solid rgba(30, 27, 24, 0.18);
-            background: #fff;
-            color: #1E1B18;
-            border-radius: 10px;
-            padding: 0.45rem 0.7rem;
-            font-size: 0.9rem;
-            cursor: pointer;
-            text-align: left;
-            min-height: 40px;
-        }
-        .lt-checkin-choice:hover { border-color: #1d3f9f; }
-        .lt-checkin-actions {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.45rem;
-            align-items: center;
-        }
-        .lt-checkin-skip {
-            border: 0;
-            background: #1E1B18;
-            color: #FCFBF7;
-            border-radius: 999px;
-            padding: 0.55rem 0.95rem;
-            font-size: 0.9rem;
-            font-weight: 700;
-            cursor: pointer;
-            min-height: 42px;
-        }
-        .lt-checkin-skip:hover { filter: brightness(1.08); }
-        .lt-checkin-feedback {
-            margin-top: 0.45rem;
-            font-size: 0.9rem;
-            color: #3f4654;
-            min-height: 1.2em;
-        }
-        @media (max-width: 420px) {
-            .lt-checkin-choice,
-            .lt-checkin-skip {
-                width: 100%;
-            }
-            .lt-page-nav {
-                gap: 0.35rem;
-            }
-            .lt-page-btn {
-                font-size: 0.78rem;
-                padding: 0.45rem 0.7rem;
-                min-height: 40px;
-            }
-            .lt-checkin {
-                position: sticky;
-                bottom: 0;
-                z-index: 6;
-            }
-        }
-        /* Floating left Promethean-style vertical pill dock */
-        .lt-promethean-dock {
-            position: absolute;
-            left: 10px;
-            top: 50%;
-            transform: translateY(-50%);
-            z-index: 5;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 0.35rem;
-            padding: 0.55rem 0.38rem;
-            width: 44px;
-            border-radius: 999px;
-            background:
-                linear-gradient(180deg, rgba(255,255,255,0.94) 0%, rgba(244,246,249,0.92) 55%, rgba(232,236,242,0.94) 100%);
-            border: 1px solid rgba(255,255,255,0.75);
-            box-shadow:
-                0 10px 28px rgba(15, 23, 42, 0.14),
-                0 2px 6px rgba(15, 23, 42, 0.08),
-                inset 0 1px 0 rgba(255,255,255,0.9);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
-            pointer-events: auto;
-        }
-        body.dark-mode .lt-promethean-dock {
-            background: linear-gradient(180deg, rgba(42,44,50,0.94), rgba(28,30,36,0.96));
-            border-color: rgba(255,255,255,0.08);
-            box-shadow: 0 12px 28px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.06);
-        }
-        .lt-dock-tools,
-        .lt-dock-inks {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 0.28rem;
-            width: 100%;
-        }
-        .lt-dock-divider {
-            width: 18px;
-            height: 1px;
-            margin: 0.15rem 0;
-            background: rgba(15, 23, 42, 0.12);
-        }
-        body.dark-mode .lt-dock-divider { background: rgba(255,255,255,0.12); }
-        .lt-dock-tool {
-            width: 28px;
-            height: 28px;
-            border: 0;
-            border-radius: 999px;
-            background: transparent;
-            color: #3f4654;
-            cursor: pointer;
-            display: grid;
-            place-items: center;
-            padding: 0;
-            transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
-        }
-        .lt-dock-tool:hover {
-            background: rgba(15, 23, 42, 0.07);
-            transform: scale(1.06);
-        }
-        .lt-dock-tool.is-active {
-            background: rgba(15, 23, 42, 0.1);
-            color: #111;
-        }
-        body.dark-mode .lt-dock-tool { color: #d5dae2; }
-        body.dark-mode .lt-dock-tool:hover,
-        body.dark-mode .lt-dock-tool.is-active { background: rgba(255,255,255,0.1); color: #fff; }
-        .lt-dock-tool svg { width: 15px; height: 15px; display: block; }
-        .lt-ink-dot {
-            position: relative;
-            width: 28px;
-            height: 28px;
-            border: 0;
-            padding: 0;
-            background: transparent;
-            cursor: pointer;
-            display: grid;
-            place-items: center;
-        }
-        .lt-ink-dot-swatch {
-            width: 16px;
-            height: 16px;
-            border-radius: 50%;
-            background: currentColor;
-            box-shadow:
-                inset 0 1px 1px rgba(255,255,255,0.35),
-                0 1px 2px rgba(0,0,0,0.18);
-            transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.18s ease;
-        }
-        .lt-ink-dot:hover .lt-ink-dot-swatch { transform: scale(1.12); }
-        .lt-ink-dot.is-selected .lt-ink-dot-swatch,
-        .lt-ink-dot.is-writing .lt-ink-dot-swatch {
-            box-shadow:
-                0 0 0 2px #fff,
-                0 0 0 3.5px currentColor,
-                0 2px 6px rgba(0,0,0,0.2);
-            transform: scale(1.08);
-        }
-        .lt-ink-dot.is-writing .lt-ink-dot-swatch {
-            box-shadow:
-                0 0 0 2px #fff,
-                0 0 0 3.5px currentColor,
-                0 3px 10px rgba(0,0,0,0.28);
-        }
-        .lt-ink-caret {
-            position: absolute;
-            left: 1px;
-            top: 50%;
-            width: 0;
-            height: 0;
-            border-top: 4px solid transparent;
-            border-bottom: 4px solid transparent;
-            border-left: 5px solid #3f4654;
-            transform: translateY(-50%);
-            opacity: 0;
-            transition: opacity 0.15s ease;
-            pointer-events: none;
-        }
-        body.dark-mode .lt-ink-caret { border-left-color: #e8eaef; }
-        .lt-ink-dot.is-selected .lt-ink-caret,
-        .lt-ink-dot.is-writing .lt-ink-caret { opacity: 1; }
-        .lt-ink-dot[data-ink] .lt-ink-dot-swatch {
-            /* main inks get a tiny gel-pen tip sheen */
-            background:
-                radial-gradient(circle at 30% 28%, rgba(255,255,255,0.45), transparent 45%),
-                currentColor;
-        }
-        @media (max-width: 720px) {
-            .lt-promethean-dock {
-                left: 6px;
-                top: auto;
-                bottom: 8px;
-                transform: none;
-                flex-direction: row;
-                width: auto;
-                max-width: calc(100% - 12px);
-                padding: 0.32rem 0.45rem;
-                gap: 0.28rem;
-                border-radius: 999px;
-            }
-            .lt-dock-tools,
-            .lt-dock-inks {
-                flex-direction: row;
-                width: auto;
-                gap: 0.2rem;
-            }
-            .lt-dock-divider {
-                width: 1px;
-                height: 16px;
-                margin: 0 0.1rem;
-            }
-            .lt-dock-tool { width: 26px; height: 26px; }
-            .lt-ink-dot { width: 26px; height: 26px; }
-            .lt-ink-dot-swatch { width: 14px; height: 14px; }
-            .lt-ink-caret {
-                left: 50%;
-                top: 1px;
-                border-left: 4px solid transparent;
-                border-right: 4px solid transparent;
-                border-top: 0;
-                border-bottom: 5px solid #3f4654;
-                transform: translateX(-50%);
-            }
-            body.dark-mode .lt-ink-caret {
-                border-bottom-color: #e8eaef;
-                border-left-color: transparent;
-            }
-            .lt-canvas-wrap {
-                padding-left: 0;
-                padding-bottom: 3.1rem; /* keep bottom pill strip off the drawing */
-            }
-        }
-        #ltCaptionWord {
-            background: rgba(255, 225, 74, 0.55);
-            border-radius: 3px;
-            padding: 0 1px;
-        }
-        #ltStatus {
-            margin-top: 0.45rem;
-            font-size: 0.85rem;
-            color: var(--lt-muted);
-            min-height: 1.2em;
-        }
-        .navbar .nav-links a.active-live {
-            font-weight: 700;
-            text-decoration: underline;
-            text-underline-offset: 4px;
-        }
-        /* LucidPie mark (pie-with-glasses) beside wordmark — match site logo-icon sizing */
-        .navbar .nav-logo .logo-icon {
-            display: inline-flex !important;
-            width: 36px;
-            height: 36px;
-            flex-shrink: 0;
-            overflow: visible;
-            background: transparent;
-        }
-        .navbar .nav-logo .logo-icon img {
-            width: 100%;
-            height: 100%;
-            object-fit: contain;
-            display: block;
-        }
-    </style>
+    <link rel="stylesheet" href="/static/css/live-tutor.css">
 </head>
-<body>
+<body class="lt-live-tutor">
     <script>(function(){var v=localStorage.getItem('lucidpie-dark-mode');if(v==='1')document.body.classList.add('dark-mode');})();</script>
     <nav class="navbar">
         <div class="nav-container">
@@ -1177,6 +23,32 @@
                 </span>
                 <span class="nav-logo-text" style="font-size: 2rem; font-weight: 700; font-family: 'Lato', sans-serif; letter-spacing: -0.02em;">LucidPie</span>
             </a>
+            <div class="lt-bp-wrap" id="ltBpWrap">
+                <button type="button" class="lt-bp-pill" id="ltBpPill" aria-label="Brownie Points" aria-haspopup="dialog" aria-expanded="false" aria-controls="ltBpPop">
+                    <img class="lt-bp-icon" src="/static/images/brownie-final.svg" alt="" width="22" height="22" decoding="async">
+                    <span class="lt-bp-count" id="ltBpCount">140 Brownie Pts</span>
+                </button>
+                <span class="lt-bp-float" id="ltBpFloat" hidden aria-hidden="true"></span>
+                <button type="button" class="lt-bp-backdrop" id="ltBpBackdrop" hidden aria-label="Close Brownie Points"></button>
+                <div class="lt-bp-pop" id="ltBpPop" role="dialog" aria-label="Brownie Points" hidden>
+                    <div class="lt-bp-pop-head">
+                        <img class="lt-bp-icon" src="/static/images/brownie-final.svg" alt="" width="34" height="34" decoding="async">
+                        <div class="lt-bp-score"><strong id="ltBpScore">140</strong><span>Brownie Points</span></div>
+                        <span class="lt-bp-streak" id="ltBpStreak">4-day streak</span>
+                    </div>
+                    <div class="lt-bp-goal-row"><span id="ltBpGoalLabel">Midterm Ready</span><span id="ltBpGoalMeta">140 / 250 Brownie Points</span></div>
+                    <div class="lt-bp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="56" id="ltBpBar"><i id="ltBpBarFill" style="width:56%"></i></div>
+                    <div class="lt-bp-section">Recent activity</div>
+                    <div class="lt-bp-log" id="ltBpLog" aria-label="Recent activity"></div>
+                    <div class="lt-bp-section">How you earn</div>
+                    <div class="lt-bp-earn">
+                        <div><span>Lesson finished</span><span>+20</span></div>
+                        <div><span>Quick check nailed</span><span>+25</span></div>
+                        <div><span>Teach-It-Back</span><span>+40</span></div>
+                        <div><span>Daily streak</span><span>+15</span></div>
+                    </div>
+                </div>
+            </div>
             <button class="hamburger-menu" id="hamburgerMenu" aria-label="Toggle menu" aria-expanded="false">
                 <span></span><span></span><span></span>
             </button>
@@ -1198,26 +70,12 @@
     <main class="lt-shell">
         <header class="lt-hero">
             <h1>Live Tutor</h1>
-            <p>Ask anything — or tutor yourself on your notes — and watch the AI explain it stroke-by-stroke in realistic handwriting on a live notebook whiteboard.</p>
+            <p>Attach your slides, homework photos, or syllabus, then watch your tutor work it out stroke by stroke in your class's own notation.</p>
             <div class="lt-badge" id="ltContextBadge" hidden>Study material loaded</div>
         </header>
 
         <div class="lt-layout" id="ltLayout">
-            <aside class="lt-panel lt-chat-panel" id="ltChatPanel">
-                <h2>Conversation</h2>
-                <div class="lt-starters" id="ltStarters" aria-label="Starter prompts"></div>
-                <div class="lt-chat" id="ltChat" aria-live="polite"></div>
-                <form class="lt-ask" id="ltAskForm">
-                    <label class="lt-label" for="ltQuestion">Your question</label>
-                    <textarea id="ltQuestion" placeholder="e.g. Explain binary search like I'm reviewing for an exam" required></textarea>
-                    <div class="lt-ask-actions">
-                        <button type="submit">Ask tutor</button>
-                        <label class="lt-check"><input type="checkbox" id="ltFreshPage"> Fresh page</label>
-                    </div>
-                </form>
-            </aside>
-
-            <section class="lt-panel lt-board-panel" id="ltFsRoot">
+            <section class="lt-panel lt-board-panel" id="ltFsRoot" aria-label="Whiteboard and pie tutor">
                 <button type="button" class="lt-fs-backdrop" id="ltFsBackdrop" aria-label="Close conversation" tabindex="-1"></button>
                 <aside class="lt-fs-chat" id="ltFsChat" aria-label="Conversation drawer" hidden>
                     <div class="lt-fs-chat-head">
@@ -1228,14 +86,15 @@
                     </div>
                     <div class="lt-fs-chat-body" id="ltFsChatBody"></div>
                 </aside>
-                <div class="lt-tutor-strip" id="ltTutorStrip">
+
+                <div class="lt-mobile-tutor" id="ltMobileTutor" aria-label="Tutor">
                     <div class="lt-mascot-host" id="ltMascotHostMobile"></div>
                     <div class="lt-tutor-caption" id="ltCaptionMobile">Ask a question to begin.</div>
                 </div>
 
                 <div class="lt-board-body">
-                    <div class="lt-board-main">
-                        <div class="lt-board-stage">
+                    <div class="lt-board-main" id="ltBoardMain">
+                        <div class="lt-board-stage" id="ltBoardStage">
                             <aside class="lt-promethean-dock" id="ltMarkerTray" role="toolbar" aria-label="Promethean tool dock">
                                 <div class="lt-dock-tools">
                                     <button type="button" class="lt-dock-tool" id="ltDockPaper" title="Cycle paper style" aria-label="Cycle paper style">
@@ -1263,8 +122,18 @@
                                 </div>
                             </aside>
 
-                            <div class="lt-canvas-wrap" id="ltCanvasWrap">
+                            <div class="lt-canvas-wrap" id="ltCanvasWrap" data-hero="1">
                                 <canvas id="ltCanvas" aria-label="Live handwritten tutor board"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="lt-tutor-dock-slot" id="ltTutorDockSlot">
+                            <div class="lt-tutor-card" id="ltTutorCard" aria-label="Tutor strip">
+                                <div class="lt-mascot-host" id="ltMascotHost"></div>
+                                <div class="lt-tutor-caption" id="ltCaption">Ask a question to begin.</div>
+                                <button type="button" class="lt-tutor-toggle" id="ltTutorFloatBtn" aria-label="Float tutor to corner" title="Float tutor to corner">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>
+                                </button>
                             </div>
                         </div>
 
@@ -1278,8 +147,8 @@
                             <input type="range" id="ltScrub" min="0" max="1000" value="0" aria-label="Scrub lesson">
                             <span id="ltStepMeta">0/0</span>
                             <span class="lt-bottom-spacer" aria-hidden="true"></span>
-                            <button type="button" class="lt-ico" id="ltChatToggle" aria-label="Conversation" aria-expanded="false" aria-controls="ltFsChat" title="Conversation / Ask tutor">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6A2.5 2.5 0 0 1 16.5 15H11l-4 3.2V15H7.5A2.5 2.5 0 0 1 5 12.5z"/></svg>
+                            <button type="button" class="lt-ico" id="ltChatToggle" aria-label="Show chat" aria-expanded="true" aria-controls="ltChatPanel" title="Show / hide chat">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.4A8 8 0 1 1 21 12zM8.5 11h7M8.5 14h4"/></svg>
                                 <span class="lt-ico-badge" id="ltChatBadge" aria-hidden="true"></span>
                             </button>
                             <div class="lt-gear-wrap">
@@ -1322,11 +191,6 @@
                             </button>
                         </div>
                     </div>
-
-                    <aside class="lt-tutor-rail" id="ltTutorRail" aria-label="Talking tutor">
-                        <div class="lt-mascot-host" id="ltMascotHost"></div>
-                        <div class="lt-tutor-caption" id="ltCaption">Ask a question to begin.</div>
-                    </aside>
                 </div>
 
                 <div class="lt-page-nav" id="ltPageNav" hidden role="group" aria-label="Board pages">
@@ -1347,9 +211,100 @@
 
                 <div id="ltStatus"></div>
             </section>
+
+            <aside class="lt-panel lt-chat-panel" id="ltChatPanel" aria-label="Chat with your tutor">
+                <button type="button" class="lt-chat-min" id="ltChatExpand" aria-label="Show chat" title="Show chat">
+                    <span class="bubble-ico" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.4A8 8 0 1 1 21 12zM8.5 11h7M8.5 14h4"/></svg>
+                    </span>
+                    <span class="lbl">Show chat</span>
+                </button>
+                <div class="lt-chat-inner" id="ltChatInner">
+                    <div class="lt-chat-head">
+                        <div class="lt-course-pill" id="ltCoursePill"><span class="dot" aria-hidden="true"></span><span id="ltCourseLabel">CS 226 · Data Structures</span></div>
+                        <div style="flex:1"></div>
+                        <button type="button" class="lt-icon-btn" id="ltNewChat" aria-label="New chat" title="New chat">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+                        </button>
+                        <button type="button" class="lt-icon-btn" id="ltChatMinBtn" aria-label="Minimize chat" title="Minimize chat">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 6l6 6-6 6M5 6l6 6-6 6"/></svg>
+                        </button>
+                    </div>
+                    <div class="lt-chat" id="ltChat" aria-live="polite">
+                        <div class="lt-chat-empty" id="ltChatEmpty">
+                            <h3>What are we learning today?</h3>
+                            <p>Tap + to attach slides, a homework photo, or your syllabus, then ask Graham.</p>
+                        </div>
+                    </div>
+                    <div class="lt-composer" id="ltComposer">
+                        <button type="button" class="lt-plus-backdrop" id="ltPlusBackdrop" hidden aria-label="Close attach menu"></button>
+                        <div class="lt-plus-menu" id="ltPlusMenu" role="menu" aria-label="Attach material" hidden>
+                            <div class="lt-plus-sec">Sources</div>
+                            <button type="button" class="lt-plus-row" role="menuitem" id="ltAttachFiles">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M4 16v2.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V16"/></svg>
+                                <span>Attach files</span>
+                            </button>
+                            <button type="button" class="lt-plus-row" role="menuitem" id="ltAddLink" aria-expanded="false">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>
+                                <span>Add link</span>
+                            </button>
+                            <div class="lt-url-row" id="ltUrlRow" hidden>
+                                <input type="url" id="ltUrlInput" placeholder="Paste a link" aria-label="Paste any link or YouTube URL">
+                                <button type="button" id="ltUrlAdd">Add</button>
+                            </div>
+                            <button type="button" class="lt-plus-row" role="menuitem" id="ltFromNotes">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6zM6 3v18M9.5 8h5M9.5 12h5"/></svg>
+                                <span>From LucidNotes</span>
+                            </button>
+                            <button type="button" class="lt-plus-row" role="menuitem" id="ltFromDrive">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8l5 9-4 7H7l-4-7zM8 4l5 9M16 4l-5 9M3 13h18"/></svg>
+                                <span>Google Drive</span>
+                            </button>
+                            <div class="lt-plus-divider"></div>
+                            <div class="lt-plus-sec">Tutor tools</div>
+                            <button type="button" class="lt-plus-row" role="menuitemcheckbox" aria-checked="false" id="ltWebSearch">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3z"/></svg>
+                                <span style="flex:1">Web search</span>
+                                <span class="lt-plus-toggle" id="ltWebToggle" aria-hidden="true"><i></i></span>
+                            </button>
+                        </div>
+                        <form class="lt-ask-box" id="ltAskForm">
+                            <div class="lt-attach-row" id="ltAttachRow" aria-label="Attached class materials" hidden></div>
+                            <label class="lt-hid" for="ltQuestion">Your question</label>
+                            <textarea id="ltQuestion" rows="1" placeholder="Ask Graham about your notes..." required></textarea>
+                            <div class="lt-ask-actions">
+                                <button type="button" class="lt-plus-btn" id="ltPlusBtn" aria-label="Attach material" aria-expanded="false" title="Attach class material">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                                </button>
+                                <button type="button" class="lt-fresh-btn" id="ltFreshPage" aria-pressed="false" title="Same page: keep writing on the current board">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M12 11v6M9 14h6"/></svg>
+                                    Fresh page
+                                </button>
+                                <button type="button" class="lt-web-chip" id="ltWebChip" hidden aria-label="Web search on. Tap to turn off" title="Web search on">
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.9 5.6 3.9 9s-1.3 6.4-3.9 9c-2.6-2.6-3.9-5.6-3.9-9S9.4 5.6 12 3z"/></svg>
+                                    Web
+                                </button>
+                                <button type="submit" class="lt-send-btn" id="ltSend" aria-label="Send" disabled>
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </aside>
         </div>
     </main>
 
+    <footer class="lt-page-footer">
+        <nav aria-label="Footer">
+            <a href="/about">Contact Us</a>
+            <a href="/privacy">Privacy Policy</a>
+            <a href="/terms">Terms of Service</a>
+        </nav>
+        <p>© 2025 Bentil Intelligent Systems LLC. All rights reserved.</p>
+    </footer>
+
+    <input class="lt-hid" id="ltFileInput" type="file" multiple accept=".pdf,.ppt,.pptx,.doc,.docx,.txt,.md,.csv,image/*" tabindex="-1" aria-hidden="true">
     <audio id="ltTutorAudio" playsinline preload="auto" style="display:none"></audio>
     <script src="/static/dark-mode.js"></script>
     <script src="/static/auth.js"></script>
@@ -1358,7 +313,6 @@
     <script src="/static/js/tutor-narration.js"></script>
     <script src="/static/js/live-tutor.js"></script>
     <script>
-      // Hamburger (shared pattern)
       (function () {
         const btn = document.getElementById('hamburgerMenu');
         const links = document.getElementById('navLinks');
