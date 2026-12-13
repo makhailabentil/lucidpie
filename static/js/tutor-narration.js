@@ -2,19 +2,30 @@
  * LucidPie Live Tutor narration — neural TTS with browser speechSynthesis fallback.
  *
  * Speaks the spoken `narration` script (NOT board lines). Prefetches the next beat
- * while the current one plays. Honors mute, pause, speed (1x/1.5x/2x), cancel on
- * skip/scrub, and iOS Safari audio unlock on first user gesture.
+ * while the current one plays. Honors mute, pause, teacher pacing
+ * (Slow 0.78× / Natural 0.90× / Fast 1.08×), cancel on skip/scrub, and iOS-safe
+ * HTML5 <audio playsInline> playback (media volume even with the silent switch on).
+ *
+ * Graham -> am_puck, Ginger -> af_heart (Kokoro) / onyx|nova (OpenAI fallback).
  */
 (function (global) {
   "use strict";
 
   const SPEED_SPEECH = {
-    slow: 0.9,
-    natural: 1,
-    fast: 1.55,
-    "1x": 1,
-    "1.5x": 1.5,
-    "2x": 1.85,
+    slow: 0.78,
+    natural: 0.9,
+    fast: 1.08,
+    // Legacy aliases kept for fixtures / older UI
+    "1x": 0.9,
+    "1.5x": 1.08,
+    "2x": 1.2,
+  };
+
+  const TUTOR_VOICES = {
+    graham: "graham",
+    ginger: "ginger",
+    am_puck: "graham",
+    af_heart: "ginger",
   };
 
   function createNarrator(opts) {
@@ -22,50 +33,97 @@
     const getToken = opts.getToken || (() => "");
     const statusUrl = opts.statusUrl || "/api/live-tutor/tts/status";
     const ttsUrl = opts.ttsUrl || "/api/live-tutor/tts";
+    const audioEl =
+      opts.audioEl ||
+      (typeof document !== "undefined" ? document.getElementById("ltTutorAudio") : null);
 
     const state = {
       enabled: opts.enabled !== false,
-      rateKey: opts.rateKey || "1x",
+      rateKey: opts.rateKey || "natural",
+      tutor: TUTOR_VOICES[opts.tutor] || "graham",
       unlocked: false,
-      provider: "browser", // browser | openai
+      provider: "browser", // browser | openai | kokoro
       neuralAvailable: false,
       paused: false,
       currentKey: null,
-      audio: null,
+      audio: audioEl || null,
+      objectUrl: null,
       utter: null,
-      cache: new Map(), // text -> ArrayBuffer | 'browser'
+      cache: new Map(), // cacheKey -> ArrayBuffer | 'browser'
       prefetching: new Set(),
-      silentGain: null,
       silentCtx: null,
       gen: 0,
+      onVisemeStart: typeof opts.onVisemeStart === "function" ? opts.onVisemeStart : null,
+      onVisemeEnd: typeof opts.onVisemeEnd === "function" ? opts.onVisemeEnd : null,
+      mediaType: "audio/mpeg",
     };
 
     function speechRate() {
-      return SPEED_SPEECH[state.rateKey] || 1;
+      return SPEED_SPEECH[state.rateKey] || SPEED_SPEECH.natural;
+    }
+
+    function cacheKey(text) {
+      return state.tutor + "|" + text;
+    }
+
+    function clearAudioSrc() {
+      try {
+        if (state.audio) {
+          state.audio.onended = null;
+          state.audio.onerror = null;
+          state.audio.onloadedmetadata = null;
+          state.audio.pause();
+          state.audio.removeAttribute("src");
+          try {
+            state.audio.load();
+          } catch (_) { /* ignore */ }
+        }
+      } catch (_) { /* ignore */ }
+      if (state.objectUrl) {
+        try {
+          URL.revokeObjectURL(state.objectUrl);
+        } catch (_) { /* ignore */ }
+        state.objectUrl = null;
+      }
+    }
+
+    function ensureAudioEl() {
+      if (state.audio) return state.audio;
+      if (typeof document === "undefined") return null;
+      let el = document.getElementById("ltTutorAudio");
+      if (!el) {
+        el = document.createElement("audio");
+        el.id = "ltTutorAudio";
+        el.setAttribute("playsinline", "true");
+        el.playsInline = true;
+        el.preload = "auto";
+        el.style.display = "none";
+        document.body.appendChild(el);
+      }
+      state.audio = el;
+      return el;
     }
 
     function cancel() {
       state.gen += 1;
       state.currentKey = null;
-      try {
-        if (state.audio) {
-          state.audio.onended = null;
-          state.audio.onerror = null;
-          state.audio.pause();
-          state.audio.src = "";
-          state.audio = null;
-        }
-      } catch (_) { /* ignore */ }
+      clearAudioSrc();
       try {
         if (global.speechSynthesis) global.speechSynthesis.cancel();
       } catch (_) { /* ignore */ }
       state.utter = null;
+      if (state.onVisemeEnd) {
+        try {
+          state.onVisemeEnd();
+        } catch (_) { /* ignore */ }
+      }
     }
 
     function pause() {
       state.paused = true;
       try {
-        if (state.audio && !state.audio.paused) state.audio.pause();
+        const a = state.audio;
+        if (a && !a.paused) a.pause();
       } catch (_) { /* ignore */ }
       try {
         if (global.speechSynthesis && global.speechSynthesis.speaking) {
@@ -78,8 +136,9 @@
       state.paused = false;
       if (!state.enabled) return;
       try {
-        if (state.audio && state.audio.paused && state.audio.src) {
-          const p = state.audio.play();
+        const a = state.audio;
+        if (a && a.paused && a.src) {
+          const p = a.play();
           if (p && p.catch) p.catch(() => {});
         }
       } catch (_) { /* ignore */ }
@@ -90,10 +149,27 @@
       } catch (_) { /* ignore */ }
     }
 
-    /** iOS Safari: unlock audio on first user tap/click. */
+    /**
+     * iOS Safari: unlock audio on first user tap/click.
+     * Prefer HTML5 <audio playsInline> + audioSession.type = 'playback' so the
+     * tutor is audible through media volume even with the ringer/silent switch ON.
+     */
     function unlock() {
       if (state.unlocked) return;
       state.unlocked = true;
+      try {
+        const nv = global.navigator;
+        if (nv && nv.audioSession) nv.audioSession.type = "playback";
+      } catch (_) { /* ignore */ }
+      try {
+        const el = ensureAudioEl();
+        if (el) {
+          el.setAttribute("playsinline", "true");
+          el.playsInline = true;
+          el.preload = "auto";
+          // Silent unlock ping via empty data URI is unreliable; resume from gesture later.
+        }
+      } catch (_) { /* ignore */ }
       try {
         const Ctx = global.AudioContext || global.webkitAudioContext;
         if (Ctx) {
@@ -110,7 +186,6 @@
         }
       } catch (_) { /* ignore */ }
       try {
-        // Warm speechSynthesis voices list (iOS often needs a gesture)
         if (global.speechSynthesis) {
           global.speechSynthesis.getVoices();
           const u = new SpeechSynthesisUtterance(" ");
@@ -120,12 +195,44 @@
         }
       } catch (_) { /* ignore */ }
       try {
-        const a = new Audio();
-        a.src =
-          "data:audio/mp3;base64,//uQZAAAAAAAAAAAAAAAAAAAAAAAWGluZwAAAA8AAAACAAACcQCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA//////////////////////////////////////////////////////////////////8AAAA8TEFNRTMuMTAwAc0AAAAAAAAAABSAJAJAQgAAgAAAA/GaaY7///////////////////////////////////////////w==";
+        // CSP-safe silent unlock: tiny WAV blob (not data: URI — media-src forbids data:)
+        const a = ensureAudioEl() || new Audio();
+        const sr = 8000;
+        const samples = sr / 20; // 50ms silence
+        const buf = new ArrayBuffer(44 + samples * 2);
+        const view = new DataView(buf);
+        const writeStr = (off, s) => {
+          for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i));
+        };
+        writeStr(0, "RIFF");
+        view.setUint32(4, 36 + samples * 2, true);
+        writeStr(8, "WAVE");
+        writeStr(12, "fmt ");
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true);
+        view.setUint32(24, sr, true);
+        view.setUint32(28, sr * 2, true);
+        view.setUint16(32, 2, true);
+        view.setUint16(34, 16, true);
+        writeStr(36, "data");
+        view.setUint32(40, samples * 2, true);
+        const url = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+        a.src = url;
         a.volume = 0.01;
         const p = a.play();
-        if (p && p.then) p.then(() => a.pause()).catch(() => {});
+        const cleanup = () => {
+          try {
+            a.pause();
+            a.removeAttribute("src");
+            a.load();
+          } catch (_) { /* ignore */ }
+          try {
+            URL.revokeObjectURL(url);
+          } catch (_) { /* ignore */ }
+        };
+        if (p && p.then) p.then(cleanup).catch(cleanup);
+        else cleanup();
       } catch (_) { /* ignore */ }
     }
 
@@ -141,7 +248,7 @@
         }
         const data = await res.json();
         state.neuralAvailable = !!(data && data.available);
-        state.provider = state.neuralAvailable ? (data.provider || "openai") : "browser";
+        state.provider = state.neuralAvailable ? data.provider || "openai" : "browser";
       } catch (_) {
         state.neuralAvailable = false;
         state.provider = "browser";
@@ -151,10 +258,20 @@
     function pickBrowserVoice() {
       if (!global.speechSynthesis) return null;
       const voices = global.speechSynthesis.getVoices() || [];
-      const preferred = voices.find((v) => /en(-|_)US/i.test(v.lang) && /natural|enhanced|premium|samantha|google|aria|jenny/i.test(v.name))
-        || voices.find((v) => /en(-|_)GB/i.test(v.lang))
-        || voices.find((v) => /^en/i.test(v.lang));
-      return preferred || null;
+      const preferFemale = state.tutor === "ginger";
+      const gendered = voices.find((v) => {
+        if (!/^en/i.test(v.lang)) return false;
+        const n = (v.name || "").toLowerCase();
+        if (preferFemale) return /female|samantha|karen|moira|fiona|victoria|zira|aria|jenny|nova|susan/i.test(n);
+        return /male|daniel|alex|fred|david|mark|aaron|guy|onyx/i.test(n);
+      });
+      if (gendered) return gendered;
+      return (
+        voices.find((v) => /en(-|_)US/i.test(v.lang) && /natural|enhanced|premium|samantha|google|aria|jenny/i.test(v.name)) ||
+        voices.find((v) => /en(-|_)GB/i.test(v.lang)) ||
+        voices.find((v) => /^en/i.test(v.lang)) ||
+        null
+      );
     }
 
     function speakBrowser(text, key, gen) {
@@ -168,17 +285,33 @@
         } catch (_) { /* ignore */ }
         const u = new SpeechSynthesisUtterance(text);
         u.rate = speechRate();
-        u.pitch = 1;
+        u.pitch = state.tutor === "ginger" ? 1.05 : 0.95;
         u.lang = "en-US";
         const voice = pickBrowserVoice();
         if (voice) u.voice = voice;
         state.utter = u;
+        const t0 = performance.now();
+        if (state.onVisemeStart) {
+          try {
+            state.onVisemeStart(text, () => ((performance.now() - t0) / 1000) * speechRate());
+          } catch (_) { /* ignore */ }
+        }
         u.onend = () => {
           if (gen === state.gen) state.currentKey = null;
+          if (state.onVisemeEnd) {
+            try {
+              state.onVisemeEnd();
+            } catch (_) { /* ignore */ }
+          }
           resolve();
         };
         u.onerror = () => {
           if (gen === state.gen) state.currentKey = null;
+          if (state.onVisemeEnd) {
+            try {
+              state.onVisemeEnd();
+            } catch (_) { /* ignore */ }
+          }
           resolve();
         };
         if (state.paused) {
@@ -190,7 +323,8 @@
     }
 
     async function fetchNeural(text) {
-      const cached = state.cache.get(text);
+      const key = cacheKey(text);
+      const cached = state.cache.get(key);
       if (cached && cached !== "browser") return cached;
       if (cached === "browser") return null;
       if (!state.neuralAvailable) return null;
@@ -200,67 +334,126 @@
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Accept: "audio/mpeg",
+            Accept: "audio/mpeg, audio/wav, audio/*",
             ...(token ? { Authorization: "Bearer " + token } : {}),
           },
           body: JSON.stringify({
             text: text,
-            speed: speechRate(),
-            voice: "nova",
+            // Send natural rate; HTML5 playbackRate applies Slow/Natural/Fast client-side
+            speed: 1.0,
+            voice: state.tutor,
+            tutor: state.tutor,
           }),
         });
         if (res.status === 503 || res.status === 501) {
-          state.cache.set(text, "browser");
+          state.cache.set(key, "browser");
           state.neuralAvailable = false;
           state.provider = "browser";
           return null;
         }
         if (!res.ok) {
-          state.cache.set(text, "browser");
+          state.cache.set(key, "browser");
           return null;
         }
+        const ctype = (res.headers.get("Content-Type") || "").toLowerCase();
+        if (ctype.indexOf("wav") >= 0) state.mediaType = "audio/wav";
+        else state.mediaType = "audio/mpeg";
+        const provider = res.headers.get("X-LucidPie-TTS-Provider");
+        if (provider) state.provider = provider;
         const buf = await res.arrayBuffer();
         if (!buf || !buf.byteLength) {
-          state.cache.set(text, "browser");
+          state.cache.set(key, "browser");
           return null;
         }
-        state.cache.set(text, buf);
+        state.cache.set(key, buf);
         return buf;
       } catch (_) {
-        state.cache.set(text, "browser");
+        state.cache.set(key, "browser");
         return null;
       }
     }
 
-    function playBuffer(buf, key, gen) {
+    function playBuffer(buf, key, gen, text) {
       return new Promise((resolve) => {
         try {
-          const blob = new Blob([buf], { type: "audio/mpeg" });
+          const el = ensureAudioEl();
+          if (!el) {
+            speakBrowser(text || "", key, gen).then(resolve);
+            return;
+          }
+          clearAudioSrc();
+          const blob = new Blob([buf], { type: state.mediaType || "audio/mpeg" });
           const url = URL.createObjectURL(blob);
-          const audio = new Audio();
-          audio.src = url;
-          audio.playbackRate = Math.max(0.7, Math.min(2, speechRate()));
-          state.audio = audio;
-          audio.onended = () => {
-            URL.revokeObjectURL(url);
+          state.objectUrl = url;
+          el.setAttribute("playsinline", "true");
+          el.playsInline = true;
+          el.preload = "auto";
+          el.src = url;
+          el.playbackRate = Math.max(0.5, Math.min(2, speechRate()));
+          state.audio = el;
+
+          const startVisemes = () => {
+            if (state.onVisemeStart) {
+              try {
+                state.onVisemeStart(text || "", () => {
+                  try {
+                    return el.currentTime || 0;
+                  } catch (_) {
+                    return 0;
+                  }
+                });
+              } catch (_) { /* ignore */ }
+            }
+          };
+
+          el.onended = () => {
+            if (state.objectUrl === url) {
+              try {
+                URL.revokeObjectURL(url);
+              } catch (_) { /* ignore */ }
+              state.objectUrl = null;
+            }
             if (gen === state.gen) state.currentKey = null;
+            if (state.onVisemeEnd) {
+              try {
+                state.onVisemeEnd();
+              } catch (_) { /* ignore */ }
+            }
             resolve();
           };
-          audio.onerror = () => {
-            URL.revokeObjectURL(url);
+          el.onerror = () => {
+            if (state.objectUrl === url) {
+              try {
+                URL.revokeObjectURL(url);
+              } catch (_) { /* ignore */ }
+              state.objectUrl = null;
+            }
             if (gen === state.gen) state.currentKey = null;
+            if (state.onVisemeEnd) {
+              try {
+                state.onVisemeEnd();
+              } catch (_) { /* ignore */ }
+            }
             resolve();
           };
+
           if (state.paused) {
             resolve();
             return;
           }
-          const p = audio.play();
+
+          startVisemes();
+          const p = el.play();
           if (p && p.catch) {
             p.catch(() => {
               // Autoplay blocked — fall back to browser TTS
-              URL.revokeObjectURL(url);
-              speakBrowser(state._lastText || "", key, gen).then(resolve);
+              if (state.objectUrl === url) {
+                try {
+                  URL.revokeObjectURL(url);
+                } catch (_) { /* ignore */ }
+                state.objectUrl = null;
+              }
+              speakBrowser(state._lastText || text || "", key, gen).then(resolve);
             });
           }
         } catch (_) {
@@ -272,12 +465,13 @@
     async function prefetch(text) {
       const t = String(text || "").trim();
       if (!t || !state.enabled || !state.neuralAvailable) return;
-      if (state.cache.has(t) || state.prefetching.has(t)) return;
-      state.prefetching.add(t);
+      const key = cacheKey(t);
+      if (state.cache.has(key) || state.prefetching.has(key)) return;
+      state.prefetching.add(key);
       try {
         await fetchNeural(t);
       } finally {
-        state.prefetching.delete(t);
+        state.prefetching.delete(key);
       }
     }
 
@@ -293,10 +487,17 @@
       state._lastText = t;
       state.paused = false;
 
+      // Natural breathing pause between steps (unhurried teacher pacing)
+      const breathMs = meta.breathMs != null ? meta.breathMs : 280;
+      if (breathMs > 0) {
+        await new Promise((r) => setTimeout(r, breathMs));
+        if (gen !== state.gen) return;
+      }
+
       const buf = await fetchNeural(t);
       if (gen !== state.gen) return;
       if (buf) {
-        await playBuffer(buf, key, gen);
+        await playBuffer(buf, key, gen, t);
         return;
       }
       await speakBrowser(t, key, gen);
@@ -308,10 +509,20 @@
     }
 
     function setRateKey(key) {
-      state.rateKey = key || "1x";
+      state.rateKey = key || "natural";
       try {
-        if (state.audio) state.audio.playbackRate = Math.max(0.7, Math.min(2, speechRate()));
+        if (state.audio) {
+          state.audio.playbackRate = Math.max(0.5, Math.min(2, speechRate()));
+        }
       } catch (_) { /* ignore */ }
+    }
+
+    function setTutor(tutor) {
+      const next = TUTOR_VOICES[tutor] || (tutor === "ginger" ? "ginger" : "graham");
+      if (state.tutor === next) return;
+      state.tutor = next;
+      // Voice change invalidates cached audio (different speaker)
+      state.cache.clear();
     }
 
     // Kick provider discovery (non-blocking)
@@ -326,6 +537,7 @@
       prefetch: prefetch,
       setEnabled: setEnabled,
       setRateKey: setRateKey,
+      setTutor: setTutor,
       refreshProvider: refreshProvider,
       getState: () => ({
         enabled: state.enabled,
@@ -333,6 +545,7 @@
         neuralAvailable: state.neuralAvailable,
         unlocked: state.unlocked,
         rateKey: state.rateKey,
+        tutor: state.tutor,
         paused: state.paused,
         currentKey: state.currentKey,
       }),
@@ -342,5 +555,6 @@
   global.LucidTutorNarration = {
     create: createNarrator,
     SPEED_SPEECH: SPEED_SPEECH,
+    TUTOR_VOICES: TUTOR_VOICES,
   };
 })(typeof window !== "undefined" ? window : globalThis);

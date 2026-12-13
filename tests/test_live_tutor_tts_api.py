@@ -31,7 +31,11 @@ def test_tts_status_reports_fallback(client):
     data = res.json()
     assert "available" in data
     assert data.get("fallback") == "browser_speech_synthesis"
-    assert data.get("provider") in ("openai", "none")
+    assert data.get("provider") in ("openai", "kokoro", "none")
+    assert "tutors" in data
+    assert data["tutors"].get("graham") == "am_puck"
+    assert data["tutors"].get("ginger") == "af_heart"
+    assert "kokoro" in data
 
 
 def test_tts_requires_auth(client):

@@ -86,9 +86,14 @@ class FakeAudio {
     this.volume = 1;
     this.playbackRate = 1;
     this.paused = true;
+    this.playsInline = true;
+    this.preload = "auto";
     this.onended = null;
     this.onerror = null;
   }
+  setAttribute() {}
+  removeAttribute() {}
+  load() {}
   play() {
     this.paused = false;
     return Promise.resolve();
@@ -102,6 +107,9 @@ const sandbox = {
   window: {},
   globalThis: {},
   console,
+  performance: { now: () => Date.now() },
+  setTimeout,
+  clearTimeout,
   fetch: async () => ({
     ok: true,
     json: async () => ({ available: false, provider: "none" }),
@@ -114,6 +122,12 @@ const sandbox = {
     createObjectURL: () => "blob:fake",
     revokeObjectURL() {},
   },
+  document: {
+    getElementById: () => null,
+    createElement: () => new FakeAudio(),
+    body: { appendChild() {} },
+  },
+  navigator: {},
 };
 sandbox.window = sandbox;
 sandbox.globalThis = sandbox;
@@ -128,15 +142,19 @@ if (!api || typeof api.create !== "function") {
   process.exit(1);
 }
 
-const narrator = api.create({ enabled: true, rateKey: "1x" });
+const narrator = api.create({ enabled: true, rateKey: "natural", tutor: "graham" });
 narrator.unlock();
 const st1 = narrator.getState();
 if (!st1.unlocked) {
   console.error("unlock failed", st1);
   process.exit(1);
 }
+if (st1.tutor !== "graham") {
+  console.error("default tutor should be graham", st1);
+  process.exit(1);
+}
 
-await narrator.speak("Hello lecture beat one", { key: "a" });
+await narrator.speak("Hello lecture beat one", { key: "a", breathMs: 0 });
 if (!spoken.length) {
   console.error("browser speak did not run");
   process.exit(1);
@@ -151,9 +169,18 @@ if (cancelled.n <= beforeCancel) {
 }
 
 narrator.setEnabled(true);
-narrator.setRateKey("2x");
-if (narrator.getState().rateKey !== "2x") {
+narrator.setRateKey("fast");
+if (narrator.getState().rateKey !== "fast") {
   console.error("rate key not set");
+  process.exit(1);
+}
+if (Math.abs(api.SPEED_SPEECH.natural - 0.9) > 1e-6) {
+  console.error("natural rate should be 0.90", api.SPEED_SPEECH);
+  process.exit(1);
+}
+narrator.setTutor("ginger");
+if (narrator.getState().tutor !== "ginger") {
+  console.error("tutor switch failed");
   process.exit(1);
 }
 

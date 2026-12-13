@@ -13,7 +13,7 @@ AI-powered study cheatsheet generator that transforms your notes into exam-ready
 - 🌐 **Web Interface**: Beautiful, modern UI with drag-and-drop file upload
 - 📁 **Multi-format Support**: PDF, DOCX, PPTX, Images (OCR), Text, Markdown
 - 🤖 **AI-Powered**: Uses OpenAI and Anthropic Claude for intelligent content processing
-- ✍️ **Live Handwritten Tutor**: Ask any question and watch an AI tutor explain it stroke-by-stroke on a live notebook whiteboard (`/live-tutor`); streaming API documented in `docs/LIVE_TUTOR_API.md`
+- ✍️ **Live Handwritten Tutor**: Ask any question and watch Graham or Ginger (talking pie mascots) explain it stroke-by-stroke on an immersive notebook whiteboard (`/live-tutor`); streaming API documented in `docs/LIVE_TUTOR_API.md`. Optional Kokoro-82M voice via `LUCIDPIE_TTS_BACKEND=kokoro`.
 - ⚙️ **Customizable**: Adjust pages, font size, paper size, title, and author
 - 📄 **Multiple Outputs**: Generate LaTeX (.tex), PDF, or DOCX files
 - 🔐 **User Authentication**: Secure login/signup with JWT tokens
