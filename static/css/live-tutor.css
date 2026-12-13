@@ -557,6 +557,9 @@ body.lt-desk-lock #ltCanvas {
   display: flex;
   align-items: center;
 }
+.lt-cap-text {
+  display: inline;
+}
 .lt-tutor-card.is-floating .lt-tutor-caption {
   font-size: 0.82rem;
   max-height: 84px;
@@ -1961,13 +1964,23 @@ body.lt-desk-lock #ltStatus { display: none; }
   .lt-tutor-card { display: none !important; }
   .lt-mobile-tutor { display: flex; }
   .lt-canvas-wrap {
-    max-height: min(52vh, 480px);
+    /* One PAGE_H board page tall (W:PAGE_H aspect). JS also sets exact px on resize. */
+    aspect-ratio: 1200 / 720;
+    width: 100%;
     height: auto;
-    overflow: auto;
+    max-height: none;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .lt-canvas-wrap.lt-page-snap {
+    scroll-snap-type: y mandatory;
   }
   body.lt-desk-lock .lt-canvas-wrap {
-    max-height: min(52vh, 480px);
-    overflow: auto;
+    aspect-ratio: auto;
+    max-height: none;
+    overflow: hidden;
   }
   body.lt-desk-lock #ltCanvas {
     height: auto;
@@ -2041,7 +2054,14 @@ body.lt-desk-lock #ltStatus { display: none; }
     display: none;
   }
   .lt-canvas-wrap {
+    /* Dock overlays the stage; keep padding 0 so the viewport is exactly one page. */
     padding-left: 0;
-    padding-bottom: 3.1rem;
+    padding-bottom: 0;
+  }
+  #ltCanvas {
+    /* Continuous tall canvas: snap settle is JS pageHeightCss; avoid snapping the whole bitmap. */
+    scroll-snap-align: none;
+    scroll-snap-stop: normal;
   }
 }
+

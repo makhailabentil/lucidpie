@@ -166,6 +166,8 @@ def test_teacher_depth_prompt_and_check_ins():
     assert "skip" in prompt and "keep teaching" in prompt or "skip" in prompt
     assert "new_page" in prompt
     assert "tier" in prompt
+    assert "draw_vector" in LIVE_TUTOR_SYSTEM_PROMPT
+    assert "draw_notebook_sketch" in LIVE_TUTOR_SYSTEM_PROMPT
     assert "narration" in prompt
     assert "strict separation" in prompt or "voice vs board" in prompt
     assert "never" in prompt and "word-for-word" in prompt
