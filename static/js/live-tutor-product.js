@@ -537,7 +537,10 @@
         restore();
         restoreY();
         if (chatCollapsed) layoutCollapsedBoard();
-        else fit();
+        else {
+          fit();
+          sizeChat();
+        }
       }, ms)
     );
     if (nb) setTimeout(() => { nb.refresh(); restore(); }, 60);
@@ -651,13 +654,11 @@
       return;
     }
     const t = chatPanel.getBoundingClientRect().top;
-    // Cap chat so the board keeps at least ~36% of the viewport when expanded.
-    const reserveBoard = Math.round(viewportH() * 0.36);
-    const maxChat = Math.max(240, Math.round(viewportH() - reserveBoard - 8));
-    const fill = Math.max(240, Math.round(window.innerHeight - t - 4));
-    chatPanel.style.setProperty("height", Math.min(fill, maxChat) + "px", "important");
+    // Fill from chat top to the bottom of the visual viewport (no dead grey band).
+    const fill = Math.max(240, Math.round(viewportH() - Math.max(0, t) - 4));
+    chatPanel.style.setProperty("height", fill + "px", "important");
     chatPanel.style.setProperty("min-height", "0", "important");
-    chatPanel.style.setProperty("max-height", maxChat + "px", "important");
+    chatPanel.style.removeProperty("max-height");
   }
 
   function paintPaperExt(stage, wrap, cv, topCss, wpx, hpx) {

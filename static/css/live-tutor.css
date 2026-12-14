@@ -1994,8 +1994,8 @@ body.lt-desk-lock #ltStatus { display: none; }
     gap: 12px;
   }
   .lt-board-panel { order: 1; height: auto !important; overflow: visible; }
-  /* Leave room for the board; QC + chat share a shorter panel on phones. */
-  .lt-chat-panel { order: 2; height: auto !important; min-height: 260px; max-height: 48dvh; }
+  /* Board first (~36dvh); JS sizeChat() fills the rest to the viewport bottom. */
+  .lt-chat-panel { order: 2; height: auto !important; min-height: 240px; max-height: none; }
   .lt-chat-min { display: none !important; }
   .lt-layout.is-chat-min .lt-chat-panel > .lt-chat-inner { display: flex; }
   .lt-tutor-card { display: none !important; }
