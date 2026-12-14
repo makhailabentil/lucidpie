@@ -453,26 +453,33 @@ body.lt-desk-lock .lt-panel {
 .lt-board-stage {
   position: relative;
   border: 1px solid var(--lt-line);
-  /* Continuous cream + ruling even below the canvas page (no grey unruled seam). */
+  /* Continuous cream + ruling even below the canvas page (no grey/blank unruled seam). */
   background-color: #FCFBF7;
-  background-image:
-    linear-gradient(rgba(200, 110, 110, 0.22), rgba(200, 110, 110, 0.22)),
-    repeating-linear-gradient(
-      to bottom,
-      #FCFBF7 0px,
-      #FCFBF7 calc(var(--lt-rule, 28px) - 1px),
-      rgba(110, 130, 160, 0.18) calc(var(--lt-rule, 28px) - 1px),
-      rgba(110, 130, 160, 0.18) var(--lt-rule, 28px)
-    );
-  background-size: 1.5px 100%, 100% 100%;
-  background-position: calc(104 / 1200 * 100%) 0, 0 0;
-  background-repeat: no-repeat, repeat;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    #FCFBF7 0px,
+    #FCFBF7 calc(var(--lt-rule, 28px) - 1.2px),
+    rgba(110, 130, 160, 0.22) calc(var(--lt-rule, 28px) - 1.2px),
+    rgba(110, 130, 160, 0.22) var(--lt-rule, 28px)
+  );
   padding: 0;
   overflow: hidden;
   flex: 1;
   min-height: 0;
   border-radius: 6px;
   touch-action: pan-y;
+}
+.lt-board-stage::before {
+  /* Red margin line continues the full stage height. */
+  content: "";
+  position: absolute;
+  left: max(12px, calc(104 / 1200 * 100%));
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  background: rgba(200, 110, 110, 0.28);
+  pointer-events: none;
+  z-index: 0;
 }
 .lt-board-stage.is-flash {
   box-shadow: 0 0 0 3px rgba(255, 225, 74, 0.95);

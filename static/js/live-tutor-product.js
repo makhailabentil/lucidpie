@@ -557,21 +557,20 @@
     const u = wpx / 1200;
     const pitch = PITCH * u;
     const pageH = (wpx * PAGE) / 1200;
-    // Continue the engine's ruled grid (100 + k*PITCH) past the page end — same pitch/phase, unbroken margin.
+    // Continue the engine's ruled grid past the page end — same pitch/phase as the canvas page.
+    // Phase: engine rules sit at y = 100 + k*PITCH in page units; map into this extension strip.
     const pageTopUnits = wrap.scrollTop / u;
-    const pageIdx = Math.round(pageTopUnits / PAGE);
-    const base = pageIdx * PAGE - pageTopUnits;
+    const phase = ((100 - (pageTopUnits % PITCH)) % PITCH) * u;
     g.strokeStyle = "rgba(110,130,160,0.18)";
     g.lineWidth = Math.max(0.5, 1.2 * u);
-    for (let k = 0; ; k++) {
-      const yu = base + 100 + k * PITCH;
-      const yCss = yu * u - (pageH - 1);
-      if (yCss > hpx) break;
-      if (yu < base + PAGE - 24 && yu < pageTopUnits + pageH / u) continue;
-      if (yCss < -2) continue;
+    // First line in the extension: continue from where the page's last visible rule would fall.
+    let y0 = phase;
+    // Align so lines that belong on the main page are not double-drawn in the first few px.
+    while (y0 < 2) y0 += pitch;
+    for (let y = y0; y <= hpx + 2; y += pitch) {
       g.beginPath();
-      g.moveTo(30 * u, yCss);
-      g.lineTo(wpx - 30 * u, yCss);
+      g.moveTo(30 * u, y);
+      g.lineTo(wpx - 30 * u, y);
       g.stroke();
     }
     const canvasHUnits = (cv.height / (cv.width / Math.max(1, cv.clientWidth))) / u;
@@ -699,15 +698,23 @@
     const cv = $("ltCanvas");
     if (!wrap || !stage) return;
     if (desk) {
-      const w = Math.round(Math.min(stage.clientWidth || 800, ((stage.clientHeight || 600) * 1200) / PAGE));
+      const stageW = Math.max(1, stage.clientWidth || 800);
+      const stageH = Math.max(1, stage.clientHeight || 600);
+      // Prefer filling the stage width; never overflow the stage.
+      const w = Math.round(Math.min(stageW, (stageH * 1200) / PAGE));
       const h = (w * PAGE) / 1200;
       wrap.style.width = w + "px";
+      wrap.style.maxWidth = "100%";
       wrap.style.height = h + "px";
       wrap.style.margin = "0 auto";
-      if (cv && cv.style.height && parseFloat(cv.style.height) > wrap.clientHeight + 1) {
-        cv.style.height = wrap.clientHeight + "px";
+      if (cv) {
+        cv.style.width = "100%";
+        cv.style.maxWidth = "100%";
+        if (cv.style.height && parseFloat(cv.style.height) > wrap.clientHeight + 1) {
+          cv.style.height = wrap.clientHeight + "px";
+        }
       }
-      wrap.style.overflow = heroOn ? "hidden" : wrap.style.overflow || "";
+      wrap.style.overflow = "hidden";
       syncRulePitch();
       // Lesson AND empty state: fill any gap under the cream page so there is never a grey seam.
       paintStageFill();
@@ -1140,7 +1147,8 @@
     if (!blob.trim()) return null;
 
     const subjects = [
-      { re: /\b(calculus|derivatives?|differentiate|integral|limits?|product rule|chain rule)\b/, course: "Calculus" },
+      // Match "derivative" / "derivatives" / "differentiate" (not only the stem before a word boundary).
+      { re: /\b(calculus|derivative\w*|differenti\w*|integral\w*|limits?|product rule|chain rule)\b/i, course: "Calculus" },
       { re: /\b(algebra|quadratic|polynomial|factor)\b/, course: "Algebra" },
       { re: /\b(geometry|triangle|circle|angle)\b/, course: "Geometry" },
       { re: /\b(physics|force|velocity|newton|circuit)\b/, course: "Physics" },
@@ -1212,32 +1220,24 @@
     const stillEmpty = !pill || pill.classList.contains("is-empty") || !curLabel || curLabel === "New subject";
     const label = inferCourseLabel(question, step);
     if (!label) return;
-    // Update when empty/new, OR when the detected subject family differs (Calculus vs Quantum Computing).
+    if (curLabel === label) return;
     const sameFamily = courseFamily(curLabel) === courseFamily(label);
-    if (!stillEmpty && sameFamily && curLabel.indexOf("·") >= 0) return;
-    if (!stillEmpty && sameFamily && curLabel === label) return;
-    // Persist as a course so the switcher stays consistent.
+    const richer = (label.match(/·/g) || []).length > (curLabel.match(/·/g) || []).length || label.length > curLabel.length + 2;
+    // Always adopt a richer detected label; create a new course when the subject family changes.
+    if (!stillEmpty && sameFamily && !richer) return;
     const courses = loadCourses();
     let cur = courses.find((c) => c.label === label);
     if (!cur) {
-      // Prefer renaming an empty "New subject" placeholder if that is the active course.
       const active = courses.find((c) => c.id === activeCourseId);
-      if (active && (!active.label || active.label === "New subject" || stillEmpty)) {
+      if (active && (stillEmpty || sameFamily || !active.label || active.label === "New subject")) {
         active.label = label;
-        active.where = "Just started";
+        if (!active.where) active.where = "Just started";
         cur = active;
         saveCourses(courses);
-      } else if (!sameFamily || stillEmpty) {
+      } else {
         cur = { id: "c_" + Date.now().toString(36), label: label, where: "Just started", created_at: Date.now() };
         courses.unshift(cur);
         saveCourses(courses);
-      } else {
-        const active2 = courses.find((c) => c.id === activeCourseId) || courses[0];
-        if (active2) {
-          active2.label = label;
-          cur = active2;
-          saveCourses(courses);
-        }
       }
     }
     if (cur) selectCourse(cur.id);
