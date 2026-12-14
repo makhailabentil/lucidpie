@@ -346,6 +346,9 @@ def test_detect_and_load_sketch_demos():
     assert detect_sketch_demo("Sketch a neuron and explain signal flow") == "neuron"
     assert detect_sketch_demo("Draw the Lewis dot diagram for H2O") == "lewis"
     assert detect_sketch_demo("Explain qubits vs classical bits") == "qubits"
+    assert detect_sketch_demo("mitosis vs meiosis") == "compare"
+    # "cellular" must not substring-block compare via a bare "cell" gate
+    assert detect_sketch_demo("photosynthesis versus cellular respiration") == "compare"
     assert detect_sketch_demo("What is Big-O?") is None
 
 

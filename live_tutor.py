@@ -1358,32 +1358,18 @@ def detect_sketch_demo(question: str) -> Optional[str]:
         )
     ):
         return "qubits"
-    # Generic A-vs-B only when it is not an organic sketch topic (cells/heart/etc.).
-    organic = any(
+    # Generic A-vs-B comparisons (specific packs above already claimed neuron/lewis/qubits).
+    # Do not substring-gate on "cell" — that false-positives on "cellular respiration vs …"
+    # and drops users into freeform boards that break layout.
+    if any(
         k in q
         for k in (
-            "cell",
-            "heart",
-            "organ",
-            "volcano",
-            "subduction",
-            "anatomy",
-            "neuron",
-            "lewis",
-        )
-    )
-    if (
-        not organic
-        and any(
-            k in q
-            for k in (
-                " vs ",
-                "versus",
-                "compared to",
-                "compare ",
-                "difference between",
-                "differences between",
-            )
+            " vs ",
+            "versus",
+            "compared to",
+            "compare ",
+            "difference between",
+            "differences between",
         )
     ):
         return "compare"
