@@ -2090,6 +2090,55 @@
                 padding: 30px 12px;
             }
 
+            /* Editor header actions: keep Save / Tutor / Download reachable without clipping */
+            .editor-header {
+                flex-wrap: wrap;
+                gap: 0.5rem;
+                align-items: flex-start;
+            }
+            .editor-actions {
+                width: 100%;
+                display: flex;
+                flex-wrap: wrap;
+                gap: 0.4rem;
+                justify-content: flex-start;
+                overflow: visible;
+            }
+            .editor-actions .action-btn {
+                flex: 0 0 auto;
+                white-space: nowrap;
+                font-size: 0.75rem;
+                padding: 0.4rem 0.65rem;
+            }
+            #liveTutorFromNotesBtn span {
+                white-space: nowrap;
+            }
+            #liveTutorFromNotesBtn span::after {
+                content: none;
+            }
+            /* Shorter label on narrow phones so the row fits */
+            #liveTutorFromNotesBtn span {
+                font-size: 0;
+            }
+            #liveTutorFromNotesBtn span::before {
+                content: "Tutor me";
+                font-size: 0.75rem;
+            }
+
+            /* Formatting ribbon: horizontal scroll instead of clipping tools */
+            .editor-toolbar {
+                height: auto;
+                min-height: calc(0.5rem * 2 + 40px);
+                flex-wrap: nowrap;
+                overflow-x: auto;
+                overflow-y: hidden;
+                -webkit-overflow-scrolling: touch;
+                scrollbar-width: thin;
+            }
+            .editor-toolbar .toolbar-group {
+                flex-shrink: 0;
+            }
+
             /* Tutor mode on mobile: sidebar stays as slide-in, whiteboard hidden */
             body.tutor-active .tutor-whiteboard-panel {
                 display: none !important;
@@ -2148,7 +2197,7 @@
                 <a href="/">Home</a>
                 <a href="/about">About</a>
                 <a href="/pricing">Pricing</a>
-                <a href="/generate" class="active">LucidNotes</a>
+                <a href="/lucidnotes" class="active">LucidNotes</a>
                 <a href="/live-tutor">Live Tutor</a>
                 <a href="/login" id="loginLink">Login</a>
                 <a href="/signup" id="signupLink">Sign Up</a>
@@ -2214,7 +2263,7 @@
                         </div>
                         </div>
                         <div class="chat-drop-hint" id="chatDropHint">
-                            <img src="/static/lucidpie (4).png" alt="LucidPie" class="drop-hint-image">
+                            <img src="/static/lucidpie%20(4).png" alt="LucidPie" class="drop-hint-image">
                             <span class="drop-hint-notes">Drop files here or click + to upload<br>
                                 <span style="font-size: 0.8rem; color: #999;">PDF, DOCX, PPTX, Images, Text</span>
                             </span>
@@ -2415,7 +2464,7 @@
         let currentConversationId = null;
 
         // Drop hint content (logo + text) so we can restore it when chat is empty / new chat
-        const DROP_HINT_HTML = '<img src="/static/lucidpie (4).png" alt="LucidPie" class="drop-hint-image">Drop files here or click + to upload<br><span style="font-size: 0.8rem; color: #999;">PDF, DOCX, PPTX, Images, Text</span>';
+        const DROP_HINT_HTML = '<img src="/static/lucidpie%20(4).png" alt="LucidPie" class="drop-hint-image">Drop files here or click + to upload<br><span style="font-size: 0.8rem; color: #999;">PDF, DOCX, PPTX, Images, Text</span>';
 
         // ---------------------------
         // Continuity (refresh restore)
@@ -4392,7 +4441,20 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
         
         async function sendChatMessage() {
             const message = chatInput.value.trim();
-            if (!message) return;
+            if (!message) {
+                if (chatInput) {
+                    chatInput.placeholder = 'Type a message first…';
+                    chatInput.focus();
+                    setTimeout(() => {
+                        if (chatInput && chatInput.placeholder.indexOf('Type a message') === 0) {
+                            chatInput.placeholder = tutorModeEnabled
+                                ? 'Ask your tutor…'
+                                : 'Chat to update and refine your notes...';
+                        }
+                    }, 2200);
+                }
+                return;
+            }
             
             console.log('[CHAT DEBUG] Starting chat message send');
             console.log('[CHAT DEBUG] Message:', message);

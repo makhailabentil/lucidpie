@@ -89,6 +89,17 @@ function logout() {
     sessionStorage.removeItem('hasVisitedDashboard');
     sessionStorage.removeItem('justLoggedIn');
     sessionStorage.removeItem('justSignedUp');
+    try {
+        const doomed = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && (k.indexOf('lucidpie-lt-') === 0 || k.indexOf('lucidpie-brownie') === 0 || k === 'lucidpie-lt-boot')) {
+                doomed.push(k);
+            }
+        }
+        doomed.forEach((k) => localStorage.removeItem(k));
+        sessionStorage.removeItem('lucidpie-lt-active-lesson');
+    } catch (_) { /* ignore */ }
     window.location.href = '/';
 }
 

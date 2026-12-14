@@ -147,6 +147,90 @@
     } catch (_) { /* ignore */ }
   }
 
+  const LS_ACTIVE_LESSON = "lucidpie-lt-active-lesson";
+
+  function snapshotActiveLesson() {
+    if (!S || !getToken()) return;
+    if (!S.steps || !S.steps.length) return;
+    try {
+      const st = S.engine && S.engine.getState ? S.engine.getState() : null;
+      sessionStorage.setItem(
+        LS_ACTIVE_LESSON,
+        JSON.stringify({
+          steps: S.steps,
+          history: S.history || [],
+          tutorSessionId: S.tutorSessionId || null,
+          chatShownSteps: S.chatShownSteps || {},
+          spokenStepKeys: S.spokenStepKeys || {},
+          t: st && typeof st.t === "number" ? st.t : 0,
+          activeCourseId: activeCourseId,
+          savedAt: Date.now(),
+        })
+      );
+    } catch (_) { /* ignore */ }
+  }
+
+  function clearActiveLessonSnapshot() {
+    try {
+      sessionStorage.removeItem(LS_ACTIVE_LESSON);
+    } catch (_) { /* ignore */ }
+  }
+
+  function restoreActiveLessonSnapshot() {
+    if (!S || !getToken() || !api) return false;
+    let raw = null;
+    try {
+      raw = sessionStorage.getItem(LS_ACTIVE_LESSON);
+    } catch (_) {
+      return false;
+    }
+    if (!raw) return false;
+    let data = null;
+    try {
+      data = JSON.parse(raw);
+    } catch (_) {
+      return false;
+    }
+    if (!data || !Array.isArray(data.steps) || !data.steps.length) return false;
+    // Ignore stale snapshots older than 6 hours.
+    if (data.savedAt && Date.now() - data.savedAt > 6 * 60 * 60 * 1000) {
+      clearActiveLessonSnapshot();
+      return false;
+    }
+    try {
+      S.steps = data.steps;
+      S.history = Array.isArray(data.history) ? data.history : [];
+      S.tutorSessionId = data.tutorSessionId || S.tutorSessionId;
+      S.chatShownSteps = data.chatShownSteps || Object.create(null);
+      S.spokenStepKeys = data.spokenStepKeys || {};
+      if (data.activeCourseId) {
+        activeCourseId = data.activeCourseId;
+        try {
+          localStorage.setItem(LS_ACTIVE, activeCourseId || "");
+        } catch (_) { /* ignore */ }
+      }
+      if (typeof api.rebuildScript === "function") {
+        api.rebuildScript({
+          preserveTime: true,
+          autoplay: false,
+          seekAtLeast: typeof data.t === "number" ? data.t : null,
+        });
+      }
+      // Re-paint chat bubbles for restored steps (product path normally waits for pen).
+      const chat = $("ltChat");
+      if (chat && typeof api.appendChatTutorTurn !== "function") {
+        /* keep greeting; engine step events will fill if play resumes */
+      }
+      endWelcome();
+      if (S.engine && typeof S.engine.resume === "function") S.engine.resume();
+      else if (S.engine && typeof S.engine.play === "function") S.engine.play();
+      if (api.setStatus) api.setStatus("Picking up where you left off");
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   function scheduleSync() {
     clearTimeout(syncTimer);
     syncTimer = setTimeout(pushProfile, 200);
@@ -1401,6 +1485,7 @@
 
   function startNewSubject() {
     // No browser prompt — create a blank subject; the next question detects the real label.
+    clearActiveLessonSnapshot();
     if (api && typeof api.stopVoice === "function") {
       try {
         api.stopVoice();
@@ -2065,6 +2150,9 @@
       if (nb) nb.refresh();
     });
 
+    // Mid-lesson refresh: restore the in-progress board/chat before empty greeting.
+    const restored = restoreActiveLessonSnapshot();
+    if (!restored) {
     // Empty state: returning if this account has real saved lessons (else LucidNotes history).
     let sessions = serverSessions.slice();
     if (!sessions.length) sessions = await fetchRecentSessions();
@@ -2089,6 +2177,16 @@
       welcome(greetingLine(false), DEFAULT_CHIPS);
       await startBoardGreeting();
     }
+    } else {
+      document.body.classList.add("lt-ob-returning");
+      document.body.classList.remove("lt-ob-first", "lt-ob-chat-empty");
+      heroOn = false;
+      if (wrap) wrap.removeAttribute("data-hero");
+    }
+
+    // Keep a fresh snapshot while teaching so refresh can resume.
+    setInterval(snapshotActiveLesson, 4000);
+    window.addEventListener("pagehide", snapshotActiveLesson);
 
     // When the student actually asks, leave the greeting
     document.addEventListener(
@@ -2173,6 +2271,7 @@
       S.tutorSessionId = lessonId;
     }
     const pages = S.engine && S.engine.getPage ? S.engine.getPage().pages : 1;
+    snapshotActiveLesson();
     try {
       const res = await fetch("/api/live-tutor/sessions", {
         method: "PUT",

@@ -1130,20 +1130,17 @@ async def generate_page():
 
 @app.get("/draft")
 async def draft_page():
-    """Serve the draft page."""
-    # ALWAYS read file directly - never use cache
+    """Legacy draft URL — prefer draft.html when present, else LucidNotes."""
     html_path = _static_dir / "draft.html"
-    if html_path.exists():
-        html_content = html_path.read_text(encoding="utf-8")
-    else:
-        html_content = "<html><body><h1>Error: draft.html not found</h1></body></html>"
+    if not html_path.exists():
+        return RedirectResponse(url="/lucidnotes", status_code=307)
     return HTMLResponse(
-        content=html_content,
+        content=html_path.read_text(encoding="utf-8"),
         headers={
             "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
             "Pragma": "no-cache",
-            "Expires": "0"
-        }
+            "Expires": "0",
+        },
     )
 
 @app.get("/dashboard")

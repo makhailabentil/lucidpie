@@ -1137,6 +1137,12 @@
   }
 
   function renderBrownieUi() {
+    const wrap = $("ltBpWrap");
+    if (wrap) {
+      // Guests should not see a zeroed Brownie pill in the global nav.
+      if (getToken()) wrap.hidden = false;
+      else wrap.hidden = true;
+    }
     const score = state.brownie.score | 0;
     const pct = Math.min(100, Math.round((score / BP_GOAL) * 100));
     const count = $("ltBpCount");
