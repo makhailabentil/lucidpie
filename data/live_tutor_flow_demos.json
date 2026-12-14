@@ -1,0 +1,99 @@
+{
+  "qubits": [
+    {
+      "narration": "Let's compare classical bits and qubits the way a clean lecture board does — structure first, then the punchline.",
+      "say": "Bits vs qubits — big picture",
+      "color": "ink",
+      "draw": "draw_vector",
+      "lines": ["_Bits vs qubits_", "Classical · 0 or 1"],
+      "diagram": {
+        "type": "flow",
+        "color": "blue",
+        "boxes": ["Classical bit", "0 or 1"]
+      },
+      "new_page": false,
+      "tier": 1
+    },
+    {
+      "narration": "A qubit is different: it can sit in a superposition of zero and one until you measure it.",
+      "say": "Qubit = superposition",
+      "color": "blue",
+      "draw": "draw_vector",
+      "lines": ["Qubit: α|0> + β|1>", {"text": "Measure → 0 or 1", "color": "red"}],
+      "diagram": {
+        "type": "flow",
+        "color": "purple",
+        "boxes": ["Qubit", "Superposition", "Measure"]
+      },
+      "new_page": false,
+      "tier": 1
+    },
+    {
+      "narration": "That is why people talk about parallel computation — many amplitudes evolve together before a single measurement collapses the story.",
+      "say": "Why it feels parallel",
+      "color": "ink",
+      "draw": "draw_vector",
+      "lines": ["Many amplitudes evolve", "One measurement"],
+      "diagram": {
+        "type": "tree",
+        "color": "blue",
+        "levels": [["State"], ["α|0>", "β|1>"], ["Outcome"]]
+      },
+      "new_page": false,
+      "tier": 1,
+      "check_in": {
+        "prompt": "Before measurement, a qubit is best described as…",
+        "choices": ["Only 0", "Only 1", "A weighted mix of 0 and 1"],
+        "answer": "A weighted mix of 0 and 1",
+        "hint": "Superposition keeps both amplitudes until you measure."
+      }
+    },
+    {
+      "narration": "Recap on one board: classical bits are definite zeros and ones; qubits carry amplitudes and only become definite when measured.",
+      "say": "Recap",
+      "color": "purple",
+      "draw": "draw_vector",
+      "lines": [
+        {"text": "Bit = definite", "color": "ink"},
+        {"text": "Qubit = amplitudes → measure", "color": "purple"}
+      ],
+      "diagram": {
+        "type": "flow",
+        "color": "ink",
+        "boxes": ["Bit", "Qubit", "Measure"]
+      },
+      "new_page": false,
+      "tier": 1
+    }
+  ],
+  "compare": [
+    {
+      "narration": "I'll map the comparison as a clean flow first — left idea, right idea, then what actually differs.",
+      "say": "Comparison map",
+      "color": "ink",
+      "draw": "draw_vector",
+      "lines": ["_Compare_", "A vs B"],
+      "diagram": {
+        "type": "flow",
+        "color": "blue",
+        "boxes": ["Idea A", "Idea B", "Key difference"]
+      },
+      "new_page": false,
+      "tier": 1
+    },
+    {
+      "narration": "Now fill the difference — one short board line, not a pile of overlapping labels.",
+      "say": "The discriminating difference",
+      "color": "blue",
+      "draw": "draw_vector",
+      "lines": [{"text": "==Difference==", "color": "red"}, "Name it in one phrase"],
+      "diagram": {
+        "type": "tree",
+        "color": "blue",
+        "levels": [["Question"], ["A", "B"], ["Difference"]]
+      },
+      "new_page": false,
+      "tier": 1
+    }
+  ]
+}

@@ -345,7 +345,80 @@ def test_prompt_requires_clean_diagrams():
 def test_detect_and_load_sketch_demos():
     assert detect_sketch_demo("Sketch a neuron and explain signal flow") == "neuron"
     assert detect_sketch_demo("Draw the Lewis dot diagram for H2O") == "lewis"
+    assert detect_sketch_demo("Explain qubits vs classical bits") == "qubits"
     assert detect_sketch_demo("What is Big-O?") is None
+
+
+def test_curated_visual_steps_live_parity():
+    from live_tutor import curated_visual_steps
+
+    neuron = curated_visual_steps("Teach me how a neuron works")
+    assert neuron and len(neuron) >= 4
+    boxes = [s["diagram"]["box"] for s in neuron if s.get("diagram")]
+    assert boxes and all(b == boxes[0] for b in boxes)
+
+    qubits = curated_visual_steps("Qubits vs classical bits")
+    assert qubits and all(s.get("diagram") for s in qubits)
+    assert any(s["diagram"]["type"] in ("flow", "tree") for s in qubits)
+
+
+def test_progressive_visual_state_strips_reemitted_labels():
+    from live_tutor import ProgressiveVisualState
+
+    prog = ProgressiveVisualState()
+    s1 = prog.apply(
+        {
+            "diagram": {
+                "type": "sketch",
+                "box": [110, 118, 900, 470],
+                "items": [{"t": "label", "text": "Soma", "x": 10, "y": 10}],
+            }
+        }
+    )
+    s2 = prog.apply(
+        {
+            "diagram": {
+                "type": "sketch",
+                "box": [200, 200, 800, 400],
+                "items": [
+                    {"t": "label", "text": "Soma", "x": 10, "y": 10},
+                    {"t": "label", "text": "Axon", "x": 50, "y": 50},
+                    {"t": "curve", "pts": [[0, 0], [1, 1]]},
+                ],
+            }
+        }
+    )
+    assert s1["diagram"]["items"][0]["text"] == "Soma"
+    # Later step reuses first box and drops duplicate Soma.
+    assert s2["diagram"]["box"] == [110.0, 118.0, 900.0, 470.0]
+    labels = [it["text"] for it in s2["diagram"]["items"] if it.get("t") == "label"]
+    assert labels == ["Axon"]
+
+
+def test_stream_uses_curated_pack_even_with_client():
+    import asyncio
+    from unittest.mock import MagicMock
+    from live_tutor import stream_live_tutor_events
+
+    processor = MagicMock()
+    processor.client = MagicMock()
+    processor.model = "fake"
+
+    async def _collect():
+        events = []
+        async for frame in stream_live_tutor_events(
+            question="Explain qubits vs classical bits",
+            processor=processor,
+        ):
+            events.append(json.loads(frame[len("data: ") :].strip()))
+        return events
+
+    events = asyncio.run(_collect())
+    steps = [e["step"] for e in events if e.get("type") == "step"]
+    assert len(steps) >= 3
+    # Must not have called the LLM — curated pack short-circuits.
+    processor.client.chat.completions.create.assert_not_called()
+    assert any(s.get("diagram", {}).get("type") in ("flow", "tree") for s in steps)
 
     neuron = sketch_demo_steps("neuron")
     assert neuron and neuron[0]["diagram"]["type"] == "sketch"

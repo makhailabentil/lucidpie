@@ -206,8 +206,9 @@ Every substantive lesson MUST include MULTIPLE visual beats — not one lonely d
 - At least ONE visual in the first 3 teaching steps (mini flow/tree/axes or a quick sketch).
 - Phase 2 (mechanism) MUST be visual: progressive "sketch" items, flow/tree/axes_curve, or draw_notebook_sketch with labels.
 - Prefer building a diagram stroke-by-stroke across 2–4 steps (same box; add parts) over dumping text.
-- Science / anatomy / history / scenes → draw_notebook_sketch + sketch_subject, then vector labels/arrows.
-- Math / CS / circuits / procedures → draw_vector with tree, flow, axes_curve, or type:"sketch" schematics.
+- Science anatomy that needs organic scenes (heart chambers, volcano cross-section, history scenes) → draw_notebook_sketch + sketch_subject, then sparse vector labels.
+- Neuron / Lewis / qubit comparisons / CS procedures → draw_vector progressive schematics (flow/tree/sparse sketch deltas) — NEVER a one-shot pile of overlapping labels.
+- Math / circuits → draw_vector with tree, flow, axes_curve, or sparse type:"sketch" deltas.
 - Check-in and pure-recap steps may omit diagrams; teaching/mechanism/example steps should not.
 NEVER emit a whole lesson of diagram:null text lines. If unsure which type, use a simple flow or tree.
 
@@ -1314,7 +1315,7 @@ def sketch_demo_steps(kind: str) -> Optional[List[Dict[str, Any]]]:
 
 
 def detect_sketch_demo(question: str) -> Optional[str]:
-    """Heuristic: which offline science sketch demo matches this question?"""
+    """Heuristic: which curated progressive visual pack matches this question?"""
     q = (question or "").lower()
     if any(
         k in q
@@ -1343,7 +1344,146 @@ def detect_sketch_demo(question: str) -> Optional[str]:
         )
     ):
         return "lewis"
+    if any(
+        k in q
+        for k in (
+            "qubit",
+            "qubits",
+            "superposition",
+            "classical bit",
+            "bits vs",
+            "bit vs",
+        )
+    ):
+        return "qubits"
+    # Generic A-vs-B only when it is not an organic sketch topic (cells/heart/etc.).
+    organic = any(
+        k in q
+        for k in (
+            "cell",
+            "heart",
+            "organ",
+            "volcano",
+            "subduction",
+            "anatomy",
+            "neuron",
+            "lewis",
+        )
+    )
+    if (
+        not organic
+        and any(
+            k in q
+            for k in (
+                " vs ",
+                "versus",
+                "compared to",
+                "compare ",
+                "difference between",
+                "differences between",
+            )
+        )
+    ):
+        return "compare"
     return None
+
+
+def _load_flow_demos() -> Dict[str, List[Dict[str, Any]]]:
+    """Load curated comparison / flow packs (demo-quality structured diagrams)."""
+    candidates = [
+        Path(__file__).resolve().parent / "data" / "live_tutor_flow_demos.json",
+        Path(__file__).resolve().parent.parent / "data" / "live_tutor_flow_demos.json",
+        Path("/workspace/data/live_tutor_flow_demos.json"),
+    ]
+    for path in candidates:
+        try:
+            if path.is_file():
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    return data  # type: ignore[return-value]
+        except Exception:  # noqa: BLE001
+            logger.debug("Could not load flow demos from %s", path, exc_info=True)
+    return {}
+
+
+def curated_visual_steps(question: str) -> Optional[List[Dict[str, Any]]]:
+    """
+    Demo-parity packs for the LIVE stream (not offline-only).
+
+    When a topic matches neuron/Lewis sketches or qubits/compare flows, return
+    the hand-authored progressive steps instead of hoping the LLM invents clean geometry.
+    """
+    kind = detect_sketch_demo(question)
+    if not kind:
+        return None
+    if kind in ("neuron", "lewis"):
+        return sketch_demo_steps(kind)
+    flows = _load_flow_demos()
+    raw_steps = flows.get(kind)
+    if not isinstance(raw_steps, list) or not raw_steps:
+        return None
+    out: List[Dict[str, Any]] = []
+    for i, raw in enumerate(raw_steps):
+        step = normalize_step(raw, i, question=question)
+        if step:
+            # Force vector mode for curated packs.
+            step["draw"] = "draw_vector"
+            out.append(step)
+    return out or None
+
+
+class ProgressiveVisualState:
+    """
+    Cross-step sketch hygiene: pin one shared box and strip re-emitted labels
+    so progressive boards stay as clean as the demos.
+    """
+
+    def __init__(self) -> None:
+        self.box: Optional[List[float]] = None
+        self.seen_labels: set = set()
+        self.page = 0
+
+    def apply(self, step: Dict[str, Any]) -> Dict[str, Any]:
+        if not isinstance(step, dict):
+            return step
+        if step.get("new_page"):
+            self.box = None
+            self.seen_labels = set()
+            self.page += 1
+        diagram = step.get("diagram")
+        if not isinstance(diagram, dict) or diagram.get("type") != "sketch":
+            return step
+        out = dict(step)
+        diag = dict(diagram)
+        box = diag.get("box")
+        if isinstance(box, (list, tuple)) and len(box) >= 4:
+            try:
+                box_f = [float(box[0]), float(box[1]), float(box[2]), float(box[3])]
+            except (TypeError, ValueError):
+                box_f = None
+            if box_f:
+                if self.box is None:
+                    self.box = box_f
+                else:
+                    # Pin later steps to the first absolute box on this page.
+                    diag["box"] = list(self.box)
+        items = diag.get("items") if isinstance(diag.get("items"), list) else []
+        kept: List[Dict[str, Any]] = []
+        for it in items:
+            if not isinstance(it, dict):
+                continue
+            if str(it.get("t") or "").lower() == "label":
+                key = re.sub(r"\s+", " ", str(it.get("text") or "").strip().lower())
+                if not key or key in self.seen_labels:
+                    continue
+                self.seen_labels.add(key)
+            kept.append(it)
+        if not kept:
+            out["diagram"] = None
+            return out
+        diag["items"] = kept
+        out["diagram"] = diag
+        return out
 
 
 def parse_ndjson_chunk(buffer: str) -> tuple[List[Dict[str, Any]], str]:
@@ -1380,24 +1520,23 @@ def parse_ndjson_chunk(buffer: str) -> tuple[List[Dict[str, Any]], str]:
 
 def fallback_steps_for_question(question: str, context: str = "") -> List[Dict[str, Any]]:
     """Deterministic offline steps when no LLM is available (teacher-depth skeleton + check-ins)."""
-    demo_kind = detect_sketch_demo(question)
-    if demo_kind:
-        demo = sketch_demo_steps(demo_kind)
-        if demo:
-            return [
-                {
-                    "narration": s.get("narration") or s.get("say"),
-                    "say": s.get("say"),
-                    "color": s.get("color"),
-                    "lines": s.get("lines") or [],
-                    "diagram": s.get("diagram"),
-                    "new_page": s.get("new_page", False),
-                    "tier": s.get("tier", 1),
-                    "reference_query": s.get("reference_query"),
-                    "check_in": s.get("check_in"),
-                }
-                for s in demo
-            ]
+    curated = curated_visual_steps(question)
+    if curated:
+        return [
+            {
+                "narration": s.get("narration") or s.get("say"),
+                "say": s.get("say"),
+                "color": s.get("color"),
+                "draw": s.get("draw") or "draw_vector",
+                "lines": s.get("lines") or [],
+                "diagram": s.get("diagram"),
+                "new_page": s.get("new_page", False),
+                "tier": s.get("tier", 1),
+                "reference_query": s.get("reference_query"),
+                "check_in": s.get("check_in"),
+            }
+            for s in curated
+        ]
 
     q = (question or "this topic").strip()
     topic = re.sub(r"\?+", "", q).strip()
@@ -1688,6 +1827,7 @@ async def stream_live_tutor_events(
 
     mat_list = materials if isinstance(materials, list) else None
     visual_count = 0
+    progressive = ProgressiveVisualState()
 
     def _finalize_step(step: Optional[Dict[str, Any]], idx: int) -> Optional[Dict[str, Any]]:
         nonlocal visual_count
@@ -1696,6 +1836,9 @@ async def stream_live_tutor_events(
         if mat_list:
             attached = attach_material_citations([step], mat_list)
             step = attached[0] if attached else step
+        # Demo-parity: pin shared sketch box + strip re-emitted labels across steps.
+        step = progressive.apply(step)
+        # Notebook enrich is a no-op unless draw_notebook_sketch; curated packs stay vector.
         step = _maybe_enrich_illustration(step, question)
         if step_has_visual(step):
             visual_count += 1
@@ -1703,6 +1846,22 @@ async def stream_live_tutor_events(
 
     def _norm(raw: Any, idx: int) -> Optional[Dict[str, Any]]:
         return normalize_step(raw, idx, question=question)
+
+    async def _yield_curated(steps: List[Dict[str, Any]]) -> AsyncIterator[str]:
+        for i, raw in enumerate(steps):
+            step = _finalize_step(dict(raw), i)
+            if step:
+                yield _sse({"type": "step", "index": i, "step": step})
+                await asyncio.sleep(0)
+
+    # LIVE path: use hand-authored progressive packs when the topic matches demos.
+    curated = curated_visual_steps(question)
+    if curated:
+        yield _sse({"type": "status", "message": "Building the board like the demo…"})
+        async for evt in _yield_curated(curated):
+            yield evt
+        yield _sse({"type": "done"})
+        return
 
     if not client:
         raw_steps = fallback_steps_for_question(question, context)

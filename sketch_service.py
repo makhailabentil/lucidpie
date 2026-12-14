@@ -154,6 +154,31 @@ def choose_draw_mode_for_topic(question: str, explicit: Any = None) -> str:
         "matrix",
         "truth table",
     )
+    # Curated progressive vector demos (neuron / Lewis / etc.) must NOT route to
+    # one-shot notebook procedural sketches — that is why live looked worse than demos.
+    demo_vector_cues = (
+        "neuron",
+        "axon",
+        "dendrite",
+        "myelin",
+        "action potential",
+        "soma",
+        "lewis",
+        "h2o",
+        "h₂o",
+        "water molecule",
+        "valence electron",
+        "octet",
+        "covalent",
+        "dot diagram",
+        "electron dot",
+        "qubit",
+        "qubits",
+        "superposition",
+        "classical bit",
+    )
+    if any(c in q for c in demo_vector_cues):
+        return "draw_vector"
     if any(c in q for c in vector_cues) and not any(c in q for c in sketch_cues):
         return "draw_vector"
     if any(c in q for c in sketch_cues):

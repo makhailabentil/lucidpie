@@ -42,6 +42,9 @@ def test_normalize_draw_mode_and_routing():
     assert choose_draw_mode_for_topic("Derive the quadratic formula") == "draw_vector"
     assert choose_draw_mode_for_topic("Sketch a plant vs animal cell") == "draw_notebook_sketch"
     assert choose_draw_mode_for_topic("Sarajevo 1914 assassination scene") == "draw_notebook_sketch"
+    # Curated demo topics stay on vector progressive packs (not crude notebook one-shots).
+    assert choose_draw_mode_for_topic("Sketch a neuron") == "draw_vector"
+    assert choose_draw_mode_for_topic("Explain qubits vs classical bits") == "draw_vector"
     assert (
         choose_draw_mode_for_topic("anything", explicit="draw_notebook_sketch")
         == "draw_notebook_sketch"
