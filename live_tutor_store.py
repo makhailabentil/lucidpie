@@ -225,6 +225,39 @@ def award_brownie(user_id: str, amount: int, label: str) -> Dict[str, Any]:
         return _public_brownie(brownie)
 
 
+def _trim_diagram(diagram: Any) -> Optional[Dict[str, Any]]:
+    """Keep vector diagrams for replay; drop oversized sketch item lists."""
+    if not isinstance(diagram, dict):
+        return None
+    dtype = str(diagram.get("type") or "").strip().lower()
+    out: Dict[str, Any] = {"type": dtype or "flow"}
+    if diagram.get("color"):
+        out["color"] = diagram.get("color")
+    if dtype == "tree" and isinstance(diagram.get("levels"), list):
+        out["levels"] = diagram.get("levels")[:6]
+        return out
+    if dtype == "flow" and isinstance(diagram.get("boxes"), list):
+        out["boxes"] = [str(b)[:48] for b in diagram.get("boxes")[:8]]
+        return out
+    if dtype == "axes_curve":
+        for key in ("label_x", "label_y", "annotate"):
+            if diagram.get(key) is not None:
+                out[key] = diagram.get(key)
+        return out
+    if dtype == "sketch":
+        items = diagram.get("items") if isinstance(diagram.get("items"), list) else []
+        # Cap item count so saved notebooks stay small but still redraw.
+        out["items"] = items[:40]
+        if isinstance(diagram.get("box"), list):
+            out["box"] = diagram.get("box")[:4]
+        return out
+    # Unknown but present — keep a shallow copy of safe keys
+    for key in ("levels", "boxes", "items", "box", "label_x", "label_y", "annotate"):
+        if key in diagram:
+            out[key] = diagram.get(key)
+    return out if len(out) > 1 else None
+
+
 def _trim_step(step: Any) -> Optional[Dict[str, Any]]:
     if not isinstance(step, dict):
         return None
@@ -239,6 +272,12 @@ def _trim_step(step: Any) -> Optional[Dict[str, Any]]:
         "new_page": bool(step.get("new_page")),
         "page": step.get("page"),
         "citations": step.get("citations") if isinstance(step.get("citations"), list) else None,
+        "draw": step.get("draw"),
+        "tier": step.get("tier"),
+        "color": step.get("color"),
+        "sketch_subject": (step.get("sketch_subject") or "")[:160] or None,
+        "diagram": _trim_diagram(step.get("diagram")),
+        "arrows": step.get("arrows") if isinstance(step.get("arrows"), list) else None,
     }
     lines = []
     for line in keep["lines"][:8]:
@@ -251,6 +290,34 @@ def _trim_step(step: Any) -> Optional[Dict[str, Any]]:
         keep.pop("check_in", None)
     if not keep["citations"]:
         keep.pop("citations", None)
+    if not keep["diagram"]:
+        keep.pop("diagram", None)
+    if not keep["arrows"]:
+        keep.pop("arrows", None)
+    else:
+        keep["arrows"] = keep["arrows"][:12]
+    if not keep["sketch_subject"]:
+        keep.pop("sketch_subject", None)
+    if keep.get("draw") not in ("draw_vector", "draw_notebook_sketch"):
+        keep.pop("draw", None)
+    if keep.get("tier") not in (1, 2):
+        keep.pop("tier", None)
+    if not keep.get("color"):
+        keep.pop("color", None)
+    # Persist a slim notebook sketch when present (subject + stroke count capped).
+    nb = step.get("notebook_sketch")
+    if isinstance(nb, dict) and isinstance(nb.get("strokes"), list) and nb.get("strokes"):
+        strokes = nb["strokes"][:80]
+        keep["notebook_sketch"] = {
+            "subject": (nb.get("subject") or keep.get("sketch_subject") or "")[:160],
+            "coord_space": nb.get("coord_space") or "normalized_0_100",
+            "width": nb.get("width"),
+            "height": nb.get("height"),
+            "strokes": strokes,
+            "box": nb.get("box"),
+            "style_version": nb.get("style_version"),
+        }
+        keep["sketch_status"] = step.get("sketch_status") or "ready"
     return keep
 
 

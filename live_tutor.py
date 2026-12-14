@@ -161,8 +161,8 @@ LIVE_TUTOR_SYSTEM_PROMPT = """You are LucidPie's Live Handwritten Tutor — a wa
 
 You MUST respond ONLY with NDJSON: one JSON object per line, no markdown fences, no commentary outside JSON.
 
-Each line is one tutoring step with this shape:
-{"narration":"<spoken teacher script>","say":"<short caption>","color":"ink","draw":"draw_vector","lines":["<board shorthand>",{"text":"<formula>","color":"red"}],"diagram":null,"new_page":false,"tier":1}
+Each line is one tutoring step with this shape (example WITH a real diagram — do not default to null):
+{"narration":"Here's the path from what we know to the answer — watch the board while I talk through why each box matters.","say":"Known → reason → answer","color":"ink","draw":"draw_vector","lines":["Known -> Reason -> Answer"],"diagram":{"type":"flow","color":"blue","boxes":["Known","Reason","Answer"]},"new_page":false,"tier":1}
 
 ════════════════════════════════════════
 VOICE vs BOARD — STRICT SEPARATION (non-negotiable)
@@ -193,10 +193,23 @@ Teach the way a great professor walks a real class through material. Do NOT stop
 
 For substantive / technical topics, cover ALL five phases (use multiple steps and pages):
 1) INTUITION & BIG PICTURE — why it matters, what problem it solves, a concrete analogy a student can feel.
-2) CORE MECHANISM / SCHEMATIC — break the diagram, circuit, graph, or anatomy piece-by-piece with live handwritten callouts and labels.
-3) FULL WORKED EXAMPLE / DERIVATION / TRACE — real numbers, equations, or state transitions worked out on the board (not just the formula).
+2) CORE MECHANISM / SCHEMATIC — break the diagram, circuit, graph, or anatomy piece-by-piece with live handwritten callouts and labels. THIS PHASE MUST DRAW — emit a non-null "diagram" and/or "draw_notebook_sketch" (never text-only here).
+3) FULL WORKED EXAMPLE / DERIVATION / TRACE — real numbers, equations, or state transitions worked out on the board (not just the formula). Prefer axes_curve / tree / flow when the example has structure.
 4) MISCONCEPTIONS & EDGE CASES — "why this breaks", watch-outs, common mistakes in red; recovery tips in green.
 5) RECAP & CHECK-FOR-UNDERSTANDING — short mastery prompts / questions the student should be able to answer.
+
+════════════════════════════════════════
+VISUAL TEACHING (mandatory — not optional)
+════════════════════════════════════════
+You teach on a PROMETHEAN BOARD. Straight paragraphs of handwritten words alone are a failure mode.
+Every substantive lesson MUST include MULTIPLE visual beats — not one lonely diagram at the end:
+- At least ONE visual in the first 3 teaching steps (mini flow/tree/axes or a quick sketch).
+- Phase 2 (mechanism) MUST be visual: progressive "sketch" items, flow/tree/axes_curve, or draw_notebook_sketch with labels.
+- Prefer building a diagram stroke-by-stroke across 2–4 steps (same box; add parts) over dumping text.
+- Science / anatomy / history / scenes → draw_notebook_sketch + sketch_subject, then vector labels/arrows.
+- Math / CS / circuits / procedures → draw_vector with tree, flow, axes_curve, or type:"sketch" schematics.
+- Check-in and pure-recap steps may omit diagrams; teaching/mechanism/example steps should not.
+NEVER emit a whole lesson of diagram:null text lines. If unsure which type, use a simple flow or tree.
 
 NATURAL INTERACTIVE CHECK-INS (default — between key beats):
 - Mid-lesson, ask the student to participate with a natural prompt (predict the next step, try a calculation, choose which path, spot the mistake).
@@ -284,7 +297,7 @@ Rules for "lines" (what the pen writes):
   Example bad: splitting "(f(x+h) -" onto the next ruled line from "f(x))/h".
 - Do NOT use LaTeX $...$ or Markdown headings/bullets on the board.
 
-Optional "diagram" (prefer sketch for science / engineering drawings; use tint fills liberally for Balanced Field watercolor shading):
+"diagram" (REQUIRED on mechanism / schematic / structure beats — prefer sketch for science / engineering; use tint fills for Balanced Field watercolor):
 - {"type":"tree","color":"blue","levels":[["n"],["n/2","n/2"]]}
 - {"type":"flow","color":"purple","boxes":["Input","Process","Output"]}
 - {"type":"axes_curve","label_x":"x","label_y":"y","annotate":"tangent"}
@@ -299,7 +312,7 @@ Optional "diagram" (prefer sketch for science / engineering drawings; use tint f
   Tint = translucent watercolor wash (NOT flat digital fill). Use charcoal for dark hair/jackets/shadows.
   Build diagrams stroke-by-stroke across steps (add parts progressively; reuse the same box).
   Great for: neurons, nephrons, circuits, free-body diagrams, organs, maps, charts.
-Use null when no diagram.
+Only use null on check-in / pure-caption beats — never for the mechanism or main worked board.
 
 "new_page": true when scrolling onto a fresh blank Page 2+ for the main sketch / worked board.
 
@@ -621,7 +634,111 @@ def enforce_board_shorthand(narration: str, lines: List[Any], *, max_len: int = 
     return out
 
 
-def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
+def _import_draw_helpers():
+    """Import sketch_service draw helpers with package-path fallbacks."""
+    try:
+        from sketch_service import choose_draw_mode_for_topic, normalize_draw_mode
+
+        return normalize_draw_mode, choose_draw_mode_for_topic
+    except Exception:  # noqa: BLE001
+        try:
+            from lucidpie.sketch_service import choose_draw_mode_for_topic, normalize_draw_mode
+
+            return normalize_draw_mode, choose_draw_mode_for_topic
+        except Exception:  # noqa: BLE001
+            def _normalize(v: Any) -> str:
+                return (
+                    "draw_notebook_sketch"
+                    if str(v or "").lower().replace("-", "_")
+                    in ("draw_notebook_sketch", "notebook_sketch", "notebook", "sketch")
+                    else "draw_vector"
+                )
+
+            def _choose(question: str, explicit: Any = None) -> str:
+                if explicit is not None and str(explicit).strip():
+                    return _normalize(explicit)
+                return "draw_vector"
+
+            return _normalize, _choose
+
+
+def step_has_visual(step: Optional[Dict[str, Any]]) -> bool:
+    """True when the step carries a diagram, notebook sketch, or sketch draw mode."""
+    if not isinstance(step, dict):
+        return False
+    if step.get("diagram"):
+        return True
+    if step.get("notebook_sketch") and isinstance(step.get("notebook_sketch"), dict):
+        strokes = step["notebook_sketch"].get("strokes")
+        if isinstance(strokes, list) and strokes:
+            return True
+    if step.get("draw") == "draw_notebook_sketch" and (step.get("sketch_subject") or "").strip():
+        return True
+    arrows = step.get("arrows")
+    return bool(isinstance(arrows, list) and arrows)
+
+
+def synthetic_mechanism_visual_step(question: str, index: int = 0) -> Dict[str, Any]:
+    """Deterministic visual beat when a streamed lesson emitted zero diagrams."""
+    q = (question or "this topic").strip()
+    topic = re.sub(r"\?+", "", q).strip()
+    topic = re.sub(
+        r"^(?:please\s+)?(?:can you |could you |help me |teach me |show me |walk me through |explain )+",
+        "",
+        topic,
+        flags=re.I,
+    )
+    topic = re.sub(r"^(?:how to |how do i |what is |what are )", "", topic, flags=re.I).strip(" .")
+    short = topic or "this topic"
+    short = short if len(short) <= 40 else short[:37].rstrip() + "..."
+    normalize_draw_mode, choose_draw_mode_for_topic = _import_draw_helpers()
+    draw = choose_draw_mode_for_topic(question)
+    if draw == "draw_notebook_sketch":
+        raw = {
+            "narration": (
+                f"Let me sketch {short} so you can see the structure — "
+                "I'll label the parts after the pen lays down the scene."
+            ),
+            "say": f"Sketch: {short}",
+            "color": "ink",
+            "draw": "draw_notebook_sketch",
+            "sketch_subject": short,
+            "lines": [f"_See_: {short}"],
+            "diagram": None,
+            "new_page": True,
+            "tier": 2,
+        }
+    else:
+        raw = {
+            "narration": (
+                f"Here's the mechanism map for {short}. Watch the boxes while I talk — "
+                "this is the structure you should be able to redraw from memory."
+            ),
+            "say": f"Mechanism map: {short}",
+            "color": "blue",
+            "draw": "draw_vector",
+            "lines": ["Parts → process → result"],
+            "diagram": {
+                "type": "flow",
+                "color": "blue",
+                "boxes": ["Parts", "Process", "Result"],
+            },
+            "new_page": True,
+            "tier": 1,
+        }
+    step = normalize_step(raw, index, question=question)
+    assert step is not None
+    # Keep draw mode consistent even if normalize remapped
+    step["draw"] = normalize_draw_mode(draw)
+    return step
+
+
+def normalize_step(
+    raw: Any,
+    index: int = 0,
+    *,
+    question: str = "",
+) -> Optional[Dict[str, Any]]:
     """Validate/normalize a step object into the public schema."""
     if not isinstance(raw, dict):
         return None
@@ -704,18 +821,7 @@ def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
     if not say:
         say = "Continuing on the board."
     # Hybrid draw mode: draw_vector (default) | draw_notebook_sketch
-    try:
-        from sketch_service import normalize_draw_mode
-    except Exception:  # noqa: BLE001
-        try:
-            from lucidpie.sketch_service import normalize_draw_mode
-        except Exception:  # noqa: BLE001
-            normalize_draw_mode = lambda v: (  # noqa: E731
-                "draw_notebook_sketch"
-                if str(v or "").lower().replace("-", "_")
-                in ("draw_notebook_sketch", "notebook_sketch", "notebook", "sketch")
-                else "draw_vector"
-            )
+    normalize_draw_mode, choose_draw_mode_for_topic = _import_draw_helpers()
 
     draw_raw = raw.get("draw") or raw.get("draw_mode") or raw.get("mode")
     sketch_subject = (
@@ -739,7 +845,19 @@ def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
         draw_raw = "draw_notebook_sketch"
     if tier == 2 and not draw_raw:
         draw_raw = "draw_notebook_sketch"
-    draw = normalize_draw_mode(draw_raw) if draw_raw else "draw_vector"
+    if draw_raw:
+        draw = normalize_draw_mode(draw_raw)
+    elif diagram:
+        # Existing vector diagram wins — don't force notebook mode over it.
+        draw = "draw_vector"
+    else:
+        # Route organic / science topics to notebook sketches when the model omits draw.
+        topic_hint = " ".join(
+            part
+            for part in (question, sketch_subject, reference_query, say, narration)
+            if part
+        )
+        draw = choose_draw_mode_for_topic(topic_hint)
     if draw == "draw_notebook_sketch":
         tier = 2
         if not sketch_subject:
@@ -747,7 +865,9 @@ def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
             first_line = ""
             if lines:
                 first_line = lines[0] if isinstance(lines[0], str) else (lines[0].get("text") or "")
-            sketch_subject = (reference_query or first_line or say or narration or "notebook sketch")[:160]
+            sketch_subject = (
+                reference_query or question or first_line or say or narration or "notebook sketch"
+            )[:160]
     check_in = normalize_check_in(raw.get("check_in") or raw.get("checkin") or raw.get("quiz"))
     citations = normalize_citations(
         raw.get("citations") or raw.get("sources") or raw.get("refs")
@@ -1348,6 +1468,11 @@ def build_messages(
             + "; ".join(labels)
             + ".\n"
         )
+        if "diagrams" in styles:
+            system += (
+                "DIAGRAMS-FIRST is ON: lead with schematics / sketches / flows before dense text; "
+                "most teaching steps should carry a non-null diagram or draw_notebook_sketch.\n"
+            )
     if _is_med_school(question, context, course_label or ""):
         system += (
             "\n\nTHIS LESSON IS MED-SCHOOL: open with a concrete clinical vignette and teach with "
@@ -1374,7 +1499,11 @@ def build_messages(
         {
             "role": "user",
             "content": (
-                "Tutor me on this question with teacher-level depth. "
+                "Tutor me on this question with teacher-level depth AND visuals. "
+                "Do NOT teach as straight handwritten paragraphs only — include "
+                "diagrams, schematics, flows, trees, axes curves, and/or "
+                "draw_notebook_sketch scenes the way a demo board lesson does. "
+                "Phase 2 (mechanism) must draw; put a visual in the first 3 teaching steps. "
                 "Include natural mid-lesson check-ins WITH structured check_in "
                 "(prompt + 3–4 choices + answer + hint) between key beats; "
                 "the student can always skip and keep listening. "
@@ -1432,22 +1561,36 @@ async def stream_live_tutor_events(
     model = getattr(processor, "model", None) if processor is not None else None
 
     mat_list = materials if isinstance(materials, list) else None
+    visual_count = 0
 
     def _finalize_step(step: Optional[Dict[str, Any]], idx: int) -> Optional[Dict[str, Any]]:
+        nonlocal visual_count
         if not step:
             return None
         if mat_list:
             attached = attach_material_citations([step], mat_list)
             step = attached[0] if attached else step
-        return _maybe_enrich_illustration(step, question)
+        step = _maybe_enrich_illustration(step, question)
+        if step_has_visual(step):
+            visual_count += 1
+        return step
+
+    def _norm(raw: Any, idx: int) -> Optional[Dict[str, Any]]:
+        return normalize_step(raw, idx, question=question)
 
     if not client:
         raw_steps = fallback_steps_for_question(question, context)
+        index = 0
         for i, raw in enumerate(raw_steps):
-            step = _finalize_step(normalize_step(raw, i), i)
+            step = _finalize_step(_norm(raw, i), i)
             if step:
                 yield _sse({"type": "step", "index": i, "step": step})
+                index = i + 1
                 await asyncio.sleep(0)  # let the event loop flush SSE
+        if visual_count == 0 and index > 0:
+            step = _finalize_step(synthetic_mechanism_visual_step(question, index), index)
+            if step:
+                yield _sse({"type": "step", "index": index, "step": step})
         yield _sse({"type": "done"})
         return
 
@@ -1489,7 +1632,7 @@ async def stream_live_tutor_events(
             buffer += payload
             objs, buffer = parse_ndjson_chunk(buffer)
             for obj in objs:
-                step = _finalize_step(normalize_step(obj, index), index)
+                step = _finalize_step(_norm(obj, index), index)
                 if not step:
                     continue
                 yield _sse({"type": "step", "index": index, "step": step})
@@ -1499,7 +1642,7 @@ async def stream_live_tutor_events(
         if buffer.strip():
             objs, _ = parse_ndjson_chunk(buffer + "\n")
             for obj in objs:
-                step = _finalize_step(normalize_step(obj, index), index)
+                step = _finalize_step(_norm(obj, index), index)
                 if not step:
                     continue
                 yield _sse({"type": "step", "index": index, "step": step})
@@ -1517,19 +1660,29 @@ async def stream_live_tutor_events(
                         "diagram": None,
                         "new_page": False,
                     }
-                step = _finalize_step(normalize_step(raw, i), i)
+                step = _finalize_step(_norm(raw, i), i)
                 if step:
                     yield _sse({"type": "step", "index": i, "step": step})
                     index += 1
+        if visual_count == 0 and index > 0:
+            step = _finalize_step(synthetic_mechanism_visual_step(question, index), index)
+            if step:
+                yield _sse({"type": "step", "index": index, "step": step})
+                index += 1
         yield _sse({"type": "done"})
     except Exception as e:
         logger.exception("live tutor stream failed")
         yield _sse({"type": "error", "message": f"Tutor stream failed: {e}"})
         if index == 0:
             for i, raw in enumerate(fallback_steps_for_question(question, context)):
-                step = _finalize_step(normalize_step(raw, i), i)
+                step = _finalize_step(_norm(raw, i), i)
                 if step:
                     yield _sse({"type": "step", "index": i, "step": step})
+                    index += 1
+            if visual_count == 0 and index > 0:
+                step = _finalize_step(synthetic_mechanism_visual_step(question, index), index)
+                if step:
+                    yield _sse({"type": "step", "index": index, "step": step})
             yield _sse({"type": "done"})
 
 
