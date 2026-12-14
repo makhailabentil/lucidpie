@@ -217,4 +217,37 @@ if (narrator.getState().paused) {
   process.exit(1);
 }
 
+// Pause must park the queue — never skip remaining utterances (mid-lesson silence bug).
+spoken.length = 0;
+narrator.pause();
+const held = narrator.speak("Held until resume about the chain rule.", {
+  key: "hold1",
+  breathMs: 0,
+});
+await new Promise((r) => setTimeout(r, 60));
+if (spoken.length !== 0) {
+  console.error("paused speak should not start yet", spoken);
+  process.exit(1);
+}
+narrator.resume();
+await held;
+if (spoken.length !== 1 || spoken[0].indexOf("Held") < 0) {
+  console.error("should speak after resume", spoken);
+  process.exit(1);
+}
+
+// cancel() must clear paused so a fresh ask is not stuck silent.
+narrator.pause();
+narrator.cancel();
+if (narrator.getState().paused) {
+  console.error("cancel should clear paused");
+  process.exit(1);
+}
+spoken.length = 0;
+await narrator.speak("After cancel voice works again.", { key: "after-cancel", breathMs: 0 });
+if (!spoken.length) {
+  console.error("speak after cancel failed");
+  process.exit(1);
+}
+
 console.log("OK tutor-narration.js smoke tests");

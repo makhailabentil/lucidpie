@@ -126,6 +126,9 @@
     tutorSessionId: null,
     spokenStepKeys: {},
     voicePausedByUser: false,
+    voicePausedByCollapse: false,
+    enginePausedByCollapse: false,
+    voicePausedByHide: false,
     deskMq: null,
     boardOptions: { pitch: 64 },
   };
@@ -378,6 +381,10 @@
     state.lastNarrationKey = "";
     state.spokenStepKeys = {};
     state.voicePausedByUser = false;
+    state.voicePausedByCollapse = false;
+    state.enginePausedByCollapse = false;
+    state.voicePausedByHide = false;
+    _sketchApplyGen += 1;
     if (state.engine && typeof state.engine.cancelHold === "function") state.engine.cancelHold();
     if (state.narrator) state.narrator.cancel();
     if (state.mascot) state.mascot.rest();
@@ -390,19 +397,72 @@
     refreshBoardOptions();
     ensureTutorStepIds();
     const script = LucidHandwriting.buildFromTutorSteps(state.steps, state.style, state.boardOptions || {});
+    let seekAtLeast = typeof opts.seekAtLeast === "number" ? opts.seekAtLeast : null;
+    // Follow-up: jump the playhead to the first new step so Graham answers now, not after leftover beats.
+    if (seekAtLeast == null && opts.seekPriorEnd && opts.priorCount > 0) {
+      const steps = script.steps || [];
+      if (steps[opts.priorCount] && typeof steps[opts.priorCount].start === "number") {
+        seekAtLeast = steps[opts.priorCount].start;
+      } else if (steps.length && typeof script.total === "number") {
+        seekAtLeast = script.total;
+      }
+    }
     state.engine.setScript(script, {
       preserveTime: !!opts.preserveTime,
       autoplay: opts.autoplay !== false,
+      seekAtLeast: seekAtLeast,
     });
     applyRate();
     // Kick off any missing notebook-sketch fetches (cache-first server strokes).
-    ensureNotebookSketches({ preserveTime: !!opts.preserveTime, autoplay: opts.autoplay !== false });
+    ensureNotebookSketches({ preserveTime: true, autoplay: opts.autoplay !== false });
     if (state.notebook && typeof state.notebook.refresh === "function") {
       setTimeout(() => state.notebook.refresh(), 40);
     }
   }
 
+  // Coalesce burst SSE step rebuilds onto one animation frame so a full lesson
+  // arriving at once cannot stall the main thread before Graham/pen can start.
+  let _rebuildRaf = 0;
+  let _rebuildPending = null;
+  function scheduleRebuildScript(opts) {
+    opts = opts || {};
+    if (!_rebuildPending) {
+      _rebuildPending = {
+        preserveTime: !!opts.preserveTime,
+        autoplay: opts.autoplay !== false,
+        seekPriorEnd: !!opts.seekPriorEnd,
+        priorCount: opts.priorCount || 0,
+        seekAtLeast: typeof opts.seekAtLeast === "number" ? opts.seekAtLeast : null,
+      };
+    } else {
+      _rebuildPending.preserveTime = _rebuildPending.preserveTime || !!opts.preserveTime;
+      if (opts.autoplay === false) _rebuildPending.autoplay = false;
+      _rebuildPending.seekPriorEnd = _rebuildPending.seekPriorEnd || !!opts.seekPriorEnd;
+      _rebuildPending.priorCount = Math.max(_rebuildPending.priorCount || 0, opts.priorCount || 0);
+      if (typeof opts.seekAtLeast === "number") {
+        _rebuildPending.seekAtLeast =
+          _rebuildPending.seekAtLeast == null
+            ? opts.seekAtLeast
+            : Math.max(_rebuildPending.seekAtLeast, opts.seekAtLeast);
+      }
+    }
+    if (_rebuildRaf) return;
+    const kick = () => {
+      _rebuildRaf = 0;
+      const o = _rebuildPending;
+      _rebuildPending = null;
+      if (o) rebuildScript(o);
+    };
+    if (typeof requestAnimationFrame === "function") {
+      _rebuildRaf = requestAnimationFrame(kick);
+    } else {
+      _rebuildRaf = setTimeout(kick, 16);
+    }
+  }
+
   const _sketchFetchInflight = Object.create(null);
+  // Bumped on stopVoice / new ask so late sketch patches cannot rewind a finished or replaced lesson.
+  let _sketchApplyGen = 0;
 
   async function fetchNotebookSketch(subject) {
     const key = String(subject || "").trim().toLowerCase();
@@ -435,6 +495,7 @@
 
   function ensureNotebookSketches(rebuildOpts) {
     if (!state.steps || !state.steps.length) return;
+    const applyGen = _sketchApplyGen;
     const pending = [];
     state.steps.forEach((step, idx) => {
       if (!step) return;
@@ -461,12 +522,14 @@
     });
     if (!pending.length) return;
     Promise.all(pending).then((results) => {
+      if (applyGen !== _sketchApplyGen) return;
       if (!results.some(Boolean)) return;
       if (!state.engine || !window.LucidHandwriting) return;
       refreshBoardOptions();
       const script = LucidHandwriting.buildFromTutorSteps(state.steps, state.style, state.boardOptions || {});
+      // Always preserve playhead — a late sketch must never rewind Graham mid-lesson (repeat loop).
       state.engine.setScript(script, {
-        preserveTime: !!(rebuildOpts && rebuildOpts.preserveTime),
+        preserveTime: true,
         autoplay: !rebuildOpts || rebuildOpts.autoplay !== false,
       });
       applyRate();
@@ -1186,7 +1249,16 @@
     question = (question || "").trim();
     const hasAttach = state.materials.length > 0;
     if (!question && hasAttach) question = "Walk me through my attached class materials.";
-    if (!question || state.streaming) return;
+    if (!question) return;
+    // Mid-stream follow-ups must not hang: abort the in-flight lesson and take the new ask.
+    if (state.streaming) {
+      try {
+        if (state.abort) state.abort.abort();
+      } catch (_) { /* ignore */ }
+      state.streaming = false;
+      state.abort = null;
+      if (state.engine) state.engine.setAwaitingMore(false);
+    }
     if (!state.tutorSessionId) state.tutorSessionId = "lt_" + Date.now().toString(36);
 
     // Explicit user action: cancel any in-flight / queued narration before the new lesson.
@@ -1334,9 +1406,21 @@
             received.push(payload.step);
             state.steps.push(payload.step);
             // Follow-ups must preserve time so we never rewind and re-fire old Quick Checks / redraw old ink.
+            // On the first new follow-up step, jump to that content so the answer starts immediately.
             const preserve = received.length > 1 || priorCount > 0;
-            rebuildScript({ preserveTime: preserve, autoplay: true });
+            scheduleRebuildScript({
+              preserveTime: preserve,
+              autoplay: true,
+              seekPriorEnd: received.length === 1 && priorCount > 0,
+              priorCount: priorCount,
+            });
             const spoken = chatTextForStep(payload.step);
+            // Prefetch TTS as soon as the step arrives so Graham can start when the pen hits it.
+            if (spoken && state.narrator && state.voice) {
+              try {
+                state.narrator.prefetch(spoken);
+              } catch (_) { /* ignore */ }
+            }
             const product = document.body.classList.contains("lt-live-product");
             if (spoken && !product) {
               // Legacy / fixture: append on stream. Product path appends in sync with the pen (engine "step").
@@ -1686,6 +1770,7 @@
   }
 
   function setChatMin(min) {
+    const wasMin = !!state.chatMin;
     state.chatMin = !!min;
     const layout = $("ltLayout");
     if (layout) layout.classList.toggle("is-chat-min", state.chatMin);
@@ -1698,6 +1783,30 @@
       toggle.title = expanded ? "Minimize chat" : "Show chat";
     }
     if (minBtn) minBtn.setAttribute("aria-label", state.chatMin ? "Show chat" : "Minimize chat");
+    // Collapse/expand must pause/resume Graham cleanly — no leftover overlap into the next view.
+    if (state.chatMin && !wasMin) {
+      state.voicePausedByCollapse = true;
+      if (state.narrator) state.narrator.pause();
+      const playing =
+        state.engine && state.engine.getState && state.engine.getState().playing;
+      if (playing) {
+        state.enginePausedByCollapse = true;
+        state.engine.pause();
+      }
+    } else if (!state.chatMin && wasMin) {
+      if (state.voicePausedByCollapse) {
+        state.voicePausedByCollapse = false;
+        if (!state.voicePausedByUser && state.narrator) state.narrator.resume();
+      }
+      if (state.enginePausedByCollapse) {
+        state.enginePausedByCollapse = false;
+        // Resume without rewinding — play() at end would restart the whole lesson.
+        if (state.engine) {
+          if (typeof state.engine.resume === "function") state.engine.resume();
+          else state.engine.play();
+        }
+      }
+    }
     bumpEngineLayout();
   }
 
@@ -2522,6 +2631,32 @@
     initEngine();
     wireControls();
     wireFullscreen();
+    // Leave / background: stop or pause so Graham never keeps talking into another tab.
+    window.addEventListener("pagehide", () => {
+      try {
+        stopVoice();
+      } catch (_) { /* ignore */ }
+    });
+    document.addEventListener("visibilitychange", () => {
+      try {
+        if (document.visibilityState === "hidden") {
+          if (state.narrator && state.voice && !state.voicePausedByUser && !state.voicePausedByCollapse) {
+            state.voicePausedByHide = true;
+            state.narrator.pause();
+          }
+        } else if (state.voicePausedByHide) {
+          state.voicePausedByHide = false;
+          if (
+            state.narrator &&
+            state.voice &&
+            !state.voicePausedByUser &&
+            !state.voicePausedByCollapse
+          ) {
+            state.narrator.resume();
+          }
+        }
+      } catch (_) { /* ignore */ }
+    });
     setTutor(state.tutor);
     setVoiceEnabled(state.voice);
     setSegActive("paper", state.paper);

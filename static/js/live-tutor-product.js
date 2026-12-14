@@ -1381,6 +1381,7 @@
   }
 
   function selectCourse(id) {
+    const prev = activeCourseId;
     const courses = loadCourses();
     const cur = courses.find((c) => c.id === id);
     activeCourseId = id;
@@ -1388,12 +1389,23 @@
       localStorage.setItem(LS_ACTIVE, id || "");
     } catch (_) { /* ignore */ }
     if (cur) setCourseLabel(cur.label, false);
+    // Switching courses must cut Graham immediately — no leftover lesson audio.
+    if (prev && id && prev !== id && api && typeof api.stopVoice === "function") {
+      try {
+        api.stopVoice();
+      } catch (_) { /* ignore */ }
+    }
     if (!hydrating) scheduleSync();
     writeBootCache();
   }
 
   function startNewSubject() {
     // No browser prompt — create a blank subject; the next question detects the real label.
+    if (api && typeof api.stopVoice === "function") {
+      try {
+        api.stopVoice();
+      } catch (_) { /* ignore */ }
+    }
     const id = "c_" + Date.now().toString(36);
     const courses = loadCourses();
     courses.unshift({ id, label: "New subject", where: "Just started", created_at: Date.now() });

@@ -2368,14 +2368,31 @@ function createEngine(canvas, wrap) {
       const keep = opts.preserveTime ? E.t : 0;
       E.script = Object.assign({}, EMPTY_SCRIPT, script || {});
       if (!opts.preserveTime) {
-        E.t = 0; E.committed = 0; E.layerT = 0; E.stepIdx = 0; E.prog = 0;
+        E.t = 0; E.committed = 0; E.layerT = 0; E.stepIdx = -1; E.prog = 0;
         E.dismissedCheckIns = {}; E.checkInPaused = false; E.pageOverride = null;
       }
-      else { E.t = Math.min(keep, script.total); E.committed = 0; E.layerT = 0; E.layerDirty = true; }
+      else {
+        E.t = Math.min(keep, script.total || 0);
+        if (typeof opts.seekAtLeast === "number" && opts.seekAtLeast > E.t) {
+          E.t = Math.min(opts.seekAtLeast, script.total || 0);
+        }
+        E.committed = 0; E.layerT = 0; E.layerDirty = true;
+        // Keep stepIdx aligned to the playhead without re-firing past narrations.
+        let idx = 0;
+        (E.script.steps || []).forEach((s, i) => {
+          if (s && typeof s.start === "number" && s.start < E.t - 1e-6) idx = i;
+        });
+        E.stepIdx = idx;
+      }
       E.layerDirty = true; E.dirty = true; E.stopAt = -1;
       if (opts.autoplay !== false) { E.playing = true; emit("playing", true); }
       resize();
       emit("page", { page: currentPageFromScroll(), pages: E.script.pages || 1 });
+      // Fresh lesson: emit step 0 so chat + Graham start with the first board move.
+      if (!opts.preserveTime && (E.script.steps || []).length) {
+        E.stepIdx = 0;
+        emitStepMeta(0);
+      }
     },
     setAwaitingMore(v) { E.awaitingMore = !!v; if (!v && E.playing && E.t >= E.script.total - 0.01) { E.playing = false; emit("playing", false); emit("ended", true); } },
     setPaper(p) { E.paper = p; E.layerDirty = true; E.dirty = true; },
@@ -2387,6 +2404,13 @@ function createEngine(canvas, wrap) {
       if (E.checkInPaused) return;
       if (E.t >= E.script.total - 0.01 && !E.awaitingMore) E.t = 0;
       E.stopAt = -1; E.playing = true; emit("playing", true);
+    },
+    /** Continue from the current playhead — never rewind (collapse/expand, hold release). */
+    resume() {
+      if (E.checkInPaused) return;
+      E.stopAt = -1;
+      E.playing = true;
+      emit("playing", true);
     },
     pause() { E.playing = false; emit("playing", false); },
     toggle() {
