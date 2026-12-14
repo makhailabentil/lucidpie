@@ -211,6 +211,14 @@ Every substantive lesson MUST include MULTIPLE visual beats — not one lonely d
 - Check-in and pure-recap steps may omit diagrams; teaching/mechanism/example steps should not.
 NEVER emit a whole lesson of diagram:null text lines. If unsure which type, use a simple flow or tree.
 
+CLEAN DIAGRAMS (non-negotiable — match demo quality):
+- Prefer type "flow" or "tree" for comparisons, processes, and CS/quantum concept maps (qubits vs bits, pipelines, etc.).
+- Freehand type:"sketch" must stay SPARSE: at most 2–4 labels per step, generously spaced (no stacked text).
+- Progressive sketches are DELTA-ONLY: later steps add NEW items only — NEVER re-emit prior labels/rects/lines.
+- Do NOT dump a full labeled schematic in one beat. Do NOT place multiple labels at the same (x,y).
+- Keep board "lines" and diagram labels from saying the same words twice.
+- Default ink for structure; use blue/purple only for a few callouts — never a wall of blue overlapping labels.
+
 NATURAL INTERACTIVE CHECK-INS (default — between key beats):
 - Mid-lesson, ask the student to participate with a natural prompt (predict the next step, try a calculation, choose which path, spot the mistake).
 - Whenever you ask the learner a question, you MUST include a structured "check_in" on that same step:
@@ -433,6 +441,119 @@ def normalize_sketch_item(raw: Any) -> Optional[Dict[str, Any]]:
     return item
 
 
+def _sketch_item_xy(item: Dict[str, Any]) -> tuple:
+    try:
+        x = float(item.get("x") if item.get("x") is not None else 50)
+        y = float(item.get("y") if item.get("y") is not None else 50)
+    except (TypeError, ValueError):
+        x, y = 50.0, 50.0
+    return x, y
+
+
+def sanitize_sketch_items(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Keep freehand sketches demo-clean: sparse labels, no stacked duplicates,
+    gentle collision nudges. Caps density so LLM dumps don't become illegible ink.
+    """
+    if not items:
+        return []
+    out: List[Dict[str, Any]] = []
+    label_count = 0
+    seen_labels: List[tuple] = []  # (norm_text, x, y)
+    MAX_LABELS = 4
+    MAX_ITEMS = 28
+
+    for raw in items:
+        if len(out) >= MAX_ITEMS:
+            break
+        it = dict(raw)
+        t = str(it.get("t") or "").lower()
+        if t == "label":
+            if label_count >= MAX_LABELS:
+                continue
+            text = str(it.get("text") or "").strip()
+            if not text:
+                continue
+            # Truncate runaway labels that become "(Qubi" fragments on a narrow board.
+            if len(text) > 28:
+                text = text[:26].rstrip() + "…"
+                it["text"] = text
+            key = re.sub(r"\s+", " ", text.lower())
+            x, y = _sketch_item_xy(it)
+            # Drop exact/near-duplicate labels (progressive re-emits).
+            dup = False
+            for prev_key, px, py in seen_labels:
+                if prev_key == key and abs(px - x) < 18 and abs(py - y) < 14:
+                    dup = True
+                    break
+                if prev_key == key:
+                    dup = True
+                    break
+            if dup:
+                continue
+            # Nudge away from nearby labels so ink doesn't stack.
+            for _ in range(6):
+                collide = any(abs(px - x) < 22 and abs(py - y) < 12 for _, px, py in seen_labels)
+                if not collide:
+                    break
+                y = min(92.0, y + 14.0)
+            it["x"], it["y"] = x, y
+            # Prefer ink/purple/orange for labels — inherited blue walls look like selection mess.
+            if not it.get("color") and not it.get("c"):
+                it["c"] = "ink"
+            seen_labels.append((key, x, y))
+            label_count += 1
+            out.append(it)
+            continue
+        out.append(it)
+    return out
+
+
+def maybe_simplify_sketch_to_flow(diagram: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Comparison dumps (many rects + labels, little organic geometry) become a clean flow.
+    Matches demo quality for qubits-vs-bits style beats.
+    """
+    items = diagram.get("items") if isinstance(diagram.get("items"), list) else []
+    if len(items) < 3:
+        return diagram
+    labels = []
+    shapes = 0
+    organic = 0
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        t = str(it.get("t") or "").lower()
+        if t == "label":
+            text = str(it.get("text") or "").strip()
+            if text:
+                labels.append(text[:36])
+        elif t in ("rect", "polygon"):
+            shapes += 1
+        elif t in ("curve", "ellipse", "circle", "arrow", "axes", "bar"):
+            organic += 1
+    # Mostly boxed labels / little freehand → structured flow is cleaner.
+    if organic >= 2:
+        return diagram
+    if len(labels) < 2 or shapes + len(labels) < 3:
+        return diagram
+    # Unique labels preserving order
+    seen = set()
+    boxes: List[str] = []
+    for lab in labels:
+        k = lab.lower()
+        if k in seen:
+            continue
+        seen.add(k)
+        boxes.append(lab)
+        if len(boxes) >= 5:
+            break
+    if len(boxes) < 2:
+        return diagram
+    color = diagram.get("color") or "blue"
+    return {"type": "flow", "color": color, "boxes": boxes}
+
+
 def normalize_diagram(diagram: Any) -> Optional[Dict[str, Any]]:
     """Validate/normalize a diagram object (tree/flow/axes_curve/sketch)."""
     if not isinstance(diagram, dict):
@@ -465,9 +586,14 @@ def normalize_diagram(diagram: Any) -> Optional[Dict[str, Any]]:
             norm = normalize_sketch_item(raw_item)
             if norm:
                 items.append(norm)
+        items = sanitize_sketch_items(items)
         out["items"] = items
         if not items:
             return None
+        simplified = maybe_simplify_sketch_to_flow(out)
+        if simplified.get("type") != "sketch":
+            return normalize_diagram(simplified)
+        out = simplified
     return out
 
 

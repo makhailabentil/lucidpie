@@ -1841,6 +1841,10 @@ function buildFromTutorSteps(steps, styleId, options) {
     const Y = (n) => by + (n * bh) / 100;
     const mn = Math.min(bw, bh) / 100;
     const P = (p) => [X(p[0]), Y(p[1])];
+    // Demo-clean labels: never stack identical/nearby text in the same sketch beat.
+    const labelSlots = [];
+    const seenLabelText = Object.create(null);
+    let labelDrawn = 0;
     const shape = (v, tint, marker, rand) => {
       if (tint) fill(v, tint);
       const vj = v.map((p) => [p[0] + (rand() - 0.5) * 2.2, p[1] + (rand() - 0.5) * 2.2]);
@@ -1931,9 +1935,35 @@ function buildFromTutorSteps(steps, styleId, options) {
           shape([P([x0, base - hh]), P([x0 + bwid, base - hh]), P([x0 + bwid, base]), P([x0, base])], tints[i % tints.length], marker, rand);
         });
       } else if (it.t === "label") {
+        if (labelDrawn >= 4) return;
+        let rawText = String(it.text || "").trim();
+        if (!rawText) return;
+        if (rawText.length > 28) rawText = rawText.slice(0, 26).replace(/\s+\S*$/, "") + "…";
+        const textKey = rawText.toLowerCase().replace(/\s+/g, " ");
+        if (seenLabelText[textKey]) return;
         const s = it.size != null ? it.size : 4.2;
-        const lx = X(it.x != null ? it.x : 0), ly = Y(it.y != null ? it.y : 0);
-        const res = text(it.text || "", lx, ly, s, { align: it.align || "left", marker: marker, maxX: W - 10 });
+        let lx = X(it.x != null ? it.x : 0);
+        let ly = Y(it.y != null ? it.y : 0);
+        // Push colliding labels down instead of stacking unreadable blue ink.
+        for (let g = 0; g < 6; g++) {
+          const hit = labelSlots.some(
+            (slot) => Math.abs(slot.x - lx) < Math.max(120, bw * 0.28) && Math.abs(slot.y - ly) < Math.max(26, s * 7)
+          );
+          if (!hit) break;
+          ly += Math.max(28, s * 7.5);
+        }
+        // Prefer ink for labels when the diagram default is a loud blue wall.
+        const labelMarker =
+          marker ||
+          (defaultMarker === "blue" || defaultMarker === "teal" ? null : defaultMarker);
+        const res = text(rawText, lx, ly, s, {
+          align: it.align || "left",
+          marker: sketchColorToMarker(it.c, it.color) || labelMarker,
+          maxX: Math.min(W - 10, bx + bw - 8),
+        });
+        seenLabelText[textKey] = true;
+        labelSlots.push({ x: lx, y: ly });
+        labelDrawn += 1;
         if (it.pointer) {
           const pt = P(it.pointer);
           const ym = ly - 3.7 * s, top = ly - 7.7 * s, bot = ly + 3.2 * s;
