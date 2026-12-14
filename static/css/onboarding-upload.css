@@ -173,6 +173,12 @@ body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltCanvasWrap { position: relative; z
 body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltComposer { position: relative; z-index: 2; }
 body.lt-ob-kb.lt-ob-chat-collapsed { overflow: hidden; }
 
+/* Product path keeps the chat header (course pill, », export). Fixture QC demos still hide it. */
+@media (max-width: 959px) {
+  body.lt-live-product .lt-chat-head { display: flex !important; }
+  body.lt-live-product.lt-ob-chat-collapsed .lt-chat-head { display: none !important; }
+}
+
 /* Default product: never show Graham's speech/caption card above the board (chat is the only place). */
 body.lt-live-product.lt-ob-no-caption #ltCaption,
 body.lt-live-product.lt-ob-no-caption #ltCaptionMobile,

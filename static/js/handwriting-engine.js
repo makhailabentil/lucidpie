@@ -603,9 +603,12 @@ const breakLines = (atoms, s, track, avail, wrap) => {
 const looksLikeEquation = (str) => {
   const t = String(str || "");
   if (!t) return false;
-  if (/[=∫∑√]/.test(t)) return true;
-  if (/\blim\b|_\{|\^[0-9({]|f'\(|→/.test(t)) return true;
-  if (/\([^)]+\)\s*\/\s*\([^)]+\)/.test(t)) return true;
+  if (/[=∫∑√π≤≥≠]/.test(t)) return true;
+  if (/\b(lim|sin|cos|tan|log|ln|dy|dx)\b|_\{|\^[0-9({]|f'\(|→|->/.test(t)) return true;
+  if (/\([^)]*\)\s*\/\s*\(/.test(t)) return true;
+  const opens = (t.match(/\(/g) || []).length;
+  const closes = (t.match(/\)/g) || []).length;
+  if (opens !== closes) return true;
   return false;
 };
 
@@ -2250,7 +2253,14 @@ function createEngine(canvas, wrap) {
     layer.width = canvas.width; layer.height = canvas.height;
     E.cv = canvas; E.ctx = canvas.getContext("2d", { alpha: false }); E.layer = layer; E.k = canvas.width / W;
     E.viewHeight = canvas.height / E.k;
+    // alpha:false bitmaps start black. Paint cream immediately so a resize that
+    // lands after the last frame cannot leave a black board.
+    if (E.ctx) {
+      E.ctx.fillStyle = PAPER;
+      E.ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
     E.layerDirty = true; E.dirty = true;
+    try { renderFrame(E); } catch (_) { /* ignore */ }
   };
   resize();
   window.addEventListener("resize", resize);
@@ -2297,7 +2307,7 @@ function createEngine(canvas, wrap) {
         nextT = E.stopAt;
         E.stopAt = -1;
         E.playing = false;
-        emit("playing", false);
+        // Pen waits for the narration queue. Emitting "playing" false pauses TTS and cuts Graham off.
       } else if (nextT >= E.script.total) {
         nextT = E.script.total;
         if (!E.awaitingMore) { E.playing = false; emit("playing", false); emit("ended", true); }

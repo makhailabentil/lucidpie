@@ -6607,7 +6607,7 @@ async def list_editor_sessions(
     
     try:
         from lucidpie.database import get_user_generations
-        generations = get_user_generations(user_id, limit=100)
+        generations = get_user_generations(user_id, limit=100, include_editor_sessions=True)
         
         # Filter to only editor sessions (those with session_id and latex_content)
         sessions = []
@@ -8858,7 +8858,7 @@ async def live_tutor_materials(
                 if isinstance(parsed_links, list):
                     for entry in parsed_links:
                         internal_materials.extend(
-                            _live_tutor_link_materials(entry, base_dir)
+                            await _live_tutor_link_materials(entry, base_dir)
                         )
             except json.JSONDecodeError:
                 raise HTTPException(status_code=400, detail="Invalid links JSON in form")
@@ -8889,7 +8889,7 @@ async def live_tutor_materials(
         if not isinstance(body, dict):
             raise HTTPException(status_code=400, detail="JSON body must be an object")
         for entry in body.get("links") or []:
-            internal_materials.extend(_live_tutor_link_materials(entry, base_dir))
+            internal_materials.extend(await _live_tutor_link_materials(entry, base_dir))
         free_text = (body.get("text") or body.get("notes") or "").strip()
         if free_text:
             note_path = base_dir / "pasted-notes.txt"
@@ -8935,8 +8935,8 @@ async def live_tutor_materials(
     return JSONResponse({"materials": public_materials, "context": context})
 
 
-def _live_tutor_link_materials(entry: Any, base_dir: Path) -> List[Dict[str, Any]]:
-    """Store link references as note materials without remote fetching."""
+async def _live_tutor_link_materials(entry: Any, base_dir: Path) -> List[Dict[str, Any]]:
+    """Fetch a public link and store its readable text as a class material."""
     if isinstance(entry, str):
         url = entry.strip()
         title = ""
@@ -8947,15 +8947,23 @@ def _live_tutor_link_materials(entry: Any, base_dir: Path) -> List[Dict[str, Any
         return []
     if not url:
         return []
-    safe_slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", (title or "link"))[:40].strip("-") or "link"
+    fetched_title, fetched_text = "", ""
+    try:
+        from lucidpie.live_tutor_fetch import fetch_link_text
+
+        fetched_title, fetched_text = await fetch_link_text(url)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[live-tutor] link fetch failed: {exc}")
+    display = title or fetched_title or url
+    body = fetched_text or f"Reference link: {display}\nURL: {url}\n"
+    safe_slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", (display or "link"))[:40].strip("-") or "link"
     link_id = str(uuid.uuid4())[:8]
     fname = f"link-{safe_slug}-{link_id}.url.txt"
-    body = f"Reference link: {title or url}\nURL: {url}\n"
     try:
         (base_dir / fname).write_text(body, encoding="utf-8")
     except OSError:
         pass
-    return [_live_tutor_material_record(name=fname, kind="link", text=body)]
+    return [_live_tutor_material_record(name=display[:120], kind="link", text=body)]
 
 
 @app.post("/api/live-tutor/stream")
@@ -8996,6 +9004,7 @@ async def live_tutor_stream(
     context = (body.get("context") or body.get("notes") or "").strip()
     session_id = body.get("session_id")
     web_search = bool(body.get("web_search") or body.get("webSearch"))
+    course_label = str(body.get("course_label") or body.get("courseLabel") or "").strip()[:80]
     learning_style_raw = body.get("learning_style") or body.get("learningStyle") or []
     learning_style: List[str] = []
     if isinstance(learning_style_raw, str) and learning_style_raw.strip():
@@ -9039,14 +9048,29 @@ async def live_tutor_stream(
         from live_tutor import stream_live_tutor_events  # type: ignore
 
     async def event_stream():
+        tutor_context = context
+        if web_search:
+            yield f"data: {json.dumps({'type': 'status', 'message': 'Searching the web…'}, ensure_ascii=False)}\n\n"
+            try:
+                from lucidpie.live_tutor_fetch import search_web
+
+                snippets = await search_web(question)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[live-tutor] web search failed: {exc}")
+                snippets = ""
+            if snippets:
+                tutor_context = (tutor_context + "\n\nWEB SEARCH RESULTS (live):\n" + snippets).strip()[:12000]
+            else:
+                tutor_context = (tutor_context + "\n\nWEB SEARCH: no public snippets came back for this question.").strip()
         async for event in stream_live_tutor_events(
             question=question,
             history=history if isinstance(history, list) else [],
-            context=context,
+            context=tutor_context,
             materials=stream_materials or None,
             processor=processor,
             learning_style=learning_style or None,
             web_search=web_search,
+            course_label=course_label,
         ):
             yield event
 
@@ -9058,6 +9082,226 @@ async def live_tutor_stream(
             "X-Accel-Buffering": "no",
             "Connection": "keep-alive",
         },
+    )
+
+
+def _live_tutor_user_id(authorization: Optional[str]) -> str:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    payload = verify_token(authorization.replace("Bearer ", ""))
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    return payload["user_id"]
+
+
+@app.get("/api/live-tutor/state")
+async def live_tutor_state(authorization: Optional[str] = Header(None)):
+    """Courses, learning styles, Brownie Points, and saved lesson notebooks."""
+    user_id = _live_tutor_user_id(authorization)
+    from lucidpie.live_tutor_store import get_state
+
+    return JSONResponse(get_state(user_id))
+
+
+@app.put("/api/live-tutor/profile")
+async def live_tutor_save_profile(request: Request, authorization: Optional[str] = Header(None)):
+    user_id = _live_tutor_user_id(authorization)
+    body = await request.json()
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="JSON body must be an object")
+    from lucidpie.live_tutor_store import save_profile
+
+    state = save_profile(
+        user_id,
+        courses=body.get("courses"),
+        styles=body.get("styles"),
+        active_course_id=body.get("active_course_id", body.get("activeCourseId")),
+    )
+    return JSONResponse(state)
+
+
+@app.post("/api/live-tutor/brownie")
+async def live_tutor_award_brownie(request: Request, authorization: Optional[str] = Header(None)):
+    user_id = _live_tutor_user_id(authorization)
+    body = await request.json()
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="JSON body must be an object")
+    from lucidpie.live_tutor_store import award_brownie
+
+    brownie = award_brownie(user_id, body.get("amount") or 0, str(body.get("label") or "Brownie Points"))
+    return JSONResponse({"brownie": brownie})
+
+
+@app.get("/api/live-tutor/sessions")
+async def live_tutor_list_sessions(authorization: Optional[str] = Header(None)):
+    user_id = _live_tutor_user_id(authorization)
+    from lucidpie.live_tutor_store import list_sessions
+
+    return JSONResponse({"sessions": list_sessions(user_id)})
+
+
+@app.put("/api/live-tutor/sessions")
+async def live_tutor_save_session(request: Request, authorization: Optional[str] = Header(None)):
+    user_id = _live_tutor_user_id(authorization)
+    body = await request.json()
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="JSON body must be an object")
+    from lucidpie.live_tutor_store import save_session, _session_summary
+
+    saved = save_session(user_id, body)
+    return JSONResponse({"session": _session_summary(saved), "id": saved.get("id")})
+
+
+@app.get("/api/live-tutor/sessions/{session_id}")
+async def live_tutor_get_session(session_id: str, authorization: Optional[str] = Header(None)):
+    user_id = _live_tutor_user_id(authorization)
+    from lucidpie.live_tutor_store import get_session
+
+    session = get_session(user_id, session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Lesson notes not found")
+    return JSONResponse({"session": session})
+
+
+@app.get("/api/live-tutor/sessions/{session_id}/export")
+async def live_tutor_export_session(session_id: str, authorization: Optional[str] = Header(None)):
+    user_id = _live_tutor_user_id(authorization)
+    from lucidpie.live_tutor_store import get_session, session_markdown
+
+    session = get_session(user_id, session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail="Lesson notes not found")
+    body = session_markdown(session)
+    filename = re.sub(r"[^\w\-]+", "_", session.get("title") or "notes")[:48] or "notes"
+    return Response(
+        content=body,
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}.md"'},
+    )
+
+
+@app.get("/api/live-tutor/drive/status")
+async def live_tutor_drive_status(authorization: Optional[str] = Header(None)):
+    user_id = _live_tutor_user_id(authorization)
+    from lucidpie.live_tutor_fetch import drive_env_status
+    from lucidpie.live_tutor_store import get_drive
+
+    cfg = drive_env_status()
+    drive = get_drive(user_id)
+    connected = bool(cfg["configured"] and isinstance(drive, dict) and drive.get("refresh_token"))
+    return JSONResponse(
+        {
+            "configured": cfg["configured"],
+            "connected": connected,
+            "missing": cfg["missing"],
+            "redirect_uri": cfg["redirect_uri"],
+        }
+    )
+
+
+@app.get("/api/live-tutor/drive/connect")
+async def live_tutor_drive_connect(authorization: Optional[str] = Header(None)):
+    user_id = _live_tutor_user_id(authorization)
+    from lucidpie.live_tutor_fetch import drive_auth_url, drive_env_status
+
+    cfg = drive_env_status()
+    url = drive_auth_url(user_id)
+    if not url:
+        return JSONResponse(
+            {
+                "configured": False,
+                "missing": cfg["missing"],
+                "detail": "Set " + ", ".join(cfg["missing"]) + " and register the Drive redirect URI.",
+            },
+            status_code=503,
+        )
+    return JSONResponse({"configured": True, "url": url})
+
+
+@app.get("/api/live-tutor/drive/callback")
+async def live_tutor_drive_callback(code: str = Query(""), state: str = Query("")):
+    from lucidpie.live_tutor_fetch import exchange_drive_code, read_drive_state
+    from lucidpie.live_tutor_store import get_drive, set_drive
+
+    user_id = read_drive_state(state)
+    if not user_id:
+        raise HTTPException(status_code=400, detail="Drive sign-in expired. Try connecting again.")
+    token = await exchange_drive_code(code)
+    if not token:
+        raise HTTPException(status_code=400, detail="Google did not return a Drive token.")
+    existing = get_drive(user_id) or {}
+    if not token.get("refresh_token") and existing.get("refresh_token"):
+        token["refresh_token"] = existing["refresh_token"]
+    set_drive(user_id, token)
+    return RedirectResponse(url="/live-tutor?drive=connected", status_code=302)
+
+
+@app.get("/api/live-tutor/drive/files")
+async def live_tutor_drive_files(authorization: Optional[str] = Header(None)):
+    user_id = _live_tutor_user_id(authorization)
+    from lucidpie.live_tutor_fetch import drive_env_status, list_drive_files, refresh_drive_access
+    from lucidpie.live_tutor_store import get_drive, set_drive
+
+    cfg = drive_env_status()
+    if not cfg["configured"]:
+        raise HTTPException(status_code=503, detail="Google Drive is not configured")
+    token = get_drive(user_id)
+    if not token or not token.get("refresh_token"):
+        raise HTTPException(status_code=401, detail="Connect Google Drive first")
+    fresh = await refresh_drive_access(token)
+    if not fresh or not fresh.get("access_token"):
+        raise HTTPException(status_code=401, detail="Drive session expired. Connect again.")
+    set_drive(user_id, fresh)
+    files = await list_drive_files(fresh["access_token"])
+    return JSONResponse({"files": files})
+
+
+@app.post("/api/live-tutor/drive/import")
+async def live_tutor_drive_import(request: Request, authorization: Optional[str] = Header(None)):
+    user_id = _live_tutor_user_id(authorization)
+    body = await request.json()
+    file_id = ""
+    if isinstance(body, dict):
+        file_id = str(body.get("file_id") or body.get("fileId") or "").strip()
+    if not file_id:
+        raise HTTPException(status_code=400, detail="file_id is required")
+    from lucidpie.live_tutor_fetch import download_drive_file, refresh_drive_access
+    from lucidpie.live_tutor_store import get_drive, set_drive
+
+    token = get_drive(user_id)
+    if not token or not token.get("refresh_token"):
+        raise HTTPException(status_code=401, detail="Connect Google Drive first")
+    fresh = await refresh_drive_access(token)
+    if not fresh or not fresh.get("access_token"):
+        raise HTTPException(status_code=401, detail="Drive session expired. Connect again.")
+    set_drive(user_id, fresh)
+    downloaded = await download_drive_file(fresh["access_token"], file_id)
+    if not downloaded:
+        raise HTTPException(status_code=502, detail="Could not download that Drive file")
+    record = _live_tutor_material_record(
+        name=downloaded["name"],
+        kind="drive",
+        text=downloaded["text"],
+    )
+    try:
+        from lucidpie.live_tutor import build_materials_context
+    except ImportError:
+        from live_tutor import build_materials_context  # type: ignore
+    context = build_materials_context([record])
+    return JSONResponse(
+        {
+            "materials": [
+                {
+                    "id": record["id"],
+                    "name": record["name"],
+                    "kind": record["kind"],
+                    "badge": record["badge"],
+                    "text_excerpt": record["text_excerpt"],
+                    "chars": record["chars"],
+                }
+            ],
+            "context": context,
+        }
     )
 
 

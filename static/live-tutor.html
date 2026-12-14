@@ -49,11 +49,39 @@
             return n ? n.split(/\s+/)[0] : "";
           } catch (e) { return ""; }
         }
+        function bootCache() {
+          try { return JSON.parse(localStorage.getItem("lucidpie-lt-boot") || "null"); } catch (e) { return null; }
+        }
         document.addEventListener("DOMContentLoaded", function () {
+          var boot = bootCache();
           var name = firstName();
-          var line = name ? tod() + ", " + name + ". Ready when you are." : tod() + ". Ready when you are.";
+          var line = boot && boot.line
+            ? boot.line
+            : (name ? tod() + ", " + name + ". Ready when you are." : tod() + ". Ready when you are.");
           var hello = document.querySelector("#ltChatEmpty .lt-ob-hello");
           if (hello) hello.textContent = line;
+          if (boot && boot.courseLabel) {
+            var lab = document.getElementById("ltCourseLabel");
+            if (lab) lab.textContent = boot.courseLabel;
+          }
+          if (boot && typeof boot.brownie === "number") {
+            var count = document.getElementById("ltBpCount");
+            var score = document.getElementById("ltBpScore");
+            if (count) count.textContent = boot.brownie + " Brownie Pts";
+            if (score) score.textContent = String(boot.brownie);
+          }
+          if (boot && boot.returning && boot.chips && boot.chips.length && !document.getElementById("ltObChips")) {
+            var chips = document.createElement("div");
+            chips.id = "ltObChips";
+            chips.className = "lt-ob-chips lt-ob-ex";
+            chips.innerHTML = boot.chips.slice(0, 3).map(function (t) {
+              return "<button type=\"button\">" + String(t).replace(/[&<>"]/g, function (c) {
+                return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+              }) + "</button>";
+            }).join("");
+            var composer0 = document.getElementById("ltComposer");
+            if (composer0 && composer0.parentNode) composer0.parentNode.insertBefore(chips, composer0);
+          }
           var ta = document.getElementById("ltQuestion");
           if (ta) ta.setAttribute("placeholder", "Ask anything…");
           if (!document.getElementById("ltObChips")) {
@@ -86,18 +114,18 @@
             <div class="lt-bp-wrap" id="ltBpWrap">
                 <button type="button" class="lt-bp-pill" id="ltBpPill" aria-label="Brownie Points" aria-haspopup="dialog" aria-expanded="false" aria-controls="ltBpPop">
                     <img class="lt-bp-icon" src="/static/images/brownie-final.svg" alt="" width="22" height="22" decoding="async">
-                    <span class="lt-bp-count" id="ltBpCount">140 Brownie Pts</span>
+                    <span class="lt-bp-count" id="ltBpCount">0 Brownie Pts</span>
                 </button>
                 <span class="lt-bp-float" id="ltBpFloat" hidden aria-hidden="true"></span>
                 <button type="button" class="lt-bp-backdrop" id="ltBpBackdrop" hidden aria-label="Close Brownie Points"></button>
                 <div class="lt-bp-pop" id="ltBpPop" role="dialog" aria-label="Brownie Points" hidden>
                     <div class="lt-bp-pop-head">
                         <img class="lt-bp-icon" src="/static/images/brownie-final.svg" alt="" width="34" height="34" decoding="async">
-                        <div class="lt-bp-score"><strong id="ltBpScore">140</strong><span>Brownie Points</span></div>
-                        <span class="lt-bp-streak" id="ltBpStreak">4-day streak</span>
+                        <div class="lt-bp-score"><strong id="ltBpScore">0</strong><span>Brownie Points</span></div>
+                        <span class="lt-bp-streak" id="ltBpStreak">0-day streak</span>
                     </div>
-                    <div class="lt-bp-goal-row"><span id="ltBpGoalLabel">Midterm Ready</span><span id="ltBpGoalMeta">140 / 250 Brownie Points</span></div>
-                    <div class="lt-bp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="56" id="ltBpBar"><i id="ltBpBarFill" style="width:56%"></i></div>
+                    <div class="lt-bp-goal-row"><span id="ltBpGoalLabel">Midterm Ready</span><span id="ltBpGoalMeta">0 / 250 Brownie Points</span></div>
+                    <div class="lt-bp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="ltBpBar"><i id="ltBpBarFill" style="width:0%"></i></div>
                     <div class="lt-bp-section">Recent activity</div>
                     <div class="lt-bp-log" id="ltBpLog" aria-label="Recent activity"></div>
                     <div class="lt-bp-section">How you earn</div>

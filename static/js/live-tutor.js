@@ -122,7 +122,10 @@
     freshPageOn: false,
     quickCheckShown: false,
     lessonBpAwardedForTurn: false,
-    brownie: { score: 140, log: BP_DEFAULT_LOG.slice(), streak: 4 },
+    brownie: { score: 0, log: [], streak: 0 },
+    tutorSessionId: null,
+    spokenStepKeys: {},
+    voicePausedByUser: false,
     deskMq: null,
     boardOptions: { pitch: 64 },
   };
@@ -286,7 +289,9 @@
 
   function looksLikeLearnerQuestion(text) {
     const t = String(text || "").trim();
-    if (!t) return false;
+    if (!t || t.length > 180) return false;
+    // Lecture openers that happen to quote the student's question are not a Quick Check.
+    if (/^(let's|lets|i'll|i will|we'll|we will|before we|fresh page|notice|think of|watch the|common pitfall|recap)/i.test(t)) return false;
     if (/\?\s*$/.test(t) || (t.match(/\?/g) || []).length >= 1) {
       if (/\b(what|which|why|how|where|when|who|can you|do you|does|is it|are we|predict|choose|pick|spot the|try to|your turn|check)\b/i.test(t)) {
         return true;
@@ -334,7 +339,9 @@
   function speakNarration(text, key) {
     if (!state.voice || !text || !state.narrator) return Promise.resolve();
     const k = key != null ? String(key) : text.slice(0, 64);
-    // Allow the same logical step key to enqueue once; narrator de-dupes in-flight keys.
+    // One utterance per step until the student starts a new question or replays.
+    if (state.spokenStepKeys[k]) return null;
+    state.spokenStepKeys[k] = true;
     state.lastNarrationKey = k;
     return state.narrator.speak(text, { key: k });
   }
@@ -350,6 +357,8 @@
 
   function stopVoice() {
     state.lastNarrationKey = "";
+    state.spokenStepKeys = {};
+    state.voicePausedByUser = false;
     if (state.engine && typeof state.engine.cancelHold === "function") state.engine.cancelHold();
     if (state.narrator) state.narrator.cancel();
     if (state.mascot) state.mascot.rest();
@@ -823,8 +832,70 @@
           if (!Number.isNaN(idx)) jumpToLessonStep(idx);
         });
       });
+      const opts = [];
+      (stepsInTurn || []).forEach((s) => {
+        (s.step_options || []).forEach((opt) => {
+          if (opt && opt.label) opts.push(opt);
+        });
+      });
+      if (opts.length) {
+        const box = document.createElement("div");
+        box.className = "lt-cite-row";
+        opts.slice(0, 3).forEach((opt) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "lt-cite";
+          btn.textContent = opt.label;
+          btn.addEventListener("click", () => {
+            let idx = typeof opt.step === "number" ? opt.step : -1;
+            if (idx < 0) {
+              idx = (state.steps || []).findIndex((st) => (st.say || "") === opt.label || (st.say || "").indexOf(opt.label) >= 0);
+            }
+            if (idx >= 0) jumpToLessonStep(idx);
+          });
+          box.appendChild(btn);
+        });
+        const body = row.querySelector(".body");
+        if (body) body.appendChild(box);
+      }
     }
     return row;
+  }
+
+  function questionIsAmbiguousStepRef(q) {
+    return /\b(that step|this step|the step|that equation|the equation|that part|go back|which one|the one you wrote)\b/i.test(q || "");
+  }
+
+  function appendStepOptionChips() {
+    const steps = state.steps || [];
+    const picks = [];
+    for (let i = steps.length - 1; i >= 0 && picks.length < 3; i--) {
+      if (steps[i] && steps[i].id === "greet") continue;
+      const label = ((steps[i] && steps[i].say) || "").trim();
+      if (label.length < 3) continue;
+      if (picks.some((p) => p.label === label)) continue;
+      picks.push({ index: i, label: label.slice(0, 72) });
+    }
+    if (picks.length < 2) return;
+    picks.reverse();
+    const row = appendChatMessage(
+      '<div class="lt-msg-tutor">' +
+        tutorAvatarHtml() +
+        '<div class="body">I\'m not sure which step you mean. Pick one and I\'ll circle it.</div></div>'
+    );
+    if (!row) return;
+    const box = document.createElement("div");
+    box.className = "lt-cite-row";
+    picks.forEach((p) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "lt-cite";
+      btn.textContent = p.label;
+      btn.addEventListener("click", () => jumpToLessonStep(p.index));
+      box.appendChild(btn);
+    });
+    const body = row.querySelector(".body");
+    if (body) body.appendChild(box);
   }
 
   function shouldOfferQuickCheck() {
@@ -854,21 +925,66 @@
     } catch (_) { /* ignore */ }
   }
 
+  function isFixturePage() {
+    return /[?&]fixture=/.test(location.search) || /[?&]demo=/.test(location.search);
+  }
+
+  function isCannedBrownie(data) {
+    if (!data || data.score !== 140 || data.streak !== 4) return false;
+    const log = data.log;
+    return Array.isArray(log) && log.length >= 3 && log[0] && log[0].label === "Daily streak";
+  }
+
   function loadBrownie() {
+    if (isFixturePage()) {
+      try {
+        const raw = localStorage.getItem(bpStorageKey());
+        if (raw) {
+          const data = JSON.parse(raw);
+          if (typeof data.score === "number" && !isCannedBrownie(data)) {
+            state.brownie.score = data.score;
+            if (Array.isArray(data.log)) state.brownie.log = data.log;
+            if (typeof data.streak === "number") state.brownie.streak = data.streak;
+            return;
+          }
+        }
+      } catch (_) { /* ignore */ }
+      state.brownie.score = 140;
+      state.brownie.log = BP_DEFAULT_LOG.slice();
+      state.brownie.streak = 4;
+      return;
+    }
     try {
+      const boot = JSON.parse(localStorage.getItem("lucidpie-lt-boot") || "null");
+      if (boot && typeof boot.brownie === "number") {
+        state.brownie.score = boot.brownie;
+        if (Array.isArray(boot.brownieLog)) state.brownie.log = boot.brownieLog;
+        if (typeof boot.streak === "number") state.brownie.streak = boot.streak;
+        return;
+      }
       const raw = localStorage.getItem(bpStorageKey());
       if (raw) {
         const data = JSON.parse(raw);
-        if (typeof data.score === "number") state.brownie.score = data.score;
-        if (Array.isArray(data.log) && data.log.length) state.brownie.log = data.log;
-        if (typeof data.streak === "number") state.brownie.streak = data.streak;
-        return;
+        if (data && typeof data.score === "number" && !isCannedBrownie(data)) {
+          state.brownie.score = data.score;
+          if (Array.isArray(data.log)) state.brownie.log = data.log;
+          if (typeof data.streak === "number") state.brownie.streak = data.streak;
+          return;
+        }
       }
     } catch (_) { /* ignore */ }
-    state.brownie.score = 140;
-    state.brownie.log = BP_DEFAULT_LOG.slice();
-    state.brownie.streak = 4;
+    state.brownie.score = 0;
+    state.brownie.log = [];
+    state.brownie.streak = 0;
+  }
+
+  function applyServerBrownie(brownie) {
+    if (!brownie || typeof brownie.score !== "number") return;
+    state.brownie.score = brownie.score;
+    if (Array.isArray(brownie.log)) state.brownie.log = brownie.log;
+    if (typeof brownie.streak === "number") state.brownie.streak = brownie.streak;
     persistBrownie();
+    renderBrownieUi();
   }
 
   function renderBrownieUi() {
@@ -915,6 +1031,30 @@
     state.brownie.log = applied.log;
     persistBrownie();
     renderBrownieUi();
+    if (!isFixturePage() && getToken() && amount) {
+      fetch("/api/live-tutor/brownie", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + getToken(),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ amount: amount | 0, label: label || "Brownie Points" }),
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          const b = data && data.brownie;
+          if (!b || typeof b.score !== "number") return;
+          state.brownie.score = b.score;
+          if (Array.isArray(b.log)) state.brownie.log = b.log;
+          if (typeof b.streak === "number") state.brownie.streak = b.streak;
+          persistBrownie();
+          renderBrownieUi();
+          if (window.LucidLiveTutorProduct && typeof window.LucidLiveTutorProduct.writeBootCache === "function") {
+            window.LucidLiveTutorProduct.writeBootCache();
+          }
+        })
+        .catch(() => {});
+    }
     const float = $("ltBpFloat");
     if (float && opts.celebrate) {
       float.textContent = opts.celebrate;
@@ -933,6 +1073,10 @@
     if (state.demoMode) return;
     if (state.lessonBpAwardedForTurn) return;
     if (!state.steps.length) return;
+    // The intro greeting is not a lesson. Award only after the student has asked something.
+    const asked = (state.history || []).some((m) => m && m.role === "user" && m.content);
+    if (!asked) return;
+    if (state.steps.length === 1 && state.steps[0] && state.steps[0].id === "greet") return;
     state.lessonBpAwardedForTurn = true;
     bpAward(20, "Lesson finished");
   }
@@ -944,6 +1088,7 @@
     const hasAttach = state.materials.length > 0;
     if (!question && hasAttach) question = "Walk me through my attached class materials.";
     if (!question || state.streaming) return;
+    if (!state.tutorSessionId) state.tutorSessionId = "lt_" + Date.now().toString(36);
 
     // Explicit user action: cancel any in-flight / queued narration before the new lesson.
     stopVoice();
@@ -1010,6 +1155,11 @@
           materials: formatMaterialsPayload(state.materials),
           session_id: state.sessionId || null,
           web_search: state.webSearch || undefined,
+          course_label: (function () {
+            const lab = $("ltCourseLabel");
+            const text = lab ? (lab.textContent || "").trim() : "";
+            return text && text !== "New subject" ? text : undefined;
+          })(),
           learning_style: (function () {
             try {
               if (
@@ -1097,8 +1247,17 @@
       if (summary) {
         state.history.push({ role: "assistant", content: summary.slice(0, 2000) });
         // Per-step chat rows were already appended while streaming — don't duplicate.
-        maybeAwardLessonFinish();
+        // Brownie for finishing is awarded when the pen actually reaches the end (engine "ended"),
+        // not when the stream buffer closes, so a mid-lesson Quick Check is not scored as a finished lesson.
         if (offerQc && received.length) appendQuickCheckCard();
+        if (questionIsAmbiguousStepRef(question)) appendStepOptionChips();
+        if (
+          document.body.classList.contains("lt-live-product") &&
+          window.LucidLiveTutorProduct &&
+          typeof window.LucidLiveTutorProduct.persistLesson === "function"
+        ) {
+          window.LucidLiveTutorProduct.persistLesson();
+        }
       }
     } catch (e) {
       if (e.name !== "AbortError") {
@@ -1151,19 +1310,8 @@
       }
       const shown = window.LucidLiveTutorProduct.showPinnedCheckIn(payload);
       if (shown) {
-        const ci = payload && payload.check_in;
-        // Speak only the check prompt (already may be in narration); pause further TTS until answered.
-        const spoken = (ci && ci.prompt ? "Quick check. " + ci.prompt : "") || stepNarrationText(payload.step || payload);
-        if (state.narrator && typeof state.narrator.pause === "function") {
-          // Finish anything already playing, then hold — card answer resumes via resumeAfterCheckIn path.
-        }
-        if (spoken) {
-          speakNarration(spoken, "checkin-" + (payload.index != null ? payload.index : "x")).then(() => {
-            if (state.narrator && typeof state.narrator.pause === "function") state.narrator.pause();
-          });
-        } else if (state.narrator && typeof state.narrator.pause === "function") {
-          state.narrator.pause();
-        }
+        // Chat already shows this step's narration, and the step handler speaks that same text.
+        // Do not enqueue a second script or pause the queue — that cuts Graham off mid-sentence.
         return;
       }
     }
@@ -1201,8 +1349,7 @@
     panel.hidden = false;
     panel.setAttribute("aria-hidden", "false");
     const stepNarr = stepNarrationText(payload.step || payload);
-    const spoken = stepNarr || "Quick check-in. " + ci.prompt;
-    speakNarration(spoken, "checkin-" + (payload.index != null ? payload.index : "x"));
+    if (stepNarr) speakNarration(stepNarr, "step-" + (payload.index != null ? payload.index : "x"));
   }
 
   function answerCheckIn(choice) {
@@ -1312,8 +1459,12 @@
     state.engine.on("playing", (playing) => {
       updatePlayButton(playing);
       if (!state.narrator) return;
-      if (playing) state.narrator.resume();
-      else state.narrator.pause();
+      // Board holds (narration pacing, check-ins) must not pause speech.
+      // Only an explicit pause from the play control sets voicePausedByUser.
+      if (playing && state.voicePausedByUser) {
+        state.voicePausedByUser = false;
+        state.narrator.resume();
+      }
     });
     state.engine.on("step", (info) => {
       // Default product: no Graham caption card — chat is the only place spoken text appears.
@@ -1323,18 +1474,16 @@
         setCaption("");
       }
       if (typeof info.page === "number") syncPageNav({ page: info.page, pages: state.engine.getPage().pages });
-      if (!info.check_in) {
-        const narr = stepNarrationText(info);
-        if (narr) {
-          const key = "step-" + (info.index != null ? info.index : narr.slice(0, 24));
-          const spoken = speakNarration(narr, key);
-          // Pace board strokes to the narration queue: finish this step's ink, then hold until TTS completes.
-          const end = typeof info.end === "number" ? info.end : null;
-          if (state.engine && typeof state.engine.holdUntil === "function" && end != null && spoken) {
-            state.engine.holdUntil(end, spoken);
-          }
-          prefetchUpcoming(typeof info.index === "number" ? info.index : 0);
+      const narr = stepNarrationText(info);
+      if (narr) {
+        const key = "step-" + (info.index != null ? info.index : narr.slice(0, 24));
+        const spoken = speakNarration(narr, key);
+        // Pace board strokes to the narration queue: finish this step's ink, then hold until TTS completes.
+        const end = typeof info.end === "number" ? info.end : null;
+        if (spoken && state.engine && typeof state.engine.holdUntil === "function" && end != null) {
+          state.engine.holdUntil(end, spoken);
         }
+        prefetchUpcoming(typeof info.index === "number" ? info.index : 0);
       }
     });
     state.engine.on("checkin", (payload) => showCheckIn(payload));
@@ -1873,15 +2022,12 @@
       });
     }
     const fromDrive = $("ltFromDrive");
-    if (fromDrive) {
+    if (fromDrive && isFixturePage()) {
       fromDrive.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
         setPlusMenuOpen(false);
-        // No Google OAuth on this path yet — offer the real file upload instead of a fake Drive file.
-        setStatus("Google Drive isn’t connected yet — use Upload files or Add link.");
-        const fileInputEl = $("ltFileInput");
-        if (fileInputEl) setTimeout(() => fileInputEl.click(), 120);
+        setStatus("Google Drive isn’t connected in this demo — use Upload files.");
       });
     }
 
@@ -1939,7 +2085,16 @@
     if (playBtn) {
       playBtn.addEventListener("click", () => {
         if (state.narrator) state.narrator.unlock();
-        state.engine && state.engine.toggle();
+        const playing = state.engine && state.engine.getState && state.engine.getState().playing;
+        if (playing) {
+          state.voicePausedByUser = true;
+          if (state.narrator) state.narrator.pause();
+          state.engine.pause();
+        } else if (state.engine) {
+          state.voicePausedByUser = false;
+          state.engine.play();
+          if (state.narrator) state.narrator.resume();
+        }
       });
     }
     const stepBtn = $("ltStep");
@@ -1958,6 +2113,7 @@
     if (newChat) {
       newChat.addEventListener("click", () => {
         state.history = [];
+        state.tutorSessionId = null;
         state.quickCheckShown = false;
         const list = $("ltChat");
         if (list) {
@@ -2211,6 +2367,8 @@
       setVoiceEnabled: setVoiceEnabled,
       stopVoice: stopVoice,
       addMaterialEntry: addMaterialEntry,
+      applyServerBrownie: applyServerBrownie,
+      mergeContext: mergeContextStrings,
       renderAttachChips: renderAttachChips,
       setChatMin: setChatMin,
       toggleDesktopChat: toggleDesktopChat,
