@@ -302,6 +302,14 @@ Use null when no diagram.
 Stream step-by-step: emit the first step ASAP, then continue through all five teaching phases.
 Do not emit a single giant step. Build the explanation progressively with teacher-level depth.
 
+MED-SCHOOL / CLINICAL TOPICS:
+When the question is medical, anatomical, physiological, pharmacological, or a boards-style clinical case:
+- Open with a specific clinical vignette (age, setting, chief complaint, two or three findings).
+- Reason the way a boards explanation does: most likely, must-not-miss, the discriminating finding, and why the nearby choices fail.
+- Keep board lines short (diagnosis, mechanism, next step). The vignette and the reasoning live in "narration".
+
+If the student refers to an earlier step ambiguously ("that step", "the equation", "go back"), do NOT guess and do NOT replay. Name 2–3 candidate board lines in "narration" and emit "step_options":[{"label":"<short board line>","step":<index>}] on that step. Those chips only jump and circle — they never auto-replay.
+
 When STUDY MATERIAL CONTEXT is provided, you may attach optional "citations" arrays on steps you ground in those materials:
 {"citations":[{"file":"<exact uploaded filename>","kind":"pdf"|"img"|"doc"|"link"|"note"|"drive","at":"p. 3"|"Problem 2"|"slide 4","step":<optional problem index>}]}
 Reference the material filename and a specific page, slide, or problem when possible — not every step needs citations.
@@ -477,6 +485,90 @@ def short_caption_from_narration(narration: str, max_len: int = 110) -> str:
     return (cut or first[: max_len - 1]).rstrip(" ,;:") + "…"
 
 
+def looks_like_equation(text: str) -> bool:
+    """True when a board line is math that must stay on one line."""
+    plain = _strip_markup(text or "")
+    if not plain:
+        return False
+    if re.search(r"[=∫∑√π≤≥≠→]|->|<=|>=|!=", plain):
+        return True
+    if re.search(r"\b(lim|sin|cos|tan|log|ln|dy|dx)\b|_\{|\^[0-9({]|f'\(", plain):
+        return True
+    if re.search(r"\([^)]*\)\s*/\s*\(", plain):
+        return True
+    if plain.count("(") != plain.count(")") or plain.count("[") != plain.count("]"):
+        return True
+    return False
+
+
+def merge_equation_lines(lines: List[Any]) -> List[Any]:
+    """Join fragments the model split mid-expression so the pen never wraps inside math."""
+    if not lines:
+        return lines
+    trail = re.compile(r"(\+|-|=|/|→|->|⋅|×)\s*$")
+
+    def text_of(item: Any) -> str:
+        if isinstance(item, str):
+            return item
+        if isinstance(item, dict):
+            return str(item.get("text") or "")
+        return ""
+
+    def set_text(item: Any, text: str) -> Any:
+        if isinstance(item, dict):
+            nxt = dict(item)
+            nxt["text"] = text
+            return nxt
+        return text
+
+    out: List[Any] = []
+    for item in lines:
+        if not out:
+            out.append(item)
+            continue
+        prev = text_of(out[-1])
+        cur = text_of(item)
+        prev_open = (prev.count("(") + prev.count("[") + prev.count("{")) > (
+            prev.count(")") + prev.count("]") + prev.count("}")
+        )
+        if (prev_open or trail.search(prev)) and (looks_like_equation(prev) or looks_like_equation(cur)):
+            out[-1] = set_text(out[-1], (prev.rstrip() + " " + cur.lstrip()).strip())
+            continue
+        out.append(item)
+    return out
+
+
+def normalize_step_options(raw: Any) -> Optional[List[Dict[str, Any]]]:
+    if not isinstance(raw, list):
+        return None
+    out: List[Dict[str, Any]] = []
+    for item in raw[:3]:
+        if isinstance(item, str) and item.strip():
+            out.append({"label": item.strip()[:80]})
+            continue
+        if not isinstance(item, dict):
+            continue
+        label = str(item.get("label") or item.get("text") or "").strip()
+        if not label:
+            continue
+        opt: Dict[str, Any] = {"label": label[:80]}
+        if isinstance(item.get("step"), int):
+            opt["step"] = item["step"]
+        out.append(opt)
+    return out or None
+
+
+def _is_med_school(*parts: str) -> bool:
+    blob = " ".join(p for p in parts if p)
+    return bool(
+        re.search(
+            r"\b(med(?:ical)? school|usmle|clinical|vignette|pathophys|anatomy|physiology|pharmacolog|diagnos(?:is|e)|patient presents)\b",
+            blob,
+            re.I,
+        )
+    )
+
+
 def enforce_board_shorthand(narration: str, lines: List[Any], *, max_len: int = 56) -> List[Any]:
     """
     Keep board lines concise and distinct from spoken narration.
@@ -499,6 +591,10 @@ def enforce_board_shorthand(narration: str, lines: List[Any], *, max_len: int = 
         ):
             continue
         if len(plain) >= 48 and _overlap_ratio(plain, narr) >= 0.85:
+            continue
+        # Equations stay intact — the pen shrinks to the margin instead of breaking mid-expression.
+        if looks_like_equation(text):
+            out.append(item if isinstance(item, (str, dict)) else text)
             continue
         # Soft-cap length for scannable shorthand
         if len(text) > max_len:
@@ -545,7 +641,7 @@ def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
         lines.append(norm)
     while lines and lines[-1] == "":
         lines.pop()
-    lines = enforce_board_shorthand(narration or say_raw, lines)
+    lines = merge_equation_lines(enforce_board_shorthand(narration or say_raw, lines))
     # Allow sketch-style payloads that put box/items on the step itself
     diagram = raw.get("diagram")
     if diagram is None and (raw.get("items") or raw.get("box")):
@@ -666,6 +762,9 @@ def normalize_step(raw: Any, index: int = 0) -> Optional[Dict[str, Any]]:
         out["check_in"] = check_in
     if citations:
         out["citations"] = citations
+    step_options = normalize_step_options(raw.get("step_options") or raw.get("stepOptions"))
+    if step_options:
+        out["step_options"] = step_options
     # Preserve pre-attached notebook_sketch payloads (tests / offline demos)
     nb = raw.get("notebook_sketch")
     if isinstance(nb, dict) and isinstance(nb.get("strokes"), list):
@@ -905,6 +1004,19 @@ def normalize_check_in(raw: Any) -> Optional[Dict[str, Any]]:
     out: Dict[str, Any] = {"prompt": prompt[:200]}
     if choices:
         out["choices"] = choices
+    if answer and choices:
+        low = {c.lower(): c for c in choices}
+        if answer.lower() not in low:
+            letter = re.match(r"^([A-D])\b", answer, re.I)
+            if letter:
+                idx = ord(letter.group(1).upper()) - ord("A")
+                if 0 <= idx < len(choices):
+                    answer = choices[idx]
+            else:
+                for choice in choices:
+                    if choice.lower() in answer.lower() or answer.lower() in choice.lower():
+                        answer = choice
+                        break
     if answer:
         out["answer"] = answer
     if hint:
@@ -1031,7 +1143,16 @@ def fallback_steps_for_question(question: str, context: str = "") -> List[Dict[s
             ]
 
     q = (question or "this topic").strip()
-    short = q if len(q) <= 48 else q[:45] + "..."
+    topic = re.sub(r"\?+", "", q).strip()
+    topic = re.sub(
+        r"^(?:please\s+)?(?:can you |could you |help me |teach me |show me |walk me through |explain )+",
+        "",
+        topic,
+        flags=re.I,
+    )
+    topic = re.sub(r"^(?:how to |how do i |what is |what are )", "", topic, flags=re.I).strip(" .")
+    short = topic or "this topic"
+    short = short if len(short) <= 48 else short[:45].rstrip() + "..."
     steps = [
         {
             "narration": (
@@ -1151,6 +1272,23 @@ def fallback_steps_for_question(question: str, context: str = "") -> List[Dict[s
             },
         },
     ]
+    if _is_med_school(question, context):
+        steps.insert(
+            0,
+            {
+                "narration": (
+                    f"A 24-year-old comes to clinic worried about {short}. "
+                    "I'll take it like a boards vignette: what we must not miss, the finding that discriminates, "
+                    "and the next step — then we'll put the mechanism on the board."
+                ),
+                "say": "Clinical vignette",
+                "color": "ink",
+                "lines": ["Vignette: age, complaint, finding", "Must-not-miss vs most likely"],
+                "diagram": None,
+                "new_page": False,
+                "tier": 1,
+            },
+        )
     if context.strip():
         steps.insert(
             1,
@@ -1177,6 +1315,7 @@ def build_messages(
     *,
     learning_style: Optional[List[str]] = None,
     web_search: bool = False,
+    course_label: str = "",
 ) -> List[Dict[str, str]]:
     system = LIVE_TUTOR_SYSTEM_PROMPT
     if context.strip():
@@ -1198,11 +1337,18 @@ def build_messages(
             + "; ".join(labels)
             + ".\n"
         )
+    if _is_med_school(question, context, course_label or ""):
+        system += (
+            "\n\nTHIS LESSON IS MED-SCHOOL: open with a concrete clinical vignette and teach with "
+            "board-style reasoning (most likely, must-not-miss, discriminating finding). "
+            "Honor a 'cases' learning style by staying inside the vignette.\n"
+        )
     if web_search:
         system += (
-            "\n\nWEB SEARCH MODE is ON: you may draw on widely known, up-to-date general knowledge "
-            "(public facts, standard definitions, common examples) as if you briefly checked the web. "
-            "Still prefer the student's study materials when provided. Do not invent citations.\n"
+            "\n\nWEB SEARCH MODE is ON. Real search snippets are in the study context under "
+            "WEB SEARCH RESULTS when the search returned anything. Ground factual claims in those "
+            "snippets or the student's materials. If a snippet is missing, say you could not confirm it. "
+            "Do not invent citations or URLs.\n"
         )
     messages: List[Dict[str, str]] = [{"role": "system", "content": system}]
     for turn in (history or [])[-16:]:
@@ -1254,6 +1400,7 @@ async def stream_live_tutor_events(
     processor: Any = None,
     learning_style: Optional[List[str]] = None,
     web_search: bool = False,
+    course_label: str = "",
 ) -> AsyncIterator[str]:
     """
     Yield SSE strings for a live tutor session.
@@ -1297,6 +1444,7 @@ async def stream_live_tutor_events(
         context,
         learning_style=learning_style,
         web_search=bool(web_search),
+        course_label=course_label or "",
     )
     buffer = ""
     index = 0

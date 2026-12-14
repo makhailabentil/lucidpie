@@ -44,6 +44,10 @@
   let greetShift = { dx: 0, dy: 0 };
   let greetPasses = 0;
   let activeCourseId = null;
+  let serverSessions = [];
+  let hydrating = false;
+  let syncTimer = null;
+  let lessonId = null;
 
   function isDesktop() {
     return window.innerWidth >= 960;
@@ -92,6 +96,7 @@
     try {
       localStorage.setItem(LS_COURSES, JSON.stringify(list || []));
     } catch (_) { /* ignore */ }
+    if (!hydrating) scheduleSync();
   }
 
   function loadStyles() {
@@ -109,6 +114,88 @@
     try {
       localStorage.setItem(LS_STYLES, JSON.stringify(map));
     } catch (_) { /* ignore */ }
+    if (!hydrating) scheduleSync();
+  }
+
+  function authHeaders() {
+    return {
+      Authorization: "Bearer " + getToken(),
+      "Content-Type": "application/json",
+    };
+  }
+
+  function writeBootCache() {
+    try {
+      const sessions = serverSessions || [];
+      const returning = sessions.length > 0;
+      const b = S && S.brownie ? S.brownie : { score: 0, log: [], streak: 0 };
+      const lab = $("ltCourseLabel");
+      const label = lab ? (lab.textContent || "").trim() : "New subject";
+      localStorage.setItem(
+        "lucidpie-lt-boot",
+        JSON.stringify({
+          returning: returning,
+          line: greetingLine(returning),
+          chips: returning ? chipsFromSessions(sessions) : DEFAULT_CHIPS,
+          courseLabel: label,
+          courseEmpty: !label || label === "New subject",
+          brownie: b.score | 0,
+          brownieLog: b.log || [],
+          streak: b.streak | 0,
+        })
+      );
+    } catch (_) { /* ignore */ }
+  }
+
+  function scheduleSync() {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(pushProfile, 200);
+  }
+
+  async function pushProfile() {
+    const token = getToken();
+    if (!token) return;
+    try {
+      await fetch("/api/live-tutor/profile", {
+        method: "PUT",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          courses: loadCourses(),
+          styles: loadStyles(),
+          active_course_id: activeCourseId,
+        }),
+      });
+      writeBootCache();
+    } catch (_) { /* ignore */ }
+  }
+
+  async function hydrateFromServer() {
+    const token = getToken();
+    if (!token) return null;
+    try {
+      const res = await fetch("/api/live-tutor/state", { headers: { Authorization: "Bearer " + token } });
+      if (!res.ok) return null;
+      const data = await res.json();
+      hydrating = true;
+      if (Array.isArray(data.courses)) saveCourses(data.courses);
+      if (data.styles && typeof data.styles === "object") {
+        try {
+          localStorage.setItem(LS_STYLES, JSON.stringify(data.styles));
+        } catch (_) { /* ignore */ }
+      }
+      activeCourseId = data.active_course_id || null;
+      try {
+        localStorage.setItem(LS_ACTIVE, activeCourseId || "");
+      } catch (_) { /* ignore */ }
+      hydrating = false;
+      serverSessions = Array.isArray(data.sessions) ? data.sessions : [];
+      if (api && typeof api.applyServerBrownie === "function") api.applyServerBrownie(data.brownie);
+      writeBootCache();
+      return data;
+    } catch (_) {
+      hydrating = false;
+      return null;
+    }
   }
 
   function getToken() {
@@ -624,6 +711,130 @@
         true
       );
     }
+    const drive = $("ltFromDrive");
+    if (drive) {
+      drive.addEventListener(
+        "click",
+        (e) => {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          openDrive();
+        },
+        true
+      );
+    }
+  }
+
+  async function openDrive() {
+    const menu = $("ltPlusMenu");
+    if (menu) menu.hidden = true;
+    const back = $("ltPlusBackdrop");
+    if (back) back.hidden = true;
+    const token = getToken();
+    if (!token) {
+      if (api && api.setStatus) api.setStatus("Sign in to connect Google Drive");
+      return;
+    }
+    let status = {};
+    try {
+      const res = await fetch("/api/live-tutor/drive/status", { headers: { Authorization: "Bearer " + token } });
+      status = res.ok ? await res.json() : {};
+    } catch (_) {
+      status = {};
+    }
+    if (!status.configured) {
+      const missing = (status.missing && status.missing.length ? status.missing : ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "BASE_URL"]).join(", ");
+      if (api && api.setStatus) {
+        api.setStatus("Google Drive needs " + missing + " (and Drive redirect " + (status.redirect_uri || "{BASE_URL}/api/live-tutor/drive/callback") + ").");
+      }
+      return;
+    }
+    if (!status.connected) {
+      const res = await fetch("/api/live-tutor/drive/connect", { headers: { Authorization: "Bearer " + token } });
+      const data = await res.json().catch(() => ({}));
+      if (data.url) {
+        window.location.href = data.url;
+        return;
+      }
+      if (api && api.setStatus) api.setStatus(data.detail || "Could not start Google Drive sign-in");
+      return;
+    }
+    let files = [];
+    try {
+      const res = await fetch("/api/live-tutor/drive/files", { headers: { Authorization: "Bearer " + token } });
+      const data = await res.json();
+      files = (data && data.files) || [];
+    } catch (_) {
+      files = [];
+    }
+    let el = $("ltObNotes");
+    if (!el) {
+      el = document.createElement("section");
+      el.className = "lt-qcx lt-qcp-card lt-ob-card lt-ob-notes";
+      el.id = "ltObNotes";
+      document.body.appendChild(el);
+    }
+    el.innerHTML =
+      '<div class="lt-qcx-head"><span class="lt-qcx-tag is-soft">Google Drive</span><span class="lt-ob-hint">Newest first</span></div>' +
+      (files.length
+        ? files
+            .map(
+              (f) =>
+                '<button type="button" class="lt-ob-nrow" data-fid="' +
+                esc(f.id) +
+                '"><span><b>' +
+                esc(f.name || "Untitled") +
+                "</b><small>" +
+                esc((f.modified_time || "").slice(0, 10)) +
+                "</small></span></button>"
+            )
+            .join("")
+        : '<p style="margin:8px 4px;font:600 0.9rem Lato,system-ui;color:#8c7f70">No files in Drive yet.</p>') +
+      '<button type="button" class="lt-ob-browse" id="ltObDriveClose">Close</button>';
+    el.hidden = false;
+    placeFloatingCard(el);
+    const close = $("ltObDriveClose");
+    if (close) close.addEventListener("click", () => { el.hidden = true; });
+    el.querySelectorAll("[data-fid]").forEach((b) => {
+      b.addEventListener("click", async () => {
+        const fid = b.getAttribute("data-fid");
+        el.hidden = true;
+        if (api && api.setStatus) api.setStatus("Importing from Drive…");
+        try {
+          const res = await fetch("/api/live-tutor/drive/import", {
+            method: "POST",
+            headers: authHeaders(),
+            body: JSON.stringify({ file_id: fid }),
+          });
+          if (!res.ok) throw new Error("import");
+          const data = await res.json();
+          (data.materials || []).forEach((m) => {
+            if (api && api.addMaterialEntry) {
+              api.addMaterialEntry({
+                id: m.id,
+                name: m.name,
+                kind: "drive",
+                badge: m.badge,
+                text: m.text_excerpt || "",
+                text_excerpt: m.text_excerpt,
+              });
+            }
+          });
+          if (data.context && S) S.context = [S.context || "", data.context].filter(Boolean).join("\n\n").slice(0, 12000);
+          if (api && api.setStatus) api.setStatus("Drive file attached");
+        } catch (_) {
+          if (api && api.setStatus) api.setStatus("Could not import that Drive file");
+        }
+      });
+    });
+  }
+
+  function placeFloatingCard(el) {
+    const panel = $("ltChatPanel");
+    const pr = panel ? panel.getBoundingClientRect() : { left: 10, right: window.innerWidth - 10 };
+    el.style.left = Math.round(pr.left + 10) + "px";
+    el.style.right = Math.round(window.innerWidth - pr.right + 10) + "px";
+    el.style.bottom = "120px";
   }
 
   async function openNotesPicker() {
@@ -631,7 +842,69 @@
     if (menu) menu.hidden = true;
     const back = $("ltPlusBackdrop");
     if (back) back.hidden = true;
-    const sessions = await fetchRecentSessions();
+    const editorSessions = await fetchRecentSessions();
+    let tutorSessions = serverSessions.slice();
+    try {
+      const token = getToken();
+      if (token) {
+        const res = await fetch("/api/live-tutor/sessions", { headers: { Authorization: "Bearer " + token } });
+        if (res.ok) {
+          const data = await res.json();
+          tutorSessions = (data && data.sessions) || tutorSessions;
+          serverSessions = tutorSessions;
+        }
+      }
+    } catch (_) { /* ignore */ }
+    const courses = loadCourses();
+    const courseName = (id) => {
+      const c = courses.find((x) => x.id === id);
+      return (c && c.label) || "General";
+    };
+    const groups = {};
+    tutorSessions.forEach((s) => {
+      const key = courseName(s.course_id);
+      (groups[key] = groups[key] || []).push(s);
+    });
+    const groupHtml = Object.keys(groups)
+      .map((name) => {
+        const rows = groups[name]
+          .slice(0, 8)
+          .map((s) => {
+            return (
+              '<button type="button" class="lt-ob-nrow" data-lt="' +
+              esc(s.id || "") +
+              '"><img class="lt-ob-pie" src="' +
+              LOGO +
+              '" alt="" width="20" height="20"><span><b>' +
+              esc(s.title || "Untitled lesson") +
+              "</b><small>" +
+              esc(name + (s.updated_at ? " · " + String(s.updated_at).slice(0, 10) : "")) +
+              "</small></span></button>"
+            );
+          })
+          .join("");
+        return '<div class="lt-plus-sec" style="margin:8px 4px 2px">' + esc(name) + "</div>" + rows;
+      })
+      .join("");
+    const editorHtml = editorSessions
+      .slice(0, 8)
+      .map((s) => {
+        const title = s.title || "Untitled";
+        const meta = s.updated_at ? String(s.updated_at).slice(0, 10) : "";
+        return (
+          '<button type="button" class="lt-ob-nrow" data-sid="' +
+          esc(s.session_id || "") +
+          '"><img class="lt-ob-pie" src="' +
+          LOGO +
+          '" alt="" width="20" height="20"><span><b>' +
+          esc(title) +
+          "</b><small>LucidNotes · " +
+          esc(meta) +
+          "</small></span></button>"
+        );
+      })
+      .join("");
+    const sessions = tutorSessions.concat(editorSessions);
     let el = $("ltObNotes");
     if (!el) {
       el = document.createElement("section");
@@ -644,31 +917,15 @@
         '<div class="lt-qcx-head"><img class="lt-ob-pie" src="' +
         LOGO +
         '" alt="" width="18" height="18"><span class="lt-qcx-tag is-soft">Add from LucidNotes</span></div>' +
-        '<p style="margin:8px 4px;font:600 0.9rem Lato,system-ui;color:#8c7f70">No saved LucidNotes sessions yet. Create notes in LucidNotes, then they will show up here.</p>' +
+        '<p style="margin:8px 4px;font:600 0.9rem Lato,system-ui;color:#8c7f70">No saved tutor notebooks yet. Finish a lesson and it will show up here, newest first, by class.</p>' +
         '<button type="button" class="lt-ob-browse" id="ltObNotesClose">Close</button>';
     } else {
       el.innerHTML =
         '<div class="lt-qcx-head"><img class="lt-ob-pie" src="' +
         LOGO +
         '" alt="" width="18" height="18"><span class="lt-qcx-tag is-soft">Add from LucidNotes</span><span class="lt-ob-hint">Newest first</span></div>' +
-        sessions
-          .slice(0, 12)
-          .map((s) => {
-            const title = s.title || "Untitled";
-            const meta = s.updated_at ? String(s.updated_at).slice(0, 10) : "";
-            return (
-              '<button type="button" class="lt-ob-nrow" data-sid="' +
-              esc(s.session_id || "") +
-              '"><img class="lt-ob-pie" src="' +
-              LOGO +
-              '" alt="" width="20" height="20"><span><b>' +
-              esc(title) +
-              "</b><small>" +
-              esc(meta) +
-              "</small></span></button>"
-            );
-          })
-          .join("");
+        groupHtml +
+        (editorHtml ? '<div class="lt-plus-sec" style="margin:8px 4px 2px">LucidNotes</div>' + editorHtml : "");
     }
     el.hidden = false;
     el.classList.remove("is-spring");
@@ -683,11 +940,30 @@
     if (close) close.addEventListener("click", () => { el.hidden = true; });
     el.querySelectorAll(".lt-ob-nrow").forEach((b) => {
       b.addEventListener("click", async () => {
+        const lt = b.getAttribute("data-lt");
         const sid = b.getAttribute("data-sid");
         el.hidden = true;
-        if (!sid || !api || typeof api.addMaterialEntry !== "function") return;
+        if (!api || typeof api.addMaterialEntry !== "function") return;
         try {
           const token = getToken();
+          if (lt) {
+            const res = await fetch("/api/live-tutor/sessions/" + encodeURIComponent(lt), {
+              headers: { Authorization: "Bearer " + token },
+            });
+            if (!res.ok) throw new Error("load failed");
+            const data = await res.json();
+            const session = (data && data.session) || {};
+            const text = session.notes_text || (session.title || "Tutor notebook");
+            api.addMaterialEntry({
+              name: session.title || "Tutor notebook",
+              kind: "note",
+              text: String(text).slice(0, 12000),
+              contextAppend: String(text).slice(0, 12000),
+            });
+            if (api.setStatus) api.setStatus("Tutor notebook attached");
+            return;
+          }
+          if (!sid) return;
           const res = await fetch("/api/editor/load/" + encodeURIComponent(sid), {
             headers: { Authorization: "Bearer " + token },
           });
@@ -704,7 +980,7 @@
           });
           if (api.setStatus) api.setStatus("LucidNotes attached");
         } catch (_) {
-          if (api.setStatus) api.setStatus("Could not load that LucidNotes session");
+          if (api.setStatus) api.setStatus("Could not load those notes");
         }
       });
     });
@@ -982,6 +1258,8 @@
       localStorage.setItem(LS_ACTIVE, id || "");
     } catch (_) { /* ignore */ }
     if (cur) setCourseLabel(cur.label, false);
+    if (!hydrating) scheduleSync();
+    writeBootCache();
   }
 
   function startNewSubject() {
@@ -1385,14 +1663,8 @@
     dimHistory(true);
     document.body.classList.add("lt-qcp-focus");
     S.activeCheckIn = { index: payload.index, check_in: ci };
-    // Pause further narration until the learner answers (engine already checkInPaused).
-    if (S.narrator && typeof S.narrator.pause === "function") {
-      setTimeout(() => {
-        try {
-          S.narrator.pause();
-        } catch (_) { /* ignore */ }
-      }, 50);
-    }
+    // The engine is already paused on this check-in. Do not pause the narration queue —
+    // that cuts the sentence that matches the chat text.
     if (nb && typeof nb.setQuestionPage === "function" && payload.step && typeof payload.step.page === "number") {
       nb.setQuestionPage(payload.step.page);
     }
@@ -1404,12 +1676,9 @@
       opts = opts || {};
       const skipped = choice === "__ready__" || choice === "__skip__";
       const hasAnswer = !!(ci.answer && String(ci.answer).trim());
-      const ok =
-        skipped ||
-        !hasAnswer ||
-        String(choice || "")
-          .trim()
-          .toLowerCase() === String(ci.answer).trim().toLowerCase();
+      const given = String(choice || "").trim().toLowerCase();
+      const expect = String(ci.answer || "").trim().toLowerCase();
+      const ok = !skipped && hasAnswer && (given === expect || (free && expect && (given.indexOf(expect) >= 0 || expect.indexOf(given) >= 0)));
       panel.querySelectorAll(".lt-qcx-choice, .lt-qcx-help, .lt-qcx-free-input, .lt-qcx-free-go").forEach((b) => {
         b.disabled = true;
       });
@@ -1427,17 +1696,14 @@
             BROWNIE +
             '" alt="" width="30" height="30">';
           if (api && api.bpAward) api.bpAward(25, "Quick check nailed");
-        } else if (ok && skipped) {
+        } else if (skipped) {
           fb.className = "lt-qcx-feedback is-amber";
           fb.textContent = "Alright — continuing.";
+          panel.classList.remove("is-ok-glow", "is-wrong-glow");
         } else if (!hasAnswer && free && String(choice || "").trim()) {
-          // Free-answer with no key: warm credit, award points for engaging.
-          fb.className = "lt-qcx-feedback is-ok";
-          fb.innerHTML =
-            "<span>Nice thinking — let's keep going. <b>+25 Brownie Points</b></span>";
-          panel.classList.add("is-ok-glow");
-          panel.classList.remove("is-wrong-glow");
-          if (api && api.bpAward) api.bpAward(25, "Quick check nailed");
+          fb.className = "lt-qcx-feedback is-amber";
+          fb.textContent = "Thanks — I'll keep going from what you wrote.";
+          panel.classList.remove("is-ok-glow", "is-wrong-glow");
         } else {
           fb.className = "lt-qcx-feedback is-amber";
           fb.textContent = ci.hint
@@ -1582,6 +1848,7 @@
     initUploadUi();
     initCollapse();
     mountCard();
+    await hydrateFromServer();
     initCoursePill();
     ensureQcPanel();
     ensureExportChip();
@@ -1602,8 +1869,9 @@
       if (nb) nb.refresh();
     });
 
-    // Empty state: returning if real sessions exist
-    const sessions = await fetchRecentSessions();
+    // Empty state: returning if this account has real saved lessons (else LucidNotes history).
+    let sessions = serverSessions.slice();
+    if (!sessions.length) sessions = await fetchRecentSessions();
     const returning = sessions.length > 0;
     if (returning) {
       document.body.classList.add("lt-ob-returning");
@@ -1611,6 +1879,11 @@
       heroOn = false;
       welcome(greetingLine(true), chipsFromSessions(sessions));
       if (wrap) wrap.removeAttribute("data-hero");
+      fit();
+      if (S && S.engine) {
+        try { S.engine.setPaper(S.paper || "lined"); } catch (_) { /* ignore */ }
+        try { S.engine.scrub(0); } catch (_) { /* ignore */ }
+      }
       // Hide empty Graham card on returning
       const caps = [$("ltCaption"), $("ltCaptionMobile")];
       caps.forEach((c) => {
@@ -1645,6 +1918,7 @@
       setTimeout(sizeChat, 400);
     }
 
+    writeBootCache();
     // Reveal shell only after greeting + (first-visit) Graham intro are painted.
     document.body.classList.remove("lt-boot");
     document.body.dataset.ltReady = "1";
@@ -1664,6 +1938,70 @@
     const styles = loadStyles();
     const keys = styles[activeCourseId];
     return keys && keys.length ? keys.slice() : null;
+  }
+
+  function lessonTitle() {
+    const courses = loadCourses();
+    const cur = courses.find((c) => c.id === activeCourseId);
+    if (cur && cur.label && cur.label !== "New subject") return cur.label;
+    const first = (S && S.history || []).find((m) => m.role === "user");
+    return (first && first.content && first.content.slice(0, 72)) || "Lesson";
+  }
+
+  function notesTextFromSteps() {
+    const lines = ["# " + lessonTitle(), ""];
+    (S && S.history || []).forEach((m) => {
+      if (!m || !m.content) return;
+      lines.push((m.role === "user" ? "**You:** " : "**Graham:** ") + m.content);
+      lines.push("");
+    });
+    (S && S.steps || []).forEach((st) => {
+      if (!st || st.id === "greet") return;
+      lines.push("## " + (st.say || "Step"));
+      if (st.narration) lines.push(st.narration);
+      (st.lines || []).forEach((line) => {
+        const text = typeof line === "string" ? line : line && line.text;
+        if (text) lines.push("- " + text);
+      });
+      lines.push("");
+    });
+    return lines.join("\n").slice(0, 80000);
+  }
+
+  async function persistLesson() {
+    const token = getToken();
+    if (!token || !S) return null;
+    if (S.tutorSessionId) lessonId = S.tutorSessionId;
+    if (!lessonId) {
+      lessonId = "lt_" + Date.now().toString(36);
+      S.tutorSessionId = lessonId;
+    }
+    const pages = S.engine && S.engine.getPage ? S.engine.getPage().pages : 1;
+    try {
+      const res = await fetch("/api/live-tutor/sessions", {
+        method: "PUT",
+        headers: authHeaders(),
+        body: JSON.stringify({
+          id: lessonId,
+          course_id: activeCourseId,
+          title: lessonTitle(),
+          pages: pages,
+          messages: (S.history || []).slice(-40),
+          steps: S.steps || [],
+          notes_text: notesTextFromSteps(),
+        }),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (data && data.id) lessonId = data.id;
+      const known = serverSessions.find((s) => s.id === lessonId);
+      const summary = { id: lessonId, course_id: activeCourseId, title: lessonTitle(), updated_at: new Date().toISOString(), pages: pages };
+      serverSessions = [summary].concat(serverSessions.filter((s) => s.id !== lessonId));
+      if (!known) writeBootCache();
+      return data;
+    } catch (_) {
+      return null;
+    }
   }
 
   function exportNotebookPdf() {
@@ -1718,10 +2056,29 @@
     btn.className = "lt-ob-saved";
     btn.textContent = "Export notes";
     btn.title = "Download this board as a PDF";
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", async () => {
+      const saved = await persistLesson();
       const r = exportNotebookPdf();
-      if (!r) return;
-      btn.textContent = "Saved · PDF";
+      if (!r && saved && lessonId && getToken()) {
+        try {
+          const res = await fetch("/api/live-tutor/sessions/" + encodeURIComponent(lessonId) + "/export", {
+            headers: { Authorization: "Bearer " + getToken() },
+          });
+          if (res.ok) {
+            const blob = await res.blob();
+            const a = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            a.href = url;
+            a.download = (lessonTitle() || "notes").replace(/[^\w\-]+/g, "_").slice(0, 48) + ".md";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+          }
+        } catch (_) { /* ignore */ }
+      }
+      if (!r && !saved) return;
+      btn.textContent = "Saved";
       setTimeout(() => {
         btn.textContent = "Export notes";
       }, 2200);
@@ -1739,5 +2096,7 @@
     setCourseLabel,
     activeLearningStyle,
     exportNotebookPdf,
+    persistLesson,
+    writeBootCache,
   };
 })(typeof window !== "undefined" ? window : globalThis);
