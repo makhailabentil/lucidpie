@@ -82,11 +82,64 @@
     return name ? tod + ", " + name + ". " + tail : tod + ". " + tail;
   }
 
+  function normalizeCourseLabel(label) {
+    return String(label || "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .replace(/\s*·\s*/g, "·");
+  }
+
+  function dedupeCourses(list) {
+    const arr = Array.isArray(list) ? list.slice() : [];
+    const byKey = new Map();
+    // Keep newest by created_at; prefer richer labels when colliding.
+    arr
+      .slice()
+      .sort((a, b) => (Number(b && b.created_at) || 0) - (Number(a && a.created_at) || 0))
+      .forEach((c) => {
+        if (!c || !c.id) return;
+        const lab = String(c.label || "").trim();
+        if (!lab || lab === "New subject") {
+          if (!byKey.has(c.id)) byKey.set(c.id, c);
+          return;
+        }
+        const key = "lab:" + normalizeCourseLabel(lab);
+        const prev = byKey.get(key);
+        if (!prev) {
+          byKey.set(key, c);
+          return;
+        }
+        if (labelScore(lab) > labelScore(prev.label)) byKey.set(key, c);
+      });
+    // Preserve relative order from input, dropping superseded ids.
+    const keep = new Set();
+    byKey.forEach((c) => keep.add(c.id));
+    const out = [];
+    const seen = new Set();
+    arr.forEach((c) => {
+      if (!c || !c.id || !keep.has(c.id) || seen.has(c.id)) return;
+      seen.add(c.id);
+      out.push(c);
+    });
+    // Append any keepers not in original order (shouldn't happen).
+    byKey.forEach((c) => {
+      if (c && c.id && !seen.has(c.id)) out.push(c);
+    });
+    return out;
+  }
+
   function loadCourses() {
     try {
       const raw = localStorage.getItem(LS_COURSES);
       const list = raw ? JSON.parse(raw) : [];
-      return Array.isArray(list) ? list : [];
+      const cleaned = dedupeCourses(Array.isArray(list) ? list : []);
+      if (cleaned.length !== (Array.isArray(list) ? list.length : 0)) {
+        try {
+          localStorage.setItem(LS_COURSES, JSON.stringify(cleaned));
+        } catch (_) { /* ignore */ }
+      }
+      return cleaned;
     } catch (_) {
       return [];
     }
@@ -94,7 +147,7 @@
 
   function saveCourses(list) {
     try {
-      localStorage.setItem(LS_COURSES, JSON.stringify(list || []));
+      localStorage.setItem(LS_COURSES, JSON.stringify(dedupeCourses(list || [])));
     } catch (_) { /* ignore */ }
     if (!hydrating) scheduleSync();
   }
@@ -532,11 +585,11 @@
     const ex = document.createElement("button");
     ex.type = "button";
     ex.id = "ltObExpandBtn";
-    ex.className = "lt-icon-btn";
+    ex.className = "lt-icon-btn lt-ob-expand-chat";
     ex.setAttribute("aria-label", "Show chat");
     ex.title = "Show chat";
     ex.innerHTML =
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/></svg>';
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Chat</span>';
     ex.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -594,11 +647,17 @@
       const h = $("ltComposer") ? Math.ceil($("ltComposer").getBoundingClientRect().height + 2) : 70;
       chatPanel.style.setProperty("height", h + "px", "important");
       chatPanel.style.setProperty("min-height", "0", "important");
+      chatPanel.style.removeProperty("max-height");
       return;
     }
     const t = chatPanel.getBoundingClientRect().top;
-    chatPanel.style.setProperty("height", Math.max(260, Math.round(window.innerHeight - t - 4)) + "px", "important");
+    // Cap chat so the board keeps at least ~36% of the viewport when expanded.
+    const reserveBoard = Math.round(viewportH() * 0.36);
+    const maxChat = Math.max(240, Math.round(viewportH() - reserveBoard - 8));
+    const fill = Math.max(240, Math.round(window.innerHeight - t - 4));
+    chatPanel.style.setProperty("height", Math.min(fill, maxChat) + "px", "important");
     chatPanel.style.setProperty("min-height", "0", "important");
+    chatPanel.style.setProperty("max-height", maxChat + "px", "important");
   }
 
   function paintPaperExt(stage, wrap, cv, topCss, wpx, hpx) {
@@ -836,10 +895,12 @@
       syncRulePitch();
       fillMobileCollapsed();
     } else {
-      wrap.style.height = (wrap.clientWidth * PAGE) / 1200 + "px";
+      // Expanded chat on phone: prefer a usable board (~36vh) over a tiny 1200/720 strip.
+      const pageH = (wrap.clientWidth * PAGE) / 1200;
+      const minBoard = Math.round(viewportH() * 0.36);
+      wrap.style.height = Math.max(pageH, minBoard) + "px";
       wrap.style.maxWidth = "100%";
       syncRulePitch();
-      // Mobile open: CSS stage ruling under the page; paper-ext only if CSS isn't enough.
       clearPaperExt();
     }
     if (nb) nb.refresh();
@@ -1336,6 +1397,19 @@
 
     const courses = loadCourses();
     const active = courses.find((c) => c.id === activeCourseId);
+    const sameLabel = courses.find(
+      (c) => c && c.id !== activeCourseId && normalizeCourseLabel(c.label) === normalizeCourseLabel(label)
+    );
+    // If another course already owns this label, jump there instead of cloning.
+    if (sameLabel) {
+      if (active && (active.label === "New subject" || !String(active.label || "").trim())) {
+        const rest = courses.filter((c) => c.id !== active.id);
+        saveCourses(rest);
+      }
+      selectCourse(sameLabel.id);
+      setCourseLabel(label, false);
+      return;
+    }
     // Prefer renaming the active course in place when we're upgrading/filling it.
     if (active && (labelScore(active.label) <= labelScore(label))) {
       active.label = label;
@@ -1345,7 +1419,7 @@
       setCourseLabel(label, false);
       return;
     }
-    let cur = courses.find((c) => c.label === label);
+    let cur = courses.find((c) => normalizeCourseLabel(c.label) === normalizeCourseLabel(label));
     if (!cur) {
       cur = { id: "c_" + Date.now().toString(36), label: label, where: "Just started", created_at: Date.now() };
       courses.unshift(cur);
@@ -2146,6 +2220,12 @@
 
     initUploadUi();
     initCollapse();
+    // Phones: start board-first (chat collapsed). Expanded chat otherwise leaves ~222px of board.
+    if (!desk && !chatCollapsed) {
+      try {
+        setChatCollapsed(true);
+      } catch (_) { /* ignore */ }
+    }
     // Desktop »/« also fires from live-tutor setChatMin — remasure after the grid transition.
     document.addEventListener("lt-chat-min-changed", () => {
       afterDesktopChatToggle();
@@ -2165,6 +2245,11 @@
 
     fit();
     sizeChat();
+    if (!desk && chatCollapsed) {
+      try {
+        layoutCollapsedBoard();
+      } catch (_) { /* ignore */ }
+    }
     window.addEventListener("resize", () => {
       desk = isDesktop();
       fit();

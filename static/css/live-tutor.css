@@ -1994,16 +1994,18 @@ body.lt-desk-lock #ltStatus { display: none; }
     gap: 12px;
   }
   .lt-board-panel { order: 1; height: auto !important; overflow: visible; }
-  .lt-chat-panel { order: 2; height: auto !important; min-height: 420px; }
+  /* Leave room for the board; QC + chat share a shorter panel on phones. */
+  .lt-chat-panel { order: 2; height: auto !important; min-height: 260px; max-height: 48dvh; }
   .lt-chat-min { display: none !important; }
   .lt-layout.is-chat-min .lt-chat-panel > .lt-chat-inner { display: flex; }
   .lt-tutor-card { display: none !important; }
   .lt-mobile-tutor { display: flex; }
   .lt-canvas-wrap {
-    /* One PAGE_H board page tall (W:PAGE_H aspect). JS also sets exact px on resize. */
-    aspect-ratio: 1200 / 720;
+    /* Prefer a usable board height on phones; JS fit() sets exact px. */
+    aspect-ratio: auto;
     width: 100%;
     height: auto;
+    min-height: 36dvh;
     max-height: none;
     overflow-x: hidden;
     overflow-y: auto;

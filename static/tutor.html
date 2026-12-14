@@ -1630,6 +1630,11 @@
             align-items: center;
             gap: 0.5rem;
         }
+        /* Phone-only: opens the LucidNotes chat drawer (sidebar is off-canvas ≤768px). */
+        .action-btn.chat-drawer-btn,
+        .sidebar-backdrop {
+            display: none;
+        }
         
         .action-btn:hover {
             background: #f8f9fa;
@@ -2075,15 +2080,32 @@
             
             .sidebar {
                 position: absolute;
-                left: -320px;
+                left: -100%;
+                width: min(100vw, 340px) !important;
+                max-width: 100vw;
                 height: 100%;
-                z-index: 100;
+                z-index: 120;
                 transition: left 0.3s;
                 box-shadow: 2px 0 8px rgba(0,0,0,0.1);
+                background: #fff;
             }
             
             .sidebar.open {
                 left: 0;
+            }
+
+            .sidebar-backdrop {
+                display: none;
+                position: absolute;
+                inset: 0;
+                background: rgba(28, 25, 23, 0.35);
+                z-index: 110;
+            }
+            .sidebar-backdrop.open {
+                display: block;
+            }
+            .action-btn.chat-drawer-btn {
+                display: inline-flex !important;
             }
             
             .editor-content {
@@ -2135,6 +2157,9 @@
 
             /* Formatting ribbon: horizontal scroll instead of clipping tools */
             .editor-toolbar {
+                width: 100%;
+                max-width: 100%;
+                min-width: 0;
                 height: auto;
                 min-height: calc(0.5rem * 2 + 40px);
                 flex-wrap: nowrap;
@@ -2145,6 +2170,10 @@
             }
             .editor-toolbar .toolbar-group {
                 flex-shrink: 0;
+            }
+            .main-editor {
+                min-width: 0;
+                max-width: 100%;
             }
 
             /* Tutor mode on mobile: sidebar stays as slide-in, whiteboard hidden */
@@ -2220,6 +2249,7 @@
     </nav>
 
     <div class="editor-wrapper">
+        <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
         <!-- Left Sidebar -->
         <div class="sidebar" id="sidebar">
             <div class="sidebar-resize-handle" id="sidebarResizeHandle"></div>
@@ -2319,6 +2349,9 @@
                         <span class="status-dot ready" id="statusDot"></span>
                         <span id="statusText">Ready</span>
             </div>
+                    <button class="action-btn chat-drawer-btn" id="chatDrawerBtn" type="button" aria-expanded="false" aria-controls="sidebar" title="Open chat and uploads">
+                        <span>Chat</span>
+                    </button>
                     <button class="action-btn" id="cancelBtn" onclick="cancelGeneration()" style="display: none;">
                         <span>Cancel</span>
                     </button>
@@ -6820,6 +6853,38 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
                 navLinks.classList.toggle('active');
             });
         }
+
+        // Phone: LucidNotes chat/upload panel is off-canvas — wire a real drawer opener.
+        (function initLucidNotesChatDrawer() {
+            const sidebar = document.getElementById('sidebar');
+            const backdrop = document.getElementById('sidebarBackdrop');
+            const btn = document.getElementById('chatDrawerBtn');
+            if (!sidebar || !btn) return;
+
+            function setOpen(open) {
+                sidebar.classList.toggle('open', !!open);
+                if (backdrop) {
+                    backdrop.classList.toggle('open', !!open);
+                    backdrop.setAttribute('aria-hidden', open ? 'false' : 'true');
+                }
+                btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+                btn.querySelector('span').textContent = open ? 'Close' : 'Chat';
+            }
+
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                setOpen(!sidebar.classList.contains('open'));
+            });
+            if (backdrop) {
+                backdrop.addEventListener('click', function() { setOpen(false); });
+            }
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape' && sidebar.classList.contains('open')) setOpen(false);
+            });
+            window.addEventListener('resize', function() {
+                if (window.innerWidth > 768) setOpen(false);
+            });
+        })();
         
         // Toolbar functions (insert at end of content; selection-based formatting would need contenteditable)
         function formatText(format) {
