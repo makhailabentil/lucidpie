@@ -615,8 +615,8 @@
     document.body.classList.toggle("lt-ob-chat-collapsed", chatCollapsed);
     const btn = $("ltChatMinBtn");
     if (btn) {
-      btn.setAttribute("aria-label", chatCollapsed ? "Show chat" : "Minimize chat");
-      btn.title = chatCollapsed ? "Show chat" : "Minimize chat";
+      btn.setAttribute("aria-label", chatCollapsed ? "Expand" : "Minimize");
+      btn.title = chatCollapsed ? "Expand" : "Minimize";
       btn.setAttribute("aria-expanded", chatCollapsed ? "false" : "true");
     }
     const stage = $("ltBoardStage");
@@ -708,15 +708,17 @@
       }
       return;
     }
+    // Phone expand control: chevron only (same expand/minimize language as desktop »/«).
+    // Do NOT label this "Chat" — that was a regression; LucidNotes has its own Chat drawer.
     if ($("ltObExpandBtn")) return;
     const ex = document.createElement("button");
     ex.type = "button";
     ex.id = "ltObExpandBtn";
-    ex.className = "lt-icon-btn lt-ob-expand-chat";
-    ex.setAttribute("aria-label", "Show chat");
-    ex.title = "Show chat";
+    ex.className = "lt-icon-btn";
+    ex.setAttribute("aria-label", "Expand");
+    ex.title = "Expand";
     ex.innerHTML =
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Chat</span>';
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/></svg>';
     ex.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -733,7 +735,7 @@
       },
       true
     );
-    // Composer tap/focus must NOT expand — type & send while collapsed; only « restores.
+    // Composer tap/focus must NOT expand — type & send while collapsed; only « expands.
     // iOS keyboard: reflow board to visualViewport so the layout does not jump/break.
     const onVv = () => { if (chatCollapsed) layoutCollapsedBoard(); };
     if (window.visualViewport) {
