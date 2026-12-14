@@ -700,24 +700,27 @@
     if (desk) {
       const stageW = Math.max(1, stage.clientWidth || 800);
       const stageH = Math.max(1, stage.clientHeight || 600);
-      // Prefer filling the stage width; never overflow the stage.
-      const w = Math.round(Math.min(stageW, (stageH * 1200) / PAGE));
-      const h = (w * PAGE) / 1200;
+      // One continuous cream sheet: wrap fills the full stage (no CSS/canvas seam).
+      const w = stageW;
       wrap.style.width = w + "px";
       wrap.style.maxWidth = "100%";
-      wrap.style.height = h + "px";
-      wrap.style.margin = "0 auto";
+      wrap.style.height = Math.max(120, stageH) + "px";
+      wrap.style.margin = "0";
+      wrap.setAttribute("data-hero", heroOn ? "1" : "1");
       if (cv) {
         cv.style.width = "100%";
         cv.style.maxWidth = "100%";
-        if (cv.style.height && parseFloat(cv.style.height) > wrap.clientHeight + 1) {
-          cv.style.height = wrap.clientHeight + "px";
-        }
+        cv.style.height = "100%";
       }
       wrap.style.overflow = "hidden";
       syncRulePitch();
-      // Desktop: let stage CSS ruling show below the page. Avoid opaque paper-ext covering it.
       clearPaperExt();
+      // Nudge engine to redraw paper for the tall wrap.
+      if (S && S.engine && typeof S.engine.resize === "function") {
+        try { S.engine.resize(); } catch (_) { /* ignore */ }
+      } else if (S && S.engine && typeof S.engine.scrub === "function") {
+        try { S.engine.scrub(Math.min(1, S.engine.t || 0)); } catch (_) { /* ignore */ }
+      }
     } else if (chatCollapsed && heroOn) {
       // Collapsed empty-state: wrap is the full stage; engine draws continuous ruling (data-hero).
       wrap.setAttribute("data-hero", "1");
