@@ -1217,42 +1217,39 @@
       .toLowerCase();
   }
 
+  function labelScore(label) {
+    const s = String(label || "").trim();
+    if (!s || s === "New subject") return 0;
+    return (s.indexOf("·") >= 0 ? 100 : 0) + Math.min(80, s.length);
+  }
+
   function noteLessonTopic(question, step) {
     const label = inferCourseLabel(question, step);
     if (!label) return;
     const lab = $("ltCourseLabel");
     const curLabel = lab ? (lab.textContent || "").trim() : "";
     if (curLabel === label) return;
+    // Never downgrade a richer pill (e.g. "Calculus · Derivatives" → "Derivatives") when a later step re-infers.
+    if (labelScore(label) < labelScore(curLabel)) return;
 
     const courses = loadCourses();
+    const active = courses.find((c) => c.id === activeCourseId);
+    // Prefer renaming the active course in place when we're upgrading/filling it.
+    if (active && (labelScore(active.label) <= labelScore(label))) {
+      active.label = label;
+      if (!active.where) active.where = "Just started";
+      saveCourses(courses);
+      selectCourse(active.id);
+      setCourseLabel(label, false);
+      return;
+    }
     let cur = courses.find((c) => c.label === label);
     if (!cur) {
-      const active = courses.find((c) => c.id === activeCourseId);
-      const curFam = courseFamily(curLabel);
-      const nextFam = courseFamily(label);
-      // Rename the active course when empty/new, same topic family, or upgrading topic → Course · Topic.
-      const shouldRename =
-        active &&
-        (!active.label ||
-          active.label === "New subject" ||
-          !curLabel ||
-          curLabel === "New subject" ||
-          curFam === nextFam ||
-          curFam === courseFamily(label.split("·").pop()) ||
-          nextFam === curFam ||
-          (label.indexOf("·") >= 0 && curLabel.indexOf("·") < 0));
-      if (shouldRename && active) {
-        active.label = label;
-        if (!active.where || active.where === "Just started") active.where = "Just started";
-        cur = active;
-      } else {
-        cur = { id: "c_" + Date.now().toString(36), label: label, where: "Just started", created_at: Date.now() };
-        courses.unshift(cur);
-      }
+      cur = { id: "c_" + Date.now().toString(36), label: label, where: "Just started", created_at: Date.now() };
+      courses.unshift(cur);
       saveCourses(courses);
     }
     selectCourse(cur.id);
-    // Belt-and-suspenders: force the visible pill text even if selectCourse no-ops.
     setCourseLabel(label, false);
   }
 
