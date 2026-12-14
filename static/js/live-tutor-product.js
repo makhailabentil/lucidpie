@@ -705,8 +705,20 @@
     // One continuous page tall — override any prior collapsed wrap height (!important).
     const pageH = (wrap.clientWidth * PAGE) / 1200;
     wrap.style.setProperty("height", pageH + "px", "important");
+    // Keep overflow-y usable for multi-page ink; do NOT clamp canvas CSS height to one page
+    // (that crushed multi-page bitmaps and broke pageHeightCss / snap).
     wrap.style.overflow = "hidden";
-    if (cv.style.height && parseFloat(cv.style.height) > pageH + 1) cv.style.height = pageH + "px";
+    if (cv) {
+      cv.style.width = "100%";
+      cv.style.maxWidth = "100%";
+      // Leave height to the engine (naturalH / heroFill) — never force pageH on the bitmap.
+      cv.style.removeProperty("height");
+    }
+    if (S && S.engine && typeof S.engine.resize === "function") {
+      try {
+        S.engine.resize();
+      } catch (_) { /* ignore */ }
+    }
     // Use layout offsets (not client rects) so the extension glues to the page bottom.
     const top = wrap.offsetTop + pageH - 1;
     const wpx = wrap.clientWidth;
@@ -809,9 +821,15 @@
       // Collapsed empty-state: wrap is the full stage; engine draws continuous ruling (data-hero).
       wrap.setAttribute("data-hero", "1");
       clearPaperExt();
-      if (S && S.engine && typeof S.engine.scrub === "function") {
-        // Nudge a redraw so heroFill bitmap matches the new wrap height.
-        try { S.engine.scrub(1); } catch (_) { /* ignore */ }
+      if (S && S.engine && typeof S.engine.resize === "function") {
+        try {
+          S.engine.resize();
+        } catch (_) { /* ignore */ }
+      } else if (S && S.engine && typeof S.engine.scrub === "function") {
+        // Fallback nudge if resize is unavailable.
+        try {
+          S.engine.scrub(1);
+        } catch (_) { /* ignore */ }
       }
     } else if (chatCollapsed) {
       // Lesson board: one-page wrap + paper-ext continues ruling/margin below (no cream seam).
@@ -2128,6 +2146,10 @@
 
     initUploadUi();
     initCollapse();
+    // Desktop »/« also fires from live-tutor setChatMin — remasure after the grid transition.
+    document.addEventListener("lt-chat-min-changed", () => {
+      afterDesktopChatToggle();
+    });
     mountCard();
     await hydrateFromServer();
     initCoursePill();
@@ -2235,11 +2257,16 @@
   }
 
   function lessonTitle() {
+    // Prefer the student's question so returning chips are topic-specific, not three course clones.
+    const first = (S && S.history || []).find((m) => m.role === "user");
+    if (first && first.content && String(first.content).trim()) {
+      const q = String(first.content).trim().replace(/\s+/g, " ");
+      return q.length > 72 ? q.slice(0, 70) + "…" : q;
+    }
     const courses = loadCourses();
     const cur = courses.find((c) => c.id === activeCourseId);
     if (cur && cur.label && cur.label !== "New subject") return cur.label;
-    const first = (S && S.history || []).find((m) => m.role === "user");
-    return (first && first.content && first.content.slice(0, 72)) || "Lesson";
+    return "Lesson";
   }
 
   function notesTextFromSteps() {

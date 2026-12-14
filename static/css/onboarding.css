@@ -4,6 +4,11 @@ body.lt-ob-demo { --ob-orange: #E86A17; --ob-ink: #1C1917; --ob-teal: #0D9488; -
 /* ---------- first visit: Graham big inside the notebook ---------- */
 body.lt-ob-first .lt-mobile-tutor, body.lt-ob-first .lt-tutor-dock-slot { display: none !important; }
 .lt-canvas-wrap { transition: height 0.6s cubic-bezier(.4,0,.2,1); }
+/* Programmatic collapse/fit must not fight mid-animation clientHeight samples (seam / heroFill miss). */
+body.lt-ob-chat-collapsed .lt-canvas-wrap,
+.lt-layout.is-chat-min .lt-canvas-wrap {
+  transition: none !important;
+}
 .lt-ob-hero { position: absolute; z-index: 3; pointer-events: none; transition: opacity 0.5s, transform 0.6s cubic-bezier(.4,0,.2,1); }
 .lt-ob-hero .lt-mascot, .lt-ob-hero .lt-mascot-stage { background: transparent !important; }
 .lt-ob-hero .lt-mascot-host { max-width: none; width: 100%; }

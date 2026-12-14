@@ -1814,6 +1814,18 @@
       }
     }
     bumpEngineLayout();
+    // Grid chat collapse animates ~280ms — remasure after it settles so the board fully widens
+    // and Graham's greeting can re-center (product listens for lt-chat-min-changed).
+    [300, 620].forEach((ms) => {
+      setTimeout(() => {
+        bumpEngineLayout();
+        try {
+          document.dispatchEvent(
+            new CustomEvent("lt-chat-min-changed", { detail: { chatMin: state.chatMin } })
+          );
+        } catch (_) { /* ignore */ }
+      }, ms);
+    });
   }
 
   function toggleDesktopChat() {

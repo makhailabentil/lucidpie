@@ -2526,6 +2526,8 @@ function createEngine(canvas, wrap) {
         washes: (E.script.washes || []).length,
       };
     },
+    /** Recompute canvas bitmap for the current wrap size (heroFill / collapse / desk fit). */
+    resize() { resize(); },
     clear() { this.setScript(Object.assign({}, EMPTY_SCRIPT, { contentHeight: H }), { autoplay: false }); },
     destroy() {
       cancelAnimationFrame(raf);
