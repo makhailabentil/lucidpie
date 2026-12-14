@@ -462,10 +462,14 @@
       // One continuous tall sheet: engine heroFill redraws ruling across the whole wrap.
       wrap.setAttribute("data-hero", "1");
       wrap.style.setProperty("height", Math.max(120, h - 2) + "px", "important");
+      wrap.style.setProperty("max-height", Math.max(120, h - 2) + "px", "important");
       wrap.style.overflow = "hidden";
       clearPaperExt();
     } else {
       wrap.style.setProperty("height", Math.max(120, h - 2) + "px", "important");
+      wrap.style.setProperty("max-height", Math.max(120, h - 2) + "px", "important");
+      wrap.style.overflowX = "hidden";
+      wrap.style.overflowY = "auto";
     }
     sizeChat();
     fit();
@@ -796,8 +800,8 @@
     if (ext) ext.remove();
     const br = stage.querySelector(".lt-ob-margin-bridge");
     if (br) br.remove();
-    const wrap = $("ltCanvasWrap");
-    if (wrap && !heroOn) wrap.style.removeProperty("overflow");
+    // Do NOT clear wrap overflow here — collapsed phone boards need overflow-y:auto
+    // so multi-page ink can scroll. Clearing it re-clips last lines.
   }
 
   function recenterGreetingSoon() {
@@ -2252,13 +2256,23 @@
     }
     window.addEventListener("resize", () => {
       desk = isDesktop();
-      fit();
-      sizeChat();
+      if (!desk && chatCollapsed) layoutCollapsedBoard();
+      else {
+        fit();
+        sizeChat();
+      }
       if (nb) nb.refresh();
     });
 
     // Mid-lesson refresh: restore the in-progress board/chat before empty greeting.
     const restored = restoreActiveLessonSnapshot();
+    // Returning / hydrated sessions can remount the board — re-assert phone board-first layout.
+    if (!desk) {
+      try {
+        if (!chatCollapsed) setChatCollapsed(true);
+        else layoutCollapsedBoard();
+      } catch (_) { /* ignore */ }
+    }
     if (!restored) {
     // Empty state: returning if this account has real saved lessons (else LucidNotes history).
     let sessions = serverSessions.slice();

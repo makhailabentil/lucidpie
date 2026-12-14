@@ -2150,6 +2150,19 @@ function createEngine(canvas, wrap) {
     pageOverride: null,
   };
   const emit = (name, payload) => { (E.listeners[name] || []).forEach((fn) => { try { fn(payload); } catch (err) { console.error(err); } }); };
+  const isCollapsedPhoneBoard = () => {
+    try {
+      if (typeof document === "undefined" || !document.body) return false;
+      if (!document.body.classList.contains("lt-ob-chat-collapsed")) return false;
+      if (document.body.classList.contains("lt-desk-lock") || document.body.classList.contains("lt-ob-desk")) {
+        return false;
+      }
+      if (typeof window !== "undefined" && window.matchMedia) {
+        return window.matchMedia("(max-width: 959px)").matches;
+      }
+    } catch (_) { /* ignore */ }
+    return false;
+  };
   const isPhonePageBoard = () => {
     try {
       if (typeof document !== "undefined" && document.body && document.body.classList.contains("lt-desk-lock")) {
@@ -2160,6 +2173,8 @@ function createEngine(canvas, wrap) {
     try {
       if (wrap && wrap.getAttribute("data-hero") === "1") return false;
     } catch (_) { /* ignore */ }
+    // Collapsed phone lesson: product owns a tall scrollable wrap — do not crush to one PAGE_H.
+    if (isCollapsedPhoneBoard()) return false;
     // Phone / narrow layout: one PAGE_H viewport + snap (not the desktop hero stage).
     try {
       if (typeof window !== "undefined" && window.matchMedia) {
@@ -2220,12 +2235,17 @@ function createEngine(canvas, wrap) {
     const naturalH = (cssW * contentH) / W;
     const onePageCss = (cssW * PAGE_H) / W;
     const phonePage = isPhonePageBoard();
+    const collapsedPhone = isCollapsedPhoneBoard();
     if (phonePage) {
       // Viewport is exactly one board page tall so a page fills the visible board
       // (no split page / seam in view). Canvas stays naturalH so pages 2+ scroll.
       const h = Math.max(120, Math.round(onePageCss));
       wrap.style.height = h + "px";
       wrap.style.maxHeight = h + "px";
+      wrap.classList.add("lt-page-snap");
+    } else if (collapsedPhone) {
+      // Product already sized the wrap to the stage. Keep snap class for scroll UX,
+      // but never rewrite height here (that cleared !important and crushed the board).
       wrap.classList.add("lt-page-snap");
     } else if (wrap.classList.contains("lt-page-snap")) {
       // Only undo the phone one-page sizing when leaving the phone layout; on desktop the
@@ -2235,17 +2255,14 @@ function createEngine(canvas, wrap) {
       wrap.style.maxHeight = "";
       wrap.classList.remove("lt-page-snap");
     }
-    // Hero fill only when the wrap is a fixed-height stage taller than natural content.
-    // On phone (wrap height:auto + max-height) clientHeight tracks the canvas, so
-    // treating that as heroFill is circular and clips later pages off-canvas.
-    const heroFill =
-      !phonePage &&
-      wrap.getAttribute("data-hero") === "1" &&
+    // Hero / collapsed-phone fill when the wrap is a fixed-height stage taller than natural content.
+    const wantFill =
+      (wrap.getAttribute("data-hero") === "1" || collapsedPhone) &&
       wrap.clientHeight > 40 &&
       naturalH <= wrap.clientHeight + 1;
-    // Hero desktop stage: fill wrap height with matching bitmap (no CSS stretch)
-    // so ruled/graph lines continue across the entire stage, strokes stay top-anchored.
-    // Phone always uses naturalH (full multi-page canvas) with a one-page viewport.
+    const heroFill = !phonePage && wantFill;
+    // Tall collapsed/hero stage: fill wrap with matching bitmap (continuous cream ruling).
+    // Otherwise keep naturalH so multi-page ink can scroll inside the wrap.
     const cssH = phonePage ? naturalH : heroFill ? wrap.clientHeight : naturalH;
     canvas.width = Math.round(cssW * dpr);
     canvas.height = Math.round(cssH * dpr);
