@@ -205,10 +205,39 @@ body.lt-ob-kb.lt-ob-chat-collapsed { overflow: hidden; }
     z-index: 80 !important;
     margin: 0 !important;
     width: 100% !important;
+    height: var(--lt-kb-panel-max, 48dvh) !important;
     max-height: var(--lt-kb-panel-max, 48dvh) !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
     border-radius: 16px 16px 0 0;
     box-shadow: 0 -10px 32px rgba(15, 23, 42, 0.14);
     background: #fff;
+  }
+  body.lt-ob-kb:not(.lt-ob-desk) #ltChatInner {
+    display: flex !important;
+    flex-direction: column !important;
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    overflow: hidden !important;
+  }
+  body.lt-ob-kb:not(.lt-ob-desk) #ltChatHead {
+    flex: 0 0 auto !important;
+  }
+  body.lt-ob-kb:not(.lt-ob-desk) #ltChat {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    max-height: none !important;
+  }
+  /*
+   * Quick Check sits above the composer and can push it below the visualViewport
+   * when the keyboard is up. Hide QC while typing — it returns on blur.
+   */
+  body.lt-ob-kb:not(.lt-ob-desk) #ltQcx {
+    display: none !important;
   }
   body.lt-ob-kb.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltChatPanel {
     max-height: none !important;
@@ -216,6 +245,8 @@ body.lt-ob-kb.lt-ob-chat-collapsed { overflow: hidden; }
     min-height: 0 !important;
   }
   body.lt-ob-kb:not(.lt-ob-desk) #ltComposer {
+    flex: 0 0 auto !important;
+    margin-top: auto !important;
     padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
   }
 }

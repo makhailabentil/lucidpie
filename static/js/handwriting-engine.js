@@ -1408,7 +1408,13 @@ const renderFrame = (E) => {
   if (E.replay) { renderReplay(E, ctx, wMul); return; }
   // Notebook / product: hide the pencil whenever we are not actively writing so a parked
   // diagonal nib cannot look like a stray stroke on top of equations.
-  if (E.hideIdleNib && !E.playing) { E.nibY = null; return; }
+  // Hide the parked pencil while idle, but KEEP nibY so tip-follow can still
+  // scroll tall flow/tree boards during narration holds.
+  if (E.hideIdleNib && !E.playing) {
+    E._hideNibDraw = true;
+  } else {
+    E._hideNibDraw = false;
+  }
 
   const n = sc.strokes.length;
   if (n === 0) {
@@ -1472,7 +1478,7 @@ const renderFrame = (E) => {
       try { E.onActiveMarker(markerId); } catch (err) { console.error(err); }
     }
   }
-  drawNib(ctx, nx, ny, lift, nibCol);
+  if (!E._hideNibDraw) drawNib(ctx, nx, ny, lift, nibCol);
   E.nibX = nx;
   E.nibY = ny;
 };
@@ -2020,13 +2026,17 @@ function buildFromTutorSteps(steps, styleId, options) {
         const dx = child.x - parent.x, dy = child.y - parent.y, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
         poly([[parent.x + ux * parent.r * 0.97, parent.y + uy * parent.r * 0.94], [child.x - ux * child.r * 0.97, child.y - uy * child.r * 0.94]], Object.assign({ kind: 0, w: 2.4, wob: 0.9, pre: 0.05 }, mo));
       });
-      return startY + levels.length * levelGap + 20;
+      const endY = startY + levels.length * levelGap + 20;
+      // Register so tip-follow / end-of-lesson camera keeps the tree on-screen.
+      sketchRegions.push([marginX, topY, Math.min(1000, Wlocal - marginX * 2), Math.max(160, endY - topY)]);
+      return endY;
     }
     if (diagram.type === "flow") {
       const boxes = diagram.boxes || ["A", "B", "C"];
       const widths = boxes.map((label) => {
         const n = String(label || "").length;
-        return Math.max(150, Math.min(280, 36 + n * 12));
+        // Room for phrases like "Bit: 0 or 1" / "Superposition" without overflowing the chip.
+        return Math.max(160, Math.min(360, 48 + n * 14));
       });
       const hGap = 56;
       const total = widths.reduce((a, b) => a + b, 0) + Math.max(0, boxes.length - 1) * hGap;
@@ -2042,10 +2052,13 @@ function buildFromTutorSteps(steps, styleId, options) {
           if (i < boxes.length - 1) arrow(x + boxW / 2, y + 34, x + boxW / 2, y + 62, 0, Object.assign({ kind: 1, head: 14, w: 2.6 }, mo));
           y += 98;
         });
-        return y + 20;
+        const endY = y + 20;
+        sketchRegions.push([x - 8, topY, boxW + 16, Math.max(120, endY - topY)]);
+        return endY;
       }
       let x = Math.max(marginX, (Wlocal - Math.min(total, maxW)) / 2);
       const y = topY + 50;
+      const flowLeft = x;
       boxes.forEach((label, i) => {
         const boxW = widths[i];
         poly([[x, y - 28], [x + boxW, y - 28], [x + boxW, y - 28], [x + boxW, y + 28], [x + boxW, y + 28], [x, y + 28], [x, y + 28], [x, y - 28]], Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo));
@@ -2053,7 +2066,9 @@ function buildFromTutorSteps(steps, styleId, options) {
         if (i < boxes.length - 1) arrow(x + boxW + 8, y, x + boxW + hGap - 8, y, 0, Object.assign({ kind: 1, head: 14, w: 2.6 }, mo));
         x += boxW + hGap;
       });
-      return y + 70;
+      const endY = y + 70;
+      sketchRegions.push([flowLeft - 8, topY, Math.max(160, x - flowLeft + 8), Math.max(100, endY - topY)]);
+      return endY;
     }
     if (diagram.type === "axes_curve") {
       const ox = marginX + 40, oy = topY + 220;
@@ -2442,7 +2457,12 @@ function createEngine(canvas, wrap) {
       tier: step.tier || 1,
       step: step,
     });
-    if (typeof step.page === "number" && E.pageOverride == null) scrollToPage(step.page, true);
+    // Only page-snap when the step actually changes pages. Re-snapping to page 0
+    // every step resets scrollTop and fights tip-follow on tall flow/tree boards.
+    if (typeof step.page === "number" && E.pageOverride == null) {
+      const cur = currentPageFromScroll();
+      if (step.page !== cur) scrollToPage(step.page, true);
+    }
   };
   /** Pause after a check-in step finishes writing (never skip when rate jumps ahead). */
   const scrollSketchIntoView = () => {
@@ -2452,13 +2472,19 @@ function createEngine(canvas, wrap) {
       wrap.scrollTop = 0;
       return;
     }
-    const b = regions[regions.length - 1];
+    const ri = Math.max(0, Math.min(regions.length - 1, E.stepIdx | 0));
+    const b = regions[ri] || regions[regions.length - 1];
     if (!b || b.length < 4) {
       wrap.scrollTop = 0;
       return;
     }
     const scale = canvas.clientHeight / Math.max(H, E.contentHeight || H);
-    const prefer = Math.max(0, b[1] * scale - 16);
+    const viewH = wrap.clientHeight || 1;
+    const top = b[1] * scale;
+    const bot = (b[1] + b[3]) * scale;
+    // Tall flow/tree: prefer the latest bottom of the figure so Outcome / leaves aren't clipped.
+    let prefer = Math.max(0, top - 16);
+    if (bot - top > viewH * 0.9) prefer = Math.max(0, bot - viewH + 28);
     // Instant snap — smooth scroll was losing races to tip-follow / page settle.
     wrap.scrollTop = prefer;
     setTimeout(() => { if (wrap) wrap.scrollTop = prefer; }, 50);
@@ -2529,43 +2555,66 @@ function createEngine(canvas, wrap) {
       }
       const p = Math.round((1000 * E.t) / (E.script.total || 1));
       if (p !== E.prog) { E.prog = p; emit("progress", p); }
-      // Keep the moving pen tip in view while writing/sketching.
-      // Progressive sketch lessons pin the figure in the viewport — demo parity over chasing
-      // stray caption baselines under a tall board.
-      if (wrap && !(wrap.dataset && wrap.dataset.noFollow === "1") && E.playing && !E.checkInPaused && E.nibY != null && canvas && canvas.clientHeight > 0 && E.pageOverride == null) {
-        const scale = canvas.clientHeight / Math.max(H, E.contentHeight || H);
-        const tipCssY = E.nibY * scale;
-        const pad = Math.min(120, wrap.clientHeight * 0.28);
-        const viewH = wrap.clientHeight;
-        const regions = (E.script && E.script.sketchRegions) || [];
-        let sketchTop = null;
-        let sketchBot = null;
-        if (regions.length) {
-          const b = regions[regions.length - 1];
-          if (b && b.length >= 4) {
-            sketchTop = b[1] * scale;
-            sketchBot = (b[1] + b[3]) * scale;
-          }
-        }
-        if (sketchTop != null && sketchBot != null) {
-          // Pin so the shared sketch region stays in frame; follow tip only inside that band.
-          const prefer = Math.max(0, sketchTop - 16);
-          const maxScroll = Math.max(prefer, sketchBot - viewH * 0.72);
-          let desired = wrap.scrollTop;
-          const top = desired;
-          const bot = top + viewH;
-          if (tipCssY < top + pad) desired = Math.max(0, tipCssY - pad);
-          else if (tipCssY > bot - pad) desired = tipCssY - viewH + pad;
-          wrap.scrollTop = Math.min(Math.max(prefer, desired), maxScroll);
-        } else {
-          const top = wrap.scrollTop;
-          const bot = top + viewH;
-          if (tipCssY < top + pad) wrap.scrollTop = Math.max(0, tipCssY - pad);
-          else if (tipCssY > bot - pad) wrap.scrollTop = tipCssY - viewH + pad;
+    }
+    // Camera follow runs every frame (not only when dirty) so narration holds and
+    // check-in edges cannot leave the pen drawing below the fold.
+    followCamera();
+    raf = requestAnimationFrame(frame);
+  };
+  const followCamera = () => {
+    if (!wrap || (wrap.dataset && wrap.dataset.noFollow === "1")) return;
+    if (E.checkInPaused || E.pageOverride != null) return;
+    if (!canvas || !(canvas.clientHeight > 0)) return;
+    // Desk-lock CSS used overflow:hidden which made scrollTop a no-op — ensure we can scroll.
+    try {
+      if (canvas.clientHeight > wrap.clientHeight + 8) {
+        const oy = getComputedStyle(wrap).overflowY;
+        if (oy === "hidden" || oy === "clip") {
+          wrap.style.setProperty("overflow-y", "auto", "important");
+          wrap.style.setProperty("overflow-x", "hidden", "important");
         }
       }
+    } catch (_) { /* ignore */ }
+    const scale = canvas.clientHeight / Math.max(H, E.contentHeight || H);
+    const viewH = wrap.clientHeight || 1;
+    const pad = Math.min(140, viewH * 0.3);
+    const regions = (E.script && E.script.sketchRegions) || [];
+    // Prefer the region for the current step (not always the last compiled region),
+    // so early flow chips aren't forced to the final tree's scroll target.
+    let region = null;
+    if (regions.length) {
+      const ri = Math.max(0, Math.min(regions.length - 1, E.stepIdx | 0));
+      region = regions[ri] || regions[regions.length - 1];
     }
-    raf = requestAnimationFrame(frame);
+    let targetBoardY = E.nibY;
+    if (!(targetBoardY > 0) && region) targetBoardY = region[1] + region[3] * 0.6;
+    if (!(targetBoardY > 0)) return;
+    const tipCssY = targetBoardY * scale;
+    if (region && region.length >= 4) {
+      const sketchTop = region[1] * scale;
+      const sketchBot = (region[1] + region[3]) * scale;
+      const tall = sketchBot - sketchTop > viewH * 0.85;
+      // Compact neuron/Lewis box: pin near top. Tall flow/tree: chase the tip/bottom.
+      const prefer = tall
+        ? Math.max(0, Math.min(tipCssY - viewH * 0.55, sketchBot - viewH + 28))
+        : Math.max(0, sketchTop - 16);
+      const maxScroll = Math.max(
+        prefer,
+        Math.max(0, sketchBot - viewH * 0.65)
+      );
+      let desired = prefer;
+      const top = wrap.scrollTop;
+      const bot = top + viewH;
+      if (tipCssY < top + pad) desired = Math.max(0, tipCssY - pad);
+      else if (tipCssY > bot - pad) desired = tipCssY - viewH + pad;
+      if (!tall && (top > sketchBot - 40 || bot < sketchTop + 40)) desired = prefer;
+      wrap.scrollTop = Math.min(Math.max(0, desired), Math.max(prefer, maxScroll));
+    } else {
+      const top = wrap.scrollTop;
+      const bot = top + viewH;
+      if (tipCssY < top + pad) wrap.scrollTop = Math.max(0, tipCssY - pad);
+      else if (tipCssY > bot - pad) wrap.scrollTop = tipCssY - viewH + pad;
+    }
   };
   raf = requestAnimationFrame(frame);
   return {
@@ -2597,6 +2646,14 @@ function createEngine(canvas, wrap) {
       E.layerDirty = true; E.dirty = true; E.stopAt = -1;
       if (opts.autoplay !== false) { E.playing = true; emit("playing", true); }
       resize();
+      // Fresh lesson / new script: pin the shared sketch (or page top) into view immediately
+      // so mid-draw never starts on empty lined paper below an off-screen figure.
+      if (!opts.preserveTime) {
+        try {
+          if (wrap) wrap.scrollTop = 0;
+          scrollSketchIntoView();
+        } catch (_) { /* ignore */ }
+      }
       emit("page", { page: currentPageFromScroll(), pages: E.script.pages || 1 });
       // Fresh lesson: emit step 0 so chat + Graham start with the first board move.
       if (!opts.preserveTime && (E.script.steps || []).length) {

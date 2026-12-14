@@ -552,6 +552,12 @@
     }
     if (heroOn) heroExit();
     clearPaperExt();
+    // Reset board camera so the new lesson sketch is not drawn above a stale scroll.
+    const wrap = $("ltCanvasWrap");
+    if (wrap) {
+      wrap.removeAttribute("data-no-follow");
+      wrap.scrollTop = 0;
+    }
   }
 
   // ---------- collapse (iPhone: composer-only; board fills screen) ----------
@@ -590,8 +596,10 @@
     }
     const inset = keyboardInset();
     const vvH = viewportH();
+    // Landscape / short visual viewports need almost the full height so the type bar stays on-camera.
+    const short = vvH < 420;
     root.style.setProperty("--lt-kb-inset", inset + "px");
-    root.style.setProperty("--lt-kb-panel-max", Math.max(132, Math.round(vvH * 0.58)) + "px");
+    root.style.setProperty("--lt-kb-panel-max", Math.max(120, Math.round(vvH * (short ? 0.9 : 0.58))) + "px");
     // Cancel iOS's focus scroll that creates the gap under the type bar.
     try {
       const vv = window.visualViewport;
@@ -799,6 +807,14 @@
       window.visualViewport.addEventListener("resize", onVv);
       window.visualViewport.addEventListener("scroll", onVv);
     }
+    const onOrient = () => {
+      // iOS fires orientationchange before visualViewport settles — reflow twice.
+      setTimeout(onVv, 60);
+      setTimeout(onVv, 320);
+      setTimeout(onVv, 700);
+    };
+    window.addEventListener("orientationchange", onOrient);
+    window.addEventListener("resize", onOrient);
     document.addEventListener(
       "focusin",
       (e) => {
@@ -840,15 +856,24 @@
     }
     if (kbOn) {
       // Fixed dock above the keyboard — cap to visual viewport, don't stretch into the gap.
-      const maxH = Math.max(160, Math.round(viewportH() * 0.58));
+      const vvH = viewportH();
+      const short = vvH < 420;
+      const maxH = Math.max(120, Math.round(vvH * (short ? 0.9 : 0.58)));
       chatPanel.style.setProperty("height", maxH + "px", "important");
       chatPanel.style.setProperty("min-height", "0", "important");
       chatPanel.style.setProperty("max-height", maxH + "px", "important");
       return;
     }
+    // Drop fixed-dock leftovers so rotate-back / blur don't leave a grey band.
+    chatPanel.style.removeProperty("bottom");
+    chatPanel.style.removeProperty("top");
+    chatPanel.style.removeProperty("left");
+    chatPanel.style.removeProperty("right");
+    const vv = window.visualViewport;
+    const vvBottom = (vv ? vv.offsetTop + vv.height : window.innerHeight);
     const t = chatPanel.getBoundingClientRect().top;
     // Fill from chat top to the bottom of the visual viewport (no dead grey band).
-    const fill = Math.max(240, Math.round(viewportH() - Math.max(0, t) - 4));
+    const fill = Math.max(160, Math.round(vvBottom - Math.max(0, t) - 4));
     chatPanel.style.setProperty("height", fill + "px", "important");
     chatPanel.style.setProperty("min-height", "0", "important");
     chatPanel.style.removeProperty("max-height");
@@ -2394,7 +2419,9 @@
     const wrap = $("ltCanvasWrap");
     const canvas = $("ltCanvas");
     const stage = $("ltBoardStage");
-    if (wrap) wrap.dataset.noFollow = "1";
+    // Keep tip-follow ON for progressive sketch lessons. noFollow left the pen
+    // drawing above a scrolled-empty viewport for ~30s (neuron/Lewis mid-draw).
+    if (wrap) wrap.removeAttribute("data-no-follow");
 
     if (S.engine && S.engine.setHideIdleNib) S.engine.setHideIdleNib(true);
     if (global.LucidNotebook && S.engine && wrap && canvas && stage) {

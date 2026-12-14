@@ -503,6 +503,12 @@ body.lt-desk-lock .lt-canvas-wrap {
   max-height: none;
   overflow: hidden;
 }
+/* Live Tutor product: tall progressive boards (flow/tree) must scroll so the pen
+   camera can keep ink on-screen. Demo fixtures can keep overflow:hidden. */
+body.lt-live-product.lt-desk-lock .lt-canvas-wrap {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
 body.dark-mode .lt-canvas-wrap,
 body.dark-mode #ltCanvas {
   background: #FCFBF7 !important;
@@ -2024,6 +2030,10 @@ body.lt-desk-lock #ltStatus { display: none; }
     aspect-ratio: auto;
     max-height: none;
     overflow: hidden;
+  }
+  body.lt-live-product.lt-desk-lock .lt-canvas-wrap {
+    overflow-x: hidden;
+    overflow-y: auto;
   }
   body.lt-desk-lock #ltCanvas {
     height: auto;

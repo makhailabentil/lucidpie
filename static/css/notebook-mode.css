@@ -21,6 +21,10 @@ body.lt-nb .lt-canvas-wrap {
   scroll-snap-type: y mandatory; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
   scrollbar-width: none; touch-action: pan-y;
 }
+/* During live progressive lessons, page snap fights tip-follow on tall boards. */
+body.lt-live-product.lt-nb .lt-canvas-wrap {
+  scroll-snap-type: none;
+}
 body.lt-nb .lt-canvas-wrap::-webkit-scrollbar { display: none; }
 .lt-nb-snaps { position: absolute; left: 0; top: 0; width: 1px; height: 0; pointer-events: none; }
 .lt-nb-snap { position: absolute; left: 0; width: 1px; scroll-snap-align: start; scroll-snap-stop: always; }

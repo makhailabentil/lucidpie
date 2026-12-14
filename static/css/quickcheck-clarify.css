@@ -6,6 +6,12 @@ body.lt-qcx-demo .lt-canvas-wrap {
   overflow: hidden !important;
   scroll-behavior: smooth;
 }
+/* Live product reuses lt-qcx-demo chrome, but tall progressive boards must scroll
+   so tip-follow can keep flow/tree ink on-camera (overflow:hidden made scrollTop a no-op). */
+body.lt-live-product.lt-qcx-demo .lt-canvas-wrap {
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
 body.lt-qcx-demo .lt-promethean-dock { display: none !important; }
 body.lt-qcx-demo #ltStatus { display: none !important; }
 
