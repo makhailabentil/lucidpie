@@ -716,8 +716,8 @@
       }
       wrap.style.overflow = "hidden";
       syncRulePitch();
-      // Lesson AND empty state: fill any gap under the cream page so there is never a grey seam.
-      paintStageFill();
+      // Desktop: let stage CSS ruling show below the page. Avoid opaque paper-ext covering it.
+      clearPaperExt();
     } else if (chatCollapsed && heroOn) {
       // Collapsed empty-state: wrap is the full stage; engine draws continuous ruling (data-hero).
       wrap.setAttribute("data-hero", "1");
@@ -732,9 +732,10 @@
       fillMobileCollapsed();
     } else {
       wrap.style.height = (wrap.clientWidth * PAGE) / 1200 + "px";
+      wrap.style.maxWidth = "100%";
       syncRulePitch();
-      // Mobile open chat: still fill any leftover stage under the page.
-      paintStageFill();
+      // Mobile open: CSS stage ruling under the page; paper-ext only if CSS isn't enough.
+      clearPaperExt();
     }
     if (nb) nb.refresh();
   }
@@ -1214,33 +1215,42 @@
   }
 
   function noteLessonTopic(question, step) {
-    const pill = $("ltCoursePill");
-    const lab = $("ltCourseLabel");
-    const curLabel = lab ? (lab.textContent || "").trim() : "";
-    const stillEmpty = !pill || pill.classList.contains("is-empty") || !curLabel || curLabel === "New subject";
     const label = inferCourseLabel(question, step);
     if (!label) return;
+    const lab = $("ltCourseLabel");
+    const curLabel = lab ? (lab.textContent || "").trim() : "";
     if (curLabel === label) return;
-    const sameFamily = courseFamily(curLabel) === courseFamily(label);
-    const richer = (label.match(/·/g) || []).length > (curLabel.match(/·/g) || []).length || label.length > curLabel.length + 2;
-    // Always adopt a richer detected label; create a new course when the subject family changes.
-    if (!stillEmpty && sameFamily && !richer) return;
+
     const courses = loadCourses();
     let cur = courses.find((c) => c.label === label);
     if (!cur) {
       const active = courses.find((c) => c.id === activeCourseId);
-      if (active && (stillEmpty || sameFamily || !active.label || active.label === "New subject")) {
+      const curFam = courseFamily(curLabel);
+      const nextFam = courseFamily(label);
+      // Rename the active course when empty/new, same topic family, or upgrading topic → Course · Topic.
+      const shouldRename =
+        active &&
+        (!active.label ||
+          active.label === "New subject" ||
+          !curLabel ||
+          curLabel === "New subject" ||
+          curFam === nextFam ||
+          curFam === courseFamily(label.split("·").pop()) ||
+          nextFam === curFam ||
+          (label.indexOf("·") >= 0 && curLabel.indexOf("·") < 0));
+      if (shouldRename && active) {
         active.label = label;
-        if (!active.where) active.where = "Just started";
+        if (!active.where || active.where === "Just started") active.where = "Just started";
         cur = active;
-        saveCourses(courses);
       } else {
         cur = { id: "c_" + Date.now().toString(36), label: label, where: "Just started", created_at: Date.now() };
         courses.unshift(cur);
-        saveCourses(courses);
       }
+      saveCourses(courses);
     }
-    if (cur) selectCourse(cur.id);
+    selectCourse(cur.id);
+    // Belt-and-suspenders: force the visible pill text even if selectCourse no-ops.
+    setCourseLabel(label, false);
   }
 
   function initCoursePill() {
