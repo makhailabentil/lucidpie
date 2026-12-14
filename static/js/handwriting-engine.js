@@ -1946,6 +1946,10 @@ function buildFromTutorSteps(steps, styleId, options) {
             fixedColor: raw.color || ORIGINAL_INK,
           });
         }
+        // Claim ink corridors so later vector callouts dodge the organic sketch.
+        for (let i = 0; i < pts.length - 1; i += Math.max(1, Math.floor(pts.length / 12))) {
+          markPtsOccupied([pts[i], pts[Math.min(pts.length - 1, i + 1)]], isColor ? 12 : 10);
+        }
       });
     };
     emitPhase(ink, false);
@@ -2331,19 +2335,38 @@ function buildFromTutorSteps(steps, styleId, options) {
     }
     if (diagram.type === "axes_curve") {
       const ox = marginX + 40, oy = topY + 220;
-      arrow(ox, oy, ox + 280, oy, 0, Object.assign({ kind: 0, head: 12, w: 2.4, wob: 0.8 }, mo));
-      arrow(ox, oy, ox, oy - 180, 0, Object.assign({ kind: 0, head: 12, w: 2.4, wob: 0.8 }, mo));
-      text(diagram.label_x || "x", ox + 286, oy + 14, 3.6, mo);
-      text(diagram.label_y || "y", ox - 6, oy - 196, 3.6, Object.assign({ align: "center" }, mo));
+      const xLen = 280, yLen = 180;
+      arrow(ox, oy, ox + xLen, oy, 0, Object.assign({ kind: 0, head: 12, w: 2.4, wob: 0.8 }, mo));
+      arrow(ox, oy, ox, oy - yLen, 0, Object.assign({ kind: 0, head: 12, w: 2.4, wob: 0.8 }, mo));
+      markPtsOccupied([[ox, oy], [ox + xLen, oy]], 10);
+      markPtsOccupied([[ox, oy], [ox, oy - yLen]], 10);
+      text(diagram.label_x || "x", ox + xLen + 6, oy + 14, 3.6, mo);
+      text(diagram.label_y || "y", ox - 6, oy - yLen - 16, 3.6, Object.assign({ align: "center" }, mo));
+      markOccupied(ox + xLen - 10, oy + 2, ox + xLen + 40, oy + 28, 4);
+      markOccupied(ox - 24, oy - yLen - 28, ox + 24, oy - yLen + 4, 4);
       const curve = [];
       for (let i = 0; i <= 12; i++) { const t = i / 12; curve.push([ox + 10 + t * 240, oy - 8 - (18 * t + 140 * t * t)]); }
       poly(curve, Object.assign({ kind: 0, w: 3, wob: 1.2, pre: 0.2, v: 380 }, mo));
+      markPtsOccupied(curve, 12);
       if (diagram.annotate === "tangent") {
         const t0 = 0.55, px = ox + 10 + t0 * 240, py = oy - 8 - (18 * t0 + 140 * t0 * t0), slope = -(18 + 280 * t0) / 240;
-        poly([[px - 70, py - slope * 70], [px + 70, py + slope * 70]], Object.assign({ kind: 1, w: 3, wob: 0.8, pre: 0.2, v: 420 }, mo));
+        const tan = [[px - 70, py - slope * 70], [px + 70, py + slope * 70]];
+        poly(tan, Object.assign({ kind: 1, w: 3, wob: 0.8, pre: 0.2, v: 420 }, mo));
         ellipse(px, py, 6, 6, Object.assign({ kind: 1, w: 2.6, wob: 0.4, pre: 0.1 }, mo));
+        markPtsOccupied(tan, 10);
+        placeLabelClear(diagram.annotate_label || "slope", px + 36, py - 28, 3.2, { maxW: 160, mo: mo });
       }
-      return oy + 40;
+      // Optional callouts (LLM/history/physics graphs).
+      (diagram.labels || []).forEach((lab) => {
+        if (!lab) return;
+        const raw = typeof lab === "string" ? lab : String(lab.text || "");
+        if (!raw) return;
+        const lx = lab.x != null ? ox + Number(lab.x) : ox + 120;
+        const ly = lab.y != null ? oy - Number(lab.y) : oy - 100;
+        placeLabelClear(raw, lx, ly, lab.size != null ? lab.size : 3.2, { maxW: 220, mo: mo });
+      });
+      sketchRegions.push([ox - 40, oy - yLen - 40, xLen + 100, yLen + 90]);
+      return oy + 48;
     }
     return topY;
   };
@@ -2362,17 +2385,26 @@ function buildFromTutorSteps(steps, styleId, options) {
       ? [Number(diagram.box[0]), Number(diagram.box[1]), Number(diagram.box[2]), Number(diagram.box[3])]
       : fallback;
     const relative = !(box[1] >= 40);
+    const pageBase = pageOffsets[pageIndex] || 0;
     let placed;
     if (!relative) {
-      sketchAnchor = box.slice();
-      placed = box;
+      // Authoring coords are page-local (y within one PAGE_H). Without this shift,
+      // page-2 notebook sketches re-pin at y≈60 and stamp through page-1 titles
+      // (envelope: circuit / heart / FBD freeform boards).
+      let y = box[1];
+      if (pageBase > 0 && y < PAGE_H) y = pageBase + y;
+      else if (y < pageBase) y = pageBase + Math.min(y, PAGE_H - 80);
+      placed = [box[0], y, box[2], box[3]];
+      sketchAnchor = placed.slice();
+      sketchAnchor._key = box[0] + "," + box[2] + "," + box[3] + "@" + pageIndex;
     } else {
-      const key = box[0] + "," + box[2] + "," + box[3];
+      const key = box[0] + "," + box[2] + "," + box[3] + "@" + pageIndex;
       if (sketchAnchor && sketchAnchor._key === key) {
         placed = [sketchAnchor[0], sketchAnchor[1], sketchAnchor[2], sketchAnchor[3]];
       } else {
-        // Tall/full-board relative boxes pin near the top; otherwise sit under the pen.
-        const y0 = box[3] >= Hlocal * 0.7 ? Math.min(topY + 8, 60) : Math.max(topY + 10, 90);
+        // Tall/full-board relative boxes pin near the top of this page; otherwise under the pen.
+        const pageTop = pageBase + 60;
+        const y0 = box[3] >= Hlocal * 0.7 ? Math.min(Math.max(topY + 8, pageTop), pageBase + 80) : Math.max(topY + 10, pageTop);
         sketchAnchor = [box[0], y0, box[2], box[3]];
         sketchAnchor._key = key;
         placed = sketchAnchor.slice(0, 4);
@@ -2438,14 +2470,28 @@ function buildFromTutorSteps(steps, styleId, options) {
         const eq = looksLikeEquation(textStr);
         // Extra air when switching from prose/defs into a worked equation block.
         if (eq && !lastWasEquation && lastWrittenNorm) cursorY += pitch * 0.45;
-        const res = text(textStr, marginX, cursorY, pitch / 11.4, {
+        const sLine = pitch / 11.4;
+        const approxH = sLine * 10;
+        // Jump clear of any registered sketch/diagram region (do not test stroke
+        // corridors — those are for in-figure labels and span too wide for prose).
+        for (let ri = 0; ri < sketchRegions.length; ri++) {
+          const r = sketchRegions[ri];
+          if (!r || r.length < 4) continue;
+          const top = r[1], bot = r[1] + r[3];
+          if (cursorY + approxH * 0.2 > top && cursorY - approxH * 0.5 < bot) {
+            cursorY = Math.max(cursorY, bot + pitch * 0.55);
+          }
+        }
+        const res = text(textStr, marginX, cursorY, sLine, {
           wrap: !eq,
           step: pitch,
           maxX: maxX,
           marker: lineMarker,
           maxLines: eq ? 1 : undefined,
         });
-        cursorY += Math.max(pitch, res.lines * pitch);
+        const usedH = Math.max(pitch, res.lines * pitch);
+        markOccupied(res.x0 != null ? res.x0 : marginX, cursorY - approxH * 0.7, res.x1 != null ? res.x1 : maxX, cursorY + usedH * 0.35, 6);
+        cursorY += usedH;
         lastWrittenNorm = norm;
         lastWasEquation = eq;
       });
@@ -2460,14 +2506,11 @@ function buildFromTutorSteps(steps, styleId, options) {
       // Clamp width so callouts + mascot PiP are not clipped on the right edge.
       if (nbBox[0] + nbBox[2] > Wlocal - 160) nbBox[2] = Math.max(420, Wlocal - 160 - nbBox[0]);
       playNotebookSketch(nbBox, st.notebook_sketch);
-      const hasLines = Array.isArray(st.lines) && st.lines.length > 0;
-      // If this step also writes lines, park the cursor BELOW the sketch so ink does not
-      // cross through the diagram (thick diagonals landing on equations).
-      // Sketch-only steps still keep the old tight follow-on for overlays.
-      cursorY = Math.max(
-        cursorY,
-        hasLines ? nbBox[1] + nbBox[3] + pitch * 0.55 : nbBox[1] + nbBox[3] * 0.15
-      );
+      // Always park the pen BELOW the shared sketch box. Overlay-only beats used to
+      // snap to 15% into the figure, which rewound cursorY and made later titles /
+      // flows paint through the organic sketch (envelope stress: circuit/heart/FBD).
+      const belowSketch = nbBox[1] + nbBox[3] + pitch * 0.55;
+      cursorY = Math.max(cursorY, belowSketch);
       contentBottom = Math.max(contentBottom, nbBox[1] + nbBox[3]);
       lastWasEquation = false;
     }
