@@ -91,6 +91,9 @@ body .navbar .nav-container {
   align-items: center;
   z-index: 1002;
 }
+.lt-bp-wrap[hidden] {
+  display: none !important;
+}
 @media (min-width: 769px) {
   .lt-live-tutor .nav-container {
     display: flex;
