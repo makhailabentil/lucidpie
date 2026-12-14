@@ -562,6 +562,57 @@
     return window.innerHeight;
   }
 
+  /** Pixels of layout viewport covered by the on-screen keyboard (iOS Safari). */
+  function keyboardInset() {
+    try {
+      const vv = window.visualViewport;
+      if (!vv || !(vv.height > 0)) return 0;
+      return Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /**
+   * Pin the type bar to the top of the keyboard. Without this, iOS scrolls the
+   * focused composer mid-screen and leaves a dead white gap above the keyboard.
+   */
+  function syncKeyboardLayout() {
+    if (desk) return;
+    const root = document.documentElement;
+    const kbOn = document.body.classList.contains("lt-ob-kb");
+    if (!kbOn) {
+      root.style.removeProperty("--lt-kb-inset");
+      root.style.removeProperty("--lt-kb-panel-max");
+      if (chatCollapsed) layoutCollapsedBoard();
+      else sizeChat();
+      return;
+    }
+    const inset = keyboardInset();
+    const vvH = viewportH();
+    root.style.setProperty("--lt-kb-inset", inset + "px");
+    root.style.setProperty("--lt-kb-panel-max", Math.max(132, Math.round(vvH * 0.58)) + "px");
+    // Cancel iOS's focus scroll that creates the gap under the type bar.
+    try {
+      const vv = window.visualViewport;
+      const y = vv ? vv.offsetTop : 0;
+      if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
+    } catch (_) { /* ignore */ }
+    if (chatCollapsed) layoutCollapsedBoard();
+    else sizeChat();
+  }
+
+  function setKeyboardOpen(on) {
+    if (desk) return;
+    const next = !!on;
+    if (document.body.classList.contains("lt-ob-kb") === next) {
+      if (next) syncKeyboardLayout();
+      return;
+    }
+    document.body.classList.toggle("lt-ob-kb", next);
+    syncKeyboardLayout();
+  }
+
   function layoutCollapsedBoard() {
     if (!chatCollapsed || desk) return;
     const stage = $("ltBoardStage");
@@ -572,7 +623,9 @@
     const vv = window.visualViewport;
     const stageTop = stage.getBoundingClientRect().top - (vv ? vv.offsetTop : 0);
     const comp = $("ltComposer") ? $("ltComposer").getBoundingClientRect().height : 64;
-    const h = Math.max(180, Math.round(viewportH() - Math.max(0, stageTop) - comp - 10));
+    // When the keyboard is up the composer is position:fixed — don't subtract it twice.
+    const reserve = document.body.classList.contains("lt-ob-kb") ? 8 : comp + 10;
+    const h = Math.max(120, Math.round(viewportH() - Math.max(0, stageTop) - reserve));
     stage.style.setProperty("height", h + "px", "important");
     if ($("ltBoardMain")) $("ltBoardMain").style.setProperty("height", h + "px", "important");
     const body = document.querySelector(".lt-board-body");
@@ -736,8 +789,12 @@
       true
     );
     // Composer tap/focus must NOT expand — type & send while collapsed; only « expands.
-    // iOS keyboard: reflow board to visualViewport so the layout does not jump/break.
-    const onVv = () => { if (chatCollapsed) layoutCollapsedBoard(); };
+    // iOS keyboard: pin composer to visualViewport bottom (kills the white gap under the type bar).
+    const onVv = () => {
+      if (document.body.classList.contains("lt-ob-kb")) syncKeyboardLayout();
+      else if (chatCollapsed) layoutCollapsedBoard();
+      else sizeChat();
+    };
     if (window.visualViewport) {
       window.visualViewport.addEventListener("resize", onVv);
       window.visualViewport.addEventListener("scroll", onVv);
@@ -745,11 +802,12 @@
     document.addEventListener(
       "focusin",
       (e) => {
-        if (!chatCollapsed) return;
-        if (e.target && (e.target.id === "ltQuestion" || (e.target.closest && e.target.closest("#ltComposer")))) {
-          document.body.classList.add("lt-ob-kb");
-          setTimeout(layoutCollapsedBoard, 50);
-          setTimeout(layoutCollapsedBoard, 300);
+        if (!e.target) return;
+        if (e.target.id === "ltQuestion" || (e.target.closest && e.target.closest("#ltComposer"))) {
+          setKeyboardOpen(true);
+          setTimeout(syncKeyboardLayout, 50);
+          setTimeout(syncKeyboardLayout, 280);
+          setTimeout(syncKeyboardLayout, 600);
         }
       },
       true
@@ -760,8 +818,8 @@
         if (!e.target || e.target.id !== "ltQuestion") return;
         setTimeout(() => {
           if (document.activeElement && document.activeElement.id === "ltQuestion") return;
-          document.body.classList.remove("lt-ob-kb");
-          if (chatCollapsed) layoutCollapsedBoard();
+          if (document.activeElement && document.activeElement.closest && document.activeElement.closest("#ltComposer")) return;
+          setKeyboardOpen(false);
         }, 80);
       },
       true
@@ -772,11 +830,20 @@
     if (desk) return;
     const chatPanel = $("ltChatPanel");
     if (!chatPanel) return;
+    const kbOn = document.body.classList.contains("lt-ob-kb");
     if (chatCollapsed) {
       const h = $("ltComposer") ? Math.ceil($("ltComposer").getBoundingClientRect().height + 2) : 70;
       chatPanel.style.setProperty("height", h + "px", "important");
       chatPanel.style.setProperty("min-height", "0", "important");
       chatPanel.style.removeProperty("max-height");
+      return;
+    }
+    if (kbOn) {
+      // Fixed dock above the keyboard — cap to visual viewport, don't stretch into the gap.
+      const maxH = Math.max(160, Math.round(viewportH() * 0.58));
+      chatPanel.style.setProperty("height", maxH + "px", "important");
+      chatPanel.style.setProperty("min-height", "0", "important");
+      chatPanel.style.setProperty("max-height", maxH + "px", "important");
       return;
     }
     const t = chatPanel.getBoundingClientRect().top;
