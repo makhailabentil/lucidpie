@@ -94,7 +94,7 @@
       "narration": "Let's sketch a neuron. Start with the cell body, the soma, and the nucleus inside it, which holds the DNA."
     },
     {
-      "say": "Dendrites branch off the soma like antennae, collecting incoming signals from other…",
+      "say": "Dendrites branch off the soma like antennae, collecting incoming signals from other\u2026",
       "lines": [],
       "diagram": {
         "type": "sketch",
@@ -781,7 +781,7 @@
   ],
   "lewis": [
     {
-      "say": "Water, H₂O.",
+      "say": "Water, H\u2082O.",
       "lines": [],
       "diagram": {
         "type": "sketch",
@@ -796,64 +796,64 @@
             "t": "label",
             "text": "O",
             "x": 50.0,
-            "y": 55.14,
-            "size": 10,
+            "y": 54.0,
+            "size": 7.0,
             "align": "center"
           },
           {
             "t": "dot",
-            "x": 48.83,
-            "y": 40.28,
-            "r": 0.75,
+            "x": 47.4,
+            "y": 37.0,
+            "r": 0.65,
             "c": "ink"
           },
           {
             "t": "dot",
-            "x": 51.17,
-            "y": 40.28,
-            "r": 0.75,
+            "x": 52.6,
+            "y": 37.0,
+            "r": 0.65,
             "c": "ink"
           },
           {
             "t": "dot",
-            "x": 48.83,
-            "y": 60.0,
-            "r": 0.75,
+            "x": 47.4,
+            "y": 64.0,
+            "r": 0.65,
             "c": "ink"
           },
           {
             "t": "dot",
-            "x": 51.17,
-            "y": 60.0,
-            "r": 0.75,
+            "x": 52.6,
+            "y": 64.0,
+            "r": 0.65,
             "c": "ink"
           },
           {
             "t": "dot",
-            "x": 45.17,
+            "x": 39.0,
             "y": 50.0,
-            "r": 0.75,
+            "r": 0.65,
             "c": "ink"
           },
           {
             "t": "dot",
-            "x": 54.83,
+            "x": 61.0,
             "y": 50.0,
-            "r": 0.75,
+            "r": 0.65,
             "c": "ink"
           },
           {
             "t": "label",
             "text": "6 valence e-",
             "x": 50.0,
-            "y": 18.0,
-            "size": 3.8,
+            "y": 12.0,
+            "size": 3.3,
             "align": "center"
           }
         ]
       },
       "new_page": true,
-      "narration": "Water, H₂O. Start with oxygen: it has 6 valence electrons. I'll draw them as dots around the O."
+      "narration": "Water, H\u2082O. Start with oxygen: it has 6 valence electrons. I'll draw them as dots around the O."
     },
     {
       "say": "Each hydrogen brings just 1 electron.",
@@ -870,48 +870,48 @@
           {
             "t": "label",
             "text": "H",
-            "x": 35.0,
-            "y": 55.14,
-            "size": 10,
+            "x": 24.0,
+            "y": 54.0,
+            "size": 7.0,
             "align": "center"
           },
           {
             "t": "dot",
-            "x": 41.67,
+            "x": 39.0,
             "y": 50.0,
-            "r": 0.75,
+            "r": 0.65,
             "c": "accent"
           },
           {
             "t": "label",
             "text": "H",
-            "x": 65.0,
-            "y": 55.14,
-            "size": 10,
+            "x": 76.0,
+            "y": 54.0,
+            "size": 7.0,
             "align": "center"
           },
           {
             "t": "dot",
-            "x": 58.33,
+            "x": 61.0,
             "y": 50.0,
-            "r": 0.75,
+            "r": 0.65,
             "c": "accent"
           },
           {
             "t": "label",
             "text": "1 e-",
-            "x": 35.0,
-            "y": 72.0,
-            "size": 3.8,
+            "x": 24.0,
+            "y": 76.0,
+            "size": 3.4,
             "c": "accent",
             "align": "center"
           },
           {
             "t": "label",
             "text": "1 e-",
-            "x": 65.0,
-            "y": 72.0,
-            "size": 3.8,
+            "x": 76.0,
+            "y": 76.0,
+            "size": 3.4,
             "c": "accent",
             "align": "center"
           }
@@ -934,68 +934,40 @@
         "items": [
           {
             "t": "ellipse",
-            "x": 43.42,
+            "x": 39.0,
             "y": 50.0,
-            "rx": 3.0,
-            "ry": 2.78,
+            "rx": 1.45,
+            "ry": 1.35,
             "tint": "yellow"
           },
           {
             "t": "ellipse",
-            "x": 56.58,
+            "x": 61.0,
             "y": 50.0,
-            "rx": 3.0,
-            "ry": 2.78,
+            "rx": 1.45,
+            "ry": 1.35,
             "tint": "yellow"
-          },
-          {
-            "t": "arrow",
-            "from": [
-              41.67,
-              45.83
-            ],
-            "to": [
-              44.17,
-              45.83
-            ],
-            "bend": 0.5,
-            "c": "accent",
-            "head": 9
-          },
-          {
-            "t": "arrow",
-            "from": [
-              58.33,
-              45.83
-            ],
-            "to": [
-              55.83,
-              45.83
-            ],
-            "bend": -0.5,
-            "c": "accent",
-            "head": 9
           },
           {
             "t": "label",
             "text": "bonding pair",
-            "x": 8.0,
-            "y": 38.0,
-            "size": 3.8,
+            "x": 12.0,
+            "y": 22.0,
+            "size": 3.4,
             "pointer": [
-              40.0,
-              48.0
+              39.0,
+              50.0
             ]
           },
           {
             "t": "label",
             "text": "lone pairs",
-            "x": 78.0,
-            "y": 22.0,
-            "size": 3.8,
+            "x": 82.0,
+            "y": 78.0,
+            "size": 3.4,
             "pointer": [
-              51.83,
-              39.44
+              50.0,
+              64.0
             ]
           }
         ]
@@ -1010,7 +982,7 @@
           "An ionic charge"
         ],
         "answer": "A covalent bond",
-        "hint": "Shared pairs are the bonds that hold H–O–H together."
+        "hint": "Shared pairs are the bonds that hold H\u2013O\u2013H together."
       }
     },
     {
@@ -1029,49 +1001,41 @@
             "t": "ellipse",
             "x": 50.0,
             "y": 50.0,
-            "rx": 10.0,
-            "ry": 13.89,
+            "rx": 7.5,
+            "ry": 10.5,
             "c": "accent"
           },
           {
             "t": "label",
             "text": "8 e- = full octet",
-            "x": 70.83,
-            "y": 36.39,
-            "size": 3.8,
-            "c": "accent",
-            "pointer": [
-              58.33,
-              42.36
-            ]
+            "x": 76.0,
+            "y": 30.0,
+            "size": 3.4,
+            "c": "accent"
           },
           {
             "t": "ellipse",
-            "x": 39.17,
+            "x": 24.0,
             "y": 50.0,
-            "rx": 7.67,
-            "ry": 8.06,
+            "rx": 5.0,
+            "ry": 5.5,
             "c": "teal"
           },
           {
             "t": "ellipse",
-            "x": 60.83,
+            "x": 76.0,
             "y": 50.0,
-            "rx": 7.67,
-            "ry": 8.06,
+            "rx": 5.0,
+            "ry": 5.5,
             "c": "teal"
           },
           {
             "t": "label",
             "text": "2 e- = full shell",
-            "x": 10.0,
-            "y": 77.78,
-            "size": 3.8,
-            "c": "teal",
-            "pointer": [
-              33.33,
-              55.28
-            ]
+            "x": 6.0,
+            "y": 80.0,
+            "size": 3.4,
+            "c": "teal"
           }
         ]
       },
@@ -1079,7 +1043,7 @@
       "narration": "Count around oxygen: 2 lone pairs plus 2 bonding pairs is 8 electrons, a full octet. Each hydrogen counts its bonding pair: 2, a full shell."
     },
     {
-      "say": "So the structure is H–O–H: two single bonds, and those lone pairs are why water is bent.",
+      "say": "So the structure is H\u2013O\u2013H: two single bonds, and those lone pairs are why water is bent.",
       "lines": [],
       "diagram": {
         "type": "sketch",
@@ -1093,14 +1057,14 @@
           {
             "t": "label",
             "text": "= H-O-H",
-            "x": 71.67,
-            "y": 79.86,
-            "size": 6
+            "x": 78.0,
+            "y": 82.0,
+            "size": 5.2
           }
         ]
       },
       "new_page": false,
-      "narration": "So the structure is H–O–H: two single bonds, and those lone pairs are why water is bent.",
+      "narration": "So the structure is H\u2013O\u2013H: two single bonds, and those lone pairs are why water is bent.",
       "check_in": {
         "prompt": "Why is water bent instead of linear?",
         "choices": [

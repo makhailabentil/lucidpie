@@ -1683,16 +1683,104 @@ function buildFromTutorSteps(steps, styleId, options) {
     pend = pause != null ? pause : (outSteps.length === 1 ? 0.4 : 0.9);
   };
 
+  // Measured glyph width — the only honest way to size chips/circles/labels.
+  const measure = (str, s) => lineWidth(toAtoms(parseCues(String(str || ""))), s, cfg.track);
+  const fitScale = (str, maxW, s0, sMin) => {
+    let s = s0 != null ? s0 : 3.6;
+    const min = sMin != null ? sMin : 2.2;
+    if (!(maxW > 0)) return Math.max(min, s);
+    let w = measure(str, s);
+    while (s > min + 0.01 && w > maxW) {
+      s = Math.max(min, s * (maxW / w) * 0.98);
+      w = measure(str, s);
+    }
+    return s;
+  };
+  // Axis-aligned pads used by collision-aware label placement.
+  const occupied = [];
+  const markOccupied = (x0, y0, x1, y1, pad) => {
+    const p = pad != null ? pad : 8;
+    occupied.push([x0 - p, y0 - p, x1 + p, y1 + p]);
+  };
+  const overlaps = (x0, y0, x1, y1) => {
+    for (let i = 0; i < occupied.length; i++) {
+      const b = occupied[i];
+      if (x0 < b[2] && x1 > b[0] && y0 < b[3] && y1 > b[1]) return true;
+    }
+    return false;
+  };
+  /** Axis-aligned pad around any polyline/shape so later labels can dodge ink. */
+  const markPtsOccupied = (pts, pad) => {
+    if (!pts || !pts.length) return;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (!p) continue;
+      x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]);
+      x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]);
+    }
+    if (x1 < x0) return;
+    markOccupied(x0, y0, x1, y1, pad != null ? pad : 12);
+  };
+  /** Place a label near (ax,ay); expand search until it clears occupied ink when possible. */
+  const placeLabelClear = (str, ax, ay, s0, o) => {
+    o = o || {};
+    const s = fitScale(str, o.maxW != null ? o.maxW : 280, s0 != null ? s0 : 3.5, 2.3);
+    const w = measure(str, s);
+    const h = s * 10;
+    const prefs = o.prefs ? o.prefs.slice() : [
+      [0, 0],
+      [0, -h - 18], [0, h + 22], [w * 0.55 + 24, -8], [-(w * 0.55 + 24), -8],
+      [w * 0.4 + 18, -h - 14], [-(w * 0.4 + 18), -h - 14], [w * 0.4 + 18, h + 18], [-(w * 0.4 + 18), h + 18],
+      [0, -h - 40], [0, h + 44], [w * 0.7 + 36, 0], [-(w * 0.7 + 36), 0],
+    ];
+    // Spiral ring so crowded boards still find a free slot instead of stacking on ink.
+    const rings = [0, 28, 52, 78, 110, 150];
+    for (let ri = 1; ri < rings.length; ri++) {
+      const r = rings[ri];
+      prefs.push([0, -r], [0, r], [r, 0], [-r, 0], [r * 0.7, -r * 0.7], [-r * 0.7, -r * 0.7], [r * 0.7, r * 0.7], [-r * 0.7, r * 0.7]);
+    }
+    let best = null;
+    let bestClear = null;
+    for (let i = 0; i < prefs.length; i++) {
+      const cx = ax + prefs[i][0];
+      const cy = ay + prefs[i][1];
+      const x0 = cx - w / 2, x1 = cx + w / 2, y0 = cy - h * 0.75, y1 = cy + h * 0.35;
+      if (x0 < marginX - 10 || x1 > Wlocal - 20) continue;
+      if (y0 < 16) continue;
+      const cand = { cx, cy, x0, y0, x1, y1, s };
+      if (!best) best = cand;
+      if (!overlaps(x0, y0, x1, y1)) {
+        bestClear = cand;
+        break;
+      }
+    }
+    best = bestClear || best;
+    if (!best) best = { cx: ax, cy: ay - h - 18, x0: ax - w / 2, y0: ay - h * 1.7, x1: ax + w / 2, y1: ay - h, s };
+    text(str, best.cx, best.cy, best.s, Object.assign({ align: "center", maxWidth: w + 4 }, o.mo || {}));
+    markOccupied(best.x0, best.y0, best.x1, best.y1, 10);
+    return best;
+  };
+
   const text = (str, x, baseY, s0, o) => {
     o = o || {};
     const atoms = toAtoms(parseCues(str));
-    const avail = (o.maxX != null ? o.maxX : maxX) - x;
+    // maxWidth = hard content width budget (works for left/center/right).
+    // maxX = right edge for left-aligned lines (legacy).
+    let avail =
+      o.maxWidth != null
+        ? o.maxWidth
+        : o.align === "center" || o.align === "right"
+          ? o.maxX != null
+            ? Math.max(24, (o.maxX - x) * (o.align === "center" ? 2 : 1))
+            : 1e9
+          : (o.maxX != null ? o.maxX : maxX) - x;
     let s = s0;
-    if (!o.wrap && o.align !== "center" && o.align !== "right") {
+    if (!o.wrap && avail < 1e8) {
       const w0 = lineWidth(atoms, s, cfg.track);
-      if (w0 > avail) s = (s0 * avail) / w0;
+      if (w0 > avail) s = Math.max(o.minScale != null ? o.minScale : 2.0, (s0 * avail) / w0);
     }
-    let lines = breakLines(atoms, s, cfg.track, avail, !!o.wrap);
+    let lines = breakLines(atoms, s, cfg.track, avail < 1e8 ? avail : maxX - x, !!o.wrap);
     if (o.maxLines !== undefined) lines = lines.slice(0, Math.max(0, o.maxLines));
     const spansAll = [];
     let minX = 1e9, maxXv = -1e9;
@@ -1879,16 +1967,21 @@ function buildFromTutorSteps(steps, styleId, options) {
         const rr = (it.r != null ? it.r : 0.7) * mn;
         ellipse(cx, cy, rr * 0.5, rr * 0.5, Object.assign({ kind: 0, w: rr * 1.2, wob: 0, pre: 0.06, v: 240 }, mo));
         poly([[cx - rr * 0.2, cy - rr * 0.1], [cx + rr * 0.2, cy + rr * 0.1]], Object.assign({ kind: 0, w: rr * 1.1, wob: 0, pre: 0.01, v: 200 }, mo));
+        markOccupied(cx - rr * 2, cy - rr * 2, cx + rr * 2, cy + rr * 2, 6);
       } else if (it.t === "ellipse" || it.t === "circle") {
         const cx = X(it.x != null ? it.x : 50), cy = Y(it.y != null ? it.y : 50);
-        const rx = it.t === "circle" ? (it.r != null ? it.r : 5) * mn : ((it.rx != null ? it.rx : 10) * bw) / 100;
-        const ry = it.t === "circle" ? (it.r != null ? it.r : 5) * mn : ((it.ry != null ? it.ry : 10) * bh) / 100;
+        let rx = it.t === "circle" ? (it.r != null ? it.r : 5) * mn : ((it.rx != null ? it.rx : 10) * bw) / 100;
+        let ry = it.t === "circle" ? (it.r != null ? it.r : 5) * mn : ((it.ry != null ? it.ry : 10) * bh) / 100;
+        // Tinted callout ovals (bonding pairs, etc.) must stay modest so they don't swallow atom glyphs.
         if (it.tint) {
+          rx = Math.min(rx, bw * 0.028);
+          ry = Math.min(ry, bh * 0.035);
           const ideal = [];
           for (let i = 0; i < 36; i++) ideal.push([cx + Math.cos((i / 36) * 6.2832) * rx, cy + Math.sin((i / 36) * 6.2832) * ry]);
           fill(ideal, it.tint);
         }
         ellipse(cx, cy, rx, ry, Object.assign({ kind: 0, w: 2.8, wob: 1.0, pre: 0.1 }, mo));
+        markOccupied(cx - rx, cy - ry, cx + rx, cy + ry, it.tint ? 16 : 12);
       } else if (it.t === "curve") {
         const pp = (it.pts || []).map((p) => P(p));
         if (pp.length < 2) return;
@@ -1896,35 +1989,52 @@ function buildFromTutorSteps(steps, styleId, options) {
           const d = closedDense(pp, 5);
           if (it.tint) fill(d, it.tint);
           poly(d.concat(d.slice(1, 3)), Object.assign({ kind: 0, w: 2.8, wob: 1.0, pre: 0.12 }, mo));
+          markPtsOccupied(d, it.tint ? 16 : 12);
         } else {
           poly(pp, Object.assign({ kind: 0, w: 2.8, wob: 1.0, pre: 0.1 }, mo));
+          // Open cables/branches: pad the stroke corridor, not a giant empty AABB.
+          for (let i = 0; i < pp.length - 1; i++) {
+            markPtsOccupied([pp[i], pp[i + 1]], 14);
+          }
         }
       } else if (it.t === "polygon" || it.t === "rect") {
         const rx0 = it.x != null ? it.x : 0, ry0 = it.y != null ? it.y : 0;
         const v = it.t === "rect"
           ? [P([rx0, ry0]), P([rx0 + (it.w != null ? it.w : 10), ry0]), P([rx0 + (it.w != null ? it.w : 10), ry0 + (it.h != null ? it.h : 10)]), P([rx0, ry0 + (it.h != null ? it.h : 10)])]
           : (it.pts || []).map((p) => P(p));
-        if (v.length >= 3) shape(v, it.tint, marker, rand);
+        if (v.length >= 3) {
+          shape(v, it.tint, marker, rand);
+          markPtsOccupied(v, 14);
+        }
       } else if (it.t === "line" || it.t === "dashed") {
         const a = P(it.from || [0, 0]), c2 = P(it.to || [0, 0]);
         const dx = c2[0] - a[0], dy = c2[1] - a[1], l = Math.hypot(dx, dy) || 1;
         if (it.t === "line") {
           const j = (rand() - 0.5) * 3;
-          poly([a, [(a[0] + c2[0]) / 2 - (dy / l) * j, (a[1] + c2[1]) / 2 + (dx / l) * j], c2], Object.assign({ kind: 0, w: 2.6, wob: 0.8, pre: 0.1, v: 600 }, mo));
+          const mid = [(a[0] + c2[0]) / 2 - (dy / l) * j, (a[1] + c2[1]) / 2 + (dx / l) * j];
+          poly([a, mid, c2], Object.assign({ kind: 0, w: 2.6, wob: 0.8, pre: 0.1, v: 600 }, mo));
+          markPtsOccupied([a, mid, c2], 12);
         } else {
           for (let d0 = 0; d0 < l; d0 += 24) {
             const d1 = Math.min(l, d0 + 14);
-            poly([[a[0] + (dx / l) * d0, a[1] + (dy / l) * d0], [a[0] + (dx / l) * d1, a[1] + (dy / l) * d1]], Object.assign({ kind: 0, w: 2.6, wob: 0.3, pre: 0.02, v: 700 }, mo));
+            const p0 = [a[0] + (dx / l) * d0, a[1] + (dy / l) * d0];
+            const p1 = [a[0] + (dx / l) * d1, a[1] + (dy / l) * d1];
+            poly([p0, p1], Object.assign({ kind: 0, w: 2.6, wob: 0.3, pre: 0.02, v: 700 }, mo));
+            markPtsOccupied([p0, p1], 10);
           }
         }
       } else if (it.t === "arrow") {
         const a = P(it.from || [0, 0]), c2 = P(it.to || [0, 0]);
         arrow(a[0], a[1], c2[0], c2[1], it.bend != null ? it.bend : 0, Object.assign({ kind: 1, head: it.head }, mo));
+        markPtsOccupied([a, c2], 12);
       } else if (it.t === "axes") {
         const ax = it.x != null ? it.x : 0, ay = it.y != null ? it.y : 0;
         const o = P([ax, ay + (it.h != null ? it.h : 60)]);
         const ends = [P([ax, ay]), P([ax + (it.w != null ? it.w : 80), ay + (it.h != null ? it.h : 60)])];
-        ends.forEach((e) => arrow(o[0], o[1], e[0], e[1], 0, Object.assign({ kind: 0, head: 11, w: 2.6, wob: 0.8, pre: 0.15 }, mo)));
+        ends.forEach((e) => {
+          arrow(o[0], o[1], e[0], e[1], 0, Object.assign({ kind: 0, head: 11, w: 2.6, wob: 0.8, pre: 0.15 }, mo));
+          markPtsOccupied([o, e], 10);
+        });
       } else if (it.t === "bar") {
         const vals = it.values || [];
         if (!vals.length) return;
@@ -1938,7 +2048,9 @@ function buildFromTutorSteps(steps, styleId, options) {
           const gi = Math.floor(i / g), bi = i % g;
           const x0 = (it.x != null ? it.x : 0) + gi * slot + slot * 0.15 + bi * bwid;
           const hh = Math.max(0.8, (v / mx) * (it.h != null ? it.h : 60));
-          shape([P([x0, base - hh]), P([x0 + bwid, base - hh]), P([x0 + bwid, base]), P([x0, base])], tints[i % tints.length], marker, rand);
+          const barPts = [P([x0, base - hh]), P([x0 + bwid, base - hh]), P([x0 + bwid, base]), P([x0, base])];
+          shape(barPts, tints[i % tints.length], marker, rand);
+          markPtsOccupied(barPts, 10);
         });
       } else if (it.t === "label") {
         if (labelDrawn >= 8) return;
@@ -1946,47 +2058,57 @@ function buildFromTutorSteps(steps, styleId, options) {
         if (!rawText) return;
         if (rawText.length > 28) rawText = rawText.slice(0, 26).replace(/\s+\S*$/, "") + "…";
         const textKey = rawText.toLowerCase().replace(/\s+/g, " ");
-        const s = it.size != null ? it.size : 4.2;
+        const s0 = it.size != null ? it.size : 4.2;
         let lx = X(it.x != null ? it.x : 0);
         let ly = Y(it.y != null ? it.y : 0);
         // Same atom text at distant spots is intentional (two H's). Only skip near dupes.
         const nearKey = textKey + "@" + Math.round(lx / 40) + "," + Math.round(ly / 40);
         if (seenLabelText[nearKey]) return;
-        // Push colliding labels down instead of stacking unreadable blue ink.
-        // Do not nudge short atom glyphs (H/O) — they must stay on their nuclei.
         const isAtomGlyph = rawText.length <= 2 && !/[0-9]/.test(rawText);
-        if (!isAtomGlyph) {
-          for (let g = 0; g < 6; g++) {
-            const hit = labelSlots.some(
-              (slot) => Math.abs(slot.x - lx) < Math.max(120, bw * 0.28) && Math.abs(slot.y - ly) < Math.max(26, s * 7)
-            );
-            if (!hit) break;
-            ly += Math.max(28, s * 7.5);
-          }
-        }
-        // Prefer ink for labels when the diagram default is a loud blue wall.
         const labelMarker =
           marker ||
           (defaultMarker === "blue" || defaultMarker === "teal" ? null : defaultMarker);
-        const res = text(rawText, lx, ly, s, {
-          align: it.align || "left",
-          marker: sketchColorToMarker(it.c, it.color) || labelMarker,
-          maxX: Math.min(W - 10, bx + bw - 8),
-        });
+        const moLabel = { marker: sketchColorToMarker(it.c, it.color) || labelMarker };
+        let res;
+        if (isAtomGlyph) {
+          // Nucleus glyphs stay put; claim their footprint so callouts route around them.
+          const s = Math.min(s0, 8);
+          const w = measure(rawText, s);
+          res = text(rawText, lx, ly, s, Object.assign({ align: it.align || "center", maxWidth: Math.max(w, 40) }, moLabel));
+          markOccupied(lx - w * 0.7, ly - s * 8, lx + w * 0.7, ly + s * 3, 12);
+        } else {
+          // Callouts: measure-fit + collision-aware placement (any sketch, not just Lewis).
+          const placed = placeLabelClear(rawText, lx, ly, Math.min(s0, 3.6), {
+            maxW: Math.min(bw * 0.42, 300),
+            mo: moLabel,
+          });
+          res = { x0: placed.x0, x1: placed.x1 };
+          lx = placed.cx;
+          ly = placed.cy;
+        }
         seenLabelText[nearKey] = true;
         labelSlots.push({ x: lx, y: ly });
         labelDrawn += 1;
-        if (it.pointer) {
-          const pt = P(it.pointer);
-          const ym = ly - 3.7 * s, top = ly - 7.7 * s, bot = ly + 3.2 * s;
+        const tip = it.pointer
+          ? P(it.pointer)
+          : it.anchor
+            ? P(it.anchor)
+            : null;
+        if (tip && !isAtomGlyph) {
+          const ym = ly - 4;
           const cxm = (res.x0 + res.x1) / 2;
           let st0;
-          if (pt[0] > res.x1 + 10) st0 = [res.x1 + 8, ym];
-          else if (pt[0] < res.x0 - 10) st0 = [res.x0 - 8, ym];
-          else if (pt[1] > ly) st0 = [cxm, bot + 4];
-          else st0 = [cxm, top - 6];
-          poly([st0, [(st0[0] + pt[0]) / 2 + (rand() - 0.5) * 3, (st0[1] + pt[1]) / 2 + (rand() - 0.5) * 3], pt], Object.assign({ kind: 0, w: 1.9, wob: 0.6, pre: 0.1, v: 600 }, mo));
-          ellipse(pt[0], pt[1], 3, 3, Object.assign({ kind: 0, w: 2, wob: 0.2, pre: 0.02, v: 300 }, mo));
+          if (tip[0] > res.x1 + 10) st0 = [res.x1 + 8, ym];
+          else if (tip[0] < res.x0 - 10) st0 = [res.x0 - 8, ym];
+          else if (tip[1] > ly) st0 = [cxm, ly + 8];
+          else st0 = [cxm, ly - 14];
+          // Soft bend that prefers clearing occupied atom/oval rects.
+          const mid = [(st0[0] + tip[0]) / 2, (st0[1] + tip[1]) / 2];
+          if (overlaps(mid[0] - 6, mid[1] - 6, mid[0] + 6, mid[1] + 6)) {
+            mid[1] = Math.min(mid[1], Math.min(st0[1], tip[1]) - 28);
+          }
+          poly([st0, mid, tip], Object.assign({ kind: 0, w: 1.9, wob: 0.6, pre: 0.1, v: 600 }, mo));
+          ellipse(tip[0], tip[1], 3, 3, Object.assign({ kind: 0, w: 2, wob: 0.2, pre: 0.02, v: 300 }, mo));
         }
       }
     });
@@ -2004,69 +2126,157 @@ function buildFromTutorSteps(steps, styleId, options) {
     }
     if (diagram.type === "tree") {
       const levels = diagram.levels || [["root"], ["a", "b"]];
-      // Extra gap so under-circle labels from the level above do not collide with children.
-      const startY = topY + 40, levelGap = 120, nodes = [];
-      levels.forEach((level, li) => {
-        const y = startY + li * levelGap, n = level.length, span = Math.min(900, 180 * n), left = 600 - span / 2;
-        level.forEach((label, i) => {
-          const x = left + (span * (i + 0.5)) / n, r = 28 + Math.min(10, String(label).length);
+      // Measure-first: grow the circle to the glyph; shrink scale only when the board
+      // cannot afford that radius. Outside labels are a last resort for extreme phrases.
+      const STROKE_CLEAR = 24; // wavy ellipse stroke + ink clearance
+      const MAX_R = 84;
+      const MIN_R = 32;
+      const S0 = 3.2;
+      const S_MIN = 2.0;
+      const nodes = [];
+      let levelGap = 0;
+      const sized = levels.map((level) =>
+        level.map((label) => {
           const lab = String(label);
-          const rr = Math.max(26, 18 + Math.min(14, lab.length * 1.6));
-          ellipse(x, y, rr, rr * 0.94, Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo));
-          // Put labels under the node so long words never collide with the circle stroke.
-          text(lab, x, y + rr + 22, Math.min(3.8, 3.0 + 10 / Math.max(3, lab.length)), Object.assign({ align: "center", maxX: x + Math.max(90, rr * 2) }, mo));
-          nodes.push({ x: x, y: y, r: rr, level: li, i: i });
+          let s = S0;
+          let w = measure(lab, s);
+          let r = Math.max(MIN_R, w / 2 + STROKE_CLEAR);
+          if (r > MAX_R) {
+            s = fitScale(lab, Math.max(48, (MAX_R - STROKE_CLEAR) * 2), S0, S_MIN);
+            w = measure(lab, s);
+            r = Math.max(MIN_R, Math.min(MAX_R, w / 2 + STROKE_CLEAR));
+          }
+          const inside = w + STROKE_CLEAR * 2 <= r * 2 + 1;
+          if (!inside) {
+            s = fitScale(lab, 280, 3.4, 2.3);
+            w = measure(lab, s);
+            r = MIN_R;
+          }
+          levelGap = Math.max(levelGap, inside ? r * 2 + 56 : r * 2 + s * 10 + 72);
+          return { lab, s, w, r, inside, h: s * 10, clear: STROKE_CLEAR };
+        })
+      );
+      levelGap = Math.max(180, levelGap);
+      const startY = topY + 56 + Math.max(24, (sized[0] && sized[0][0] && !sized[0][0].inside ? sized[0][0].h + 12 : 0));
+      sized.forEach((level, li) => {
+        const y = startY + li * levelGap;
+        const n = level.length;
+        // Horizontal span from the widest node needs so circles never collide.
+        const maxR = level.reduce((m, it) => Math.max(m, it.r), MIN_R);
+        const span = Math.min(980, Math.max(220 * n, (maxR * 2 + 56) * n));
+        const left = 600 - span / 2;
+        level.forEach((it, i) => {
+          const x = left + (span * (i + 0.5)) / n;
+          nodes.push(Object.assign({}, it, { x, y, level: li, i, isLeaf: li === levels.length - 1 }));
         });
+      });
+      // Circles → edges → labels (labels never under strokes).
+      nodes.forEach((n) => {
+        ellipse(n.x, n.y, n.r, n.r * 0.94, Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo));
+        markOccupied(n.x - n.r, n.y - n.r, n.x + n.r, n.y + n.r, 10);
       });
       nodes.forEach((child) => {
         if (child.level === 0) return;
         const parents = nodes.filter((n) => n.level === child.level - 1);
-        const parent = parents[Math.min(parents.length - 1, Math.floor(child.i / Math.max(1, Math.ceil(levels[child.level].length / Math.max(1, parents.length)))))] || parents[0];
+        const parent =
+          parents[Math.min(parents.length - 1, Math.floor(child.i / Math.max(1, Math.ceil(levels[child.level].length / Math.max(1, parents.length)))))] ||
+          parents[0];
         if (!parent) return;
         const dx = child.x - parent.x, dy = child.y - parent.y, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l;
-        poly([[parent.x + ux * parent.r * 0.97, parent.y + uy * parent.r * 0.94], [child.x - ux * child.r * 0.97, child.y - uy * child.r * 0.94]], Object.assign({ kind: 0, w: 2.4, wob: 0.9, pre: 0.05 }, mo));
+        poly(
+          [
+            [parent.x + ux * parent.r * 0.98, parent.y + uy * parent.r * 0.98],
+            [child.x - ux * child.r * 0.98, child.y - uy * child.r * 0.98],
+          ],
+          Object.assign({ kind: 0, w: 2.4, wob: 0.9, pre: 0.05 }, mo)
+        );
       });
-      const endY = startY + levels.length * levelGap + 20;
-      // Register so tip-follow / end-of-lesson camera keeps the tree on-screen.
+      nodes.forEach((n) => {
+        if (n.inside) {
+          const budget = Math.max(40, n.r * 2 - n.clear * 2);
+          text(n.lab, n.x, n.y + n.s * 1.5, n.s, Object.assign({ align: "center", maxWidth: budget, minScale: S_MIN }, mo));
+          markOccupied(n.x - n.w / 2, n.y - n.h * 0.7, n.x + n.w / 2, n.y + n.h * 0.35, 4);
+        } else {
+          // Outside: above for parents (edges go down), below for leaves.
+          const targetY = n.isLeaf ? n.y + n.r + n.h * 0.85 + 14 : n.y - n.r - 16;
+          placeLabelClear(n.lab, n.x, targetY, n.s, {
+            maxW: 280,
+            prefs: n.isLeaf
+              ? [[0, 0], [40, 8], [-40, 8], [0, 28]]
+              : [[0, 0], [40, -6], [-40, -6], [0, -28]],
+            mo: mo,
+          });
+        }
+      });
+      const endY = startY + levels.length * levelGap + 64;
       sketchRegions.push([marginX, topY, Math.min(1000, Wlocal - marginX * 2), Math.max(160, endY - topY)]);
       return endY;
     }
     if (diagram.type === "flow") {
       const boxes = diagram.boxes || ["A", "B", "C"];
-      const widths = boxes.map((label) => {
-        const n = String(label || "").length;
-        // Room for phrases like "Bit: 0 or 1" / "Superposition" without overflowing the chip.
-        return Math.max(160, Math.min(360, 48 + n * 14));
+      const PAD_X = 40;
+      const PAD_Y = 30;
+      const S0 = 3.5;
+      const S_MIN = 2.2;
+      const chipHalfH = (s) => Math.max(36, s * 5.2 + PAD_Y * 0.55);
+      // Size every chip from measured glyph width — works for any label, not just known demos.
+      const chips = boxes.map((label) => {
+        const lab = String(label || "");
+        let s = S0;
+        let w = measure(lab, s);
+        const maxChip = Math.min(560, Wlocal - marginX * 2 - 40);
+        if (w + PAD_X * 2 > maxChip) {
+          s = fitScale(lab, maxChip - PAD_X * 2, S0, S_MIN);
+          w = measure(lab, s);
+        }
+        return { lab, s, w, boxW: Math.max(168, w + PAD_X * 2), halfH: chipHalfH(s) };
       });
-      const hGap = 56;
-      const total = widths.reduce((a, b) => a + b, 0) + Math.max(0, boxes.length - 1) * hGap;
+      const hGap = 52;
       const maxW = Wlocal - marginX * 2 - 40;
-      // Prefer a vertical stack for 3+ chips so arrows never strike through labels.
-      if (boxes.length >= 3) {
-        const boxW = Math.min(320, Math.max(...widths));
-        let y = topY + 44;
-        const x = Math.max(marginX, (Wlocal - boxW) / 2);
-        boxes.forEach((label, i) => {
-          poly([[x, y - 28], [x + boxW, y - 28], [x + boxW, y - 28], [x + boxW, y + 28], [x + boxW, y + 28], [x, y + 28], [x, y + 28], [x, y - 28]], Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo));
-          text(String(label), x + boxW / 2, y + 8, 4.0, Object.assign({ align: "center", maxX: x + boxW - 10 }, mo));
-          if (i < boxes.length - 1) arrow(x + boxW / 2, y + 34, x + boxW / 2, y + 62, 0, Object.assign({ kind: 1, head: 14, w: 2.6 }, mo));
-          y += 98;
+      const drawChip = (chip, x, y) => {
+        const { lab, s, boxW, halfH } = chip;
+        poly(
+          [
+            [x, y - halfH], [x + boxW, y - halfH], [x + boxW, y - halfH], [x + boxW, y + halfH],
+            [x + boxW, y + halfH], [x, y + halfH], [x, y + halfH], [x, y - halfH],
+          ],
+          Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo)
+        );
+        text(lab, x + boxW / 2, y + s * 1.5, s, Object.assign({ align: "center", maxWidth: Math.max(48, boxW - PAD_X * 2), minScale: S_MIN }, mo));
+        markOccupied(x, y - halfH, x + boxW, y + halfH, 12);
+      };
+      // Vertical stack when 3+ chips or a horizontal row would overflow the board.
+      const rowW = chips.reduce((a, c) => a + c.boxW, 0) + Math.max(0, chips.length - 1) * hGap;
+      if (boxes.length >= 3 || rowW > maxW) {
+        const boxW = Math.min(maxW, Math.max(...chips.map((c) => c.boxW)));
+        chips.forEach((c) => {
+          c.boxW = boxW;
+          c.s = fitScale(c.lab, Math.max(48, boxW - PAD_X * 2), c.s, S_MIN);
+          c.w = measure(c.lab, c.s);
+          c.halfH = chipHalfH(c.s);
         });
-        const endY = y + 20;
+        let y = topY + 56;
+        const x = Math.max(marginX, (Wlocal - boxW) / 2);
+        chips.forEach((chip, i) => {
+          drawChip(chip, x, y);
+          if (i < chips.length - 1) {
+            arrow(x + boxW / 2, y + chip.halfH + 10, x + boxW / 2, y + chip.halfH + 40, 0, Object.assign({ kind: 1, head: 14, w: 2.6 }, mo));
+          }
+          y += chip.halfH * 2 + 56;
+        });
+        const endY = y + 16;
         sketchRegions.push([x - 8, topY, boxW + 16, Math.max(120, endY - topY)]);
         return endY;
       }
-      let x = Math.max(marginX, (Wlocal - Math.min(total, maxW)) / 2);
-      const y = topY + 50;
+      let x = Math.max(marginX, (Wlocal - rowW) / 2);
+      const y = topY + 56;
       const flowLeft = x;
-      boxes.forEach((label, i) => {
-        const boxW = widths[i];
-        poly([[x, y - 28], [x + boxW, y - 28], [x + boxW, y - 28], [x + boxW, y + 28], [x + boxW, y + 28], [x, y + 28], [x, y + 28], [x, y - 28]], Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo));
-        text(String(label), x + boxW / 2, y + 8, 4.0, Object.assign({ align: "center", maxX: x + boxW - 10 }, mo));
-        if (i < boxes.length - 1) arrow(x + boxW + 8, y, x + boxW + hGap - 8, y, 0, Object.assign({ kind: 1, head: 14, w: 2.6 }, mo));
-        x += boxW + hGap;
+      chips.forEach((chip, i) => {
+        drawChip(chip, x, y);
+        if (i < chips.length - 1) arrow(x + chip.boxW + 8, y, x + chip.boxW + hGap - 8, y, 0, Object.assign({ kind: 1, head: 14, w: 2.6 }, mo));
+        x += chip.boxW + hGap;
       });
-      const endY = y + 70;
+      const endY = y + chips[0].halfH + 36;
       sketchRegions.push([flowLeft - 8, topY, Math.max(160, x - flowLeft + 8), Math.max(100, endY - topY)]);
       return endY;
     }
