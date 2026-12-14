@@ -8,7 +8,8 @@
   "use strict";
 
   const PAGE = 720;
-  const PITCH = 80;
+  // Keep in sync with live-tutor refreshBoardOptions() phone pitch.
+  const PITCH = 88;
   const LOGO = "/static/images/lp-logo.png";
   const BROWNIE = "/static/images/brownie-final.svg";
   const LS_COURSES = "lucidpie-lt-courses";
@@ -82,11 +83,64 @@
     return name ? tod + ", " + name + ". " + tail : tod + ". " + tail;
   }
 
+  function normalizeCourseLabel(label) {
+    return String(label || "")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .replace(/\s*·\s*/g, "·");
+  }
+
+  function dedupeCourses(list) {
+    const arr = Array.isArray(list) ? list.slice() : [];
+    const byKey = new Map();
+    // Keep newest by created_at; prefer richer labels when colliding.
+    arr
+      .slice()
+      .sort((a, b) => (Number(b && b.created_at) || 0) - (Number(a && a.created_at) || 0))
+      .forEach((c) => {
+        if (!c || !c.id) return;
+        const lab = String(c.label || "").trim();
+        if (!lab || lab === "New subject") {
+          if (!byKey.has(c.id)) byKey.set(c.id, c);
+          return;
+        }
+        const key = "lab:" + normalizeCourseLabel(lab);
+        const prev = byKey.get(key);
+        if (!prev) {
+          byKey.set(key, c);
+          return;
+        }
+        if (labelScore(lab) > labelScore(prev.label)) byKey.set(key, c);
+      });
+    // Preserve relative order from input, dropping superseded ids.
+    const keep = new Set();
+    byKey.forEach((c) => keep.add(c.id));
+    const out = [];
+    const seen = new Set();
+    arr.forEach((c) => {
+      if (!c || !c.id || !keep.has(c.id) || seen.has(c.id)) return;
+      seen.add(c.id);
+      out.push(c);
+    });
+    // Append any keepers not in original order (shouldn't happen).
+    byKey.forEach((c) => {
+      if (c && c.id && !seen.has(c.id)) out.push(c);
+    });
+    return out;
+  }
+
   function loadCourses() {
     try {
       const raw = localStorage.getItem(LS_COURSES);
       const list = raw ? JSON.parse(raw) : [];
-      return Array.isArray(list) ? list : [];
+      const cleaned = dedupeCourses(Array.isArray(list) ? list : []);
+      if (cleaned.length !== (Array.isArray(list) ? list.length : 0)) {
+        try {
+          localStorage.setItem(LS_COURSES, JSON.stringify(cleaned));
+        } catch (_) { /* ignore */ }
+      }
+      return cleaned;
     } catch (_) {
       return [];
     }
@@ -94,7 +148,7 @@
 
   function saveCourses(list) {
     try {
-      localStorage.setItem(LS_COURSES, JSON.stringify(list || []));
+      localStorage.setItem(LS_COURSES, JSON.stringify(dedupeCourses(list || [])));
     } catch (_) { /* ignore */ }
     if (!hydrating) scheduleSync();
   }
@@ -145,6 +199,90 @@
         })
       );
     } catch (_) { /* ignore */ }
+  }
+
+  const LS_ACTIVE_LESSON = "lucidpie-lt-active-lesson";
+
+  function snapshotActiveLesson() {
+    if (!S || !getToken()) return;
+    if (!S.steps || !S.steps.length) return;
+    try {
+      const st = S.engine && S.engine.getState ? S.engine.getState() : null;
+      sessionStorage.setItem(
+        LS_ACTIVE_LESSON,
+        JSON.stringify({
+          steps: S.steps,
+          history: S.history || [],
+          tutorSessionId: S.tutorSessionId || null,
+          chatShownSteps: S.chatShownSteps || {},
+          spokenStepKeys: S.spokenStepKeys || {},
+          t: st && typeof st.t === "number" ? st.t : 0,
+          activeCourseId: activeCourseId,
+          savedAt: Date.now(),
+        })
+      );
+    } catch (_) { /* ignore */ }
+  }
+
+  function clearActiveLessonSnapshot() {
+    try {
+      sessionStorage.removeItem(LS_ACTIVE_LESSON);
+    } catch (_) { /* ignore */ }
+  }
+
+  function restoreActiveLessonSnapshot() {
+    if (!S || !getToken() || !api) return false;
+    let raw = null;
+    try {
+      raw = sessionStorage.getItem(LS_ACTIVE_LESSON);
+    } catch (_) {
+      return false;
+    }
+    if (!raw) return false;
+    let data = null;
+    try {
+      data = JSON.parse(raw);
+    } catch (_) {
+      return false;
+    }
+    if (!data || !Array.isArray(data.steps) || !data.steps.length) return false;
+    // Ignore stale snapshots older than 6 hours.
+    if (data.savedAt && Date.now() - data.savedAt > 6 * 60 * 60 * 1000) {
+      clearActiveLessonSnapshot();
+      return false;
+    }
+    try {
+      S.steps = data.steps;
+      S.history = Array.isArray(data.history) ? data.history : [];
+      S.tutorSessionId = data.tutorSessionId || S.tutorSessionId;
+      S.chatShownSteps = data.chatShownSteps || Object.create(null);
+      S.spokenStepKeys = data.spokenStepKeys || {};
+      if (data.activeCourseId) {
+        activeCourseId = data.activeCourseId;
+        try {
+          localStorage.setItem(LS_ACTIVE, activeCourseId || "");
+        } catch (_) { /* ignore */ }
+      }
+      if (typeof api.rebuildScript === "function") {
+        api.rebuildScript({
+          preserveTime: true,
+          autoplay: false,
+          seekAtLeast: typeof data.t === "number" ? data.t : null,
+        });
+      }
+      // Re-paint chat bubbles for restored steps (product path normally waits for pen).
+      const chat = $("ltChat");
+      if (chat && typeof api.appendChatTutorTurn !== "function") {
+        /* keep greeting; engine step events will fill if play resumes */
+      }
+      endWelcome();
+      if (S.engine && typeof S.engine.resume === "function") S.engine.resume();
+      else if (S.engine && typeof S.engine.play === "function") S.engine.play();
+      if (api.setStatus) api.setStatus("Picking up where you left off");
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   function scheduleSync() {
@@ -219,13 +357,26 @@
   }
 
   function chipsFromSessions(sessions) {
-    return (sessions || [])
-      .slice(0, 3)
-      .map((s) => {
-        const title = (s.title || "Untitled").trim();
-        return title.length > 42 ? title.slice(0, 40) + "…" : title;
-      })
-      .filter(Boolean);
+    const seen = Object.create(null);
+    const out = [];
+    (sessions || []).forEach((s) => {
+      if (out.length >= 3) return;
+      let title = (s.title || s.question || s.where || "").trim();
+      if (!title || title === "Untitled") return;
+      title = title.length > 42 ? title.slice(0, 40) + "…" : title;
+      const key = title.toLowerCase();
+      if (seen[key]) return;
+      seen[key] = true;
+      out.push(title);
+    });
+    // Fill remaining slots with starter prompts so returning chips are never three identical labels.
+    DEFAULT_CHIPS.forEach((c) => {
+      if (out.length >= 3) return;
+      if (seen[c.toLowerCase()]) return;
+      seen[c.toLowerCase()] = true;
+      out.push(c);
+    });
+    return out.length ? out : DEFAULT_CHIPS.slice();
   }
 
   // ---------- chat empty state ----------
@@ -312,10 +463,14 @@
       // One continuous tall sheet: engine heroFill redraws ruling across the whole wrap.
       wrap.setAttribute("data-hero", "1");
       wrap.style.setProperty("height", Math.max(120, h - 2) + "px", "important");
+      wrap.style.setProperty("max-height", Math.max(120, h - 2) + "px", "important");
       wrap.style.overflow = "hidden";
       clearPaperExt();
     } else {
       wrap.style.setProperty("height", Math.max(120, h - 2) + "px", "important");
+      wrap.style.setProperty("max-height", Math.max(120, h - 2) + "px", "important");
+      wrap.style.overflowX = "hidden";
+      wrap.style.overflowY = "auto";
     }
     sizeChat();
     fit();
@@ -387,7 +542,10 @@
         restore();
         restoreY();
         if (chatCollapsed) layoutCollapsedBoard();
-        else fit();
+        else {
+          fit();
+          sizeChat();
+        }
       }, ms)
     );
     if (nb) setTimeout(() => { nb.refresh(); restore(); }, 60);
@@ -395,12 +553,23 @@
     setTimeout(() => recenterGreetingSoon(), 120);
   }
 
+  function afterDesktopChatToggle() {
+    // Board widens via is-chat-min grid; refill cream paper + recenter Graham intro.
+    [40, 200, 500].forEach((ms) =>
+      setTimeout(() => {
+        fit();
+        if (heroOn) recenterGreetingSoon();
+        if (nb) nb.refresh();
+      }, ms)
+    );
+  }
+
   function initCollapse() {
     const btn = $("ltChatMinBtn");
     if (!btn) return;
     if (desk) {
       // Desktop: use existing is-chat-min strip via live-tutor setChatMin (already wired).
-      // Ensure » toggles rather than only minimizing.
+      // Ensure » toggles rather than only minimizing, then refill the cream board.
       btn.addEventListener(
         "click",
         (e) => {
@@ -410,20 +579,25 @@
           else if (api && typeof api.setChatMin === "function") {
             api.setChatMin(!S.chatMin);
           }
+          afterDesktopChatToggle();
         },
         true
       );
+      const strip = document.querySelector(".lt-chat-min");
+      if (strip) {
+        strip.addEventListener("click", () => afterDesktopChatToggle());
+      }
       return;
     }
     if ($("ltObExpandBtn")) return;
     const ex = document.createElement("button");
     ex.type = "button";
     ex.id = "ltObExpandBtn";
-    ex.className = "lt-icon-btn";
+    ex.className = "lt-icon-btn lt-ob-expand-chat";
     ex.setAttribute("aria-label", "Show chat");
     ex.title = "Show chat";
     ex.innerHTML =
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/></svg>';
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Chat</span>';
     ex.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -481,11 +655,15 @@
       const h = $("ltComposer") ? Math.ceil($("ltComposer").getBoundingClientRect().height + 2) : 70;
       chatPanel.style.setProperty("height", h + "px", "important");
       chatPanel.style.setProperty("min-height", "0", "important");
+      chatPanel.style.removeProperty("max-height");
       return;
     }
     const t = chatPanel.getBoundingClientRect().top;
-    chatPanel.style.setProperty("height", Math.max(260, Math.round(window.innerHeight - t - 4)) + "px", "important");
+    // Fill from chat top to the bottom of the visual viewport (no dead grey band).
+    const fill = Math.max(240, Math.round(viewportH() - Math.max(0, t) - 4));
+    chatPanel.style.setProperty("height", fill + "px", "important");
     chatPanel.style.setProperty("min-height", "0", "important");
+    chatPanel.style.removeProperty("max-height");
   }
 
   function paintPaperExt(stage, wrap, cv, topCss, wpx, hpx) {
@@ -528,21 +706,20 @@
     const u = wpx / 1200;
     const pitch = PITCH * u;
     const pageH = (wpx * PAGE) / 1200;
-    // Continue the engine's ruled grid (100 + k*PITCH) past the page end — same pitch/phase, unbroken margin.
+    // Continue the engine's ruled grid past the page end — same pitch/phase as the canvas page.
+    // Phase: engine rules sit at y = 100 + k*PITCH in page units; map into this extension strip.
     const pageTopUnits = wrap.scrollTop / u;
-    const pageIdx = Math.round(pageTopUnits / PAGE);
-    const base = pageIdx * PAGE - pageTopUnits;
+    const phase = ((100 - (pageTopUnits % PITCH)) % PITCH) * u;
     g.strokeStyle = "rgba(110,130,160,0.18)";
     g.lineWidth = Math.max(0.5, 1.2 * u);
-    for (let k = 0; ; k++) {
-      const yu = base + 100 + k * PITCH;
-      const yCss = yu * u - (pageH - 1);
-      if (yCss > hpx) break;
-      if (yu < base + PAGE - 24 && yu < pageTopUnits + pageH / u) continue;
-      if (yCss < -2) continue;
+    // First line in the extension: continue from where the page's last visible rule would fall.
+    let y0 = phase;
+    // Align so lines that belong on the main page are not double-drawn in the first few px.
+    while (y0 < 2) y0 += pitch;
+    for (let y = y0; y <= hpx + 2; y += pitch) {
       g.beginPath();
-      g.moveTo(30 * u, yCss);
-      g.lineTo(wpx - 30 * u, yCss);
+      g.moveTo(30 * u, y);
+      g.lineTo(wpx - 30 * u, y);
       g.stroke();
     }
     const canvasHUnits = (cv.height / (cv.width / Math.max(1, cv.clientWidth))) / u;
@@ -590,20 +767,31 @@
     const stage = $("ltBoardStage");
     const cv = $("ltCanvas");
     if (!wrap || !stage || !cv) return;
-    // One continuous page tall — override any prior collapsed wrap height (!important).
     const pageH = (wrap.clientWidth * PAGE) / 1200;
-    wrap.style.setProperty("height", pageH + "px", "important");
-    wrap.style.overflow = "hidden";
-    if (cv.style.height && parseFloat(cv.style.height) > pageH + 1) cv.style.height = pageH + "px";
-    // Use layout offsets (not client rects) so the extension glues to the page bottom.
-    const top = wrap.offsetTop + pageH - 1;
-    const wpx = wrap.clientWidth;
-    const hpx = Math.max(0, stage.clientHeight - top - 1);
-    if (hpx <= 1) {
-      clearPaperExt();
-      return;
+    // Collapsed phone: use the full stage as the board viewport so last-line ink is not
+    // pinched into a ~222px strip. Canvas keeps natural multi-page height and scrolls.
+    const stageH = Math.max(pageH, Math.round((stage.clientHeight || pageH) - 2));
+    wrap.style.setProperty("height", stageH + "px", "important");
+    wrap.style.setProperty("max-height", stageH + "px", "important");
+    wrap.style.overflowX = "hidden";
+    wrap.style.overflowY = "auto";
+    wrap.classList.add("lt-page-snap");
+    if (cv) {
+      cv.style.width = "100%";
+      cv.style.maxWidth = "100%";
+      cv.style.minHeight = "0";
+      cv.style.objectFit = "unset";
+      // Leave height to the engine (naturalH) — never force pageH on the bitmap.
+      cv.style.removeProperty("height");
     }
-    paintPaperExt(stage, wrap, cv, top, wpx, hpx);
+    // Scrolling canvas draws its own ruled paper — paper-ext under a clipped wrap caused
+    // "cream continues but glyphs are cut off" seams on iPhone.
+    clearPaperExt();
+    if (S && S.engine && typeof S.engine.resize === "function") {
+      try {
+        S.engine.resize();
+      } catch (_) { /* ignore */ }
+    }
   }
 
   function clearPaperExt() {
@@ -613,8 +801,8 @@
     if (ext) ext.remove();
     const br = stage.querySelector(".lt-ob-margin-bridge");
     if (br) br.remove();
-    const wrap = $("ltCanvasWrap");
-    if (wrap && !heroOn) wrap.style.removeProperty("overflow");
+    // Do NOT clear wrap overflow here — collapsed phone boards need overflow-y:auto
+    // so multi-page ink can scroll. Clearing it re-clips last lines.
   }
 
   function recenterGreetingSoon() {
@@ -641,42 +829,90 @@
     );
   }
 
+  function paintStageFill() {
+    // Always continue cream ruling + margin below the one-page wrap whenever the stage is taller.
+    const wrap = $("ltCanvasWrap");
+    const stage = $("ltBoardStage");
+    const cv = $("ltCanvas");
+    if (!wrap || !stage || !cv) return;
+    const top = wrap.offsetTop + wrap.offsetHeight - 1;
+    const wpx = cv.clientWidth || wrap.clientWidth;
+    const hpx = Math.max(0, stage.clientHeight - top);
+    if (hpx > 2) paintPaperExt(stage, wrap, cv, top, wpx, hpx);
+    else clearPaperExt();
+  }
+
+  function syncRulePitch() {
+    // Keep CSS stage ruling aligned with the active board pitch at the current wrap width.
+    const wrap = $("ltCanvasWrap");
+    const stage = $("ltBoardStage");
+    if (!wrap || !stage) return;
+    const w = wrap.clientWidth || stage.clientWidth || 800;
+    const u = w / 1200;
+    let pitch = PITCH;
+    try {
+      if (S && S.boardOptions && S.boardOptions.pitch) pitch = S.boardOptions.pitch;
+      else if (api && api.state && api.state.boardOptions && api.state.boardOptions.pitch) {
+        pitch = api.state.boardOptions.pitch;
+      }
+    } catch (_) { /* ignore */ }
+    stage.style.setProperty("--lt-rule", Math.max(12, pitch * u) + "px");
+  }
+
   function fit() {
     const wrap = $("ltCanvasWrap");
     const stage = $("ltBoardStage");
     const cv = $("ltCanvas");
     if (!wrap || !stage) return;
     if (desk) {
-      const w = Math.round(Math.min(stage.clientWidth || 800, ((stage.clientHeight || 600) * 1200) / PAGE));
-      const h = (w * PAGE) / 1200;
+      const stageW = Math.max(1, stage.clientWidth || 800);
+      const stageH = Math.max(1, stage.clientHeight || 600);
+      // One continuous cream sheet: wrap fills the full stage (no CSS/canvas seam).
+      const w = stageW;
       wrap.style.width = w + "px";
-      wrap.style.height = h + "px";
-      wrap.style.margin = "0 auto";
-      if (heroOn && cv) {
-        if (cv.style.height && parseFloat(cv.style.height) > wrap.clientHeight + 1) {
-          cv.style.height = wrap.clientHeight + "px";
-        }
-        wrap.style.overflow = "hidden";
-        const top = wrap.offsetTop + wrap.offsetHeight - 1;
-        const wpx = cv.clientWidth || wrap.clientWidth;
-        const hpx = Math.max(0, stage.clientHeight - top);
-        paintPaperExt(stage, wrap, cv, top, wpx, hpx);
-      } else {
-        clearPaperExt();
+      wrap.style.maxWidth = "100%";
+      wrap.style.height = Math.max(120, stageH) + "px";
+      wrap.style.margin = "0";
+      wrap.setAttribute("data-hero", heroOn ? "1" : "1");
+      if (cv) {
+        cv.style.width = "100%";
+        cv.style.maxWidth = "100%";
+        cv.style.height = "100%";
+      }
+      wrap.style.overflow = "hidden";
+      syncRulePitch();
+      clearPaperExt();
+      // Nudge engine to redraw paper for the tall wrap.
+      if (S && S.engine && typeof S.engine.resize === "function") {
+        try { S.engine.resize(); } catch (_) { /* ignore */ }
+      } else if (S && S.engine && typeof S.engine.scrub === "function") {
+        try { S.engine.scrub(Math.min(1, S.engine.t || 0)); } catch (_) { /* ignore */ }
       }
     } else if (chatCollapsed && heroOn) {
       // Collapsed empty-state: wrap is the full stage; engine draws continuous ruling (data-hero).
       wrap.setAttribute("data-hero", "1");
       clearPaperExt();
-      if (S && S.engine && typeof S.engine.scrub === "function") {
-        // Nudge a redraw so heroFill bitmap matches the new wrap height.
-        try { S.engine.scrub(1); } catch (_) { /* ignore */ }
+      if (S && S.engine && typeof S.engine.resize === "function") {
+        try {
+          S.engine.resize();
+        } catch (_) { /* ignore */ }
+      } else if (S && S.engine && typeof S.engine.scrub === "function") {
+        // Fallback nudge if resize is unavailable.
+        try {
+          S.engine.scrub(1);
+        } catch (_) { /* ignore */ }
       }
     } else if (chatCollapsed) {
       // Lesson board: one-page wrap + paper-ext continues ruling/margin below (no cream seam).
+      syncRulePitch();
       fillMobileCollapsed();
     } else {
-      wrap.style.height = (wrap.clientWidth * PAGE) / 1200 + "px";
+      // Expanded chat on phone: prefer a usable board (~36vh) over a tiny 1200/720 strip.
+      const pageH = (wrap.clientWidth * PAGE) / 1200;
+      const minBoard = Math.round(viewportH() * 0.36);
+      wrap.style.height = Math.max(pageH, minBoard) + "px";
+      wrap.style.maxWidth = "100%";
+      syncRulePitch();
       clearPaperExt();
     }
     if (nb) nb.refresh();
@@ -861,7 +1097,12 @@
       return (c && c.label) || "General";
     };
     const groups = {};
+    const seenTutor = Object.create(null);
     tutorSessions.forEach((s) => {
+      const id = s.id || s.session_id || "";
+      const dedupeKey = id || ((s.title || "") + "|" + (s.updated_at || ""));
+      if (seenTutor[dedupeKey]) return;
+      seenTutor[dedupeKey] = true;
       const key = courseName(s.course_id);
       (groups[key] = groups[key] || []).push(s);
     });
@@ -886,7 +1127,15 @@
         return '<div class="lt-plus-sec" style="margin:8px 4px 2px">' + esc(name) + "</div>" + rows;
       })
       .join("");
+    const seenEditor = Object.create(null);
     const editorHtml = editorSessions
+      .filter((s) => {
+        const id = s.session_id || s.id || "";
+        const key = id || ((s.title || "") + "|" + (s.updated_at || ""));
+        if (seenEditor[key] || seenTutor[key]) return false;
+        seenEditor[key] = true;
+        return true;
+      })
       .slice(0, 8)
       .map((s) => {
         const title = s.title || "Untitled";
@@ -904,7 +1153,8 @@
         );
       })
       .join("");
-    const sessions = tutorSessions.concat(editorSessions);
+    const sessionCount =
+      Object.keys(groups).reduce((n, k) => n + groups[k].length, 0) + Object.keys(seenEditor).length;
     let el = $("ltObNotes");
     if (!el) {
       el = document.createElement("section");
@@ -912,7 +1162,7 @@
       el.id = "ltObNotes";
       document.body.appendChild(el);
     }
-    if (!sessions.length) {
+    if (!sessionCount) {
       el.innerHTML =
         '<div class="lt-qcx-head"><img class="lt-ob-pie" src="' +
         LOGO +
@@ -1076,27 +1326,34 @@
     if (!blob.trim()) return null;
 
     const subjects = [
-      { re: /\b(calculus|derivativ|integral|limit)\b/, course: "Calculus" },
+      // Match "derivative" / "derivatives" / "differentiate" (not only the stem before a word boundary).
+      { re: /\b(calculus|derivative\w*|differenti\w*|integral\w*|limits?|product rule|chain rule)\b/i, course: "Calculus" },
       { re: /\b(algebra|quadratic|polynomial|factor)\b/, course: "Algebra" },
       { re: /\b(geometry|triangle|circle|angle)\b/, course: "Geometry" },
       { re: /\b(physics|force|velocity|newton|circuit)\b/, course: "Physics" },
-      { re: /\b(chemistr|molecule|atom|bond|stoich)\b/, course: "Chemistry" },
+      { re: /\b(chemistr\w*|molecule|atom|bond|stoich\w*)\b/, course: "Chemistry" },
+      {
+        re: /\b(med(?:ical)?\s*school|usmle|clinical|vignette|stemi|nstemi|myocardial|chest pain|hypotension|pathophys\w*|pharmacolog\w*|diagnos\w*|patient presents|inferior mi|right[- ]sided)\b/,
+        course: "Med school",
+      },
       { re: /\b(anatomy|neuron|brachial|plexus|organ)\b/, course: "Anatomy" },
       { re: /\b(biology|cell|dna|mitosis|enzyme)\b/, course: "Biology" },
+      { re: /\b(quantum|qubit|superposition|entangle)\b/, course: "Quantum Computing" },
       { re: /\b(data structure|algorithm|hash table|binary tree|big[- ]?o)\b/, course: "CS" },
       { re: /\b(history|civil war|revolution)\b/, course: "History" },
-      { re: /\b(statistic|probability|regression)\b/, course: "Statistics" },
+      { re: /\b(statistic\w*|probability|regression)\b/, course: "Statistics" },
     ];
     const topics = [
-      { re: /\bderivativ|derive|differentiat\b/, topic: "Derivatives" },
-      { re: /\bintegral|integrat\b/, topic: "Integrals" },
-      { re: /\blimit\b/, topic: "Limits" },
+      { re: /\b(derivatives?|derive|differentiat\w*|product rule)\b/, topic: "Derivatives" },
+      { re: /\b(integrals?|integrat\w*)\b/, topic: "Integrals" },
+      { re: /\blimits?\b/, topic: "Limits" },
       { re: /\bchain rule\b/, topic: "Chain rule" },
+      { re: /\b(stemi|nstemi|myocardial|chest pain|inferior mi|right[- ]sided)\b/, topic: "Acute coronary" },
       { re: /\bneuron\b/, topic: "Neurons" },
       { re: /\bhash table\b/, topic: "Hash tables" },
       { re: /\bmerge sort\b/, topic: "Merge sort" },
       { re: /\bquadratic\b/, topic: "Quadratics" },
-      { re: /\bstoich\b/, topic: "Stoichiometry" },
+      { re: /\bstoich\w*\b/, topic: "Stoichiometry" },
     ];
     let course = null;
     for (let i = 0; i < subjects.length; i++) {
@@ -1118,7 +1375,7 @@
     // Fallback: first few content words from the question
     const q = String(question || "")
       .replace(/[?!.,]/g, " ")
-      .replace(/\b(can|you|teach|me|how|to|what|is|the|a|an|please|help|with|in|of|for)\b/gi, " ")
+      .replace(/\b(can|you|teach|me|how|to|what|is|the|a|an|please|help|with|in|of|for|walk|through|finding)\b/gi, " ")
       .replace(/\s+/g, " ")
       .trim();
     if (q.length >= 4) {
@@ -1128,23 +1385,60 @@
     return null;
   }
 
+  function courseFamily(label) {
+    return String(label || "")
+      .split("·")[0]
+      .trim()
+      .toLowerCase();
+  }
+
+  function labelScore(label) {
+    const s = String(label || "").trim();
+    if (!s || s === "New subject") return 0;
+    return (s.indexOf("·") >= 0 ? 100 : 0) + Math.min(80, s.length);
+  }
+
   function noteLessonTopic(question, step) {
-    const pill = $("ltCoursePill");
-    const lab = $("ltCourseLabel");
-    const curLabel = lab ? (lab.textContent || "").trim() : "";
-    const stillEmpty = !pill || pill.classList.contains("is-empty") || !curLabel || curLabel === "New subject";
-    if (!stillEmpty) return;
     const label = inferCourseLabel(question, step);
     if (!label) return;
-    // Persist as a course so the switcher stays consistent.
+    const lab = $("ltCourseLabel");
+    const curLabel = lab ? (lab.textContent || "").trim() : "";
+    if (curLabel === label) return;
+    // Never downgrade a richer pill (e.g. "Calculus · Derivatives" → "Derivatives") when a later step re-infers.
+    if (labelScore(label) < labelScore(curLabel)) return;
+
     const courses = loadCourses();
-    let cur = courses.find((c) => c.label === label);
+    const active = courses.find((c) => c.id === activeCourseId);
+    const sameLabel = courses.find(
+      (c) => c && c.id !== activeCourseId && normalizeCourseLabel(c.label) === normalizeCourseLabel(label)
+    );
+    // If another course already owns this label, jump there instead of cloning.
+    if (sameLabel) {
+      if (active && (active.label === "New subject" || !String(active.label || "").trim())) {
+        const rest = courses.filter((c) => c.id !== active.id);
+        saveCourses(rest);
+      }
+      selectCourse(sameLabel.id);
+      setCourseLabel(label, false);
+      return;
+    }
+    // Prefer renaming the active course in place when we're upgrading/filling it.
+    if (active && (labelScore(active.label) <= labelScore(label))) {
+      active.label = label;
+      if (!active.where) active.where = "Just started";
+      saveCourses(courses);
+      selectCourse(active.id);
+      setCourseLabel(label, false);
+      return;
+    }
+    let cur = courses.find((c) => normalizeCourseLabel(c.label) === normalizeCourseLabel(label));
     if (!cur) {
       cur = { id: "c_" + Date.now().toString(36), label: label, where: "Just started", created_at: Date.now() };
       courses.unshift(cur);
       saveCourses(courses);
     }
     selectCourse(cur.id);
+    setCourseLabel(label, false);
   }
 
   function initCoursePill() {
@@ -1184,6 +1478,11 @@
     const cur = courses.find((c) => c.id === activeCourseId);
     if (cur) setCourseLabel(cur.label, false);
     else setCourseLabel("New subject", true);
+  }
+
+  function closeCourseDrawer() {
+    pillOpen(false);
+    if (card && card.classList.contains("lt-ob-subjects")) hideCard();
   }
 
   function openCourseDrawer() {
@@ -1230,8 +1529,7 @@
       b.addEventListener("click", () => {
         const id = b.getAttribute("data-course");
         selectCourse(id);
-        pillOpen(false);
-        hideCard();
+        closeCourseDrawer();
         maybeStyleCheck(id, false);
       });
     });
@@ -1248,9 +1546,30 @@
         startNewSubject();
       });
     }
+    // Esc / outside click dismisses the switcher.
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        closeCourseDrawer();
+        document.removeEventListener("keydown", onKey, true);
+        document.removeEventListener("pointerdown", onOut, true);
+      }
+    };
+    const onOut = (e) => {
+      const pill = $("ltCoursePill");
+      if (card && card.contains(e.target)) return;
+      if (pill && pill.contains(e.target)) return;
+      closeCourseDrawer();
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", onOut, true);
+    };
+    setTimeout(() => {
+      document.addEventListener("keydown", onKey, true);
+      document.addEventListener("pointerdown", onOut, true);
+    }, 0);
   }
 
   function selectCourse(id) {
+    const prev = activeCourseId;
     const courses = loadCourses();
     const cur = courses.find((c) => c.id === id);
     activeCourseId = id;
@@ -1258,22 +1577,49 @@
       localStorage.setItem(LS_ACTIVE, id || "");
     } catch (_) { /* ignore */ }
     if (cur) setCourseLabel(cur.label, false);
+    // Switching courses must cut Graham immediately — no leftover lesson audio.
+    if (prev && id && prev !== id && api && typeof api.stopVoice === "function") {
+      try {
+        api.stopVoice();
+      } catch (_) { /* ignore */ }
+    }
     if (!hydrating) scheduleSync();
     writeBootCache();
   }
 
   function startNewSubject() {
-    const label = window.prompt("Name this subject (e.g. CS 226 · Data Structures)", "");
-    if (label == null) return;
-    const trimmed = label.trim();
-    if (!trimmed) return;
+    // No browser prompt — create a blank subject; the next question detects the real label.
+    clearActiveLessonSnapshot();
+    if (api && typeof api.stopVoice === "function") {
+      try {
+        api.stopVoice();
+      } catch (_) { /* ignore */ }
+    }
     const id = "c_" + Date.now().toString(36);
     const courses = loadCourses();
-    courses.unshift({ id, label: trimmed, where: "Just started", created_at: Date.now() });
+    courses.unshift({ id, label: "New subject", where: "Just started", created_at: Date.now() });
     saveCourses(courses);
     selectCourse(id);
+    setCourseLabel("New subject", true);
     pillOpen(false);
     hideCard();
+    // Clear chat + board so the new subject starts clean.
+    try {
+      if (S) {
+        S.steps = [];
+        S.history = [];
+        if (S.engine && typeof S.engine.clear === "function") S.engine.clear();
+      }
+      const chat = $("ltChat");
+      if (chat) {
+        chat.querySelectorAll(".lt-msg-tutor, .lt-msg-user").forEach((m) => m.remove());
+      }
+      if (typeof hidePinnedCheckIn === "function") hidePinnedCheckIn();
+      welcome(greetingLine(false), DEFAULT_CHIPS);
+      document.body.classList.add("lt-ob-chat-empty", "lt-ob-first");
+      heroOn = true;
+      startBoardGreeting().catch(() => {});
+    } catch (_) { /* ignore */ }
     maybeStyleCheck(id, true);
   }
 
@@ -1624,6 +1970,18 @@
     else l.querySelectorAll(".lt-qcp-dim").forEach((m) => m.classList.remove("lt-qcp-dim"));
   }
 
+  function hidePinnedCheckIn() {
+    const panel = ensureQcPanel();
+    if (panel) {
+      panel.hidden = true;
+      panel.classList.remove("is-ok-glow", "is-wrong-glow", "is-spring");
+      panel.innerHTML = "";
+    }
+    dimHistory(false);
+    document.body.classList.remove("lt-qcp-focus");
+    if (S) S.activeCheckIn = null;
+  }
+
   function showPinnedCheckIn(payload) {
     const ci = payload && payload.check_in;
     if (!ci || !ci.prompt) return false;
@@ -1670,21 +2028,68 @@
     }
 
     let finished = false;
+    const settleAndContinue = () => {
+      dimHistory(false);
+      document.body.classList.remove("lt-qcp-focus");
+      panel.hidden = true;
+      panel.classList.remove("is-ok-glow", "is-wrong-glow");
+      if (S.narrator && typeof S.narrator.resume === "function") {
+        try {
+          S.narrator.resume();
+        } catch (_) { /* ignore */ }
+      }
+      if (S.engine && typeof S.engine.resumeAfterCheckIn === "function") {
+        S.engine.resumeAfterCheckIn(payload.index);
+      }
+      S.activeCheckIn = null;
+    };
+
     const finish = (choice, btn, opts) => {
       if (finished) return;
-      finished = true;
       opts = opts || {};
       const skipped = choice === "__ready__" || choice === "__skip__";
       const hasAnswer = !!(ci.answer && String(ci.answer).trim());
       const given = String(choice || "").trim().toLowerCase();
       const expect = String(ci.answer || "").trim().toLowerCase();
-      const ok = !skipped && hasAnswer && (given === expect || (free && expect && (given.indexOf(expect) >= 0 || expect.indexOf(given) >= 0)));
+      const ok =
+        !skipped &&
+        hasAnswer &&
+        (given === expect || (free && expect && (given.indexOf(expect) >= 0 || expect.indexOf(given) >= 0)));
+      const softOk = !skipped && !hasAnswer && free && String(choice || "").trim();
+
+      // Wrong answer: glow red, stay warm, keep the card so the student can retry.
+      if (!ok && !skipped && !softOk) {
+        if (btn) {
+          btn.classList.add("is-amber");
+          btn.classList.remove("is-ok");
+        }
+        panel.classList.remove("is-ok-glow");
+        panel.classList.add("is-wrong-glow");
+        const fb = panel.querySelector(".lt-qcx-feedback");
+        if (fb) {
+          fb.hidden = false;
+          fb.className = "lt-qcx-feedback is-amber";
+          fb.textContent = ci.hint
+            ? "Close — " + ci.hint
+            : "Good try — take another look. You've got this.";
+        }
+        // Re-enable choices after a short beat so retry is obvious.
+        setTimeout(() => {
+          panel.querySelectorAll(".lt-qcx-choice, .lt-qcx-help, .lt-qcx-free-input, .lt-qcx-free-go").forEach((b) => {
+            b.disabled = false;
+            b.classList.remove("is-amber");
+          });
+        }, 450);
+        return;
+      }
+
+      finished = true;
       panel.querySelectorAll(".lt-qcx-choice, .lt-qcx-help, .lt-qcx-free-input, .lt-qcx-free-go").forEach((b) => {
         b.disabled = true;
       });
       if (btn) btn.classList.add(ok ? "is-ok" : "is-amber");
       panel.classList.toggle("is-ok-glow", ok && !skipped);
-      panel.classList.toggle("is-wrong-glow", !ok && !skipped);
+      panel.classList.toggle("is-wrong-glow", false);
       const fb = panel.querySelector(".lt-qcx-feedback");
       if (fb) {
         fb.hidden = false;
@@ -1700,33 +2105,13 @@
           fb.className = "lt-qcx-feedback is-amber";
           fb.textContent = "Alright — continuing.";
           panel.classList.remove("is-ok-glow", "is-wrong-glow");
-        } else if (!hasAnswer && free && String(choice || "").trim()) {
+        } else {
           fb.className = "lt-qcx-feedback is-amber";
           fb.textContent = "Thanks — I'll keep going from what you wrote.";
           panel.classList.remove("is-ok-glow", "is-wrong-glow");
-        } else {
-          fb.className = "lt-qcx-feedback is-amber";
-          fb.textContent = ci.hint
-            ? "Close — " + ci.hint
-            : "Good try — watch the next board move. You've got this.";
         }
       }
-      const delay = ok ? 900 : 1400;
-      setTimeout(() => {
-        dimHistory(false);
-        document.body.classList.remove("lt-qcp-focus");
-        panel.hidden = true;
-        panel.classList.remove("is-ok-glow", "is-wrong-glow");
-        if (S.narrator && typeof S.narrator.resume === "function") {
-          try {
-            S.narrator.resume();
-          } catch (_) { /* ignore */ }
-        }
-        if (S.engine && typeof S.engine.resumeAfterCheckIn === "function") {
-          S.engine.resumeAfterCheckIn(payload.index);
-        }
-        S.activeCheckIn = null;
-      }, delay);
+      setTimeout(settleAndContinue, ok ? 900 : 1100);
     };
 
     panel.querySelectorAll(".lt-qcx-choice:not(.lt-qcx-free-go)").forEach((b) => {
@@ -1753,6 +2138,7 @@
       setTimeout(() => freeIn.focus(), 200);
     }
     const help = $("ltQcxHelp");
+    const skip = $("ltQcxSkip");
     if (help)
       help.addEventListener("click", () => {
         const fb = panel.querySelector(".lt-qcx-feedback");
@@ -1763,7 +2149,6 @@
         }
         setTimeout(() => finish("__ready__", null), 800);
       });
-    const skip = $("ltQcxSkip");
     if (skip) skip.addEventListener("click", () => finish("__skip__", null));
     return true;
   }
@@ -1847,6 +2232,16 @@
 
     initUploadUi();
     initCollapse();
+    // Phones: start board-first (chat collapsed). Expanded chat otherwise leaves ~222px of board.
+    if (!desk && !chatCollapsed) {
+      try {
+        setChatCollapsed(true);
+      } catch (_) { /* ignore */ }
+    }
+    // Desktop »/« also fires from live-tutor setChatMin — remasure after the grid transition.
+    document.addEventListener("lt-chat-min-changed", () => {
+      afterDesktopChatToggle();
+    });
     mountCard();
     await hydrateFromServer();
     initCoursePill();
@@ -1862,13 +2257,31 @@
 
     fit();
     sizeChat();
+    if (!desk && chatCollapsed) {
+      try {
+        layoutCollapsedBoard();
+      } catch (_) { /* ignore */ }
+    }
     window.addEventListener("resize", () => {
       desk = isDesktop();
-      fit();
-      sizeChat();
+      if (!desk && chatCollapsed) layoutCollapsedBoard();
+      else {
+        fit();
+        sizeChat();
+      }
       if (nb) nb.refresh();
     });
 
+    // Mid-lesson refresh: restore the in-progress board/chat before empty greeting.
+    const restored = restoreActiveLessonSnapshot();
+    // Returning / hydrated sessions can remount the board — re-assert phone board-first layout.
+    if (!desk) {
+      try {
+        if (!chatCollapsed) setChatCollapsed(true);
+        else layoutCollapsedBoard();
+      } catch (_) { /* ignore */ }
+    }
+    if (!restored) {
     // Empty state: returning if this account has real saved lessons (else LucidNotes history).
     let sessions = serverSessions.slice();
     if (!sessions.length) sessions = await fetchRecentSessions();
@@ -1893,6 +2306,16 @@
       welcome(greetingLine(false), DEFAULT_CHIPS);
       await startBoardGreeting();
     }
+    } else {
+      document.body.classList.add("lt-ob-returning");
+      document.body.classList.remove("lt-ob-first", "lt-ob-chat-empty");
+      heroOn = false;
+      if (wrap) wrap.removeAttribute("data-hero");
+    }
+
+    // Keep a fresh snapshot while teaching so refresh can resume.
+    setInterval(snapshotActiveLesson, 4000);
+    window.addEventListener("pagehide", snapshotActiveLesson);
 
     // When the student actually asks, leave the greeting
     document.addEventListener(
@@ -1941,11 +2364,16 @@
   }
 
   function lessonTitle() {
+    // Prefer the student's question so returning chips are topic-specific, not three course clones.
+    const first = (S && S.history || []).find((m) => m.role === "user");
+    if (first && first.content && String(first.content).trim()) {
+      const q = String(first.content).trim().replace(/\s+/g, " ");
+      return q.length > 72 ? q.slice(0, 70) + "…" : q;
+    }
     const courses = loadCourses();
     const cur = courses.find((c) => c.id === activeCourseId);
     if (cur && cur.label && cur.label !== "New subject") return cur.label;
-    const first = (S && S.history || []).find((m) => m.role === "user");
-    return (first && first.content && first.content.slice(0, 72)) || "Lesson";
+    return "Lesson";
   }
 
   function notesTextFromSteps() {
@@ -1977,6 +2405,7 @@
       S.tutorSessionId = lessonId;
     }
     const pages = S.engine && S.engine.getPage ? S.engine.getPage().pages : 1;
+    snapshotActiveLesson();
     try {
       const res = await fetch("/api/live-tutor/sessions", {
         method: "PUT",
@@ -2057,6 +2486,14 @@
     btn.textContent = "Export notes";
     btn.title = "Download this board as a PDF";
     btn.addEventListener("click", async () => {
+      const hasInk = !!(S && S.steps && S.steps.some((st) => st && st.id !== "greet"));
+      if (!hasInk && !(S && S.history && S.history.length)) {
+        btn.textContent = "Nothing to export";
+        setTimeout(() => {
+          btn.textContent = "Export notes";
+        }, 1800);
+        return;
+      }
       const saved = await persistLesson();
       const r = exportNotebookPdf();
       if (!r && saved && lessonId && getToken()) {
@@ -2077,7 +2514,13 @@
           }
         } catch (_) { /* ignore */ }
       }
-      if (!r && !saved) return;
+      if (!r && !saved) {
+        btn.textContent = "Nothing to export";
+        setTimeout(() => {
+          btn.textContent = "Export notes";
+        }, 1800);
+        return;
+      }
       btn.textContent = "Saved";
       setTimeout(() => {
         btn.textContent = "Export notes";
@@ -2092,6 +2535,7 @@
     endWelcome,
     welcome,
     showPinnedCheckIn,
+    hidePinnedCheckIn,
     noteLessonTopic,
     setCourseLabel,
     activeLearningStyle,

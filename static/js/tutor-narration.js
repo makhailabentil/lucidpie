@@ -51,6 +51,7 @@
       utter: null,
       cache: new Map(), // cacheKey -> ArrayBuffer | 'browser'
       prefetching: new Set(),
+      inflight: new Map(),
       silentCtx: null,
       gen: 0,
       onVisemeStart: typeof opts.onVisemeStart === "function" ? opts.onVisemeStart : null,
@@ -110,6 +111,7 @@
     function cancel() {
       state.gen += 1;
       state.currentKey = null;
+      state.paused = false;
       const pending = state.queue.splice(0, state.queue.length);
       state.draining = false;
       pending.forEach((item) => {
@@ -117,6 +119,7 @@
           item.resolve();
         } catch (_) { /* ignore */ }
       });
+      state._playingPromise = null;
       clearAudioSrc();
       try {
         if (global.speechSynthesis) global.speechSynthesis.cancel();
@@ -157,6 +160,42 @@
           global.speechSynthesis.resume();
         }
       } catch (_) { /* ignore */ }
+    }
+
+    /** Park the queue while paused — never skip an utterance (that caused mid-lesson silence). */
+    function waitWhilePaused(gen) {
+      return new Promise((resolve) => {
+        if (!state.paused || gen !== state.gen) {
+          resolve();
+          return;
+        }
+        const tick = () => {
+          if (gen !== state.gen || !state.paused) {
+            resolve();
+            return;
+          }
+          setTimeout(tick, 40);
+        };
+        tick();
+      });
+    }
+
+    /** Resolve when cancel() bumps gen so a stuck <audio> onended cannot hang the queue. */
+    function waitForCancel(gen) {
+      return new Promise((resolve) => {
+        if (gen !== state.gen) {
+          resolve();
+          return;
+        }
+        const tick = () => {
+          if (gen !== state.gen) {
+            resolve();
+            return;
+          }
+          setTimeout(tick, 40);
+        };
+        tick();
+      });
     }
 
     /**
@@ -284,28 +323,27 @@
       );
     }
 
-    function speakBrowser(text, key, gen) {
-      return new Promise((resolve) => {
-        if (!global.speechSynthesis) {
-          resolve();
-          return;
-        }
+    async function speakBrowser(text, key, gen) {
+      if (!global.speechSynthesis) return;
+      await waitWhilePaused(gen);
+      if (gen !== state.gen) return;
+      try {
+        global.speechSynthesis.cancel();
+      } catch (_) { /* ignore */ }
+      const u = new SpeechSynthesisUtterance(text);
+      u.rate = speechRate();
+      u.pitch = state.tutor === "ginger" ? 1.05 : 0.95;
+      u.lang = "en-US";
+      const voice = pickBrowserVoice();
+      if (voice) u.voice = voice;
+      state.utter = u;
+      const t0 = performance.now();
+      if (state.onVisemeStart) {
         try {
-          global.speechSynthesis.cancel();
+          state.onVisemeStart(text, () => ((performance.now() - t0) / 1000) * speechRate());
         } catch (_) { /* ignore */ }
-        const u = new SpeechSynthesisUtterance(text);
-        u.rate = speechRate();
-        u.pitch = state.tutor === "ginger" ? 1.05 : 0.95;
-        u.lang = "en-US";
-        const voice = pickBrowserVoice();
-        if (voice) u.voice = voice;
-        state.utter = u;
-        const t0 = performance.now();
-        if (state.onVisemeStart) {
-          try {
-            state.onVisemeStart(text, () => ((performance.now() - t0) / 1000) * speechRate());
-          } catch (_) { /* ignore */ }
-        }
+      }
+      await new Promise((resolve) => {
         u.onend = () => {
           if (gen === state.gen) state.currentKey = null;
           if (state.onVisemeEnd) {
@@ -324,7 +362,7 @@
           }
           resolve();
         };
-        if (state.paused) {
+        if (gen !== state.gen) {
           resolve();
           return;
         }
@@ -338,148 +376,169 @@
       if (cached && cached !== "browser") return cached;
       if (cached === "browser") return null;
       if (!state.neuralAvailable) return null;
+      // Share one in-flight request between prefetch() and speak() so the pen doesn't
+      // start while a duplicate TTS call is still generating the same line.
+      if (state.inflight.has(key)) return state.inflight.get(key);
       const token = getToken();
-      try {
-        const res = await fetch(ttsUrl, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "audio/mpeg, audio/wav, audio/*",
-            ...(token ? { Authorization: "Bearer " + token } : {}),
-          },
-          body: JSON.stringify({
-            text: text,
-            // Send natural rate; HTML5 playbackRate applies Slow/Natural/Fast client-side
-            speed: 1.0,
-            voice: state.tutor,
-            tutor: state.tutor,
-          }),
-        });
-        if (res.status === 503 || res.status === 501) {
+      const pending = (async () => {
+        try {
+          const res = await fetch(ttsUrl, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "audio/mpeg, audio/wav, audio/*",
+              ...(token ? { Authorization: "Bearer " + token } : {}),
+            },
+            body: JSON.stringify({
+              text: text,
+              // Send natural rate; HTML5 playbackRate applies Slow/Natural/Fast client-side
+              speed: 1.0,
+              voice: state.tutor,
+              tutor: state.tutor,
+            }),
+          });
+          if (res.status === 503 || res.status === 501) {
+            state.cache.set(key, "browser");
+            state.neuralAvailable = false;
+            state.provider = "browser";
+            return null;
+          }
+          if (!res.ok) {
+            state.cache.set(key, "browser");
+            return null;
+          }
+          const ctype = (res.headers.get("Content-Type") || "").toLowerCase();
+          if (ctype.indexOf("wav") >= 0) state.mediaType = "audio/wav";
+          else state.mediaType = "audio/mpeg";
+          const provider = res.headers.get("X-LucidPie-TTS-Provider");
+          if (provider) state.provider = provider;
+          const buf = await res.arrayBuffer();
+          if (!buf || !buf.byteLength) {
+            state.cache.set(key, "browser");
+            return null;
+          }
+          state.cache.set(key, buf);
+          return buf;
+        } catch (_) {
           state.cache.set(key, "browser");
-          state.neuralAvailable = false;
-          state.provider = "browser";
           return null;
+        } finally {
+          state.inflight.delete(key);
         }
-        if (!res.ok) {
-          state.cache.set(key, "browser");
-          return null;
-        }
-        const ctype = (res.headers.get("Content-Type") || "").toLowerCase();
-        if (ctype.indexOf("wav") >= 0) state.mediaType = "audio/wav";
-        else state.mediaType = "audio/mpeg";
-        const provider = res.headers.get("X-LucidPie-TTS-Provider");
-        if (provider) state.provider = provider;
-        const buf = await res.arrayBuffer();
-        if (!buf || !buf.byteLength) {
-          state.cache.set(key, "browser");
-          return null;
-        }
-        state.cache.set(key, buf);
-        return buf;
-      } catch (_) {
-        state.cache.set(key, "browser");
-        return null;
-      }
+      })();
+      state.inflight.set(key, pending);
+      return pending;
     }
 
-    function playBuffer(buf, key, gen, text) {
-      return new Promise((resolve) => {
-        try {
-          const el = ensureAudioEl();
-          if (!el) {
-            speakBrowser(text || "", key, gen).then(resolve);
-            return;
+    async function playBuffer(buf, key, gen, text) {
+      try {
+        const el = ensureAudioEl();
+        if (!el) {
+          await speakBrowser(text || "", key, gen);
+          return;
+        }
+        await waitWhilePaused(gen);
+        if (gen !== state.gen) return;
+
+        clearAudioSrc();
+        const blob = new Blob([buf], { type: state.mediaType || "audio/mpeg" });
+        const url = URL.createObjectURL(blob);
+        state.objectUrl = url;
+        el.setAttribute("playsinline", "true");
+        el.playsInline = true;
+        el.preload = "auto";
+        el.src = url;
+        el.playbackRate = Math.max(0.5, Math.min(2, speechRate()));
+        state.audio = el;
+
+        const startVisemes = () => {
+          if (state.onVisemeStart) {
+            try {
+              state.onVisemeStart(text || "", () => {
+                try {
+                  return el.currentTime || 0;
+                } catch (_) {
+                  return 0;
+                }
+              });
+            } catch (_) { /* ignore */ }
           }
-          clearAudioSrc();
-          const blob = new Blob([buf], { type: state.mediaType || "audio/mpeg" });
-          const url = URL.createObjectURL(blob);
-          state.objectUrl = url;
-          el.setAttribute("playsinline", "true");
-          el.playsInline = true;
-          el.preload = "auto";
-          el.src = url;
-          el.playbackRate = Math.max(0.5, Math.min(2, speechRate()));
-          state.audio = el;
+        };
 
-          const startVisemes = () => {
-            if (state.onVisemeStart) {
-              try {
-                state.onVisemeStart(text || "", () => {
-                  try {
-                    return el.currentTime || 0;
-                  } catch (_) {
-                    return 0;
-                  }
-                });
-              } catch (_) { /* ignore */ }
-            }
-          };
-
-          el.onended = () => {
-            if (state.objectUrl === url) {
-              try {
-                URL.revokeObjectURL(url);
-              } catch (_) { /* ignore */ }
-              state.objectUrl = null;
-            }
-            if (gen === state.gen) state.currentKey = null;
-            if (state.onVisemeEnd) {
-              try {
-                state.onVisemeEnd();
-              } catch (_) { /* ignore */ }
-            }
-            resolve();
-          };
-          el.onerror = () => {
-            if (state.objectUrl === url) {
-              try {
-                URL.revokeObjectURL(url);
-              } catch (_) { /* ignore */ }
-              state.objectUrl = null;
-            }
-            if (gen === state.gen) state.currentKey = null;
-            if (state.onVisemeEnd) {
-              try {
-                state.onVisemeEnd();
-              } catch (_) { /* ignore */ }
-            }
-            resolve();
-          };
-
-          if (state.paused) {
-            resolve();
-            return;
-          }
-
-          startVisemes();
-          const p = el.play();
-          if (p && p.catch) {
-            p.catch(() => {
-              // Autoplay blocked — fall back to browser TTS
+        await Promise.race([
+          new Promise((resolve) => {
+            el.onended = () => {
               if (state.objectUrl === url) {
                 try {
                   URL.revokeObjectURL(url);
                 } catch (_) { /* ignore */ }
                 state.objectUrl = null;
               }
-              speakBrowser(state._lastText || text || "", key, gen).then(resolve);
-            });
-          }
-        } catch (_) {
-          resolve();
-        }
-      });
+              if (gen === state.gen) state.currentKey = null;
+              if (state.onVisemeEnd) {
+                try {
+                  state.onVisemeEnd();
+                } catch (_) { /* ignore */ }
+              }
+              resolve();
+            };
+            el.onerror = () => {
+              if (state.objectUrl === url) {
+                try {
+                  URL.revokeObjectURL(url);
+                } catch (_) { /* ignore */ }
+                state.objectUrl = null;
+              }
+              if (gen === state.gen) state.currentKey = null;
+              if (state.onVisemeEnd) {
+                try {
+                  state.onVisemeEnd();
+                } catch (_) { /* ignore */ }
+              }
+              resolve();
+            };
+
+            if (gen !== state.gen) {
+              resolve();
+              return;
+            }
+
+            startVisemes();
+            const p = el.play();
+            if (p && p.catch) {
+              p.catch(() => {
+                // Autoplay blocked — fall back to browser TTS
+                if (state.objectUrl === url) {
+                  try {
+                    URL.revokeObjectURL(url);
+                  } catch (_) { /* ignore */ }
+                  state.objectUrl = null;
+                }
+                speakBrowser(state._lastText || text || "", key, gen).then(resolve);
+              });
+            }
+          }),
+          waitForCancel(gen),
+        ]);
+      } catch (_) { /* ignore */ }
     }
 
     async function prefetch(text) {
       const t = String(text || "").trim();
-      if (!t || !state.enabled || !state.neuralAvailable) return;
+      if (!t || !state.enabled) return null;
+      // Always return a promise so callers can await "voice ready" before starting the pen.
+      if (!state.neuralAvailable) return null;
       const key = cacheKey(t);
-      if (state.cache.has(key) || state.prefetching.has(key)) return;
+      if (state.cache.has(key) && state.cache.get(key) !== "browser") {
+        return state.cache.get(key);
+      }
+      if (state.cache.get(key) === "browser") return null;
+      if (state.prefetching.has(key) || state.inflight.has(key)) {
+        return fetchNeural(t);
+      }
       state.prefetching.add(key);
       try {
-        await fetchNeural(t);
+        return await fetchNeural(t);
       } finally {
         state.prefetching.delete(key);
       }
@@ -488,14 +547,18 @@
     async function playUtterance(text, key, gen, meta) {
       state.currentKey = key;
       state._lastText = text;
-      state.paused = false;
+      // Do not clear paused here — collapse / play-control pause must hold across queue items.
 
-      // Natural breathing pause between steps (unhurried teacher pacing)
+      // Natural breathing pause between steps (unhurried teacher pacing).
+      // Lead-in after cancel / empty queue uses 0 so Graham starts as soon as TTS is ready.
       const breathMs = meta && meta.breathMs != null ? meta.breathMs : 280;
       if (breathMs > 0) {
         await new Promise((r) => setTimeout(r, breathMs));
         if (gen !== state.gen) return;
       }
+
+      await waitWhilePaused(gen);
+      if (gen !== state.gen) return;
 
       const buf = await fetchNeural(text);
       if (gen !== state.gen) return;
@@ -512,6 +575,10 @@
       while (state.queue.length) {
         const item = state.queue.shift();
         const gen = state.gen;
+        let settlePlay = null;
+        state._playingPromise = new Promise((r) => {
+          settlePlay = r;
+        });
         try {
           if (state.enabled) {
             await playUtterance(item.text, item.key, gen, item.meta);
@@ -520,6 +587,10 @@
         try {
           item.resolve();
         } catch (_) { /* ignore */ }
+        try {
+          if (settlePlay) settlePlay();
+        } catch (_) { /* ignore */ }
+        state._playingPromise = null;
         if (gen !== state.gen) {
           // cancel() cleared the rest of the queue
           break;
@@ -545,8 +616,27 @@
       unlock();
       const key = meta.key != null ? String(meta.key) : t.slice(0, 48);
       // De-dupe identical key already playing or queued (rebuildScript / duplicate step emits).
-      if (state.currentKey === key) return Promise.resolve();
-      if (state.queue.some((q) => q.key === key)) return Promise.resolve();
+      // Await the real in-flight / queued promise so holdUntil stays tied to speech end.
+      if (state.currentKey === key && state._playingPromise) {
+        return state._playingPromise;
+      }
+      const queued = state.queue.find((q) => q.key === key);
+      if (queued) {
+        return new Promise((resolve) => {
+          const prev = queued.resolve;
+          queued.resolve = () => {
+            try {
+              prev();
+            } catch (_) { /* ignore */ }
+            resolve();
+          };
+        });
+      }
+      // First utterance after an idle narrator: no breath delay so voice starts ASAP.
+      const leadIn = !state.draining && !state.currentKey && state.queue.length === 0;
+      if (meta.breathMs == null && leadIn) {
+        meta = Object.assign({}, meta, { breathMs: 0 });
+      }
       return new Promise((resolve) => {
         state.queue.push({ text: t, meta: meta, key: key, resolve: resolve });
         drainQueue();

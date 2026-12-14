@@ -91,6 +91,9 @@ body .navbar .nav-container {
   align-items: center;
   z-index: 1002;
 }
+.lt-bp-wrap[hidden] {
+  display: none !important;
+}
 @media (min-width: 769px) {
   .lt-live-tutor .nav-container {
     display: flex;
@@ -407,6 +410,10 @@ body.lt-desk-lock .lt-layout {
 .lt-layout.is-chat-min {
   grid-template-columns: minmax(0, 1fr) var(--lt-chat-min);
 }
+/* Desktop collapsed: cream board fills the widened stage (no grey seam under the page). */
+body.lt-live-product .lt-layout.is-chat-min .lt-board-stage {
+  background: #FCFBF7 !important;
+}
 .lt-panel {
   background: var(--lt-panel);
   border: 1px solid var(--lt-line);
@@ -449,13 +456,33 @@ body.lt-desk-lock .lt-panel {
 .lt-board-stage {
   position: relative;
   border: 1px solid var(--lt-line);
-  background: var(--lt-paper);
+  /* Continuous cream + ruling even below the canvas page (no grey/blank unruled seam). */
+  background-color: #FCFBF7;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    #FCFBF7 0px,
+    #FCFBF7 calc(var(--lt-rule, 28px) - 1.2px),
+    rgba(110, 130, 160, 0.22) calc(var(--lt-rule, 28px) - 1.2px),
+    rgba(110, 130, 160, 0.22) var(--lt-rule, 28px)
+  );
   padding: 0;
   overflow: hidden;
   flex: 1;
   min-height: 0;
   border-radius: 6px;
   touch-action: pan-y;
+}
+.lt-board-stage::before {
+  /* Red margin line continues the full stage height. */
+  content: "";
+  position: absolute;
+  left: max(12px, calc(104 / 1200 * 100%));
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  background: rgba(200, 110, 110, 0.28);
+  pointer-events: none;
+  z-index: 0;
 }
 .lt-board-stage.is-flash {
   box-shadow: 0 0 0 3px rgba(255, 225, 74, 0.95);
@@ -485,13 +512,18 @@ body.dark-mode #ltCanvas {
   display: block;
   width: 100%;
   height: auto;
-  min-height: 100%;
+  min-height: 0;
   background: #FCFBF7;
   color-scheme: light;
   touch-action: pan-y;
-  /* Never leave a CSS-stretched seam under the bitmap */
-  object-fit: fill;
+  /* Keep bitmap aspect — fill/stretch squashes strokes into thick diagonals on phones */
+  object-fit: unset;
   vertical-align: top;
+}
+@media (min-width: 960px) {
+  #ltCanvas {
+    min-height: 100%;
+  }
 }
 body.lt-desk-lock #ltCanvas {
   height: 100%;
@@ -1336,7 +1368,16 @@ body.dark-mode .lt-seg button.active {
   border-radius: 8px;
   display: grid;
   place-items: center;
+  background: #f3efe8;
+  color: #5c4f43;
 }
+.lt-kind-tile svg { display: block; }
+.lt-math-expr {
+  white-space: nowrap;
+  display: inline-block;
+  max-width: 100%;
+}
+.lt-math-fn { font-style: italic; }
 .lt-ask-box textarea {
   display: block;
   width: 100%;
@@ -1958,16 +1999,18 @@ body.lt-desk-lock #ltStatus { display: none; }
     gap: 12px;
   }
   .lt-board-panel { order: 1; height: auto !important; overflow: visible; }
-  .lt-chat-panel { order: 2; height: auto !important; min-height: 420px; }
+  /* Board first (~36dvh); JS sizeChat() fills the rest to the viewport bottom. */
+  .lt-chat-panel { order: 2; height: auto !important; min-height: 240px; max-height: none; }
   .lt-chat-min { display: none !important; }
   .lt-layout.is-chat-min .lt-chat-panel > .lt-chat-inner { display: flex; }
   .lt-tutor-card { display: none !important; }
   .lt-mobile-tutor { display: flex; }
   .lt-canvas-wrap {
-    /* One PAGE_H board page tall (W:PAGE_H aspect). JS also sets exact px on resize. */
-    aspect-ratio: 1200 / 720;
+    /* Prefer a usable board height on phones; JS fit() sets exact px. */
+    aspect-ratio: auto;
     width: 100%;
     height: auto;
+    min-height: 36dvh;
     max-height: none;
     overflow-x: hidden;
     overflow-y: auto;

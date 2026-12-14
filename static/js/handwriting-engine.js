@@ -1406,8 +1406,9 @@ const renderFrame = (E) => {
   ctx.drawImage(layer, 0, 0);
   ctx.setTransform(k, 0, 0, k, 0, 0);
   if (E.replay) { renderReplay(E, ctx, wMul); return; }
-  // Notebook mode: once written, a page is static notes (no idle pencil parked on it).
-  if (E.hideIdleNib && !E.playing && E.committed >= sc.strokes.length) { E.nibY = null; return; }
+  // Notebook / product: hide the pencil whenever we are not actively writing so a parked
+  // diagonal nib cannot look like a stray stroke on top of equations.
+  if (E.hideIdleNib && !E.playing) { E.nibY = null; return; }
 
   const n = sc.strokes.length;
   if (n === 0) {
@@ -1573,9 +1574,20 @@ function buildFromTutorSteps(steps, styleId, options) {
   const marginX = options.marginX || 140;
   const maxX = options.maxX || (Wlocal - 40);
   let pitch = options.pitch || 64;
-  let cursorY = 100;
+  const topY0 = options.topY != null ? options.topY : 100;
+  const stepGapMul = options.stepGap != null ? options.stepGap : 0.55;
+  let cursorY = topY0;
   let lineCounter = 0;
   let contentBottom = Hlocal;
+  let lastWrittenNorm = "";
+  let lastWasEquation = false;
+
+  const normalizeBoardLine = (s) =>
+    String(s || "")
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .replace(/[·•]/g, "")
+      .trim();
 
   const addStroke = (st, pre, v) => {
     const p0 = pend + pre;
@@ -2040,10 +2052,20 @@ function buildFromTutorSteps(steps, styleId, options) {
       contentBottom = pageBottom;
       pageIndex += 1;
       pageOffsets.push(pageIndex * PAGE_H);
-      cursorY = pageIndex * PAGE_H + 100;
+      cursorY = pageIndex * PAGE_H + topY0;
       sketchAnchor = null; // fresh page → allow a new shared sketch region
       pageStarts.push(cur + 0.15);
+      lastWrittenNorm = "";
+      lastWasEquation = false;
       // Never pre-stamp a duplicate title on the fresh page — only what this step writes.
+    }
+    // Breath between tutor steps so definitions / worked examples don't pack into a brick.
+    if (idx > 0 && !(st && st.new_page)) {
+      const hasInk =
+        (Array.isArray(st && st.lines) && st.lines.length) ||
+        (st && st.diagram) ||
+        (st && st.notebook_sketch);
+      if (hasInk) cursorY += pitch * stepGapMul;
     }
     const stepStart = cur;
     stepCap((st && (st.say || st.cap)) || "", idx === 0 ? 0.35 : 0.75);
@@ -2059,8 +2081,16 @@ function buildFromTutorSteps(steps, styleId, options) {
       // Clamp width so callouts + mascot PiP are not clipped on the right edge.
       if (nbBox[0] + nbBox[2] > Wlocal - 160) nbBox[2] = Math.max(420, Wlocal - 160 - nbBox[0]);
       playNotebookSketch(nbBox, st.notebook_sketch);
-      cursorY = Math.max(cursorY, nbBox[1] + nbBox[3] * 0.15);
+      const hasLines = Array.isArray(st.lines) && st.lines.length > 0;
+      // If this step also writes lines, park the cursor BELOW the sketch so ink does not
+      // cross through the diagram (thick diagonals landing on equations).
+      // Sketch-only steps still keep the old tight follow-on for overlays.
+      cursorY = Math.max(
+        cursorY,
+        hasLines ? nbBox[1] + nbBox[3] + pitch * 0.55 : nbBox[1] + nbBox[3] * 0.15
+      );
       contentBottom = Math.max(contentBottom, nbBox[1] + nbBox[3]);
+      lastWasEquation = false;
     }
     ((st && st.lines) || []).forEach((line) => {
       let textStr = "";
@@ -2073,8 +2103,15 @@ function buildFromTutorSteps(steps, styleId, options) {
       } else {
         textStr = String(line);
       }
+      textStr = String(textStr || "").replace(/\s+/g, " ").trim();
+      if (!textStr) return;
+      const norm = normalizeBoardLine(textStr);
+      // Drop consecutive duplicate board lines (e.g. "c = hypotenuse" written twice).
+      if (norm && norm === lastWrittenNorm) return;
       // Equations: shrink to fit one line inside the margins — never wrap mid-expression.
       const eq = looksLikeEquation(textStr);
+      // Extra air when switching from prose/defs into a worked equation block.
+      if (eq && !lastWasEquation && lastWrittenNorm) cursorY += pitch * 0.45;
       const res = text(textStr, marginX, cursorY, pitch / 11.4, {
         wrap: !eq,
         step: pitch,
@@ -2083,6 +2120,8 @@ function buildFromTutorSteps(steps, styleId, options) {
         maxLines: eq ? 1 : undefined,
       });
       cursorY += Math.max(pitch, res.lines * pitch);
+      lastWrittenNorm = norm;
+      lastWasEquation = eq;
     });
     // Vector diagrams: primary for draw_vector; after notebook base, prefer callout overlays
     // (arrows/labels/lines) so filled shapes do not redraw on top of the traced sketch.
@@ -2093,10 +2132,11 @@ function buildFromTutorSteps(steps, styleId, options) {
         const overlays = diagram.items.filter((it) => it && overlayTypes[it.t]);
         diagram = Object.assign({}, diagram, { items: overlays.length ? overlays : diagram.items });
       }
-      const afterDiagram = drawDiagram(diagram, cursorY, stepMarker) + 24;
+      const afterDiagram = drawDiagram(diagram, cursorY, stepMarker) + Math.round(pitch * 0.55);
       // keep_cursor: margin notes / callouts placed at absolute board coords
       // must not push the next written line off the ruling.
       if (!diagram.keep_cursor) cursorY = afterDiagram;
+      lastWasEquation = false;
     }
     if (st && Array.isArray(st.arrows)) {
       st.arrows.forEach((a) => {
@@ -2116,7 +2156,8 @@ function buildFromTutorSteps(steps, styleId, options) {
   });
 
   const pages = pageIndex + 1;
-  const contentHeight = Math.max(pages * PAGE_H, Math.ceil(contentBottom + 80));
+  // Extra pad so the last baseline + glyph extent is not clipped at the canvas floor.
+  const contentHeight = Math.max(pages * PAGE_H, Math.ceil(contentBottom + Math.max(120, pitch * 2.2)));
   return {
     strokes: strokes,
     washes: washes,
@@ -2141,6 +2182,19 @@ function createEngine(canvas, wrap) {
     pageOverride: null,
   };
   const emit = (name, payload) => { (E.listeners[name] || []).forEach((fn) => { try { fn(payload); } catch (err) { console.error(err); } }); };
+  const isCollapsedPhoneBoard = () => {
+    try {
+      if (typeof document === "undefined" || !document.body) return false;
+      if (!document.body.classList.contains("lt-ob-chat-collapsed")) return false;
+      if (document.body.classList.contains("lt-desk-lock") || document.body.classList.contains("lt-ob-desk")) {
+        return false;
+      }
+      if (typeof window !== "undefined" && window.matchMedia) {
+        return window.matchMedia("(max-width: 959px)").matches;
+      }
+    } catch (_) { /* ignore */ }
+    return false;
+  };
   const isPhonePageBoard = () => {
     try {
       if (typeof document !== "undefined" && document.body && document.body.classList.contains("lt-desk-lock")) {
@@ -2151,6 +2205,8 @@ function createEngine(canvas, wrap) {
     try {
       if (wrap && wrap.getAttribute("data-hero") === "1") return false;
     } catch (_) { /* ignore */ }
+    // Collapsed phone lesson: product owns a tall scrollable wrap — do not crush to one PAGE_H.
+    if (isCollapsedPhoneBoard()) return false;
     // Phone / narrow layout: one PAGE_H viewport + snap (not the desktop hero stage).
     try {
       if (typeof window !== "undefined" && window.matchMedia) {
@@ -2166,6 +2222,14 @@ function createEngine(canvas, wrap) {
   let snapLock = false;
   const scrollToPage = (page, smooth) => {
     if (!wrap) return;
+    // Tall collapsed phone board follows the pen tip instead of snapping to PAGE_H tops
+    // (page snaps were resetting scrollTop to 0 and clipping later lines mid-glyph).
+    if (isCollapsedPhoneBoard()) {
+      const pages = Math.max(1, (E.script && E.script.pages) || 1);
+      const p = Math.max(0, Math.min(pages - 1, page | 0));
+      emit("page", { page: p, pages: pages });
+      return;
+    }
     const pages = Math.max(1, (E.script && E.script.pages) || 1);
     const p = Math.max(0, Math.min(pages - 1, page | 0));
     const y = p * pageHeightCss();
@@ -2211,6 +2275,7 @@ function createEngine(canvas, wrap) {
     const naturalH = (cssW * contentH) / W;
     const onePageCss = (cssW * PAGE_H) / W;
     const phonePage = isPhonePageBoard();
+    const collapsedPhone = isCollapsedPhoneBoard();
     if (phonePage) {
       // Viewport is exactly one board page tall so a page fills the visible board
       // (no split page / seam in view). Canvas stays naturalH so pages 2+ scroll.
@@ -2218,6 +2283,12 @@ function createEngine(canvas, wrap) {
       wrap.style.height = h + "px";
       wrap.style.maxHeight = h + "px";
       wrap.classList.add("lt-page-snap");
+    } else if (collapsedPhone) {
+      // Product owns wrap height. Disable page-snap so tip-follow scrolling can work.
+      wrap.classList.remove("lt-page-snap");
+      try {
+        wrap.style.scrollSnapType = "none";
+      } catch (_) { /* ignore */ }
     } else if (wrap.classList.contains("lt-page-snap")) {
       // Only undo the phone one-page sizing when leaving the phone layout; on desktop the
       // notebook/onboarding code owns the wrap height, and clearing it on every resize made the
@@ -2226,17 +2297,14 @@ function createEngine(canvas, wrap) {
       wrap.style.maxHeight = "";
       wrap.classList.remove("lt-page-snap");
     }
-    // Hero fill only when the wrap is a fixed-height stage taller than natural content.
-    // On phone (wrap height:auto + max-height) clientHeight tracks the canvas, so
-    // treating that as heroFill is circular and clips later pages off-canvas.
-    const heroFill =
-      !phonePage &&
-      wrap.getAttribute("data-hero") === "1" &&
+    // Hero / collapsed-phone fill when the wrap is a fixed-height stage taller than natural content.
+    const wantFill =
+      (wrap.getAttribute("data-hero") === "1" || collapsedPhone) &&
       wrap.clientHeight > 40 &&
       naturalH <= wrap.clientHeight + 1;
-    // Hero desktop stage: fill wrap height with matching bitmap (no CSS stretch)
-    // so ruled/graph lines continue across the entire stage, strokes stay top-anchored.
-    // Phone always uses naturalH (full multi-page canvas) with a one-page viewport.
+    const heroFill = !phonePage && wantFill;
+    // Tall collapsed/hero stage: fill wrap with matching bitmap (continuous cream ruling).
+    // Otherwise keep naturalH so multi-page ink can scroll inside the wrap.
     const cssH = phonePage ? naturalH : heroFill ? wrap.clientHeight : naturalH;
     canvas.width = Math.round(cssW * dpr);
     canvas.height = Math.round(cssH * dpr);
@@ -2368,14 +2436,31 @@ function createEngine(canvas, wrap) {
       const keep = opts.preserveTime ? E.t : 0;
       E.script = Object.assign({}, EMPTY_SCRIPT, script || {});
       if (!opts.preserveTime) {
-        E.t = 0; E.committed = 0; E.layerT = 0; E.stepIdx = 0; E.prog = 0;
+        E.t = 0; E.committed = 0; E.layerT = 0; E.stepIdx = -1; E.prog = 0;
         E.dismissedCheckIns = {}; E.checkInPaused = false; E.pageOverride = null;
       }
-      else { E.t = Math.min(keep, script.total); E.committed = 0; E.layerT = 0; E.layerDirty = true; }
+      else {
+        E.t = Math.min(keep, script.total || 0);
+        if (typeof opts.seekAtLeast === "number" && opts.seekAtLeast > E.t) {
+          E.t = Math.min(opts.seekAtLeast, script.total || 0);
+        }
+        E.committed = 0; E.layerT = 0; E.layerDirty = true;
+        // Keep stepIdx aligned to the playhead without re-firing past narrations.
+        let idx = 0;
+        (E.script.steps || []).forEach((s, i) => {
+          if (s && typeof s.start === "number" && s.start < E.t - 1e-6) idx = i;
+        });
+        E.stepIdx = idx;
+      }
       E.layerDirty = true; E.dirty = true; E.stopAt = -1;
       if (opts.autoplay !== false) { E.playing = true; emit("playing", true); }
       resize();
       emit("page", { page: currentPageFromScroll(), pages: E.script.pages || 1 });
+      // Fresh lesson: emit step 0 so chat + Graham start with the first board move.
+      if (!opts.preserveTime && (E.script.steps || []).length) {
+        E.stepIdx = 0;
+        emitStepMeta(0);
+      }
     },
     setAwaitingMore(v) { E.awaitingMore = !!v; if (!v && E.playing && E.t >= E.script.total - 0.01) { E.playing = false; emit("playing", false); emit("ended", true); } },
     setPaper(p) { E.paper = p; E.layerDirty = true; E.dirty = true; },
@@ -2387,6 +2472,13 @@ function createEngine(canvas, wrap) {
       if (E.checkInPaused) return;
       if (E.t >= E.script.total - 0.01 && !E.awaitingMore) E.t = 0;
       E.stopAt = -1; E.playing = true; emit("playing", true);
+    },
+    /** Continue from the current playhead — never rewind (collapse/expand, hold release). */
+    resume() {
+      if (E.checkInPaused) return;
+      E.stopAt = -1;
+      E.playing = true;
+      emit("playing", true);
     },
     pause() { E.playing = false; emit("playing", false); },
     toggle() {
@@ -2417,6 +2509,12 @@ function createEngine(canvas, wrap) {
       E.playing = true;
       emit("playing", true);
       emit("checkin-done", { index: idx });
+    },
+    /** Mark every check-in up to (but not including) `endExclusive` as done — used on follow-up asks. */
+    dismissCheckInsBefore(endExclusive) {
+      const n = typeof endExclusive === "number" ? endExclusive : (E.script.steps || []).length;
+      for (let i = 0; i < n; i++) E.dismissedCheckIns[i] = true;
+      E.checkInPaused = false;
     },
     /**
      * Pace the board to narration: finish drawing through time `t`, then hold until
@@ -2496,6 +2594,8 @@ function createEngine(canvas, wrap) {
         washes: (E.script.washes || []).length,
       };
     },
+    /** Recompute canvas bitmap for the current wrap size (heroFill / collapse / desk fit). */
+    resize() { resize(); },
     clear() { this.setScript(Object.assign({}, EMPTY_SCRIPT, { contentHeight: H }), { autoplay: false }); },
     destroy() {
       cancelAnimationFrame(raf);

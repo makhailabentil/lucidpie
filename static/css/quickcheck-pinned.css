@@ -68,6 +68,15 @@ body.lt-qcp-demo .lt-tutor-caption.is-faded { opacity: 0; }
   body.lt-qcp-demo .lt-chat-panel { overflow: hidden; }
   body.lt-qcp-demo .lt-chat-inner { height: 100%; }
   body.lt-qcp-demo .lt-chat { padding: 8px 10px 4px; }
+  /* Keep Quick Check compact so older messages stay visible above it. */
+  body.lt-live-product #ltQcx.lt-qcp-card {
+    max-height: 42vh;
+    overflow-y: auto;
+    margin: 4px 6px;
+    padding: 8px 9px 9px;
+  }
+  body.lt-live-product #ltQcx .lt-qcx-prompt { font-size: 0.88rem; margin-bottom: 6px; }
+  body.lt-live-product #ltQcx .lt-qcx-choice { padding: 8px 10px; font-size: 0.86rem; }
   body.lt-qcp-demo .lt-mobile-tutor { padding-top: 4px; padding-bottom: 4px; min-height: 0; }
   body.lt-qcp-demo .lt-mobile-tutor .lt-mascot-host { max-width: 92px; }
   body.lt-qcp-demo .lt-mobile-tutor .lt-tutor-caption { font-size: 0.84rem; max-height: 58px; }
@@ -84,8 +93,9 @@ body.lt-qcp-demo .lt-tutor-caption.is-faded { opacity: 0; }
   .lt-qcp-card .lt-qcx-feedback { margin-top: 6px; padding: 7px 10px; }
 }
 
-/* desktop: chat column wide enough for the full-size card */
+/* desktop: chat column wide enough for the full-size card (but honor » collapse) */
 body.lt-qcp-desk .lt-layout { grid-template-columns: minmax(0, 1fr) 460px !important; }
+body.lt-qcp-desk .lt-layout.is-chat-min { grid-template-columns: minmax(0, 1fr) var(--lt-chat-min, 56px) !important; }
 body.lt-qcx-desk .lt-qcx, body.lt-qcp-desk .lt-qcp-card { padding: 16px 18px 18px; }
 body.lt-qcx-desk .lt-qcx-tag, body.lt-qcp-desk .lt-qcp-card .lt-qcx-tag { font-size: 0.9rem; }
 body.lt-qcx-desk .lt-qcx-tag.is-soft, body.lt-qcp-desk .lt-qcp-card .lt-qcx-tag.is-soft { font-size: 1.05rem; }

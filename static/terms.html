@@ -234,6 +234,15 @@
                 padding: 1.5rem;
             }
         }
+    
+        /* Keep hamburger bars visible on white nav (navbar * {background:white} must not wipe them). */
+        body:not(.dark-mode) .hamburger-menu span {
+            background: #111111 !important;
+        }
+        body.dark-mode .hamburger-menu span {
+            background: #f5f5f5 !important;
+        }
+
     </style>
 </head>
 <body>
@@ -252,8 +261,8 @@
                 <a href="/">Home</a>
                 <a href="/about">About</a>
                 <a href="/pricing">Pricing</a>
-                <a href="/generate">LucidNotes</a>
-                <a href="/dashboard" id="dashboardLink" style="display: none;">Dashboard</a>
+                <a href="/lucidnotes">LucidNotes</a>
+                <a href="/live-tutor">Live Tutor</a>
                 <a href="/login" id="loginLink">Login</a>
                 <a href="/signup" id="signupLink">Sign Up</a>
             </div>
@@ -262,7 +271,7 @@
 
     <div class="content-container">
         <h1>Terms of Service</h1>
-        <p><strong>Last Updated: January 2025</strong></p>
+        <p><strong>Last Updated: December 2026</strong></p>
         
         <div class="intro-box">
             <p><strong>Introduction</strong></p>
@@ -629,7 +638,7 @@
             <a href="/privacy" style="color: #666; text-decoration: none; transition: color 0.3s;">Privacy Policy</a>
             <a href="/terms" style="color: #666; text-decoration: none; transition: color 0.3s;">Terms of Service</a>
         </div>
-        <p style="margin: 0; white-space: nowrap;">© 2025 Bentil Intelligent Systems LLC. All rights reserved.</p>
+        <p style="margin: 0; white-space: nowrap;">© 2026 Bentil Intelligent Systems LLC. All rights reserved.</p>
     </footer>
     <style>
         footer a:hover {

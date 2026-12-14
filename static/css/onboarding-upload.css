@@ -90,7 +90,7 @@ body.lt-ob-demo .lt-ob-saved { flex: 1 1 90px; overflow: visible; text-overflow:
 
 /* first visit (desktop): one sheet on a slightly darker desk, so no empty half-page looks like a seam */
 /* desktop: the page is exactly the wrap; the area around it is the same cream paper, so no darker band or shadow edge reads as a seam */
-body.lt-ob-desk #ltBoardStage, body.lt-ob-desk #ltCanvasWrap { background: #FCFBF7 !important; }
+body.lt-ob-desk #ltBoardStage, body.lt-ob-desk #ltCanvasWrap { background-color: #FCFBF7 !important; }
 body.lt-ob-desk #ltCanvasWrap { box-shadow: none; border-radius: 0; }
 
 body.lt-ob-demo .lt-ob-saved { flex: 0 1 auto; min-width: max-content; overflow: visible; }
@@ -148,9 +148,9 @@ body.lt-ob-chat-empty .lt-ob-hello { font: 700 1.45rem/1.3 "Lato", system-ui, sa
 body.lt-ob-desk.lt-ob-chat-empty .lt-ob-hello { font-size: 1.4rem; }
 .lt-ob-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; flex: 0 0 auto; }
 .lt-ob-chips[hidden] { display: none; }
-/* while the + menu or the LucidNotes picker is open on the first visit, tuck away the starter chips and greeting so they don't peek out beside it */
-body.lt-ob-chat-empty:has(#ltPlusMenu:not([hidden])) .lt-ob-chips { visibility: hidden; }
-body.lt-ob-chat-empty:has(#ltPlusMenu:not([hidden])) .lt-ob-hello { visibility: hidden; }
+/* + menu overlays the composer — keep greeting + chips visible (do not blank the empty state). */
+body.lt-ob-chat-empty:has(#ltPlusMenu:not([hidden])) .lt-ob-chips { opacity: 0.35; pointer-events: none; }
+body.lt-ob-chat-empty:has(#ltPlusMenu:not([hidden])) .lt-ob-hello-group { opacity: 0.55; }
 
 /* first-visit greeting: official pie logo centred just above the heading; the group stays centred in the empty area */
 body.lt-ob-chat-empty .lt-ob-hello-group { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 100%; }
@@ -158,7 +158,7 @@ body.lt-ob-chat-empty .lt-ob-hello-group { display: flex; flex-direction: column
 .lt-ob-hello-logo { width: 40px; height: 40px; max-width: 40px; max-height: 40px; object-fit: contain; display: block; }
 body.lt-ob-chat-empty .lt-ob-hello-logo { width: 40px; height: 40px; object-fit: contain; display: block; }
 body.lt-ob-desk.lt-ob-chat-empty .lt-ob-hello-logo { width: 44px; height: 44px; max-width: 44px; max-height: 44px; }
-body.lt-ob-chat-empty:has(#ltPlusMenu:not([hidden])) .lt-ob-hello-logo { visibility: hidden; }
+body.lt-ob-chat-empty:has(#ltPlusMenu:not([hidden])) .lt-ob-hello-logo { opacity: 0.55; }
 
 /* Hold the Live Tutor shell until product mount paints greeting + Graham intro (no intermediate HTML flash). */
 body.lt-boot .lt-shell,
@@ -167,11 +167,26 @@ body.lt-boot .navbar { visibility: visible !important; }
 
 /* Collapsed board paper extension + margin bridge sit under the page canvas. */
 .lt-ob-paper-ext, .lt-ob-margin-bridge { position: absolute; pointer-events: none; z-index: 0; }
-body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltBoardStage { position: relative; background: #FCFBF7 !important; }
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltBoardStage { position: relative; background-color: #FCFBF7 !important; }
 body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltCanvasWrap { position: relative; z-index: 1; background: #FCFBF7 !important; }
 /* Keep composer usable while collapsed; iOS keyboard reflow is handled in JS via visualViewport. */
 body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltComposer { position: relative; z-index: 2; }
 body.lt-ob-kb.lt-ob-chat-collapsed { overflow: hidden; }
+/* Product shell: lock vertical page scroll on phone so the board + composer fill the viewport. */
+@media (max-width: 959px) {
+  body.lt-live-product {
+    overflow: hidden;
+    height: 100dvh;
+    height: 100vh;
+  }
+  body.lt-live-product .lt-shell {
+    height: calc(100dvh - 56px);
+    height: calc(100vh - 56px);
+    max-height: calc(100dvh - 56px);
+    overflow: hidden;
+  }
+  body.lt-live-product .lt-page-footer { display: none !important; }
+}
 
 /* Product path keeps the chat header (course pill, », export). Fixture QC demos still hide it. */
 @media (max-width: 959px) {
@@ -236,8 +251,27 @@ body.lt-ob-chat-collapsed:not(.lt-ob-desk) .lt-page-footer { display: none !impo
 
 body.lt-ob-demo #ltObExpandBtn,
 body.lt-live-product #ltObExpandBtn { display: none !important; }
-body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltObExpandBtn { display: inline-flex !important; position: absolute; right: 12px; bottom: 12px; z-index: 6; width: 34px; height: 34px; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid rgba(120,100,80,0.22); background: rgba(255,253,249,0.92); color: #5b4a3a; padding: 0; box-shadow: 0 1px 3px rgba(60,40,20,0.08); }
-body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltObExpandBtn svg { width: 18px; height: 18px; }
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltObExpandBtn {
+  display: inline-flex !important;
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 6;
+  min-width: 72px;
+  height: 44px;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid rgba(120,100,80,0.28);
+  background: rgba(255,253,249,0.96);
+  color: #3f3429;
+  padding: 0 14px;
+  box-shadow: 0 2px 8px rgba(60,40,20,0.12);
+  font: 600 0.85rem/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltObExpandBtn svg { width: 18px; height: 18px; flex: 0 0 auto; }
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltObExpandBtn span { letter-spacing: 0.01em; }
 
 /* Header matches the live site: live nav logo is the "LucidPie" wordmark only (no pie icon),
    and the demo-only Brownie Points pill is taken out of the nav flow so the links sit where they do on live. */

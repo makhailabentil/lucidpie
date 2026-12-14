@@ -13,7 +13,7 @@ body.lt-ob-first #ltCanvasWrap { overflow: hidden !important; }
 body.lt-ob-first #ltBoardStage,
 body.lt-ob-first #ltCanvasWrap,
 body.lt-ob-first #ltCanvasWrap canvas { background-color: #FCFBF7 !important; }
-body.lt-live-product.lt-ob-desk #ltBoardStage { background: #FCFBF7 !important; }
+body.lt-live-product.lt-ob-desk #ltBoardStage { background-color: #FCFBF7 !important; }
 
 /* 2) pages scroll vertically like a notebook, one page per snap */
 body.lt-nb .lt-canvas-wrap {

@@ -43,10 +43,23 @@
         body * {
             color: #000000 !important;
         }
-        body:not(.dark-mode) .navbar,
-        body:not(.dark-mode) .navbar * {
+        body:not(.dark-mode) .navbar {
             background: #ffffff !important;
         }
+        body:not(.dark-mode) .navbar .nav-logo,
+        body:not(.dark-mode) .navbar .nav-logo-text,
+        body:not(.dark-mode) .navbar .nav-links,
+        body:not(.dark-mode) .navbar .nav-container {
+            background: #ffffff !important;
+        }
+        /* Keep hamburger bars visible on white nav (navbar * {background:white} must not wipe them). */
+        body:not(.dark-mode) .hamburger-menu span {
+            background: #111111 !important;
+        }
+        body.dark-mode .hamburger-menu span {
+            background: #f5f5f5 !important;
+        }
+
         .hamburger-menu {
             display: none !important;
         }
@@ -399,7 +412,12 @@
                 
                 if (!response.ok) {
                     const error = await response.json().catch(() => ({ detail: 'Failed to create order' }));
-                    alert('Error: ' + (error.detail || 'Failed to create payment order'));
+                    const detail = error.detail || 'Failed to create payment order';
+                    alert(
+                        'Checkout could not start: ' +
+                          detail +
+                          '\n\nNo charge was made. If this keeps happening, PayPal may be misconfigured (sandbox credentials on the server).'
+                    );
                     button.disabled = false;
                     button.classList.remove('btn-loading');
                     button.textContent = originalText;
@@ -507,7 +525,7 @@
             <a href="/privacy" style="color: #666; text-decoration: none; transition: color 0.3s;">Privacy Policy</a>
             <a href="/terms" style="color: #666; text-decoration: none; transition: color 0.3s;">Terms of Service</a>
         </div>
-        <p style="margin: 0; white-space: nowrap;">© 2025 Bentil Intelligent Systems LLC. All rights reserved.</p>
+        <p style="margin: 0; white-space: nowrap;">© 2026 Bentil Intelligent Systems LLC. All rights reserved.</p>
     </footer>
     <style>
         footer a:hover {

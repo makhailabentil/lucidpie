@@ -126,6 +126,9 @@
     tutorSessionId: null,
     spokenStepKeys: {},
     voicePausedByUser: false,
+    voicePausedByCollapse: false,
+    enginePausedByCollapse: false,
+    voicePausedByHide: false,
     deskMq: null,
     boardOptions: { pitch: 64 },
   };
@@ -135,8 +138,13 @@
     try {
       w = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || w;
     } catch (_) { /* ignore */ }
-    // Phone: taller ruling so handwritten text stays readable; desktop stays at 64.
-    state.boardOptions = { pitch: w <= 480 ? 80 : 64 };
+    // Phone: airier ruling so notes aren't cramped; desktop stays at 64.
+    state.boardOptions = {
+      pitch: w <= 480 ? 88 : 64,
+      marginX: w <= 480 ? 120 : 140,
+      topY: w <= 480 ? 112 : 100,
+      stepGap: w <= 480 ? 0.85 : 0.55,
+    };
   }
   refreshBoardOptions();
 
@@ -291,7 +299,9 @@
     const t = String(text || "").trim();
     if (!t || t.length > 180) return false;
     // Lecture openers that happen to quote the student's question are not a Quick Check.
-    if (/^(let's|lets|i'll|i will|we'll|we will|before we|fresh page|notice|think of|watch the|common pitfall|recap)/i.test(t)) return false;
+    if (/^(let's|lets|i'll|i will|we'll|we will|before we|fresh page|notice|think of|watch the|common pitfall|recap|great[! ]|excellent[! ]|now we have|so the answer|the derivative is)/i.test(t)) {
+      return false;
+    }
     if (/\?\s*$/.test(t) || (t.match(/\?/g) || []).length >= 1) {
       if (/\b(what|which|why|how|where|when|who|can you|do you|does|is it|are we|predict|choose|pick|spot the|try to|your turn|check)\b/i.test(t)) {
         return true;
@@ -303,9 +313,24 @@
     return false;
   }
 
+  function stepRevealsAnswer(step) {
+    const narr = stepNarrationText(step) || "";
+    const lines = Array.isArray(step.lines)
+      ? step.lines.map((l) => (typeof l === "string" ? l : (l && l.text) || "")).join(" ")
+      : "";
+    const blob = (narr + " " + lines).toLowerCase();
+    // If the step already states a worked final result, do not synthesize a Quick Check from it.
+    if (/\b(so the answer|the answer is|therefore|final answer|nailed it|great[! ]|excellent[! ]|now we have our)\b/.test(blob)) {
+      return true;
+    }
+    if (/=/.test(blob) && /\b(f'|dy\/dx|derivative)\b/.test(blob) && blob.length > 40) return true;
+    return false;
+  }
+
   function synthesizeCheckIn(step) {
     if (!step) return null;
     if (step.check_in && step.check_in.prompt) return null;
+    if (stepRevealsAnswer(step)) return null;
     const narr = stepNarrationText(step);
     const say = (step.say || step.cap || "").trim();
     const source = looksLikeLearnerQuestion(narr) ? narr : looksLikeLearnerQuestion(say) ? say : "";
@@ -331,6 +356,8 @@
 
   function ensureStepCheckIn(step) {
     if (!step || typeof step !== "object") return step;
+    // Never overwrite a structured model check_in; only fill gaps.
+    if (step.check_in && step.check_in.prompt) return step;
     const syn = synthesizeCheckIn(step);
     if (syn) step.check_in = syn;
     return step;
@@ -359,6 +386,10 @@
     state.lastNarrationKey = "";
     state.spokenStepKeys = {};
     state.voicePausedByUser = false;
+    state.voicePausedByCollapse = false;
+    state.enginePausedByCollapse = false;
+    state.voicePausedByHide = false;
+    _sketchApplyGen += 1;
     if (state.engine && typeof state.engine.cancelHold === "function") state.engine.cancelHold();
     if (state.narrator) state.narrator.cancel();
     if (state.mascot) state.mascot.rest();
@@ -371,19 +402,72 @@
     refreshBoardOptions();
     ensureTutorStepIds();
     const script = LucidHandwriting.buildFromTutorSteps(state.steps, state.style, state.boardOptions || {});
+    let seekAtLeast = typeof opts.seekAtLeast === "number" ? opts.seekAtLeast : null;
+    // Follow-up: jump the playhead to the first new step so Graham answers now, not after leftover beats.
+    if (seekAtLeast == null && opts.seekPriorEnd && opts.priorCount > 0) {
+      const steps = script.steps || [];
+      if (steps[opts.priorCount] && typeof steps[opts.priorCount].start === "number") {
+        seekAtLeast = steps[opts.priorCount].start;
+      } else if (steps.length && typeof script.total === "number") {
+        seekAtLeast = script.total;
+      }
+    }
     state.engine.setScript(script, {
       preserveTime: !!opts.preserveTime,
       autoplay: opts.autoplay !== false,
+      seekAtLeast: seekAtLeast,
     });
     applyRate();
     // Kick off any missing notebook-sketch fetches (cache-first server strokes).
-    ensureNotebookSketches({ preserveTime: !!opts.preserveTime, autoplay: opts.autoplay !== false });
+    ensureNotebookSketches({ preserveTime: true, autoplay: opts.autoplay !== false });
     if (state.notebook && typeof state.notebook.refresh === "function") {
       setTimeout(() => state.notebook.refresh(), 40);
     }
   }
 
+  // Coalesce burst SSE step rebuilds onto one animation frame so a full lesson
+  // arriving at once cannot stall the main thread before Graham/pen can start.
+  let _rebuildRaf = 0;
+  let _rebuildPending = null;
+  function scheduleRebuildScript(opts) {
+    opts = opts || {};
+    if (!_rebuildPending) {
+      _rebuildPending = {
+        preserveTime: !!opts.preserveTime,
+        autoplay: opts.autoplay !== false,
+        seekPriorEnd: !!opts.seekPriorEnd,
+        priorCount: opts.priorCount || 0,
+        seekAtLeast: typeof opts.seekAtLeast === "number" ? opts.seekAtLeast : null,
+      };
+    } else {
+      _rebuildPending.preserveTime = _rebuildPending.preserveTime || !!opts.preserveTime;
+      if (opts.autoplay === false) _rebuildPending.autoplay = false;
+      _rebuildPending.seekPriorEnd = _rebuildPending.seekPriorEnd || !!opts.seekPriorEnd;
+      _rebuildPending.priorCount = Math.max(_rebuildPending.priorCount || 0, opts.priorCount || 0);
+      if (typeof opts.seekAtLeast === "number") {
+        _rebuildPending.seekAtLeast =
+          _rebuildPending.seekAtLeast == null
+            ? opts.seekAtLeast
+            : Math.max(_rebuildPending.seekAtLeast, opts.seekAtLeast);
+      }
+    }
+    if (_rebuildRaf) return;
+    const kick = () => {
+      _rebuildRaf = 0;
+      const o = _rebuildPending;
+      _rebuildPending = null;
+      if (o) rebuildScript(o);
+    };
+    if (typeof requestAnimationFrame === "function") {
+      _rebuildRaf = requestAnimationFrame(kick);
+    } else {
+      _rebuildRaf = setTimeout(kick, 16);
+    }
+  }
+
   const _sketchFetchInflight = Object.create(null);
+  // Bumped on stopVoice / new ask so late sketch patches cannot rewind a finished or replaced lesson.
+  let _sketchApplyGen = 0;
 
   async function fetchNotebookSketch(subject) {
     const key = String(subject || "").trim().toLowerCase();
@@ -416,6 +500,7 @@
 
   function ensureNotebookSketches(rebuildOpts) {
     if (!state.steps || !state.steps.length) return;
+    const applyGen = _sketchApplyGen;
     const pending = [];
     state.steps.forEach((step, idx) => {
       if (!step) return;
@@ -442,12 +527,14 @@
     });
     if (!pending.length) return;
     Promise.all(pending).then((results) => {
+      if (applyGen !== _sketchApplyGen) return;
       if (!results.some(Boolean)) return;
       if (!state.engine || !window.LucidHandwriting) return;
       refreshBoardOptions();
       const script = LucidHandwriting.buildFromTutorSteps(state.steps, state.style, state.boardOptions || {});
+      // Always preserve playhead — a late sketch must never rewind Graham mid-lesson (repeat loop).
       state.engine.setScript(script, {
-        preserveTime: !!(rebuildOpts && rebuildOpts.preserveTime),
+        preserveTime: true,
         autoplay: !rebuildOpts || rebuildOpts.autoplay !== false,
       });
       applyRate();
@@ -565,6 +652,56 @@
     }
   }
 
+  function attachKindIcon(kind) {
+    const k = String(kind || "doc").toLowerCase();
+    const common =
+      ' viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+    if (k === "link" || k === "url") {
+      return (
+        "<svg" +
+        common +
+        '><path d="M10 13a5 5 0 0 0 7.07 0l1.41-1.41a5 5 0 0 0-7.07-7.07L10 5"/><path d="M14 11a5 5 0 0 0-7.07 0L5.5 12.4a5 5 0 0 0 7.07 7.07L14 19"/></svg>'
+      );
+    }
+    if (k === "note" || k === "notebook") {
+      return (
+        "<svg" +
+        common +
+        '><path d="M7 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>'
+      );
+    }
+    if (k === "img" || k === "image") {
+      return (
+        "<svg" +
+        common +
+        '><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M4 16l4-3 3 2 4-4 5 5"/></svg>'
+      );
+    }
+    if (k === "drive") {
+      return (
+        "<svg" +
+        common +
+        '><path d="M8 4h8l4 7-4 7H8L4 11z"/><path d="M8 4l4 7h8M4 11h8"/></svg>'
+      );
+    }
+    // pdf / doc / default — clean document icon (never raw "LIN"/"NOT" text)
+    return (
+      "<svg" +
+      common +
+      '><path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5"/></svg>'
+    );
+  }
+
+  function attachKindLabel(kind) {
+    const k = String(kind || "doc").toLowerCase();
+    if (k === "link" || k === "url") return "Link";
+    if (k === "note" || k === "notebook") return "Note";
+    if (k === "img" || k === "image") return "Image";
+    if (k === "drive") return "Drive";
+    if (k === "pdf") return "PDF";
+    return "File";
+  }
+
   function renderAttachChips() {
     const row = $("ltAttachRow");
     if (!row) return;
@@ -577,14 +714,15 @@
     state.materials.forEach((m, idx) => {
       const chip = document.createElement("div");
       chip.className = "lt-attach-chip";
-      const badge = m.badge || kindOf(m.name, m.kind);
+      const kind = kindOf(m.name, m.kind || m.badge);
+      const label = m.badge && String(m.badge).length > 3 ? String(m.badge) : attachKindLabel(kind);
       chip.innerHTML =
         '<span class="lt-kind-tile" aria-hidden="true">' +
-        escapeHtml(String(badge).slice(0, 3).toUpperCase()) +
+        attachKindIcon(kind) +
         '</span><span class="meta"><span class="name">' +
         escapeHtml(m.name || "Material") +
         '</span><span class="badge">' +
-        escapeHtml(String(badge)) +
+        escapeHtml(label) +
         '</span></span><button type="button" class="rm" aria-label="Remove">×</button>';
       const rm = chip.querySelector(".rm");
       if (rm) rm.addEventListener("click", (e) => {
@@ -802,13 +940,29 @@
     return node;
   }
 
+  /** Light math typography for chat (x^2 → x²). Unicode-only — never injects HTML tags into bubbles. */
+  function formatChatMathHtml(text) {
+    let s = escapeHtml(text || "(See the board.)");
+    const supers = { 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹", "+": "⁺", "-": "⁻", n: "ⁿ" };
+    s = s.replace(/([A-Za-z0-9\)\]])\^(\{[^}]+\}|[0-9+\-n]+)/g, (_, base, exp) => {
+      const raw = String(exp).replace(/^\{|\}$/g, "");
+      const pretty = raw
+        .split("")
+        .map((ch) => supers[ch] || ch)
+        .join("");
+      return base + pretty;
+    });
+    // Keep dense math-ish chunks from wrapping mid-token (CSS class applied via wrapper in callers if needed).
+    return s;
+  }
+
   function appendChatUser(text) {
-    appendChatMessage('<div class="lt-msg-user"><div class="bubble">' + escapeHtml(text) + "</div></div>");
+    appendChatMessage('<div class="lt-msg-user"><div class="bubble">' + formatChatMathHtml(text) + "</div></div>");
   }
 
   function appendChatTutorTurn(text, stepsInTurn) {
     const cites = collectCitationsFromSteps(stepsInTurn);
-    let inner = escapeHtml(text || "(See the board.)");
+    let inner = formatChatMathHtml(text || "(See the board.)");
     if (cites.length) {
       inner += '<div class="lt-cite-row">';
       cites.forEach((item) => {
@@ -988,6 +1142,12 @@
   }
 
   function renderBrownieUi() {
+    const wrap = $("ltBpWrap");
+    if (wrap) {
+      // Guests should not see a zeroed Brownie pill in the global nav.
+      if (getToken()) wrap.hidden = false;
+      else wrap.hidden = true;
+    }
     const score = state.brownie.score | 0;
     const pct = Math.min(100, Math.round((score / BP_GOAL) * 100));
     const count = $("ltBpCount");
@@ -1081,17 +1241,43 @@
     bpAward(20, "Lesson finished");
   }
 
+  function dismissActiveQuickCheck() {
+    if (
+      window.LucidLiveTutorProduct &&
+      typeof window.LucidLiveTutorProduct.hidePinnedCheckIn === "function"
+    ) {
+      window.LucidLiveTutorProduct.hidePinnedCheckIn();
+    }
+    hideCheckIn();
+    document.body.classList.remove("lt-qcp-focus");
+    const chat = $("ltChat");
+    if (chat) chat.querySelectorAll(".lt-qcp-dim").forEach((m) => m.classList.remove("lt-qcp-dim"));
+  }
+
   async function askQuestion(question, opts) {
     opts = opts || {};
     if (!requireAuth()) return;
     question = (question || "").trim();
     const hasAttach = state.materials.length > 0;
     if (!question && hasAttach) question = "Walk me through my attached class materials.";
-    if (!question || state.streaming) return;
+    if (!question) return;
+    // Mid-stream follow-ups must not hang: abort the in-flight lesson and take the new ask.
+    if (state.streaming) {
+      try {
+        if (state.abort) state.abort.abort();
+      } catch (_) { /* ignore */ }
+      state.streaming = false;
+      state.abort = null;
+      if (state.engine) state.engine.setAwaitingMore(false);
+    }
     if (!state.tutorSessionId) state.tutorSessionId = "lt_" + Date.now().toString(36);
 
     // Explicit user action: cancel any in-flight / queued narration before the new lesson.
     stopVoice();
+    dismissActiveQuickCheck();
+    state.chatShownSteps = Object.create(null);
+    state.askVoiceGen = (state.askVoiceGen || 0) + 1;
+    const askVoiceGen = state.askVoiceGen;
 
     const leavingWelcome =
       document.body.classList.contains("lt-live-product") &&
@@ -1108,11 +1294,22 @@
 
     state.lessonBpAwardedForTurn = false;
 
+    // Snapshot attachments for this request, then clear chips so they don't linger after send.
+    const materialsForAsk = formatMaterialsPayload(state.materials);
+    const contextForAsk = state.context || null;
+
     // First send (and fresh-page): clear the board so the lesson starts on clean page 1.
+    // Follow-ups without fresh page keep prior ink but must not replay old check-ins.
+    const hadPriorSteps = !!(state.steps && state.steps.length);
+    const keepPriorBoard = hadPriorSteps && !(opts.freshPage || leavingWelcome);
     if (opts.freshPage || leavingWelcome) {
       state.steps = [];
       if (state.engine) state.engine.clear();
+    } else if (state.engine && typeof state.engine.dismissCheckInsBefore === "function") {
+      // Mark every existing check-in dismissed so a rebuild cannot resurface a stale Quick Check.
+      state.engine.dismissCheckInsBefore(state.steps.length);
     }
+    const priorCount = keepPriorBoard ? state.steps.length : 0;
 
     if (
       document.body.classList.contains("lt-live-product") &&
@@ -1128,6 +1325,10 @@
     if (ta) {
       ta.value = "";
       autoResizeQuestion();
+    }
+    if (state.materials.length) {
+      state.materials = [];
+      renderAttachChips();
     }
     syncSendEnabled();
     state.streaming = true;
@@ -1151,8 +1352,8 @@
         body: JSON.stringify({
           question,
           conversation_history: state.history.slice(0, -1),
-          context: state.context || null,
-          materials: formatMaterialsPayload(state.materials),
+          context: contextForAsk,
+          materials: materialsForAsk,
           session_id: state.sessionId || null,
           web_search: state.webSearch || undefined,
           course_label: (function () {
@@ -1217,16 +1418,50 @@
             ensureStepCheckIn(payload.step);
             received.push(payload.step);
             state.steps.push(payload.step);
-            rebuildScript({ preserveTime: received.length > 1, autoplay: true });
-            // Chat shows the same text TTS will speak for this step (one source of truth).
+            // Follow-ups must preserve time so we never rewind and re-fire old Quick Checks / redraw old ink.
+            // On the first new follow-up step, jump to that content so the answer starts immediately.
+            const preserve = received.length > 1 || priorCount > 0;
+            const rebuildOpts = {
+              preserveTime: preserve,
+              autoplay: true,
+              seekPriorEnd: received.length === 1 && priorCount > 0,
+              priorCount: priorCount,
+            };
             const spoken = chatTextForStep(payload.step);
-            if (spoken) {
+            const product = document.body.classList.contains("lt-live-product");
+            // First ink of this ask: warm TTS BEFORE the pen autoplays. Otherwise the board
+            // writes for ~1–2s while neural voice is still generating — silent writing.
+            const leadStep = received.length === 1;
+            if (spoken && state.narrator && state.voice && leadStep) {
+              const voiceGen = askVoiceGen;
+              let warmed = null;
+              try {
+                warmed = state.narrator.prefetch(spoken);
+              } catch (_) { /* ignore */ }
+              Promise.race([
+                Promise.resolve(warmed).then(() => true).catch(() => false),
+                new Promise((resolve) => setTimeout(() => resolve(false), 2000)),
+              ]).then(() => {
+                if (state.askVoiceGen !== voiceGen) return;
+                scheduleRebuildScript(rebuildOpts);
+              });
+            } else {
+              scheduleRebuildScript(rebuildOpts);
+              if (spoken && state.narrator && state.voice) {
+                try {
+                  state.narrator.prefetch(spoken);
+                } catch (_) { /* ignore */ }
+              }
+            }
+            if (spoken && !product) {
+              // Legacy / fixture: append on stream. Product path appends in sync with the pen (engine "step").
               appendChatTutorTurn(spoken, [payload.step]);
-              if (document.body.classList.contains("lt-live-product")) setCaption("");
-              else if (received.length === 1) setCaption(spoken);
+              if (received.length === 1) setCaption(spoken);
+            } else if (product) {
+              setCaption("");
             }
             if (
-              document.body.classList.contains("lt-live-product") &&
+              product &&
               window.LucidLiveTutorProduct &&
               typeof window.LucidLiveTutorProduct.noteLessonTopic === "function"
             ) {
@@ -1468,22 +1703,33 @@
     });
     state.engine.on("step", (info) => {
       // Default product: no Graham caption card — chat is the only place spoken text appears.
-      if (!document.body.classList.contains("lt-live-product")) {
+      const product = document.body.classList.contains("lt-live-product");
+      if (!product) {
         setCaption(info.cap || info.say || stepNarrationText(info) || "");
       } else {
         setCaption("");
       }
       if (typeof info.page === "number") syncPageNav({ page: info.page, pages: state.engine.getPage().pages });
       const narr = stepNarrationText(info);
+      const stepIdx = typeof info.index === "number" ? info.index : null;
+      // Product path: append the chat bubble when the pen reaches this step (in sync with writing + TTS).
+      if (product && narr && stepIdx != null) {
+        if (!state.chatShownSteps) state.chatShownSteps = Object.create(null);
+        if (!state.chatShownSteps[stepIdx]) {
+          state.chatShownSteps[stepIdx] = true;
+          const stepObj = (state.steps && state.steps[stepIdx]) || info.step || info;
+          appendChatTutorTurn(narr, [stepObj]);
+        }
+      }
       if (narr) {
-        const key = "step-" + (info.index != null ? info.index : narr.slice(0, 24));
+        const key = "step-" + (stepIdx != null ? stepIdx : narr.slice(0, 24));
         const spoken = speakNarration(narr, key);
         // Pace board strokes to the narration queue: finish this step's ink, then hold until TTS completes.
         const end = typeof info.end === "number" ? info.end : null;
         if (spoken && state.engine && typeof state.engine.holdUntil === "function" && end != null) {
           state.engine.holdUntil(end, spoken);
         }
-        prefetchUpcoming(typeof info.index === "number" ? info.index : 0);
+        prefetchUpcoming(stepIdx != null ? stepIdx : 0);
       }
     });
     state.engine.on("checkin", (payload) => showCheckIn(payload));
@@ -1555,6 +1801,7 @@
   }
 
   function setChatMin(min) {
+    const wasMin = !!state.chatMin;
     state.chatMin = !!min;
     const layout = $("ltLayout");
     if (layout) layout.classList.toggle("is-chat-min", state.chatMin);
@@ -1567,7 +1814,43 @@
       toggle.title = expanded ? "Minimize chat" : "Show chat";
     }
     if (minBtn) minBtn.setAttribute("aria-label", state.chatMin ? "Show chat" : "Minimize chat");
+    // Collapse/expand must pause/resume Graham cleanly — no leftover overlap into the next view.
+    if (state.chatMin && !wasMin) {
+      state.voicePausedByCollapse = true;
+      if (state.narrator) state.narrator.pause();
+      const playing =
+        state.engine && state.engine.getState && state.engine.getState().playing;
+      if (playing) {
+        state.enginePausedByCollapse = true;
+        state.engine.pause();
+      }
+    } else if (!state.chatMin && wasMin) {
+      if (state.voicePausedByCollapse) {
+        state.voicePausedByCollapse = false;
+        if (!state.voicePausedByUser && state.narrator) state.narrator.resume();
+      }
+      if (state.enginePausedByCollapse) {
+        state.enginePausedByCollapse = false;
+        // Resume without rewinding — play() at end would restart the whole lesson.
+        if (state.engine) {
+          if (typeof state.engine.resume === "function") state.engine.resume();
+          else state.engine.play();
+        }
+      }
+    }
     bumpEngineLayout();
+    // Grid chat collapse animates ~280ms — remasure after it settles so the board fully widens
+    // and Graham's greeting can re-center (product listens for lt-chat-min-changed).
+    [300, 620].forEach((ms) => {
+      setTimeout(() => {
+        bumpEngineLayout();
+        try {
+          document.dispatchEvent(
+            new CustomEvent("lt-chat-min-changed", { detail: { chatMin: state.chatMin } })
+          );
+        } catch (_) { /* ignore */ }
+      }, ms);
+    });
   }
 
   function toggleDesktopChat() {
@@ -1845,7 +2128,8 @@
     const toggle = $("ltWebToggle");
     const chip = $("ltWebChip");
     if (menuBtn) menuBtn.setAttribute("aria-checked", state.webSearch ? "true" : "false");
-    if (toggle) toggle.classList.toggle("is-on", state.webSearch);
+    // CSS uses .lt-plus-toggle.on (not .is-on)
+    if (toggle) toggle.classList.toggle("on", state.webSearch);
     if (chip) chip.hidden = !state.webSearch;
   }
 
@@ -2390,6 +2674,32 @@
     initEngine();
     wireControls();
     wireFullscreen();
+    // Leave / background: stop or pause so Graham never keeps talking into another tab.
+    window.addEventListener("pagehide", () => {
+      try {
+        stopVoice();
+      } catch (_) { /* ignore */ }
+    });
+    document.addEventListener("visibilitychange", () => {
+      try {
+        if (document.visibilityState === "hidden") {
+          if (state.narrator && state.voice && !state.voicePausedByUser && !state.voicePausedByCollapse) {
+            state.voicePausedByHide = true;
+            state.narrator.pause();
+          }
+        } else if (state.voicePausedByHide) {
+          state.voicePausedByHide = false;
+          if (
+            state.narrator &&
+            state.voice &&
+            !state.voicePausedByUser &&
+            !state.voicePausedByCollapse
+          ) {
+            state.narrator.resume();
+          }
+        }
+      } catch (_) { /* ignore */ }
+    });
     setTutor(state.tutor);
     setVoiceEnabled(state.voice);
     setSegActive("paper", state.paper);
