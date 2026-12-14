@@ -1276,6 +1276,8 @@
     stopVoice();
     dismissActiveQuickCheck();
     state.chatShownSteps = Object.create(null);
+    state.askVoiceGen = (state.askVoiceGen || 0) + 1;
+    const askVoiceGen = state.askVoiceGen;
 
     const leavingWelcome =
       document.body.classList.contains("lt-live-product") &&
@@ -1419,20 +1421,38 @@
             // Follow-ups must preserve time so we never rewind and re-fire old Quick Checks / redraw old ink.
             // On the first new follow-up step, jump to that content so the answer starts immediately.
             const preserve = received.length > 1 || priorCount > 0;
-            scheduleRebuildScript({
+            const rebuildOpts = {
               preserveTime: preserve,
               autoplay: true,
               seekPriorEnd: received.length === 1 && priorCount > 0,
               priorCount: priorCount,
-            });
+            };
             const spoken = chatTextForStep(payload.step);
-            // Prefetch TTS as soon as the step arrives so Graham can start when the pen hits it.
-            if (spoken && state.narrator && state.voice) {
-              try {
-                state.narrator.prefetch(spoken);
-              } catch (_) { /* ignore */ }
-            }
             const product = document.body.classList.contains("lt-live-product");
+            // First ink of this ask: warm TTS BEFORE the pen autoplays. Otherwise the board
+            // writes for ~1–2s while neural voice is still generating — silent writing.
+            const leadStep = received.length === 1;
+            if (spoken && state.narrator && state.voice && leadStep) {
+              const voiceGen = askVoiceGen;
+              let warmed = null;
+              try {
+                warmed = state.narrator.prefetch(spoken);
+              } catch (_) { /* ignore */ }
+              Promise.race([
+                Promise.resolve(warmed).then(() => true).catch(() => false),
+                new Promise((resolve) => setTimeout(() => resolve(false), 2000)),
+              ]).then(() => {
+                if (state.askVoiceGen !== voiceGen) return;
+                scheduleRebuildScript(rebuildOpts);
+              });
+            } else {
+              scheduleRebuildScript(rebuildOpts);
+              if (spoken && state.narrator && state.voice) {
+                try {
+                  state.narrator.prefetch(spoken);
+                } catch (_) { /* ignore */ }
+              }
+            }
             if (spoken && !product) {
               // Legacy / fixture: append on stream. Product path appends in sync with the pen (engine "step").
               appendChatTutorTurn(spoken, [payload.step]);

@@ -51,6 +51,7 @@
       utter: null,
       cache: new Map(), // cacheKey -> ArrayBuffer | 'browser'
       prefetching: new Set(),
+      inflight: new Map(),
       silentCtx: null,
       gen: 0,
       onVisemeStart: typeof opts.onVisemeStart === "function" ? opts.onVisemeStart : null,
@@ -375,49 +376,58 @@
       if (cached && cached !== "browser") return cached;
       if (cached === "browser") return null;
       if (!state.neuralAvailable) return null;
+      // Share one in-flight request between prefetch() and speak() so the pen doesn't
+      // start while a duplicate TTS call is still generating the same line.
+      if (state.inflight.has(key)) return state.inflight.get(key);
       const token = getToken();
-      try {
-        const res = await fetch(ttsUrl, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "audio/mpeg, audio/wav, audio/*",
-            ...(token ? { Authorization: "Bearer " + token } : {}),
-          },
-          body: JSON.stringify({
-            text: text,
-            // Send natural rate; HTML5 playbackRate applies Slow/Natural/Fast client-side
-            speed: 1.0,
-            voice: state.tutor,
-            tutor: state.tutor,
-          }),
-        });
-        if (res.status === 503 || res.status === 501) {
+      const pending = (async () => {
+        try {
+          const res = await fetch(ttsUrl, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "audio/mpeg, audio/wav, audio/*",
+              ...(token ? { Authorization: "Bearer " + token } : {}),
+            },
+            body: JSON.stringify({
+              text: text,
+              // Send natural rate; HTML5 playbackRate applies Slow/Natural/Fast client-side
+              speed: 1.0,
+              voice: state.tutor,
+              tutor: state.tutor,
+            }),
+          });
+          if (res.status === 503 || res.status === 501) {
+            state.cache.set(key, "browser");
+            state.neuralAvailable = false;
+            state.provider = "browser";
+            return null;
+          }
+          if (!res.ok) {
+            state.cache.set(key, "browser");
+            return null;
+          }
+          const ctype = (res.headers.get("Content-Type") || "").toLowerCase();
+          if (ctype.indexOf("wav") >= 0) state.mediaType = "audio/wav";
+          else state.mediaType = "audio/mpeg";
+          const provider = res.headers.get("X-LucidPie-TTS-Provider");
+          if (provider) state.provider = provider;
+          const buf = await res.arrayBuffer();
+          if (!buf || !buf.byteLength) {
+            state.cache.set(key, "browser");
+            return null;
+          }
+          state.cache.set(key, buf);
+          return buf;
+        } catch (_) {
           state.cache.set(key, "browser");
-          state.neuralAvailable = false;
-          state.provider = "browser";
           return null;
+        } finally {
+          state.inflight.delete(key);
         }
-        if (!res.ok) {
-          state.cache.set(key, "browser");
-          return null;
-        }
-        const ctype = (res.headers.get("Content-Type") || "").toLowerCase();
-        if (ctype.indexOf("wav") >= 0) state.mediaType = "audio/wav";
-        else state.mediaType = "audio/mpeg";
-        const provider = res.headers.get("X-LucidPie-TTS-Provider");
-        if (provider) state.provider = provider;
-        const buf = await res.arrayBuffer();
-        if (!buf || !buf.byteLength) {
-          state.cache.set(key, "browser");
-          return null;
-        }
-        state.cache.set(key, buf);
-        return buf;
-      } catch (_) {
-        state.cache.set(key, "browser");
-        return null;
-      }
+      })();
+      state.inflight.set(key, pending);
+      return pending;
     }
 
     async function playBuffer(buf, key, gen, text) {
@@ -515,12 +525,20 @@
 
     async function prefetch(text) {
       const t = String(text || "").trim();
-      if (!t || !state.enabled || !state.neuralAvailable) return;
+      if (!t || !state.enabled) return null;
+      // Always return a promise so callers can await "voice ready" before starting the pen.
+      if (!state.neuralAvailable) return null;
       const key = cacheKey(t);
-      if (state.cache.has(key) || state.prefetching.has(key)) return;
+      if (state.cache.has(key) && state.cache.get(key) !== "browser") {
+        return state.cache.get(key);
+      }
+      if (state.cache.get(key) === "browser") return null;
+      if (state.prefetching.has(key) || state.inflight.has(key)) {
+        return fetchNeural(t);
+      }
       state.prefetching.add(key);
       try {
-        await fetchNeural(t);
+        return await fetchNeural(t);
       } finally {
         state.prefetching.delete(key);
       }
