@@ -2190,6 +2190,14 @@ function createEngine(canvas, wrap) {
   let snapLock = false;
   const scrollToPage = (page, smooth) => {
     if (!wrap) return;
+    // Tall collapsed phone board follows the pen tip instead of snapping to PAGE_H tops
+    // (page snaps were resetting scrollTop to 0 and clipping later lines mid-glyph).
+    if (isCollapsedPhoneBoard()) {
+      const pages = Math.max(1, (E.script && E.script.pages) || 1);
+      const p = Math.max(0, Math.min(pages - 1, page | 0));
+      emit("page", { page: p, pages: pages });
+      return;
+    }
     const pages = Math.max(1, (E.script && E.script.pages) || 1);
     const p = Math.max(0, Math.min(pages - 1, page | 0));
     const y = p * pageHeightCss();
@@ -2244,9 +2252,11 @@ function createEngine(canvas, wrap) {
       wrap.style.maxHeight = h + "px";
       wrap.classList.add("lt-page-snap");
     } else if (collapsedPhone) {
-      // Product already sized the wrap to the stage. Keep snap class for scroll UX,
-      // but never rewrite height here (that cleared !important and crushed the board).
-      wrap.classList.add("lt-page-snap");
+      // Product owns wrap height. Disable page-snap so tip-follow scrolling can work.
+      wrap.classList.remove("lt-page-snap");
+      try {
+        wrap.style.scrollSnapType = "none";
+      } catch (_) { /* ignore */ }
     } else if (wrap.classList.contains("lt-page-snap")) {
       // Only undo the phone one-page sizing when leaving the phone layout; on desktop the
       // notebook/onboarding code owns the wrap height, and clearing it on every resize made the
