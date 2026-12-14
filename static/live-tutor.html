@@ -74,7 +74,36 @@
             var chips = document.createElement("div");
             chips.id = "ltObChips";
             chips.className = "lt-ob-chips lt-ob-ex";
-            chips.innerHTML = boot.chips.slice(0, 3).map(function (t) {
+            var seenBoot = Object.create(null);
+            var bootLabels = [];
+            (boot.chips || []).forEach(function (t) {
+              var s = String(t || "").trim();
+              if (!s) return;
+              var k = s.toLowerCase().replace(/\s+/g, " ");
+              if (seenBoot[k]) return;
+              // Skip bare course-label clones in stale boot cache.
+              var course = (boot.courseLabel && String(boot.courseLabel).trim().toLowerCase()) || "";
+              if (course && k === course) return;
+              if (k === "new subject" || k === "untitled" || k === "untitled lesson") return;
+              seenBoot[k] = true;
+              bootLabels.push(s);
+            });
+            if (bootLabels.length < 3) {
+              [
+                "Help me study for an exam",
+                "Walk me through this problem",
+                "Explain this from my notes",
+                "Quiz me with a quick check",
+                "Draw a diagram of this concept",
+              ].forEach(function (s) {
+                if (bootLabels.length >= 3) return;
+                var k = s.toLowerCase();
+                if (seenBoot[k]) return;
+                seenBoot[k] = true;
+                bootLabels.push(s);
+              });
+            }
+            chips.innerHTML = bootLabels.slice(0, 3).map(function (t) {
               return "<button type=\"button\">" + String(t).replace(/[&<>"]/g, function (c) {
                 return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
               }) + "</button>";

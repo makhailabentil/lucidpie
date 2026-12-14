@@ -60,6 +60,10 @@
       // Serialized utterance queue: each plays to completion; cancel() clears (user action).
       queue: [],
       draining: false,
+      // key -> Promise that resolves when that utterance finishes (for holdUntil / re-entry).
+      keyPromises: Object.create(null),
+      // Resolvers waiting for the next audio playback to actually start.
+      _playStartWaiters: [],
     };
 
     function speechRate() {
@@ -89,6 +93,7 @@
         } catch (_) { /* ignore */ }
         state.objectUrl = null;
       }
+      state.primedKey = null;
     }
 
     function ensureAudioEl() {
@@ -108,6 +113,48 @@
       return el;
     }
 
+    function notifyPlayStarted() {
+      const waiters = state._playStartWaiters.splice(0, state._playStartWaiters.length);
+      waiters.forEach((fn) => {
+        try {
+          fn();
+        } catch (_) { /* ignore */ }
+      });
+    }
+
+    function waitUntilPlaying(timeoutMs) {
+      const ms = timeoutMs == null ? 600 : Math.max(0, timeoutMs);
+      // Already audibly playing.
+      try {
+        const a = state.audio;
+        if (a && !a.paused && a.src && a.currentTime >= 0) {
+          return Promise.resolve(true);
+        }
+      } catch (_) { /* ignore */ }
+      if (state.utter && global.speechSynthesis && global.speechSynthesis.speaking) {
+        return Promise.resolve(true);
+      }
+      return new Promise((resolve) => {
+        let settled = false;
+        const done = (ok) => {
+          if (settled) return;
+          settled = true;
+          resolve(!!ok);
+        };
+        state._playStartWaiters.push(() => done(true));
+        setTimeout(() => done(false), ms);
+      });
+    }
+
+    function promiseForKey(key) {
+      const k = key != null ? String(key) : "";
+      if (!k) return null;
+      if (state.currentKey === k && state._playingPromise) return state._playingPromise;
+      if (state.keyPromises[k]) return state.keyPromises[k];
+      const queued = state.queue.find((q) => q.key === k);
+      return queued ? queued.promise || null : null;
+    }
+
     function cancel() {
       state.gen += 1;
       state.currentKey = null;
@@ -120,6 +167,13 @@
         } catch (_) { /* ignore */ }
       });
       state._playingPromise = null;
+      state.keyPromises = Object.create(null);
+      const stranded = state._playStartWaiters.splice(0, state._playStartWaiters.length);
+      stranded.forEach((fn) => {
+        try {
+          fn();
+        } catch (_) { /* ignore */ }
+      });
       clearAudioSrc();
       try {
         if (global.speechSynthesis) global.speechSynthesis.cancel();
@@ -367,6 +421,7 @@
           return;
         }
         global.speechSynthesis.speak(u);
+        notifyPlayStarted();
       });
     }
 
@@ -435,19 +490,31 @@
         const el = ensureAudioEl();
         if (!el) {
           await speakBrowser(text || "", key, gen);
+          notifyPlayStarted();
           return;
         }
         await waitWhilePaused(gen);
         if (gen !== state.gen) return;
 
-        clearAudioSrc();
-        const blob = new Blob([buf], { type: state.mediaType || "audio/mpeg" });
-        const url = URL.createObjectURL(blob);
-        state.objectUrl = url;
-        el.setAttribute("playsinline", "true");
-        el.playsInline = true;
-        el.preload = "auto";
-        el.src = url;
+        const ck = cacheKey(text || "");
+        let url = state.objectUrl;
+        const reusePrimed =
+          !!url &&
+          state.primedKey === ck &&
+          el.getAttribute("src") &&
+          (el.paused || el.currentTime < 0.05);
+
+        if (!reusePrimed) {
+          clearAudioSrc();
+          const blob = new Blob([buf], { type: state.mediaType || "audio/mpeg" });
+          url = URL.createObjectURL(blob);
+          state.objectUrl = url;
+          el.setAttribute("playsinline", "true");
+          el.playsInline = true;
+          el.preload = "auto";
+          el.src = url;
+          state.primedKey = ck;
+        }
         el.playbackRate = Math.max(0.5, Math.min(2, speechRate()));
         state.audio = el;
 
@@ -473,6 +540,7 @@
                   URL.revokeObjectURL(url);
                 } catch (_) { /* ignore */ }
                 state.objectUrl = null;
+                state.primedKey = null;
               }
               if (gen === state.gen) state.currentKey = null;
               if (state.onVisemeEnd) {
@@ -488,6 +556,7 @@
                   URL.revokeObjectURL(url);
                 } catch (_) { /* ignore */ }
                 state.objectUrl = null;
+                state.primedKey = null;
               }
               if (gen === state.gen) state.currentKey = null;
               if (state.onVisemeEnd) {
@@ -505,21 +574,54 @@
 
             startVisemes();
             const p = el.play();
-            if (p && p.catch) {
-              p.catch(() => {
+            if (p && typeof p.then === "function") {
+              p.then(() => {
+                notifyPlayStarted();
+              }).catch(() => {
                 // Autoplay blocked — fall back to browser TTS
                 if (state.objectUrl === url) {
                   try {
                     URL.revokeObjectURL(url);
                   } catch (_) { /* ignore */ }
                   state.objectUrl = null;
+                  state.primedKey = null;
                 }
-                speakBrowser(state._lastText || text || "", key, gen).then(resolve);
+                speakBrowser(state._lastText || text || "", key, gen).then(() => {
+                  notifyPlayStarted();
+                  resolve();
+                });
               });
+            } else {
+              notifyPlayStarted();
             }
           }),
           waitForCancel(gen),
         ]);
+      } catch (_) { /* ignore */ }
+    }
+
+    function primeAudio(buf, text) {
+      /** Attach decoded TTS to the hidden <audio> so play() can start immediately. */
+      if (!buf || buf === "browser") return;
+      try {
+        const el = ensureAudioEl();
+        if (!el) return;
+        // Don't interrupt an utterance that is already audible.
+        if (!el.paused && el.src && el.currentTime > 0.05) return;
+        clearAudioSrc();
+        const blob = new Blob([buf], { type: state.mediaType || "audio/mpeg" });
+        const url = URL.createObjectURL(blob);
+        state.objectUrl = url;
+        state.primedKey = cacheKey(text || "");
+        el.setAttribute("playsinline", "true");
+        el.playsInline = true;
+        el.preload = "auto";
+        el.src = url;
+        el.playbackRate = Math.max(0.5, Math.min(2, speechRate()));
+        state.audio = el;
+        try {
+          el.load();
+        } catch (_) { /* ignore */ }
       } catch (_) { /* ignore */ }
     }
 
@@ -529,19 +631,27 @@
       // Always return a promise so callers can await "voice ready" before starting the pen.
       if (!state.neuralAvailable) return null;
       const key = cacheKey(t);
+      let buf = null;
       if (state.cache.has(key) && state.cache.get(key) !== "browser") {
-        return state.cache.get(key);
+        buf = state.cache.get(key);
+      } else if (state.cache.get(key) === "browser") {
+        return null;
+      } else if (state.prefetching.has(key) || state.inflight.has(key)) {
+        buf = await fetchNeural(t);
+      } else {
+        state.prefetching.add(key);
+        try {
+          buf = await fetchNeural(t);
+        } finally {
+          state.prefetching.delete(key);
+        }
       }
-      if (state.cache.get(key) === "browser") return null;
-      if (state.prefetching.has(key) || state.inflight.has(key)) {
-        return fetchNeural(t);
+      if (buf && buf !== "browser") {
+        try {
+          primeAudio(buf, t);
+        } catch (_) { /* ignore */ }
       }
-      state.prefetching.add(key);
-      try {
-        return await fetchNeural(t);
-      } finally {
-        state.prefetching.delete(key);
-      }
+      return buf;
     }
 
     async function playUtterance(text, key, gen, meta) {
@@ -620,9 +730,12 @@
       if (state.currentKey === key && state._playingPromise) {
         return state._playingPromise;
       }
+      if (state.keyPromises[key]) {
+        return state.keyPromises[key];
+      }
       const queued = state.queue.find((q) => q.key === key);
       if (queued) {
-        return new Promise((resolve) => {
+        return queued.promise || new Promise((resolve) => {
           const prev = queued.resolve;
           queued.resolve = () => {
             try {
@@ -637,10 +750,30 @@
       if (meta.breathMs == null && leadIn) {
         meta = Object.assign({}, meta, { breathMs: 0 });
       }
-      return new Promise((resolve) => {
-        state.queue.push({ text: t, meta: meta, key: key, resolve: resolve });
+      let settleKey = null;
+      const keyPromise = new Promise((resolve) => {
+        settleKey = resolve;
+      });
+      state.keyPromises[key] = keyPromise;
+      const itemPromise = new Promise((resolve) => {
+        state.queue.push({
+          text: t,
+          meta: meta,
+          key: key,
+          promise: keyPromise,
+          resolve: () => {
+            try {
+              settleKey();
+            } catch (_) { /* ignore */ }
+            try {
+              delete state.keyPromises[key];
+            } catch (_) { /* ignore */ }
+            resolve();
+          },
+        });
         drainQueue();
       });
+      return itemPromise;
     }
 
     function setEnabled(on) {
@@ -675,6 +808,8 @@
       resume: resume,
       speak: speak,
       prefetch: prefetch,
+      waitUntilPlaying: waitUntilPlaying,
+      promiseForKey: promiseForKey,
       setEnabled: setEnabled,
       setRateKey: setRateKey,
       setTutor: setTutor,
