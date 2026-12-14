@@ -309,6 +309,39 @@ def test_normalize_step_accepts_sketch_diagram():
     assert step["diagram"]["items"][0]["t"] == "curve"
 
 
+def test_normalize_diagram_cleans_overlapping_comparison_sketch():
+    """Qubits-vs-bits style dumps must become a clean flow, not stacked blue labels."""
+    from live_tutor import normalize_diagram
+
+    messy = {
+        "type": "sketch",
+        "color": "blue",
+        "box": [80, 100, 900, 400],
+        "items": [
+            {"t": "rect", "x": 10, "y": 20, "w": 35, "h": 20},
+            {"t": "rect", "x": 55, "y": 20, "w": 35, "h": 20},
+            {"t": "label", "text": "Classical Bits", "x": 12, "y": 28},
+            {"t": "label", "text": "Classical Bits", "x": 12, "y": 29},
+            {"t": "label", "text": "Quantum Bits", "x": 57, "y": 28},
+            {"t": "label", "text": "Quantum Bits", "x": 57, "y": 30},
+            {"t": "label", "text": "(Qubits)", "x": 57, "y": 31},
+            {"t": "label", "text": "Parallel", "x": 30, "y": 60},
+        ],
+    }
+    out = normalize_diagram(messy)
+    assert out is not None
+    assert out["type"] == "flow"
+    assert "Classical Bits" in out["boxes"]
+    assert "Quantum Bits" in out["boxes"]
+    assert len(out["boxes"]) <= 5
+
+
+def test_prompt_requires_clean_diagrams():
+    low = LIVE_TUTOR_SYSTEM_PROMPT.lower()
+    assert "clean diagrams" in low
+    assert "delta-only" in low or "delta only" in low
+
+
 def test_detect_and_load_sketch_demos():
     assert detect_sketch_demo("Sketch a neuron and explain signal flow") == "neuron"
     assert detect_sketch_demo("Draw the Lewis dot diagram for H2O") == "lewis"

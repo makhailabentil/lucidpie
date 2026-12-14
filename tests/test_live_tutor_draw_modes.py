@@ -30,6 +30,7 @@ def test_prompt_documents_hybrid_draw_modes():
     assert "sequenced" in low or "switch" in low
     assert "visual teaching" in low
     assert "must draw" in low or "must be visual" in low
+    assert "clean diagrams" in low
     # Few-shot example should show a real diagram, not diagram:null
     assert '"type":"flow"' in prompt or '"type": "flow"' in prompt
 
