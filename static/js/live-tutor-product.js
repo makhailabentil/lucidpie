@@ -185,10 +185,56 @@
     const chips = $("ltObChips");
     if (chips) chips.hidden = true;
     document.body.classList.remove("lt-ob-first", "lt-ob-chat-empty", "lt-ob-returning");
+    // First send: clear Graham intro ink so the lesson starts on a clean ruled page 1.
+    if (heroOn || (S && S.steps && S.steps.some((st) => st && st.id === "greet"))) {
+      if (S) S.steps = [];
+      if (S && S.engine && typeof S.engine.clear === "function") S.engine.clear();
+      else if (api && typeof api.rebuildScript === "function") {
+        api.rebuildScript({ preserveTime: false, autoplay: false });
+      }
+    }
     if (heroOn) heroExit();
+    clearPaperExt();
   }
 
   // ---------- collapse (iPhone: composer-only; board fills screen) ----------
+  function viewportH() {
+    try {
+      if (window.visualViewport && window.visualViewport.height > 0) return window.visualViewport.height;
+    } catch (_) { /* ignore */ }
+    return window.innerHeight;
+  }
+
+  function layoutCollapsedBoard() {
+    if (!chatCollapsed || desk) return;
+    const stage = $("ltBoardStage");
+    const wrap = $("ltCanvasWrap");
+    if (!stage || !wrap) return;
+    const intro = document.querySelector(".lt-hero");
+    if (intro) intro.style.display = "none";
+    const vv = window.visualViewport;
+    const stageTop = stage.getBoundingClientRect().top - (vv ? vv.offsetTop : 0);
+    const comp = $("ltComposer") ? $("ltComposer").getBoundingClientRect().height : 64;
+    const h = Math.max(180, Math.round(viewportH() - Math.max(0, stageTop) - comp - 10));
+    stage.style.setProperty("height", h + "px", "important");
+    if ($("ltBoardMain")) $("ltBoardMain").style.setProperty("height", h + "px", "important");
+    const body = document.querySelector(".lt-board-body");
+    if (body) body.style.setProperty("height", h + "px", "important");
+    if ($("ltFsRoot")) $("ltFsRoot").style.setProperty("height", "auto", "important");
+    if (heroOn) {
+      // One continuous tall sheet: engine heroFill redraws ruling across the whole wrap.
+      wrap.setAttribute("data-hero", "1");
+      wrap.style.setProperty("height", Math.max(120, h - 2) + "px", "important");
+      wrap.style.overflow = "hidden";
+      clearPaperExt();
+    } else {
+      wrap.style.setProperty("height", Math.max(120, h - 2) + "px", "important");
+    }
+    sizeChat();
+    fit();
+    if (nb) nb.refresh();
+  }
+
   function setChatCollapsed(on) {
     if (desk) return;
     chatCollapsed = !!on;
@@ -216,17 +262,7 @@
     const wrap = $("ltCanvasWrap");
     if (!stage || !wrap) return;
     if (chatCollapsed) {
-      const intro = document.querySelector(".lt-hero");
-      if (intro) intro.style.display = "none";
-      const top = stage.getBoundingClientRect().top + window.scrollY;
-      const comp = $("ltComposer") ? $("ltComposer").getBoundingClientRect().height : 64;
-      const h = Math.max(300, Math.round(window.innerHeight - top - comp - 22));
-      stage.style.setProperty("height", h + "px", "important");
-      if ($("ltBoardMain")) $("ltBoardMain").style.setProperty("height", h + "px", "important");
-      const body = document.querySelector(".lt-board-body");
-      if (body) body.style.setProperty("height", h + "px", "important");
-      if ($("ltFsRoot")) $("ltFsRoot").style.setProperty("height", "auto", "important");
-      wrap.style.setProperty("height", h - 2 + "px", "important");
+      layoutCollapsedBoard();
     } else {
       const intro0 = document.querySelector(".lt-hero");
       if (intro0) intro0.style.removeProperty("display");
@@ -236,9 +272,10 @@
       if (body0) body0.style.removeProperty("height");
       if ($("ltFsRoot")) $("ltFsRoot").style.removeProperty("height");
       wrap.style.removeProperty("height");
+      clearPaperExt();
+      sizeChat();
+      fit();
     }
-    sizeChat();
-    fit();
     const restore = () => {
       const w = $("ltCanvasWrap");
       if (w && Math.abs(w.scrollTop - keepScroll) > 1) w.scrollTop = keepScroll;
@@ -258,8 +295,17 @@
     };
     restore();
     restoreY();
-    [80, 300, 700, 1200].forEach((ms) => setTimeout(() => { restore(); restoreY(); }, ms));
+    [80, 300, 700, 1200].forEach((ms) =>
+      setTimeout(() => {
+        restore();
+        restoreY();
+        if (chatCollapsed) layoutCollapsedBoard();
+        else fit();
+      }, ms)
+    );
     if (nb) setTimeout(() => { nb.refresh(); restore(); }, 60);
+    // One recenter cycle after layout settles (not per timeout — avoids stacking shifts).
+    setTimeout(() => recenterGreetingSoon(), 120);
   }
 
   function initCollapse() {
@@ -307,21 +353,37 @@
       },
       true
     );
-    const comp = $("ltComposer");
-    if (comp) {
-      let downCollapsed = false;
-      comp.addEventListener("pointerdown", () => { downCollapsed = chatCollapsed; }, true);
-      comp.addEventListener(
-        "click",
-        () => {
-          if (downCollapsed && chatCollapsed) {
-            downCollapsed = false;
-            setTimeout(() => setChatCollapsed(false), 0);
-          }
-        },
-        true
-      );
+    // Composer tap/focus must NOT expand — type & send while collapsed; only « restores.
+    // iOS keyboard: reflow board to visualViewport so the layout does not jump/break.
+    const onVv = () => { if (chatCollapsed) layoutCollapsedBoard(); };
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", onVv);
+      window.visualViewport.addEventListener("scroll", onVv);
     }
+    document.addEventListener(
+      "focusin",
+      (e) => {
+        if (!chatCollapsed) return;
+        if (e.target && (e.target.id === "ltQuestion" || (e.target.closest && e.target.closest("#ltComposer")))) {
+          document.body.classList.add("lt-ob-kb");
+          setTimeout(layoutCollapsedBoard, 50);
+          setTimeout(layoutCollapsedBoard, 300);
+        }
+      },
+      true
+    );
+    document.addEventListener(
+      "focusout",
+      (e) => {
+        if (!e.target || e.target.id !== "ltQuestion") return;
+        setTimeout(() => {
+          if (document.activeElement && document.activeElement.id === "ltQuestion") return;
+          document.body.classList.remove("lt-ob-kb");
+          if (chatCollapsed) layoutCollapsedBoard();
+        }, 80);
+      },
+      true
+    );
   }
 
   function sizeChat() {
@@ -339,6 +401,159 @@
     chatPanel.style.setProperty("min-height", "0", "important");
   }
 
+  function paintPaperExt(stage, wrap, cv, topCss, wpx, hpx) {
+    if (hpx <= 1 || wpx <= 0) {
+      const dead = stage.querySelector(".lt-ob-paper-ext");
+      if (dead) dead.remove();
+      const deadBr = stage.querySelector(".lt-ob-margin-bridge");
+      if (deadBr) deadBr.remove();
+      return;
+    }
+    let ext = stage.querySelector(".lt-ob-paper-ext");
+    if (!ext) {
+      ext = document.createElement("canvas");
+      ext.className = "lt-ob-paper-ext";
+      stage.appendChild(ext);
+    }
+    ext.style.left = wrap.offsetLeft + "px";
+    ext.style.top = topCss + "px";
+    ext.style.width = wpx + "px";
+    ext.style.height = hpx + "px";
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    ext.width = Math.max(1, Math.round(wpx * dpr));
+    ext.height = Math.max(1, Math.round(hpx * dpr));
+    const g = ext.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    let paper = "#FCFBF7";
+    try {
+      const d = cv
+        .getContext("2d")
+        .getImageData(
+          Math.round(cv.width * 0.6),
+          Math.round(Math.min(cv.height - 2, (wrap.scrollTop + wrap.clientHeight * 0.85) * (cv.width / Math.max(1, cv.clientWidth)))),
+          1,
+          1
+        ).data;
+      if (d[3] > 0) paper = "rgb(" + d[0] + "," + d[1] + "," + d[2] + ")";
+    } catch (_) { /* ignore */ }
+    g.fillStyle = paper;
+    g.fillRect(0, 0, wpx, hpx);
+    const u = wpx / 1200;
+    const pitch = PITCH * u;
+    const pageH = (wpx * PAGE) / 1200;
+    // Continue the engine's ruled grid (100 + k*PITCH) past the page end — same pitch/phase, unbroken margin.
+    const pageTopUnits = wrap.scrollTop / u;
+    const pageIdx = Math.round(pageTopUnits / PAGE);
+    const base = pageIdx * PAGE - pageTopUnits;
+    g.strokeStyle = "rgba(110,130,160,0.18)";
+    g.lineWidth = Math.max(0.5, 1.2 * u);
+    for (let k = 0; ; k++) {
+      const yu = base + 100 + k * PITCH;
+      const yCss = yu * u - (pageH - 1);
+      if (yCss > hpx) break;
+      if (yu < base + PAGE - 24 && yu < pageTopUnits + pageH / u) continue;
+      if (yCss < -2) continue;
+      g.beginPath();
+      g.moveTo(30 * u, yCss);
+      g.lineTo(wpx - 30 * u, yCss);
+      g.stroke();
+    }
+    const canvasHUnits = (cv.height / (cv.width / Math.max(1, cv.clientWidth))) / u;
+    const marginEndUnits = canvasHUnits - 20 - pageTopUnits;
+    let my = marginEndUnits * u - (pageH - 1);
+    my = Math.min(my, 0);
+    g.strokeStyle = "rgba(200,110,110,0.22)";
+    g.lineWidth = Math.max(0.5, 1.5 * u);
+    g.beginPath();
+    g.moveTo(104 * u, my);
+    g.lineTo(104 * u, hpx);
+    g.stroke();
+    // Bridge the short gap where the page margin stops above the canvas end.
+    let br = stage.querySelector(".lt-ob-margin-bridge");
+    const yStart = wrap.offsetTop + marginEndUnits * u;
+    const yEnd = wrap.offsetTop + pageH + 1;
+    if (yEnd <= yStart) {
+      if (br) br.remove();
+      return;
+    }
+    if (!br) {
+      br = document.createElement("canvas");
+      br.className = "lt-ob-margin-bridge";
+      stage.appendChild(br);
+    }
+    const bw = 6;
+    br.style.left = wrap.offsetLeft + 104 * u - bw / 2 + "px";
+    br.style.top = yStart + "px";
+    br.style.width = bw + "px";
+    br.style.height = yEnd - yStart + "px";
+    br.width = Math.round(bw * dpr);
+    br.height = Math.round((yEnd - yStart) * dpr);
+    const bg = br.getContext("2d");
+    bg.setTransform(dpr, 0, 0, dpr, 0, 0);
+    bg.strokeStyle = "rgba(200,110,110,0.22)";
+    bg.lineWidth = Math.max(0.5, 1.5 * u);
+    bg.beginPath();
+    bg.moveTo(bw / 2, 0);
+    bg.lineTo(bw / 2, yEnd - yStart);
+    bg.stroke();
+  }
+
+  function fillMobileCollapsed() {
+    const wrap = $("ltCanvasWrap");
+    const stage = $("ltBoardStage");
+    const cv = $("ltCanvas");
+    if (!wrap || !stage || !cv) return;
+    // One continuous page tall — override any prior collapsed wrap height (!important).
+    const pageH = (wrap.clientWidth * PAGE) / 1200;
+    wrap.style.setProperty("height", pageH + "px", "important");
+    wrap.style.overflow = "hidden";
+    if (cv.style.height && parseFloat(cv.style.height) > pageH + 1) cv.style.height = pageH + "px";
+    // Use layout offsets (not client rects) so the extension glues to the page bottom.
+    const top = wrap.offsetTop + pageH - 1;
+    const wpx = wrap.clientWidth;
+    const hpx = Math.max(0, stage.clientHeight - top - 1);
+    if (hpx <= 1) {
+      clearPaperExt();
+      return;
+    }
+    paintPaperExt(stage, wrap, cv, top, wpx, hpx);
+  }
+
+  function clearPaperExt() {
+    const stage = $("ltBoardStage");
+    if (!stage) return;
+    const ext = stage.querySelector(".lt-ob-paper-ext");
+    if (ext) ext.remove();
+    const br = stage.querySelector(".lt-ob-margin-bridge");
+    if (br) br.remove();
+    const wrap = $("ltCanvasWrap");
+    if (wrap && !heroOn) wrap.style.removeProperty("overflow");
+  }
+
+  function recenterGreetingSoon() {
+    if (!heroOn) return;
+    // Recompute from a clean origin so collapse/restore cannot stack leftover shifts.
+    greetPasses = 0;
+    greetShift.dx = 0;
+    greetShift.dy = 0;
+    if (hero) {
+      hero.style.transition = "none";
+      hero.style.transform = "";
+    }
+    if (S && api) {
+      S.steps = greetSteps();
+      api.rebuildScript({ preserveTime: false, autoplay: false });
+      if (S.engine) S.engine.scrub(1);
+    }
+    [80, 320, 750].forEach((ms) =>
+      setTimeout(() => {
+        if (!heroOn) return;
+        fit();
+        centerGreeting();
+      }, ms)
+    );
+  }
+
   function fit() {
     const wrap = $("ltCanvasWrap");
     const stage = $("ltBoardStage");
@@ -350,61 +565,32 @@
       wrap.style.width = w + "px";
       wrap.style.height = h + "px";
       wrap.style.margin = "0 auto";
-      // First visit: continue cream ruled paper below the page so the stage is one sheet (no white/black seam).
-      let ext = stage.querySelector(".lt-ob-paper-ext");
       if (heroOn && cv) {
-        if (!ext) {
-          ext = document.createElement("canvas");
-          ext.className = "lt-ob-paper-ext";
-          stage.appendChild(ext);
-        }
-        const sr = stage.getBoundingClientRect();
-        const wr = wrap.getBoundingClientRect();
-        const top = Math.max(0, wr.bottom - sr.top - 1);
-        const wpx = Math.round(wr.width);
-        const hpx = Math.max(0, Math.round(sr.height - top));
-        // Keep the page canvas clipped to the wrap — opaque (alpha:false) overflow reads as a black band.
         if (cv.style.height && parseFloat(cv.style.height) > wrap.clientHeight + 1) {
           cv.style.height = wrap.clientHeight + "px";
         }
         wrap.style.overflow = "hidden";
-        ext.style.left = Math.round(wr.left - sr.left) + "px";
-        ext.style.top = top + "px";
-        ext.style.width = wpx + "px";
-        ext.style.height = hpx + "px";
-        const dpr = Math.min(3, window.devicePixelRatio || 1);
-        ext.width = Math.max(1, Math.round(wpx * dpr));
-        ext.height = Math.max(1, Math.round(hpx * dpr));
-        const g = ext.getContext("2d");
-        g.setTransform(dpr, 0, 0, dpr, 0, 0);
-        const paper = "#FCFBF7";
-        g.fillStyle = paper;
-        g.fillRect(0, 0, wpx, hpx);
-        const u = wpx / 1200;
-        const pitch = PITCH * u;
-        let last = 100;
-        while (last + PITCH < PAGE - 24) last += PITCH;
-        let y = last * u - (wr.height - 1) + pitch;
-        g.strokeStyle = "rgba(110,130,160,0.18)";
-        g.lineWidth = Math.max(0.5, 1.2 * u);
-        for (; y < hpx; y += pitch) {
-          g.beginPath();
-          g.moveTo(30 * u, y);
-          g.lineTo(wpx - 30 * u, y);
-          g.stroke();
-        }
-        g.strokeStyle = "rgba(200,110,110,0.22)";
-        g.lineWidth = Math.max(0.5, 1.5 * u);
-        g.beginPath();
-        g.moveTo(104 * u, 0);
-        g.lineTo(104 * u, hpx);
-        g.stroke();
-      } else if (ext) {
-        ext.remove();
-        wrap.style.removeProperty("overflow");
+        const top = wrap.offsetTop + wrap.offsetHeight - 1;
+        const wpx = cv.clientWidth || wrap.clientWidth;
+        const hpx = Math.max(0, stage.clientHeight - top);
+        paintPaperExt(stage, wrap, cv, top, wpx, hpx);
+      } else {
+        clearPaperExt();
       }
-    } else if (!chatCollapsed) {
+    } else if (chatCollapsed && heroOn) {
+      // Collapsed empty-state: wrap is the full stage; engine draws continuous ruling (data-hero).
+      wrap.setAttribute("data-hero", "1");
+      clearPaperExt();
+      if (S && S.engine && typeof S.engine.scrub === "function") {
+        // Nudge a redraw so heroFill bitmap matches the new wrap height.
+        try { S.engine.scrub(1); } catch (_) { /* ignore */ }
+      }
+    } else if (chatCollapsed) {
+      // Lesson board: one-page wrap + paper-ext continues ruling/margin below (no cream seam).
+      fillMobileCollapsed();
+    } else {
       wrap.style.height = (wrap.clientWidth * PAGE) / 1200 + "px";
+      clearPaperExt();
     }
     if (nb) nb.refresh();
   }
@@ -581,7 +767,108 @@
       pill.classList.toggle("is-empty", !!empty);
       const dot = pill.querySelector(".dot");
       if (dot) dot.style.background = empty ? "#c9bba9" : "#0D9488";
+      if (!empty && label) {
+        pill.classList.remove("is-new");
+        void pill.offsetWidth;
+        pill.classList.add("is-new");
+      }
     }
+  }
+
+  function titleCase(s) {
+    return String(s || "")
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(" ");
+  }
+
+  /**
+   * Infer a course pill label from the student's question and/or first tutor step.
+   * Example: "Can you teach me how to derive in calculus?" → "Calculus · Derivatives"
+   */
+  function inferCourseLabel(question, step) {
+    const blob = [
+      question || "",
+      step && step.say,
+      step && step.narration,
+      step && Array.isArray(step.lines) ? step.lines.map((l) => (typeof l === "string" ? l : l && l.text)).join(" ") : "",
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    if (!blob.trim()) return null;
+
+    const subjects = [
+      { re: /\b(calculus|derivativ|integral|limit)\b/, course: "Calculus" },
+      { re: /\b(algebra|quadratic|polynomial|factor)\b/, course: "Algebra" },
+      { re: /\b(geometry|triangle|circle|angle)\b/, course: "Geometry" },
+      { re: /\b(physics|force|velocity|newton|circuit)\b/, course: "Physics" },
+      { re: /\b(chemistr|molecule|atom|bond|stoich)\b/, course: "Chemistry" },
+      { re: /\b(anatomy|neuron|brachial|plexus|organ)\b/, course: "Anatomy" },
+      { re: /\b(biology|cell|dna|mitosis|enzyme)\b/, course: "Biology" },
+      { re: /\b(data structure|algorithm|hash table|binary tree|big[- ]?o)\b/, course: "CS" },
+      { re: /\b(history|civil war|revolution)\b/, course: "History" },
+      { re: /\b(statistic|probability|regression)\b/, course: "Statistics" },
+    ];
+    const topics = [
+      { re: /\bderivativ|derive|differentiat\b/, topic: "Derivatives" },
+      { re: /\bintegral|integrat\b/, topic: "Integrals" },
+      { re: /\blimit\b/, topic: "Limits" },
+      { re: /\bchain rule\b/, topic: "Chain rule" },
+      { re: /\bneuron\b/, topic: "Neurons" },
+      { re: /\bhash table\b/, topic: "Hash tables" },
+      { re: /\bmerge sort\b/, topic: "Merge sort" },
+      { re: /\bquadratic\b/, topic: "Quadratics" },
+      { re: /\bstoich\b/, topic: "Stoichiometry" },
+    ];
+    let course = null;
+    for (let i = 0; i < subjects.length; i++) {
+      if (subjects[i].re.test(blob)) {
+        course = subjects[i].course;
+        break;
+      }
+    }
+    let topic = null;
+    for (let i = 0; i < topics.length; i++) {
+      if (topics[i].re.test(blob)) {
+        topic = topics[i].topic;
+        break;
+      }
+    }
+    if (course && topic) return course + " · " + topic;
+    if (course) return course;
+    if (topic) return topic;
+    // Fallback: first few content words from the question
+    const q = String(question || "")
+      .replace(/[?!.,]/g, " ")
+      .replace(/\b(can|you|teach|me|how|to|what|is|the|a|an|please|help|with|in|of|for)\b/gi, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (q.length >= 4) {
+      const words = q.split(" ").slice(0, 4);
+      return titleCase(words.join(" "));
+    }
+    return null;
+  }
+
+  function noteLessonTopic(question, step) {
+    const pill = $("ltCoursePill");
+    const lab = $("ltCourseLabel");
+    const curLabel = lab ? (lab.textContent || "").trim() : "";
+    const stillEmpty = !pill || pill.classList.contains("is-empty") || !curLabel || curLabel === "New subject";
+    if (!stillEmpty) return;
+    const label = inferCourseLabel(question, step);
+    if (!label) return;
+    // Persist as a course so the switcher stays consistent.
+    const courses = loadCourses();
+    let cur = courses.find((c) => c.label === label);
+    if (!cur) {
+      cur = { id: "c_" + Date.now().toString(36), label: label, where: "Just started", created_at: Date.now() };
+      courses.unshift(cur);
+      saveCourses(courses);
+    }
+    selectCourse(cur.id);
   }
 
   function initCoursePill() {
@@ -876,6 +1163,7 @@
 
   function heroExit() {
     heroOn = false;
+    const wrap = $("ltCanvasWrap");
     if (hero) {
       hero.classList.add("is-out");
       setTimeout(() => {
@@ -884,10 +1172,22 @@
         heroMascot = null;
       }, 650);
     }
+    // Cream veil while the board leaves hero mode (avoids a flash of empty/black canvas).
+    if (wrap) {
+      const veil = document.createElement("div");
+      veil.className = "lt-ob-veil";
+      wrap.appendChild(veil);
+      setTimeout(() => veil.classList.add("is-out"), 750);
+      setTimeout(() => veil.remove(), 1150);
+      wrap.removeAttribute("data-hero");
+    }
     document.body.classList.remove("lt-ob-first");
-    const wrap = $("ltCanvasWrap");
-    if (wrap) wrap.removeAttribute("data-hero");
-    fit();
+    if (chatCollapsed) {
+      // Leave hero-fill; fall back to one-page wrap + paper-ext for the lesson board.
+      layoutCollapsedBoard();
+    } else {
+      fit();
+    }
   }
 
   function writeSteps(steps, opts) {
@@ -1056,47 +1356,88 @@
       legacy.setAttribute("aria-hidden", "true");
     }
     const panel = ensureQcPanel();
-    const choices = Array.isArray(ci.choices) ? ci.choices : [];
+    const choices = Array.isArray(ci.choices) ? ci.choices.filter(Boolean) : [];
+    const free = !!ci.free || choices.length === 0;
+    panel.classList.remove("is-ok-glow", "is-wrong-glow");
     panel.innerHTML =
       '<div class="lt-qcx-head"><span class="lt-qcx-tag">Quick Check</span><span class="lt-qcx-pts"><img src="' +
       BROWNIE +
       '" alt="" width="16" height="16">+25 Brownie Pts</span></div>' +
-      '<div class="lt-qcx-choices">' +
-      choices
-        .map((c) => '<button type="button" class="lt-qcx-choice" data-c="' + esc(c) + '">' + esc(c) + "</button>")
-        .join("") +
+      '<p class="lt-qcx-prompt">' +
+      esc(ci.prompt) +
+      "</p>" +
       (choices.length
-        ? ""
-        : '<button type="button" class="lt-qcx-choice" data-c="__ready__">I\'m ready — continue</button>') +
-      '</div><div class="lt-qcx-row"><button type="button" class="lt-qcx-help" id="ltQcxHelp">Help me</button></div>' +
+        ? '<div class="lt-qcx-choices">' +
+          choices
+            .map((c) => '<button type="button" class="lt-qcx-choice" data-c="' + esc(c) + '">' + esc(c) + "</button>")
+            .join("") +
+          "</div>"
+        : '<div class="lt-qcx-free"><label class="lt-hid" for="ltQcxFree">Your answer</label>' +
+          '<input type="text" id="ltQcxFree" class="lt-qcx-free-input" placeholder="Type your answer…" autocomplete="off">' +
+          '<button type="button" class="lt-qcx-choice lt-qcx-free-go" id="ltQcxFreeGo">Check</button></div>') +
+      '<div class="lt-qcx-row"><button type="button" class="lt-qcx-help" id="ltQcxHelp">Help me</button>' +
+      '<button type="button" class="lt-qcx-help is-soft" id="ltQcxSkip">Skip — keep teaching</button></div>' +
       '<div class="lt-qcx-feedback" aria-live="polite" hidden></div>';
     panel.hidden = false;
     panel.classList.remove("is-spring");
     void panel.offsetWidth;
     panel.classList.add("is-spring");
     dimHistory(true);
+    document.body.classList.add("lt-qcp-focus");
     S.activeCheckIn = { index: payload.index, check_in: ci };
+    // Pause further narration until the learner answers (engine already checkInPaused).
+    if (S.narrator && typeof S.narrator.pause === "function") {
+      setTimeout(() => {
+        try {
+          S.narrator.pause();
+        } catch (_) { /* ignore */ }
+      }, 50);
+    }
+    if (nb && typeof nb.setQuestionPage === "function" && payload.step && typeof payload.step.page === "number") {
+      nb.setQuestionPage(payload.step.page);
+    }
 
-    const finish = (choice, btn) => {
+    let finished = false;
+    const finish = (choice, btn, opts) => {
+      if (finished) return;
+      finished = true;
+      opts = opts || {};
+      const skipped = choice === "__ready__" || choice === "__skip__";
+      const hasAnswer = !!(ci.answer && String(ci.answer).trim());
       const ok =
-        choice === "__ready__" ||
-        !ci.answer ||
-        String(choice).trim().toLowerCase() === String(ci.answer).trim().toLowerCase();
-      panel.querySelectorAll(".lt-qcx-choice, .lt-qcx-help").forEach((b) => {
+        skipped ||
+        !hasAnswer ||
+        String(choice || "")
+          .trim()
+          .toLowerCase() === String(ci.answer).trim().toLowerCase();
+      panel.querySelectorAll(".lt-qcx-choice, .lt-qcx-help, .lt-qcx-free-input, .lt-qcx-free-go").forEach((b) => {
         b.disabled = true;
       });
       if (btn) btn.classList.add(ok ? "is-ok" : "is-amber");
+      panel.classList.toggle("is-ok-glow", ok && !skipped);
+      panel.classList.toggle("is-wrong-glow", !ok && !skipped);
       const fb = panel.querySelector(".lt-qcx-feedback");
       if (fb) {
         fb.hidden = false;
-        if (ok) {
+        if (ok && !skipped) {
           fb.className = "lt-qcx-feedback is-ok";
           fb.innerHTML =
             '<span class="lt-qcx-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg></span>' +
             "<span>Nailed it! <b>+25 Brownie Points</b></span><img class=\"lt-qcx-brownie\" src=\"" +
             BROWNIE +
             '" alt="" width="30" height="30">';
-          if (choice !== "__ready__" && api.bpAward) api.bpAward(25, "Quick check nailed");
+          if (api && api.bpAward) api.bpAward(25, "Quick check nailed");
+        } else if (ok && skipped) {
+          fb.className = "lt-qcx-feedback is-amber";
+          fb.textContent = "Alright — continuing.";
+        } else if (!hasAnswer && free && String(choice || "").trim()) {
+          // Free-answer with no key: warm credit, award points for engaging.
+          fb.className = "lt-qcx-feedback is-ok";
+          fb.innerHTML =
+            "<span>Nice thinking — let's keep going. <b>+25 Brownie Points</b></span>";
+          panel.classList.add("is-ok-glow");
+          panel.classList.remove("is-wrong-glow");
+          if (api && api.bpAward) api.bpAward(25, "Quick check nailed");
         } else {
           fb.className = "lt-qcx-feedback is-amber";
           fb.textContent = ci.hint
@@ -1104,19 +1445,47 @@
             : "Good try — watch the next board move. You've got this.";
         }
       }
+      const delay = ok ? 900 : 1400;
       setTimeout(() => {
         dimHistory(false);
+        document.body.classList.remove("lt-qcp-focus");
         panel.hidden = true;
+        panel.classList.remove("is-ok-glow", "is-wrong-glow");
+        if (S.narrator && typeof S.narrator.resume === "function") {
+          try {
+            S.narrator.resume();
+          } catch (_) { /* ignore */ }
+        }
         if (S.engine && typeof S.engine.resumeAfterCheckIn === "function") {
           S.engine.resumeAfterCheckIn(payload.index);
         }
         S.activeCheckIn = null;
-      }, ok ? 900 : 1400);
+      }, delay);
     };
 
-    panel.querySelectorAll(".lt-qcx-choice").forEach((b) => {
+    panel.querySelectorAll(".lt-qcx-choice:not(.lt-qcx-free-go)").forEach((b) => {
       b.addEventListener("click", () => finish(b.getAttribute("data-c"), b));
     });
+    const freeGo = $("ltQcxFreeGo");
+    const freeIn = $("ltQcxFree");
+    if (freeGo && freeIn) {
+      const submitFree = () => {
+        const v = (freeIn.value || "").trim();
+        if (!v) {
+          freeIn.focus();
+          return;
+        }
+        finish(v, freeGo);
+      };
+      freeGo.addEventListener("click", submitFree);
+      freeIn.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          submitFree();
+        }
+      });
+      setTimeout(() => freeIn.focus(), 200);
+    }
     const help = $("ltQcxHelp");
     if (help)
       help.addEventListener("click", () => {
@@ -1128,10 +1497,28 @@
         }
         setTimeout(() => finish("__ready__", null), 800);
       });
+    const skip = $("ltQcxSkip");
+    if (skip) skip.addEventListener("click", () => finish("__skip__", null));
     return true;
   }
 
+  function hideTutorCaptionCard() {
+    // Default experience: spoken text lives in chat only — never a Graham caption card above the board.
+    const caps = [$("ltCaption"), $("ltCaptionMobile")].filter(Boolean);
+    caps.forEach((c) => {
+      c.textContent = "";
+      c.classList.add("is-faded");
+    });
+    if (api && typeof api.setCaption === "function") api.setCaption("");
+    document.body.classList.add("lt-ob-no-caption");
+  }
+
   function wireCaptionFade() {
+    // Product path: keep the card hidden rather than fading duplicate text.
+    if (document.body.classList.contains("lt-live-product")) {
+      hideTutorCaptionCard();
+      return;
+    }
     const caps = [$("ltCaption"), $("ltCaptionMobile")].filter(Boolean);
     let t = 0;
     const kick = () => {
@@ -1197,6 +1584,7 @@
     mountCard();
     initCoursePill();
     ensureQcPanel();
+    ensureExportChip();
     wireCaptionFade();
 
     // Hide page status chrome that reads as video UI
@@ -1257,6 +1645,10 @@
       setTimeout(sizeChat, 400);
     }
 
+    // Reveal shell only after greeting + (first-visit) Graham intro are painted.
+    document.body.classList.remove("lt-boot");
+    document.body.dataset.ltReady = "1";
+
     return {
       notebook: nb,
       endWelcome,
@@ -1267,11 +1659,85 @@
     };
   }
 
+  function activeLearningStyle() {
+    if (!activeCourseId) return null;
+    const styles = loadStyles();
+    const keys = styles[activeCourseId];
+    return keys && keys.length ? keys.slice() : null;
+  }
+
+  function exportNotebookPdf() {
+    if (!nb || typeof nb.exportPdf !== "function") return null;
+    const courses = loadCourses();
+    const cur = courses.find((c) => c.id === activeCourseId);
+    const title = (cur && cur.label) || "LucidPie Notebook";
+    const result = nb.exportPdf(title);
+    if (!result || !result.blob) return null;
+    try {
+      const a = document.createElement("a");
+      const url = URL.createObjectURL(result.blob);
+      a.href = url;
+      a.download = title.replace(/[^\w\-]+/g, "_").slice(0, 48) + ".pdf";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    } catch (_) { /* ignore */ }
+    // Persist a lightweight session marker so "notes saved" is real for this course.
+    try {
+      const key = "lucidpie-lt-notebooks";
+      const all = JSON.parse(localStorage.getItem(key) || "{}");
+      const list = Array.isArray(all[activeCourseId]) ? all[activeCourseId] : [];
+      list.unshift({
+        id: "nb_" + Date.now().toString(36),
+        title: title,
+        pages: result.pages || 1,
+        steps: result.steps || 0,
+        bytes: result.bytes || 0,
+        saved_at: Date.now(),
+      });
+      all[activeCourseId || "default"] = list.slice(0, 20);
+      localStorage.setItem(key, JSON.stringify(all));
+      const courses2 = loadCourses();
+      const cur2 = courses2.find((c) => c.id === activeCourseId);
+      if (cur2) {
+        cur2.where = "Saved · " + (result.pages || 1) + " page" + ((result.pages || 1) === 1 ? "" : "s");
+        saveCourses(courses2);
+      }
+    } catch (_) { /* ignore */ }
+    return result;
+  }
+
+  function ensureExportChip() {
+    if ($("ltNbExport")) return;
+    const head = document.querySelector(".lt-chat-head");
+    if (!head) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "ltNbExport";
+    btn.className = "lt-ob-saved";
+    btn.textContent = "Export notes";
+    btn.title = "Download this board as a PDF";
+    btn.addEventListener("click", () => {
+      const r = exportNotebookPdf();
+      if (!r) return;
+      btn.textContent = "Saved · PDF";
+      setTimeout(() => {
+        btn.textContent = "Export notes";
+      }, 2200);
+    });
+    head.appendChild(btn);
+  }
+
   global.LucidLiveTutorProduct = {
     mount,
     greetingLine,
     endWelcome,
     welcome,
     showPinnedCheckIn,
+    noteLessonTopic,
+    setCourseLabel,
+    activeLearningStyle,
+    exportNotebookPdf,
   };
 })(typeof window !== "undefined" ? window : globalThis);

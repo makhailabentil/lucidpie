@@ -17,9 +17,64 @@
     <link rel="stylesheet" href="/static/css/onboarding.css">
     <link rel="stylesheet" href="/static/css/onboarding-upload.css">
     <link rel="stylesheet" href="/static/css/notebook-mode.css">
+    <style id="lt-boot-css">
+      /* Critical first-paint: sized logo + hide shell until ready (duplicated in onboarding-upload.css). */
+      .lt-ob-hello-logo { width: 40px; height: 40px; max-width: 40px; max-height: 40px; object-fit: contain; display: block; }
+      body.lt-boot .lt-shell, body.lt-boot .lt-page-footer { visibility: hidden !important; }
+    </style>
 </head>
-<body class="lt-live-tutor">
-    <script>(function(){var v=localStorage.getItem('lucidpie-dark-mode');if(v==='1')document.body.classList.add('dark-mode');})();</script>
+<body class="lt-live-tutor lt-boot">
+    <script>
+      (function () {
+        var v = localStorage.getItem("lucidpie-dark-mode");
+        if (v === "1") document.body.classList.add("dark-mode");
+        // Fixture demos paint their own chrome — don't hold the shell.
+        if (/[?&]fixture=/.test(location.search) || /[?&]demo=/.test(location.search)) {
+          document.body.classList.remove("lt-boot");
+          return;
+        }
+        // Paint greeting + chips from local data before any module loads (avoids "Ready when you are." flash).
+        function tod() {
+          var hq = new URLSearchParams(location.search).get("hour");
+          var hr = hq != null && hq !== "" && isFinite(+hq) ? Math.max(0, Math.min(23, Math.floor(+hq))) : new Date().getHours();
+          if (hr >= 4 && hr < 12) return "Morning";
+          if (hr >= 12 && hr < 17) return "Afternoon";
+          if (hr >= 17 && hr < 22) return "Evening";
+          return "Late night";
+        }
+        function firstName() {
+          try {
+            var u = JSON.parse(localStorage.getItem("user") || "null");
+            var n = u && (u.name || "").trim();
+            return n ? n.split(/\s+/)[0] : "";
+          } catch (e) { return ""; }
+        }
+        document.addEventListener("DOMContentLoaded", function () {
+          var name = firstName();
+          var line = name ? tod() + ", " + name + ". Ready when you are." : tod() + ". Ready when you are.";
+          var hello = document.querySelector("#ltChatEmpty .lt-ob-hello");
+          if (hello) hello.textContent = line;
+          var ta = document.getElementById("ltQuestion");
+          if (ta) ta.setAttribute("placeholder", "Ask anything…");
+          if (!document.getElementById("ltObChips")) {
+            var chips = document.createElement("div");
+            chips.id = "ltObChips";
+            chips.className = "lt-ob-chips lt-ob-ex";
+            chips.innerHTML =
+              "<button type=\"button\">Help me study for an exam</button>" +
+              "<button type=\"button\">Walk me through this problem</button>" +
+              "<button type=\"button\">Explain this from my notes</button>";
+            var composer = document.getElementById("ltComposer");
+            if (composer && composer.parentNode) composer.parentNode.insertBefore(chips, composer);
+          }
+          document.body.classList.add("lt-ob-chat-empty");
+          // Safety: never leave the page blank if mount fails.
+          setTimeout(function () {
+            if (document.body.classList.contains("lt-boot")) document.body.classList.remove("lt-boot");
+          }, 5000);
+        });
+      })();
+    </script>
     <nav class="navbar">
         <div class="nav-container">
             <a href="/" class="nav-logo" style="display: flex; align-items: center; gap: 0.45rem;">
@@ -238,7 +293,7 @@
                     <div class="lt-chat" id="ltChat" aria-live="polite">
                         <div class="lt-chat-empty" id="ltChatEmpty">
                             <div class="lt-ob-hello-group">
-                                <img class="lt-ob-hello-logo" src="/static/images/lp-logo.png" alt="" aria-hidden="true">
+                                <img class="lt-ob-hello-logo" src="/static/images/lp-logo.png" alt="" width="40" height="40" decoding="async" aria-hidden="true">
                                 <div class="lt-ob-hello">Ready when you are.</div>
                             </div>
                         </div>
@@ -278,7 +333,7 @@
                         <form class="lt-ask-box" id="ltAskForm">
                             <div class="lt-attach-row" id="ltAttachRow" aria-label="Attached class materials" hidden></div>
                             <label class="lt-hid" for="ltQuestion">Your question</label>
-                            <textarea id="ltQuestion" rows="1" placeholder="Ask Graham about your notes..." required></textarea>
+                            <textarea id="ltQuestion" rows="1" placeholder="Ask anything…" required></textarea>
                             <div class="lt-ask-actions">
                                 <button type="button" class="lt-plus-btn" id="ltPlusBtn" aria-label="Attach material" aria-expanded="false" title="Attach class material">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>

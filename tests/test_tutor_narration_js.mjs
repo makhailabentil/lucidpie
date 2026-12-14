@@ -160,6 +160,28 @@ if (!spoken.length) {
   process.exit(1);
 }
 
+// Serialized queue: overlapping speak() calls must not cancel mid-sentence.
+spoken.length = 0;
+cancelled.n = 0;
+const p1 = narrator.speak("First full sentence about derivatives.", { key: "s1", breathMs: 0 });
+const p2 = narrator.speak("Second full sentence about limits.", { key: "s2", breathMs: 0 });
+const p3 = narrator.speak("Third full sentence about integrals.", { key: "s3", breathMs: 0 });
+await Promise.all([p1, p2, p3]);
+if (spoken.length !== 3) {
+  console.error("queue should speak all three utterances", spoken);
+  process.exit(1);
+}
+if (spoken[0].indexOf("First") < 0 || spoken[1].indexOf("Second") < 0 || spoken[2].indexOf("Third") < 0) {
+  console.error("queue order wrong", spoken);
+  process.exit(1);
+}
+// No cancel between queued items (only browser speak's internal cancel-before-speak is ok per item;
+// cancel() API should not have been called by speak()).
+if (narrator.getState().queueLength !== 0) {
+  console.error("queue should be empty after drain", narrator.getState());
+  process.exit(1);
+}
+
 narrator.setEnabled(false);
 const beforeCancel = cancelled.n;
 narrator.cancel();

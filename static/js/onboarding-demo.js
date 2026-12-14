@@ -241,12 +241,7 @@
     ex.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); if (chatCollapsed) setChatCollapsed(false); });
     $("ltBoardStage").appendChild(ex);
     btn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); setChatCollapsed(!chatCollapsed); });
-    const comp = $("ltComposer");
-    // restore only after the tap finishes: restoring on pointerdown moves the layout under the finger,
-    // so the click would land on whatever slid into that spot (e.g. a footer link)
-    let downCollapsed = false;
-    comp.addEventListener("pointerdown", () => { downCollapsed = chatCollapsed; }, true);
-    comp.addEventListener("click", () => { if (downCollapsed && chatCollapsed) { downCollapsed = false; setTimeout(() => setChatCollapsed(false), 0); } }, true);
+    // Composer tap/focus must NOT expand — type & send while collapsed; only « restores.
   }
 
   function initHead() {

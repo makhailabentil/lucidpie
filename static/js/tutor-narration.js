@@ -56,6 +56,9 @@
       onVisemeStart: typeof opts.onVisemeStart === "function" ? opts.onVisemeStart : null,
       onVisemeEnd: typeof opts.onVisemeEnd === "function" ? opts.onVisemeEnd : null,
       mediaType: "audio/mpeg",
+      // Serialized utterance queue: each plays to completion; cancel() clears (user action).
+      queue: [],
+      draining: false,
     };
 
     function speechRate() {
@@ -107,6 +110,13 @@
     function cancel() {
       state.gen += 1;
       state.currentKey = null;
+      const pending = state.queue.splice(0, state.queue.length);
+      state.draining = false;
+      pending.forEach((item) => {
+        try {
+          item.resolve();
+        } catch (_) { /* ignore */ }
+      });
       clearAudioSrc();
       try {
         if (global.speechSynthesis) global.speechSynthesis.cancel();
@@ -475,32 +485,72 @@
       }
     }
 
-    async function speak(text, meta) {
-      meta = meta || {};
-      const t = String(text || "").trim();
-      if (!state.enabled || !t) return;
-      unlock();
-      cancel();
-      const gen = state.gen;
-      const key = meta.key != null ? String(meta.key) : t.slice(0, 48);
+    async function playUtterance(text, key, gen, meta) {
       state.currentKey = key;
-      state._lastText = t;
+      state._lastText = text;
       state.paused = false;
 
       // Natural breathing pause between steps (unhurried teacher pacing)
-      const breathMs = meta.breathMs != null ? meta.breathMs : 280;
+      const breathMs = meta && meta.breathMs != null ? meta.breathMs : 280;
       if (breathMs > 0) {
         await new Promise((r) => setTimeout(r, breathMs));
         if (gen !== state.gen) return;
       }
 
-      const buf = await fetchNeural(t);
+      const buf = await fetchNeural(text);
       if (gen !== state.gen) return;
       if (buf) {
-        await playBuffer(buf, key, gen, t);
+        await playBuffer(buf, key, gen, text);
         return;
       }
-      await speakBrowser(t, key, gen);
+      await speakBrowser(text, key, gen);
+    }
+
+    async function drainQueue() {
+      if (state.draining) return;
+      state.draining = true;
+      while (state.queue.length) {
+        const item = state.queue.shift();
+        const gen = state.gen;
+        try {
+          if (state.enabled) {
+            await playUtterance(item.text, item.key, gen, item.meta);
+          }
+        } catch (_) { /* ignore */ }
+        try {
+          item.resolve();
+        } catch (_) { /* ignore */ }
+        if (gen !== state.gen) {
+          // cancel() cleared the rest of the queue
+          break;
+        }
+      }
+      state.draining = false;
+      state.currentKey = null;
+      // A speak() may have enqueued while we were finishing the last item.
+      if (state.queue.length && state.enabled) {
+        drainQueue();
+      }
+    }
+
+    /**
+     * Enqueue narration. Utterances play strictly in order with no overlap or
+     * mid-sentence cutoff. Only cancel() (new question / step replay) drops the queue.
+     * Returns a Promise that resolves when THIS utterance has finished (or was cancelled).
+     */
+    function speak(text, meta) {
+      meta = meta || {};
+      const t = String(text || "").trim();
+      if (!state.enabled || !t) return Promise.resolve();
+      unlock();
+      const key = meta.key != null ? String(meta.key) : t.slice(0, 48);
+      // De-dupe identical key already playing or queued (rebuildScript / duplicate step emits).
+      if (state.currentKey === key) return Promise.resolve();
+      if (state.queue.some((q) => q.key === key)) return Promise.resolve();
+      return new Promise((resolve) => {
+        state.queue.push({ text: t, meta: meta, key: key, resolve: resolve });
+        drainQueue();
+      });
     }
 
     function setEnabled(on) {
@@ -548,6 +598,8 @@
         tutor: state.tutor,
         paused: state.paused,
         currentKey: state.currentKey,
+        queueLength: state.queue.length,
+        draining: state.draining,
       }),
     };
   }

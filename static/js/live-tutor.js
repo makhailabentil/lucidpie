@@ -268,6 +268,7 @@
 
   function stepNarrationText(stepOrInfo) {
     if (!stepOrInfo) return "";
+    // One source of truth for spoken + chat: narration (spoken script), then say/cap.
     return (
       stepOrInfo.narration ||
       (stepOrInfo.step && stepOrInfo.step.narration) ||
@@ -278,12 +279,64 @@
     ).trim();
   }
 
+  function chatTextForStep(stepOrInfo) {
+    // Chat shows exactly what TTS will speak for this step (never a divergent caption).
+    return stepNarrationText(stepOrInfo);
+  }
+
+  function looksLikeLearnerQuestion(text) {
+    const t = String(text || "").trim();
+    if (!t) return false;
+    if (/\?\s*$/.test(t) || (t.match(/\?/g) || []).length >= 1) {
+      if (/\b(what|which|why|how|where|when|who|can you|do you|does|is it|are we|predict|choose|pick|spot the|try to|your turn|check)\b/i.test(t)) {
+        return true;
+      }
+    }
+    if (/\b(predict|your turn|quick check|check-in|check in|which of|what does|what do you)\b/i.test(t) && t.length < 220) {
+      return true;
+    }
+    return false;
+  }
+
+  function synthesizeCheckIn(step) {
+    if (!step) return null;
+    if (step.check_in && step.check_in.prompt) return null;
+    const narr = stepNarrationText(step);
+    const say = (step.say || step.cap || "").trim();
+    const source = looksLikeLearnerQuestion(narr) ? narr : looksLikeLearnerQuestion(say) ? say : "";
+    if (!source) return null;
+    // Prefer the last sentence that looks like a question.
+    const parts = source.split(/(?<=[.!])\s+/);
+    let prompt = source;
+    for (let i = parts.length - 1; i >= 0; i--) {
+      if (looksLikeLearnerQuestion(parts[i]) || /\?/.test(parts[i])) {
+        prompt = parts[i].trim();
+        break;
+      }
+    }
+    prompt = prompt.replace(/^quick check[.:]?\s*/i, "").trim().slice(0, 200);
+    if (!prompt) return null;
+    return {
+      prompt: prompt,
+      choices: [],
+      hint: "Type your best guess — then we'll keep going together.",
+      free: true,
+    };
+  }
+
+  function ensureStepCheckIn(step) {
+    if (!step || typeof step !== "object") return step;
+    const syn = synthesizeCheckIn(step);
+    if (syn) step.check_in = syn;
+    return step;
+  }
+
   function speakNarration(text, key) {
-    if (!state.voice || !text || !state.narrator) return;
+    if (!state.voice || !text || !state.narrator) return Promise.resolve();
     const k = key != null ? String(key) : text.slice(0, 64);
-    if (k && k === state.lastNarrationKey) return;
+    // Allow the same logical step key to enqueue once; narrator de-dupes in-flight keys.
     state.lastNarrationKey = k;
-    state.narrator.speak(text, { key: k });
+    return state.narrator.speak(text, { key: k });
   }
 
   function prefetchUpcoming(fromIndex) {
@@ -297,6 +350,7 @@
 
   function stopVoice() {
     state.lastNarrationKey = "";
+    if (state.engine && typeof state.engine.cancelHold === "function") state.engine.cancelHold();
     if (state.narrator) state.narrator.cancel();
     if (state.mascot) state.mascot.rest();
     if (state.mascotMobile) state.mascotMobile.rest();
@@ -891,6 +945,14 @@
     if (!question && hasAttach) question = "Walk me through my attached class materials.";
     if (!question || state.streaming) return;
 
+    // Explicit user action: cancel any in-flight / queued narration before the new lesson.
+    stopVoice();
+
+    const leavingWelcome =
+      document.body.classList.contains("lt-live-product") &&
+      (document.body.classList.contains("lt-ob-chat-empty") ||
+        document.body.classList.contains("lt-ob-first"));
+
     if (
       document.body.classList.contains("lt-live-product") &&
       window.LucidLiveTutorProduct &&
@@ -901,9 +963,18 @@
 
     state.lessonBpAwardedForTurn = false;
 
-    if (opts.freshPage) {
+    // First send (and fresh-page): clear the board so the lesson starts on clean page 1.
+    if (opts.freshPage || leavingWelcome) {
       state.steps = [];
       if (state.engine) state.engine.clear();
+    }
+
+    if (
+      document.body.classList.contains("lt-live-product") &&
+      window.LucidLiveTutorProduct &&
+      typeof window.LucidLiveTutorProduct.noteLessonTopic === "function"
+    ) {
+      window.LucidLiveTutorProduct.noteLessonTopic(question);
     }
 
     state.history.push({ role: "user", content: question });
@@ -939,6 +1010,21 @@
           materials: formatMaterialsPayload(state.materials),
           session_id: state.sessionId || null,
           web_search: state.webSearch || undefined,
+          learning_style: (function () {
+            try {
+              if (
+                window.LucidLiveTutorProduct &&
+                typeof window.LucidLiveTutorProduct.activeLearningStyle === "function"
+              ) {
+                return window.LucidLiveTutorProduct.activeLearningStyle() || undefined;
+              }
+              const styles = JSON.parse(localStorage.getItem("lucidpie-lt-styles") || "{}");
+              const active = localStorage.getItem("lucidpie-lt-active-course");
+              return (active && styles[active]) || undefined;
+            } catch (_) {
+              return undefined;
+            }
+          })(),
         }),
         signal: controller.signal,
       });
@@ -978,11 +1064,23 @@
           if (payload.type === "status") {
             setStatus(payload.message || "");
           } else if (payload.type === "step" && payload.step) {
+            ensureStepCheckIn(payload.step);
             received.push(payload.step);
             state.steps.push(payload.step);
             rebuildScript({ preserveTime: received.length > 1, autoplay: true });
-            if (received.length === 1) {
-              setCaption(payload.step.say || stepNarrationText(payload.step) || "");
+            // Chat shows the same text TTS will speak for this step (one source of truth).
+            const spoken = chatTextForStep(payload.step);
+            if (spoken) {
+              appendChatTutorTurn(spoken, [payload.step]);
+              if (document.body.classList.contains("lt-live-product")) setCaption("");
+              else if (received.length === 1) setCaption(spoken);
+            }
+            if (
+              document.body.classList.contains("lt-live-product") &&
+              window.LucidLiveTutorProduct &&
+              typeof window.LucidLiveTutorProduct.noteLessonTopic === "function"
+            ) {
+              window.LucidLiveTutorProduct.noteLessonTopic(null, payload.step);
             }
           } else if (payload.type === "error") {
             setStatus(payload.message || "Tutor error");
@@ -993,12 +1091,12 @@
       }
 
       const summary = received
-        .map((s) => s.say || stepNarrationText(s) || "")
+        .map((s) => chatTextForStep(s) || "")
         .filter(Boolean)
         .join(" ");
       if (summary) {
         state.history.push({ role: "assistant", content: summary.slice(0, 2000) });
-        appendChatTutorTurn(summary, received);
+        // Per-step chat rows were already appended while streaming — don't duplicate.
         maybeAwardLessonFinish();
         if (offerQc && received.length) appendQuickCheckCard();
       }
@@ -1046,12 +1144,26 @@
       typeof window.LucidLiveTutorProduct.showPinnedCheckIn === "function" &&
       document.body.classList.contains("lt-live-product")
     ) {
+      // Ensure free-answer fallback when the model asked verbally without choices.
+      if (payload && payload.step) ensureStepCheckIn(payload.step);
+      if (payload && payload.step && payload.step.check_in && !(payload.check_in && payload.check_in.prompt)) {
+        payload = Object.assign({}, payload, { check_in: payload.step.check_in });
+      }
       const shown = window.LucidLiveTutorProduct.showPinnedCheckIn(payload);
       if (shown) {
-        const stepNarr = stepNarrationText(payload.step || payload);
         const ci = payload && payload.check_in;
-        const spoken = stepNarr || (ci && ci.prompt ? "Quick check. " + ci.prompt : "");
-        if (spoken) speakNarration(spoken, "checkin-" + (payload.index != null ? payload.index : "x"));
+        // Speak only the check prompt (already may be in narration); pause further TTS until answered.
+        const spoken = (ci && ci.prompt ? "Quick check. " + ci.prompt : "") || stepNarrationText(payload.step || payload);
+        if (state.narrator && typeof state.narrator.pause === "function") {
+          // Finish anything already playing, then hold — card answer resumes via resumeAfterCheckIn path.
+        }
+        if (spoken) {
+          speakNarration(spoken, "checkin-" + (payload.index != null ? payload.index : "x")).then(() => {
+            if (state.narrator && typeof state.narrator.pause === "function") state.narrator.pause();
+          });
+        } else if (state.narrator && typeof state.narrator.pause === "function") {
+          state.narrator.pause();
+        }
         return;
       }
     }
@@ -1204,12 +1316,23 @@
       else state.narrator.pause();
     });
     state.engine.on("step", (info) => {
-      setCaption(info.cap || "");
+      // Default product: no Graham caption card — chat is the only place spoken text appears.
+      if (!document.body.classList.contains("lt-live-product")) {
+        setCaption(info.cap || info.say || stepNarrationText(info) || "");
+      } else {
+        setCaption("");
+      }
       if (typeof info.page === "number") syncPageNav({ page: info.page, pages: state.engine.getPage().pages });
       if (!info.check_in) {
         const narr = stepNarrationText(info);
         if (narr) {
-          speakNarration(narr, "step-" + (info.index != null ? info.index : narr.slice(0, 24)));
+          const key = "step-" + (info.index != null ? info.index : narr.slice(0, 24));
+          const spoken = speakNarration(narr, key);
+          // Pace board strokes to the narration queue: finish this step's ink, then hold until TTS completes.
+          const end = typeof info.end === "number" ? info.end : null;
+          if (state.engine && typeof state.engine.holdUntil === "function" && end != null && spoken) {
+            state.engine.holdUntil(end, spoken);
+          }
           prefetchUpcoming(typeof info.index === "number" ? info.index : 0);
         }
       }
@@ -1675,20 +1798,55 @@
       });
     }
     if (urlAdd && urlInput) {
-      urlAdd.addEventListener("click", () => {
+      urlAdd.addEventListener("click", async () => {
         const url = (urlInput.value || "").trim();
         if (!url) return;
+        if (!requireAuth()) return;
         let host = url;
         try {
           host = new URL(url).hostname;
         } catch (_) { /* keep raw */ }
-        const body = "Reference link: " + host + "\nURL: " + url + "\n";
-        addMaterialEntry({
-          name: host + " link",
-          kind: "link",
-          text: body,
-          contextAppend: body,
-        });
+        setStatus("Adding link…");
+        try {
+          const res = await fetch("/api/live-tutor/materials", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${getToken()}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ links: [url] }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            (data.materials || []).forEach((m) => {
+              addMaterialEntry({
+                id: m.id,
+                name: m.name || host + " link",
+                kind: m.kind || "link",
+                badge: m.badge,
+                text: m.text_excerpt || "",
+                text_excerpt: m.text_excerpt,
+              });
+            });
+            if (data.context) state.context = mergeContextStrings(state.context, data.context);
+          } else {
+            const body = "Reference link: " + host + "\nURL: " + url + "\n";
+            addMaterialEntry({
+              name: host + " link",
+              kind: "link",
+              text: body,
+              contextAppend: body,
+            });
+          }
+        } catch (_) {
+          const body = "Reference link: " + host + "\nURL: " + url + "\n";
+          addMaterialEntry({
+            name: host + " link",
+            kind: "link",
+            text: body,
+            contextAppend: body,
+          });
+        }
         urlInput.value = "";
         urlRow.hidden = true;
         addLink.setAttribute("aria-expanded", "false");
@@ -1697,8 +1855,10 @@
       });
     }
 
+    // LucidNotes + Drive: product mount overrides LucidNotes with the real picker.
+    // Do not attach fixture stubs here — they would pollute real lessons.
     const fromNotes = $("ltFromNotes");
-    if (fromNotes) {
+    if (fromNotes && !document.body.classList.contains("lt-live-product")) {
       fromNotes.addEventListener("click", () => {
         setPlusMenuOpen(false);
         const stub =
@@ -1714,16 +1874,14 @@
     }
     const fromDrive = $("ltFromDrive");
     if (fromDrive) {
-      fromDrive.addEventListener("click", () => {
+      fromDrive.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
         setPlusMenuOpen(false);
-        const stub = "[Google Drive stub] syllabus-fall.pdf — course policies and weekly topics.\n";
-        addMaterialEntry({
-          name: "Drive — syllabus-fall.pdf",
-          kind: "drive",
-          text: stub,
-          contextAppend: stub,
-        });
-        setStatus("Drive sample attached (demo)");
+        // No Google OAuth on this path yet — offer the real file upload instead of a fake Drive file.
+        setStatus("Google Drive isn’t connected yet — use Upload files or Add link.");
+        const fileInputEl = $("ltFileInput");
+        if (fileInputEl) setTimeout(() => fileInputEl.click(), 120);
       });
     }
 
@@ -2127,7 +2285,10 @@
         await window.LucidLiveTutorProduct.mount(window.LucidLiveTutor._demo);
       } catch (err) {
         console.error("Live Tutor product mount failed", err);
+        document.body.classList.remove("lt-boot");
       }
+    } else {
+      document.body.classList.remove("lt-boot");
     }
     const autoQ = params.get("q") || params.get("question");
     if (autoQ && getToken()) {

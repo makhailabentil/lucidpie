@@ -8995,6 +8995,13 @@ async def live_tutor_stream(
     history = body.get("conversation_history") or body.get("history") or []
     context = (body.get("context") or body.get("notes") or "").strip()
     session_id = body.get("session_id")
+    web_search = bool(body.get("web_search") or body.get("webSearch"))
+    learning_style_raw = body.get("learning_style") or body.get("learningStyle") or []
+    learning_style: List[str] = []
+    if isinstance(learning_style_raw, str) and learning_style_raw.strip():
+        learning_style = [learning_style_raw.strip()]
+    elif isinstance(learning_style_raw, list):
+        learning_style = [str(s).strip() for s in learning_style_raw if str(s).strip()]
     materials_raw = body.get("materials") or []
     stream_materials: List[Dict[str, Any]] = []
     if isinstance(materials_raw, list):
@@ -9038,6 +9045,8 @@ async def live_tutor_stream(
             context=context,
             materials=stream_materials or None,
             processor=processor,
+            learning_style=learning_style or None,
+            web_search=web_search,
         ):
             yield event
 
