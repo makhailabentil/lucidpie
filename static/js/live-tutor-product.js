@@ -21,6 +21,22 @@
     "Explain this from my notes",
   ];
 
+  // Rotating starter pool — fresh chat should never feel stuck on one course label.
+  const STARTER_POOL = [
+    "Help me study for an exam",
+    "Walk me through this problem",
+    "Explain this from my notes",
+    "Quiz me with a quick check",
+    "Draw a diagram of this concept",
+    "Give me the intuition first",
+    "Work a full example step by step",
+    "What am I usually confusing here?",
+    "Teach me like I'm new to this",
+    "Compare two ideas side by side",
+    "Make a one-page study sheet",
+    "Explain the mechanism with a sketch",
+  ];
+
   const $ = (id) => document.getElementById(id);
   const esc = (s) =>
     String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -79,7 +95,10 @@
   function greetingLine(returning) {
     const tod = timeOfDay();
     const name = firstName();
-    const tail = returning ? "Let's pick up where we left off." : "Ready when you are.";
+    // Empty fresh chat: invite a new ask. "Pick up where we left off" only fits mid-lesson restore.
+    const tail = returning
+      ? "What do you want to dig into next?"
+      : "Ready when you are.";
     return name ? tod + ", " + name + ". " + tail : tod + ". " + tail;
   }
 
@@ -190,7 +209,7 @@
         JSON.stringify({
           returning: returning,
           line: greetingLine(returning),
-          chips: returning ? chipsFromSessions(sessions) : DEFAULT_CHIPS,
+          chips: returning ? chipsFromSessions(sessions, label) : chipsFromSessions([], label),
           courseLabel: label,
           courseEmpty: !label || label === "New subject",
           brownie: b.score | 0,
@@ -356,27 +375,127 @@
     }
   }
 
-  function chipsFromSessions(sessions) {
+  function chipKey(text) {
+    return String(text || "")
+      .toLowerCase()
+      .normalize("NFKC")
+      .replace(/[^\w\s·]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function looksLikeCourseLabel(text, courseLabels) {
+    const key = chipKey(text);
+    if (!key || key === "new subject" || key === "untitled" || key === "untitled lesson" || key === "lesson") {
+      return true;
+    }
+    // Bare course names (and "Course · Topic" clones) are not useful ask chips.
+    for (let i = 0; i < (courseLabels || []).length; i++) {
+      const lab = chipKey(courseLabels[i]);
+      if (!lab) continue;
+      if (key === lab) return true;
+      // "calculus · derivatives" vs "derivatives"
+      const parts = lab.split("·").map((p) => p.trim()).filter(Boolean);
+      if (parts.length > 1 && parts.some((p) => p === key)) return true;
+    }
+    return false;
+  }
+
+  function looksLikeAskPrompt(text) {
+    const t = String(text || "").trim();
+    if (!t) return false;
+    if (/[?]/.test(t)) return true;
+    if (
+      /^(explain|help|walk|teach|show|derive|prove|quiz|compare|draw|sketch|what|how|why|when|where|who|give|make|work|review|practice)\b/i.test(
+        t
+      )
+    ) {
+      return true;
+    }
+    // Short noun-y titles from old saves are usually course clones, not asks.
+    return t.split(/\s+/).length >= 5;
+  }
+
+  function courseAwareStarters(courseLabel) {
+    const label = String(courseLabel || "").trim();
+    if (!label || label === "New subject") return [];
+    const short = label.includes("·") ? label.split("·").pop().trim() : label;
+    const topic = short.length > 36 ? short.slice(0, 34) + "…" : short;
+    return [
+      "Explain " + topic + " with a diagram",
+      "Quiz me on " + topic,
+      "Work an example in " + topic,
+      "What's the intuition behind " + topic + "?",
+      "Common mistakes in " + topic,
+    ];
+  }
+
+  function rotatedStarters(count) {
+    const pool = STARTER_POOL.slice();
+    // Stable-ish rotation from calendar day + optional user name so chips change day to day.
+    let seed = 0;
+    try {
+      const d = new Date();
+      seed = d.getFullYear() * 1000 + (d.getMonth() + 1) * 40 + d.getDate();
+      const name = firstName();
+      if (name) {
+        for (let i = 0; i < name.length; i++) seed = (seed + name.charCodeAt(i) * (i + 3)) % 9973;
+      }
+    } catch (_) {
+      seed = 1;
+    }
+    const start = pool.length ? seed % pool.length : 0;
+    const out = [];
+    for (let i = 0; i < pool.length && out.length < count; i++) {
+      out.push(pool[(start + i) % pool.length]);
+    }
+    return out;
+  }
+
+  function chipsFromSessions(sessions, courseLabel) {
+    const courses = loadCourses();
+    const courseLabels = courses
+      .map((c) => (c && c.label) || "")
+      .concat([courseLabel || ""])
+      .filter(Boolean);
+    const labEl = $("ltCourseLabel");
+    const activeLabel =
+      (courseLabel && String(courseLabel).trim()) ||
+      (labEl ? (labEl.textContent || "").trim() : "") ||
+      "";
+
     const seen = Object.create(null);
     const out = [];
-    (sessions || []).forEach((s) => {
+    const push = (raw) => {
       if (out.length >= 3) return;
-      let title = (s.title || s.question || s.where || "").trim();
-      if (!title || title === "Untitled") return;
+      let title = String(raw || "").trim().replace(/\s+/g, " ");
+      if (!title) return;
+      if (looksLikeCourseLabel(title, courseLabels)) return;
       title = title.length > 42 ? title.slice(0, 40) + "…" : title;
-      const key = title.toLowerCase();
-      if (seen[key]) return;
+      const key = chipKey(title);
+      if (!key || seen[key]) return;
       seen[key] = true;
       out.push(title);
-    });
-    // Fill remaining slots with starter prompts so returning chips are never three identical labels.
-    DEFAULT_CHIPS.forEach((c) => {
+    };
+
+    // 1) Resume chips: only real prior asks / questions (never bare course labels).
+    (sessions || []).forEach((s) => {
       if (out.length >= 3) return;
-      if (seen[c.toLowerCase()]) return;
-      seen[c.toLowerCase()] = true;
-      out.push(c);
+      const title = (s && (s.title || s.question) || "").trim();
+      if (!looksLikeAskPrompt(title)) return;
+      push(title);
     });
-    return out.length ? out : DEFAULT_CHIPS.slice();
+
+    // 2) Course-aware prompts when a subject is already selected.
+    courseAwareStarters(activeLabel).forEach(push);
+
+    // 3) Rotating general starters (changes by day / user) — never the same three forever.
+    rotatedStarters(8).forEach(push);
+
+    // 4) Absolute fallback.
+    DEFAULT_CHIPS.forEach(push);
+
+    return out.length ? out.slice(0, 3) : DEFAULT_CHIPS.slice(0, 3);
   }
 
   // ---------- chat empty state ----------
@@ -1615,7 +1734,7 @@
         chat.querySelectorAll(".lt-msg-tutor, .lt-msg-user").forEach((m) => m.remove());
       }
       if (typeof hidePinnedCheckIn === "function") hidePinnedCheckIn();
-      welcome(greetingLine(false), DEFAULT_CHIPS);
+      welcome(greetingLine(false), chipsFromSessions([], "New subject"));
       document.body.classList.add("lt-ob-chat-empty", "lt-ob-first");
       heroOn = true;
       startBoardGreeting().catch(() => {});
@@ -2286,11 +2405,13 @@
     let sessions = serverSessions.slice();
     if (!sessions.length) sessions = await fetchRecentSessions();
     const returning = sessions.length > 0;
+    const labEl = $("ltCourseLabel");
+    const courseLabel = labEl ? (labEl.textContent || "").trim() : "";
     if (returning) {
       document.body.classList.add("lt-ob-returning");
       document.body.classList.remove("lt-ob-first");
       heroOn = false;
-      welcome(greetingLine(true), chipsFromSessions(sessions));
+      welcome(greetingLine(true), chipsFromSessions(sessions, courseLabel));
       if (wrap) wrap.removeAttribute("data-hero");
       fit();
       if (S && S.engine) {
@@ -2303,7 +2424,7 @@
         if (c) c.textContent = "";
       });
     } else {
-      welcome(greetingLine(false), DEFAULT_CHIPS);
+      welcome(greetingLine(false), chipsFromSessions([], courseLabel));
       await startBoardGreeting();
     }
     } else {
