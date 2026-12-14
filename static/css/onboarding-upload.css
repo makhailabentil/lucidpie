@@ -90,7 +90,7 @@ body.lt-ob-demo .lt-ob-saved { flex: 1 1 90px; overflow: visible; text-overflow:
 
 /* first visit (desktop): one sheet on a slightly darker desk, so no empty half-page looks like a seam */
 /* desktop: the page is exactly the wrap; the area around it is the same cream paper, so no darker band or shadow edge reads as a seam */
-body.lt-ob-desk #ltBoardStage, body.lt-ob-desk #ltCanvasWrap { background: #FCFBF7 !important; }
+body.lt-ob-desk #ltBoardStage, body.lt-ob-desk #ltCanvasWrap { background-color: #FCFBF7 !important; }
 body.lt-ob-desk #ltCanvasWrap { box-shadow: none; border-radius: 0; }
 
 body.lt-ob-demo .lt-ob-saved { flex: 0 1 auto; min-width: max-content; overflow: visible; }
@@ -167,7 +167,7 @@ body.lt-boot .navbar { visibility: visible !important; }
 
 /* Collapsed board paper extension + margin bridge sit under the page canvas. */
 .lt-ob-paper-ext, .lt-ob-margin-bridge { position: absolute; pointer-events: none; z-index: 0; }
-body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltBoardStage { position: relative; background: #FCFBF7 !important; }
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltBoardStage { position: relative; background-color: #FCFBF7 !important; }
 body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltCanvasWrap { position: relative; z-index: 1; background: #FCFBF7 !important; }
 /* Keep composer usable while collapsed; iOS keyboard reflow is handled in JS via visualViewport. */
 body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltComposer { position: relative; z-index: 2; }
