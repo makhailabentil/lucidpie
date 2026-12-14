@@ -367,7 +367,14 @@
     if (!state.voice || !text || !state.narrator) return Promise.resolve();
     const k = key != null ? String(key) : text.slice(0, 64);
     // One utterance per step until the student starts a new question or replays.
-    if (state.spokenStepKeys[k]) return null;
+    // If we already kicked this key (voice-before-pen), return the in-flight promise
+    // so holdUntil still waits on the real speech end.
+    if (state.spokenStepKeys[k]) {
+      if (typeof state.narrator.promiseForKey === "function") {
+        return state.narrator.promiseForKey(k) || Promise.resolve();
+      }
+      return Promise.resolve();
+    }
     state.spokenStepKeys[k] = true;
     state.lastNarrationKey = k;
     return state.narrator.speak(text, { key: k });
@@ -1429,22 +1436,51 @@
             };
             const spoken = chatTextForStep(payload.step);
             const product = document.body.classList.contains("lt-live-product");
-            // First ink of this ask: warm TTS BEFORE the pen autoplays. Otherwise the board
-            // writes for ~1–2s while neural voice is still generating — silent writing.
+            // First ink of this ask: warm TTS, start Graham, THEN autoplay the pen.
+            // Waiting only ~2s then writing while TTS is still generating left a silent pen lead-in.
             const leadStep = received.length === 1;
             if (spoken && state.narrator && state.voice && leadStep) {
               const voiceGen = askVoiceGen;
+              const stepKey = "step-" + (payload.index != null ? payload.index : 0);
               let warmed = null;
               try {
                 warmed = state.narrator.prefetch(spoken);
               } catch (_) { /* ignore */ }
               Promise.race([
-                Promise.resolve(warmed).then(() => true).catch(() => false),
-                new Promise((resolve) => setTimeout(() => resolve(false), 2000)),
-              ]).then(() => {
-                if (state.askVoiceGen !== voiceGen) return;
-                scheduleRebuildScript(rebuildOpts);
-              });
+                Promise.resolve(warmed)
+                  .then((buf) => !!buf && buf !== "browser")
+                  .catch(() => false),
+                // Neural TTS can take several seconds; don't start ink on a short timeout.
+                new Promise((resolve) => setTimeout(() => resolve(false), 8000)),
+              ])
+                .then((ready) => {
+                  if (state.askVoiceGen !== voiceGen) return null;
+                  // Kick voice first (from primed buffer when ready) so audio leads the pen.
+                  const spokenP = speakNarration(spoken, stepKey);
+                  if (
+                    ready &&
+                    state.narrator &&
+                    typeof state.narrator.waitUntilPlaying === "function"
+                  ) {
+                    return Promise.race([
+                      state.narrator.waitUntilPlaying(700),
+                      new Promise((r) => setTimeout(r, 700)),
+                    ]).then(() => spokenP);
+                  }
+                  // Buffer not ready in time — still start speak; brief beat so unlock/play can fire.
+                  return Promise.race([
+                    Promise.resolve(spokenP).then(() => true).catch(() => false),
+                    new Promise((r) => setTimeout(r, 180)),
+                  ]);
+                })
+                .then(() => {
+                  if (state.askVoiceGen !== voiceGen) return;
+                  scheduleRebuildScript(rebuildOpts);
+                })
+                .catch(() => {
+                  if (state.askVoiceGen !== voiceGen) return;
+                  scheduleRebuildScript(rebuildOpts);
+                });
             } else {
               scheduleRebuildScript(rebuildOpts);
               if (spoken && state.narrator && state.voice) {
