@@ -1406,8 +1406,9 @@ const renderFrame = (E) => {
   ctx.drawImage(layer, 0, 0);
   ctx.setTransform(k, 0, 0, k, 0, 0);
   if (E.replay) { renderReplay(E, ctx, wMul); return; }
-  // Notebook mode: once written, a page is static notes (no idle pencil parked on it).
-  if (E.hideIdleNib && !E.playing && E.committed >= sc.strokes.length) { E.nibY = null; return; }
+  // Notebook / product: hide the pencil whenever we are not actively writing so a parked
+  // diagonal nib cannot look like a stray stroke on top of equations.
+  if (E.hideIdleNib && !E.playing) { E.nibY = null; return; }
 
   const n = sc.strokes.length;
   if (n === 0) {
@@ -2059,7 +2060,14 @@ function buildFromTutorSteps(steps, styleId, options) {
       // Clamp width so callouts + mascot PiP are not clipped on the right edge.
       if (nbBox[0] + nbBox[2] > Wlocal - 160) nbBox[2] = Math.max(420, Wlocal - 160 - nbBox[0]);
       playNotebookSketch(nbBox, st.notebook_sketch);
-      cursorY = Math.max(cursorY, nbBox[1] + nbBox[3] * 0.15);
+      const hasLines = Array.isArray(st.lines) && st.lines.length > 0;
+      // If this step also writes lines, park the cursor BELOW the sketch so ink does not
+      // cross through the diagram (thick diagonals landing on equations).
+      // Sketch-only steps still keep the old tight follow-on for overlays.
+      cursorY = Math.max(
+        cursorY,
+        hasLines ? nbBox[1] + nbBox[3] + pitch * 0.35 : nbBox[1] + nbBox[3] * 0.15
+      );
       contentBottom = Math.max(contentBottom, nbBox[1] + nbBox[3]);
     }
     ((st && st.lines) || []).forEach((line) => {
@@ -2116,7 +2124,8 @@ function buildFromTutorSteps(steps, styleId, options) {
   });
 
   const pages = pageIndex + 1;
-  const contentHeight = Math.max(pages * PAGE_H, Math.ceil(contentBottom + 80));
+  // Extra pad so the last baseline + glyph extent is not clipped at the canvas floor.
+  const contentHeight = Math.max(pages * PAGE_H, Math.ceil(contentBottom + Math.max(120, pitch * 2.2)));
   return {
     strokes: strokes,
     washes: washes,

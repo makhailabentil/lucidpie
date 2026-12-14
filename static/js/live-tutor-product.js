@@ -762,32 +762,31 @@
     const stage = $("ltBoardStage");
     const cv = $("ltCanvas");
     if (!wrap || !stage || !cv) return;
-    // One continuous page tall — override any prior collapsed wrap height (!important).
     const pageH = (wrap.clientWidth * PAGE) / 1200;
-    wrap.style.setProperty("height", pageH + "px", "important");
-    // Keep overflow-y usable for multi-page ink; do NOT clamp canvas CSS height to one page
-    // (that crushed multi-page bitmaps and broke pageHeightCss / snap).
-    wrap.style.overflow = "hidden";
+    // Collapsed phone: use the full stage as the board viewport so last-line ink is not
+    // pinched into a ~222px strip. Canvas keeps natural multi-page height and scrolls.
+    const stageH = Math.max(pageH, Math.round((stage.clientHeight || pageH) - 2));
+    wrap.style.setProperty("height", stageH + "px", "important");
+    wrap.style.setProperty("max-height", stageH + "px", "important");
+    wrap.style.overflowX = "hidden";
+    wrap.style.overflowY = "auto";
+    wrap.classList.add("lt-page-snap");
     if (cv) {
       cv.style.width = "100%";
       cv.style.maxWidth = "100%";
-      // Leave height to the engine (naturalH / heroFill) — never force pageH on the bitmap.
+      cv.style.minHeight = "0";
+      cv.style.objectFit = "unset";
+      // Leave height to the engine (naturalH) — never force pageH on the bitmap.
       cv.style.removeProperty("height");
     }
+    // Scrolling canvas draws its own ruled paper — paper-ext under a clipped wrap caused
+    // "cream continues but glyphs are cut off" seams on iPhone.
+    clearPaperExt();
     if (S && S.engine && typeof S.engine.resize === "function") {
       try {
         S.engine.resize();
       } catch (_) { /* ignore */ }
     }
-    // Use layout offsets (not client rects) so the extension glues to the page bottom.
-    const top = wrap.offsetTop + pageH - 1;
-    const wpx = wrap.clientWidth;
-    const hpx = Math.max(0, stage.clientHeight - top - 1);
-    if (hpx <= 1) {
-      clearPaperExt();
-      return;
-    }
-    paintPaperExt(stage, wrap, cv, top, wpx, hpx);
   }
 
   function clearPaperExt() {

@@ -512,13 +512,18 @@ body.dark-mode #ltCanvas {
   display: block;
   width: 100%;
   height: auto;
-  min-height: 100%;
+  min-height: 0;
   background: #FCFBF7;
   color-scheme: light;
   touch-action: pan-y;
-  /* Never leave a CSS-stretched seam under the bitmap */
-  object-fit: fill;
+  /* Keep bitmap aspect — fill/stretch squashes strokes into thick diagonals on phones */
+  object-fit: unset;
   vertical-align: top;
+}
+@media (min-width: 960px) {
+  #ltCanvas {
+    min-height: 100%;
+  }
 }
 body.lt-desk-lock #ltCanvas {
   height: 100%;
