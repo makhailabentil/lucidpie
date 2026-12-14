@@ -28,6 +28,106 @@ def test_prompt_documents_hybrid_draw_modes():
     assert "sketch-only" in low or "sketch only" in low
     assert "layered" in low
     assert "sequenced" in low or "switch" in low
+    assert "visual teaching" in low
+    assert "must draw" in low or "must be visual" in low
+    # Few-shot example should show a real diagram, not diagram:null
+    assert '"type":"flow"' in prompt or '"type": "flow"' in prompt
+
+
+def test_normalize_routes_organic_topic_to_notebook_when_draw_omitted():
+    step = normalize_step(
+        {
+            "narration": "I'll show the chambers.",
+            "say": "Heart overview",
+            "lines": ["RA / RV / LA / LV"],
+            "diagram": None,
+        },
+        index=0,
+        question="Sketch the human heart chambers",
+    )
+    assert step["draw"] == "draw_notebook_sketch"
+    assert step["sketch_subject"]
+
+
+def test_normalize_keeps_vector_when_diagram_present():
+    step = normalize_step(
+        {
+            "say": "Merge sort tree",
+            "lines": ["T(n)"],
+            "diagram": {"type": "tree", "levels": [["n"], ["n/2", "n/2"]]},
+        },
+        index=0,
+        question="Sketch a neuron",  # sketchy question must not override an existing tree
+    )
+    assert step["draw"] == "draw_vector"
+    assert step["diagram"]["type"] == "tree"
+
+
+def test_stream_injects_visual_when_lesson_is_text_only():
+    import asyncio
+    from unittest.mock import MagicMock
+
+    class _FakeDelta:
+        def __init__(self, content):
+            self.content = content
+
+    class _FakeChoice:
+        def __init__(self, content):
+            self.delta = _FakeDelta(content)
+
+    class _FakeChunk:
+        def __init__(self, content):
+            self.choices = [_FakeChoice(content)]
+
+    def _fake_stream(**_kwargs):
+        # Two text-only NDJSON steps — no diagrams
+        lines = [
+            json.dumps(
+                {
+                    "narration": "Just words about gravity.",
+                    "say": "Gravity intro",
+                    "lines": ["_Gravity_"],
+                    "diagram": None,
+                }
+            )
+            + "\n",
+            json.dumps(
+                {
+                    "narration": "Still only text.",
+                    "say": "More text",
+                    "lines": ["F = mg"],
+                    "diagram": None,
+                }
+            )
+            + "\n",
+        ]
+        for piece in lines:
+            yield _FakeChunk(piece)
+
+    client = MagicMock()
+    client.chat.completions.create = MagicMock(side_effect=lambda **kw: _fake_stream(**kw))
+    processor = MagicMock()
+    processor.client = client
+    processor.model = "fake-model"
+
+    async def _collect():
+        events = []
+        async for frame in stream_live_tutor_events(
+            question="Explain gravity",
+            processor=processor,
+        ):
+            events.append(json.loads(frame[len("data: ") :].strip()))
+        return events
+
+    events = asyncio.run(_collect())
+    steps = [e["step"] for e in events if e.get("type") == "step"]
+    assert len(steps) >= 3  # 2 text + 1 injected visual
+    assert any(
+        (s.get("diagram") and s["diagram"].get("type") == "flow")
+        or s.get("draw") == "draw_notebook_sketch"
+        for s in steps
+    )
+    assert events[-1]["type"] == "done"
 
 
 def test_normalize_vector_only_beat():

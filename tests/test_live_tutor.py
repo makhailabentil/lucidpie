@@ -156,6 +156,7 @@ def test_build_messages_includes_context():
     assert msgs[-1]["role"] == "user"
     assert "Explain Bayes" in msgs[-1]["content"]
     assert "check-in" in msgs[-1]["content"].lower() or "check-ins" in msgs[-1]["content"].lower()
+    assert "visual" in msgs[-1]["content"].lower() or "diagram" in msgs[-1]["content"].lower()
 
 
 def test_teacher_depth_prompt_and_check_ins():
