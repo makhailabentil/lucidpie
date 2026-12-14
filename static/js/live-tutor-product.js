@@ -219,13 +219,26 @@
   }
 
   function chipsFromSessions(sessions) {
-    return (sessions || [])
-      .slice(0, 3)
-      .map((s) => {
-        const title = (s.title || "Untitled").trim();
-        return title.length > 42 ? title.slice(0, 40) + "…" : title;
-      })
-      .filter(Boolean);
+    const seen = Object.create(null);
+    const out = [];
+    (sessions || []).forEach((s) => {
+      if (out.length >= 3) return;
+      let title = (s.title || s.question || s.where || "").trim();
+      if (!title || title === "Untitled") return;
+      title = title.length > 42 ? title.slice(0, 40) + "…" : title;
+      const key = title.toLowerCase();
+      if (seen[key]) return;
+      seen[key] = true;
+      out.push(title);
+    });
+    // Fill remaining slots with starter prompts so returning chips are never three identical labels.
+    DEFAULT_CHIPS.forEach((c) => {
+      if (out.length >= 3) return;
+      if (seen[c.toLowerCase()]) return;
+      seen[c.toLowerCase()] = true;
+      out.push(c);
+    });
+    return out.length ? out : DEFAULT_CHIPS.slice();
   }
 
   // ---------- chat empty state ----------
@@ -395,12 +408,23 @@
     setTimeout(() => recenterGreetingSoon(), 120);
   }
 
+  function afterDesktopChatToggle() {
+    // Board widens via is-chat-min grid; refill cream paper + recenter Graham intro.
+    [40, 200, 500].forEach((ms) =>
+      setTimeout(() => {
+        fit();
+        if (heroOn) recenterGreetingSoon();
+        if (nb) nb.refresh();
+      }, ms)
+    );
+  }
+
   function initCollapse() {
     const btn = $("ltChatMinBtn");
     if (!btn) return;
     if (desk) {
       // Desktop: use existing is-chat-min strip via live-tutor setChatMin (already wired).
-      // Ensure » toggles rather than only minimizing.
+      // Ensure » toggles rather than only minimizing, then refill the cream board.
       btn.addEventListener(
         "click",
         (e) => {
@@ -410,9 +434,14 @@
           else if (api && typeof api.setChatMin === "function") {
             api.setChatMin(!S.chatMin);
           }
+          afterDesktopChatToggle();
         },
         true
       );
+      const strip = document.querySelector(".lt-chat-min");
+      if (strip) {
+        strip.addEventListener("click", () => afterDesktopChatToggle());
+      }
       return;
     }
     if ($("ltObExpandBtn")) return;
@@ -641,6 +670,19 @@
     );
   }
 
+  function paintStageFill() {
+    // Always continue cream ruling + margin below the one-page wrap whenever the stage is taller.
+    const wrap = $("ltCanvasWrap");
+    const stage = $("ltBoardStage");
+    const cv = $("ltCanvas");
+    if (!wrap || !stage || !cv) return;
+    const top = wrap.offsetTop + wrap.offsetHeight - 1;
+    const wpx = cv.clientWidth || wrap.clientWidth;
+    const hpx = Math.max(0, stage.clientHeight - top);
+    if (hpx > 2) paintPaperExt(stage, wrap, cv, top, wpx, hpx);
+    else clearPaperExt();
+  }
+
   function fit() {
     const wrap = $("ltCanvasWrap");
     const stage = $("ltBoardStage");
@@ -652,18 +694,12 @@
       wrap.style.width = w + "px";
       wrap.style.height = h + "px";
       wrap.style.margin = "0 auto";
-      if (heroOn && cv) {
-        if (cv.style.height && parseFloat(cv.style.height) > wrap.clientHeight + 1) {
-          cv.style.height = wrap.clientHeight + "px";
-        }
-        wrap.style.overflow = "hidden";
-        const top = wrap.offsetTop + wrap.offsetHeight - 1;
-        const wpx = cv.clientWidth || wrap.clientWidth;
-        const hpx = Math.max(0, stage.clientHeight - top);
-        paintPaperExt(stage, wrap, cv, top, wpx, hpx);
-      } else {
-        clearPaperExt();
+      if (cv && cv.style.height && parseFloat(cv.style.height) > wrap.clientHeight + 1) {
+        cv.style.height = wrap.clientHeight + "px";
       }
+      wrap.style.overflow = heroOn ? "hidden" : wrap.style.overflow || "";
+      // Lesson AND empty state: fill any gap under the cream page so there is never a grey seam.
+      paintStageFill();
     } else if (chatCollapsed && heroOn) {
       // Collapsed empty-state: wrap is the full stage; engine draws continuous ruling (data-hero).
       wrap.setAttribute("data-hero", "1");
@@ -677,7 +713,8 @@
       fillMobileCollapsed();
     } else {
       wrap.style.height = (wrap.clientWidth * PAGE) / 1200 + "px";
-      clearPaperExt();
+      // Mobile open chat: still fill any leftover stage under the page.
+      paintStageFill();
     }
     if (nb) nb.refresh();
   }
@@ -861,7 +898,12 @@
       return (c && c.label) || "General";
     };
     const groups = {};
+    const seenTutor = Object.create(null);
     tutorSessions.forEach((s) => {
+      const id = s.id || s.session_id || "";
+      const dedupeKey = id || ((s.title || "") + "|" + (s.updated_at || ""));
+      if (seenTutor[dedupeKey]) return;
+      seenTutor[dedupeKey] = true;
       const key = courseName(s.course_id);
       (groups[key] = groups[key] || []).push(s);
     });
@@ -886,7 +928,15 @@
         return '<div class="lt-plus-sec" style="margin:8px 4px 2px">' + esc(name) + "</div>" + rows;
       })
       .join("");
+    const seenEditor = Object.create(null);
     const editorHtml = editorSessions
+      .filter((s) => {
+        const id = s.session_id || s.id || "";
+        const key = id || ((s.title || "") + "|" + (s.updated_at || ""));
+        if (seenEditor[key] || seenTutor[key]) return false;
+        seenEditor[key] = true;
+        return true;
+      })
       .slice(0, 8)
       .map((s) => {
         const title = s.title || "Untitled";
@@ -904,7 +954,8 @@
         );
       })
       .join("");
-    const sessions = tutorSessions.concat(editorSessions);
+    const sessionCount =
+      Object.keys(groups).reduce((n, k) => n + groups[k].length, 0) + Object.keys(seenEditor).length;
     let el = $("ltObNotes");
     if (!el) {
       el = document.createElement("section");
@@ -912,7 +963,7 @@
       el.id = "ltObNotes";
       document.body.appendChild(el);
     }
-    if (!sessions.length) {
+    if (!sessionCount) {
       el.innerHTML =
         '<div class="lt-qcx-head"><img class="lt-ob-pie" src="' +
         LOGO +
@@ -1076,22 +1127,28 @@
     if (!blob.trim()) return null;
 
     const subjects = [
-      { re: /\b(calculus|derivativ|integral|limit)\b/, course: "Calculus" },
+      { re: /\b(calculus|derivativ|integral|limit|product rule|chain rule)\b/, course: "Calculus" },
       { re: /\b(algebra|quadratic|polynomial|factor)\b/, course: "Algebra" },
       { re: /\b(geometry|triangle|circle|angle)\b/, course: "Geometry" },
       { re: /\b(physics|force|velocity|newton|circuit)\b/, course: "Physics" },
       { re: /\b(chemistr|molecule|atom|bond|stoich)\b/, course: "Chemistry" },
+      {
+        re: /\b(med(?:ical)?\s*school|usmle|clinical|vignette|stemi|nstemi|myocardial|chest pain|hypotension|pathophys|pharmacolog|diagnos|patient presents|inferior mi|right[- ]sided)\b/,
+        course: "Med school",
+      },
       { re: /\b(anatomy|neuron|brachial|plexus|organ)\b/, course: "Anatomy" },
       { re: /\b(biology|cell|dna|mitosis|enzyme)\b/, course: "Biology" },
+      { re: /\b(quantum|qubit|superposition|entangle)\b/, course: "Quantum Computing" },
       { re: /\b(data structure|algorithm|hash table|binary tree|big[- ]?o)\b/, course: "CS" },
       { re: /\b(history|civil war|revolution)\b/, course: "History" },
       { re: /\b(statistic|probability|regression)\b/, course: "Statistics" },
     ];
     const topics = [
-      { re: /\bderivativ|derive|differentiat\b/, topic: "Derivatives" },
+      { re: /\bderivativ|derive|differentiat|product rule\b/, topic: "Derivatives" },
       { re: /\bintegral|integrat\b/, topic: "Integrals" },
       { re: /\blimit\b/, topic: "Limits" },
       { re: /\bchain rule\b/, topic: "Chain rule" },
+      { re: /\b(stemi|nstemi|myocardial|chest pain|inferior mi|right[- ]sided)\b/, topic: "Acute coronary" },
       { re: /\bneuron\b/, topic: "Neurons" },
       { re: /\bhash table\b/, topic: "Hash tables" },
       { re: /\bmerge sort\b/, topic: "Merge sort" },
@@ -1118,7 +1175,7 @@
     // Fallback: first few content words from the question
     const q = String(question || "")
       .replace(/[?!.,]/g, " ")
-      .replace(/\b(can|you|teach|me|how|to|what|is|the|a|an|please|help|with|in|of|for)\b/gi, " ")
+      .replace(/\b(can|you|teach|me|how|to|what|is|the|a|an|please|help|with|in|of|for|walk|through|finding)\b/gi, " ")
       .replace(/\s+/g, " ")
       .trim();
     if (q.length >= 4) {
@@ -1128,23 +1185,49 @@
     return null;
   }
 
+  function courseFamily(label) {
+    return String(label || "")
+      .split("·")[0]
+      .trim()
+      .toLowerCase();
+  }
+
   function noteLessonTopic(question, step) {
     const pill = $("ltCoursePill");
     const lab = $("ltCourseLabel");
     const curLabel = lab ? (lab.textContent || "").trim() : "";
     const stillEmpty = !pill || pill.classList.contains("is-empty") || !curLabel || curLabel === "New subject";
-    if (!stillEmpty) return;
     const label = inferCourseLabel(question, step);
     if (!label) return;
+    // Update when empty/new, OR when the detected subject family differs (Calculus vs Quantum Computing).
+    const sameFamily = courseFamily(curLabel) === courseFamily(label);
+    if (!stillEmpty && sameFamily && curLabel.indexOf("·") >= 0) return;
+    if (!stillEmpty && sameFamily && curLabel === label) return;
     // Persist as a course so the switcher stays consistent.
     const courses = loadCourses();
     let cur = courses.find((c) => c.label === label);
     if (!cur) {
-      cur = { id: "c_" + Date.now().toString(36), label: label, where: "Just started", created_at: Date.now() };
-      courses.unshift(cur);
-      saveCourses(courses);
+      // Prefer renaming an empty "New subject" placeholder if that is the active course.
+      const active = courses.find((c) => c.id === activeCourseId);
+      if (active && (!active.label || active.label === "New subject" || stillEmpty)) {
+        active.label = label;
+        active.where = "Just started";
+        cur = active;
+        saveCourses(courses);
+      } else if (!sameFamily || stillEmpty) {
+        cur = { id: "c_" + Date.now().toString(36), label: label, where: "Just started", created_at: Date.now() };
+        courses.unshift(cur);
+        saveCourses(courses);
+      } else {
+        const active2 = courses.find((c) => c.id === activeCourseId) || courses[0];
+        if (active2) {
+          active2.label = label;
+          cur = active2;
+          saveCourses(courses);
+        }
+      }
     }
-    selectCourse(cur.id);
+    if (cur) selectCourse(cur.id);
   }
 
   function initCoursePill() {
@@ -1184,6 +1267,11 @@
     const cur = courses.find((c) => c.id === activeCourseId);
     if (cur) setCourseLabel(cur.label, false);
     else setCourseLabel("New subject", true);
+  }
+
+  function closeCourseDrawer() {
+    pillOpen(false);
+    if (card && card.classList.contains("lt-ob-subjects")) hideCard();
   }
 
   function openCourseDrawer() {
@@ -1230,8 +1318,7 @@
       b.addEventListener("click", () => {
         const id = b.getAttribute("data-course");
         selectCourse(id);
-        pillOpen(false);
-        hideCard();
+        closeCourseDrawer();
         maybeStyleCheck(id, false);
       });
     });
@@ -1248,6 +1335,26 @@
         startNewSubject();
       });
     }
+    // Esc / outside click dismisses the switcher.
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        closeCourseDrawer();
+        document.removeEventListener("keydown", onKey, true);
+        document.removeEventListener("pointerdown", onOut, true);
+      }
+    };
+    const onOut = (e) => {
+      const pill = $("ltCoursePill");
+      if (card && card.contains(e.target)) return;
+      if (pill && pill.contains(e.target)) return;
+      closeCourseDrawer();
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", onOut, true);
+    };
+    setTimeout(() => {
+      document.addEventListener("keydown", onKey, true);
+      document.addEventListener("pointerdown", onOut, true);
+    }, 0);
   }
 
   function selectCourse(id) {
@@ -1263,17 +1370,32 @@
   }
 
   function startNewSubject() {
-    const label = window.prompt("Name this subject (e.g. CS 226 · Data Structures)", "");
-    if (label == null) return;
-    const trimmed = label.trim();
-    if (!trimmed) return;
+    // No browser prompt — create a blank subject; the next question detects the real label.
     const id = "c_" + Date.now().toString(36);
     const courses = loadCourses();
-    courses.unshift({ id, label: trimmed, where: "Just started", created_at: Date.now() });
+    courses.unshift({ id, label: "New subject", where: "Just started", created_at: Date.now() });
     saveCourses(courses);
     selectCourse(id);
+    setCourseLabel("New subject", true);
     pillOpen(false);
     hideCard();
+    // Clear chat + board so the new subject starts clean.
+    try {
+      if (S) {
+        S.steps = [];
+        S.history = [];
+        if (S.engine && typeof S.engine.clear === "function") S.engine.clear();
+      }
+      const chat = $("ltChat");
+      if (chat) {
+        chat.querySelectorAll(".lt-msg-tutor, .lt-msg-user").forEach((m) => m.remove());
+      }
+      if (typeof hidePinnedCheckIn === "function") hidePinnedCheckIn();
+      welcome(greetingLine(false), DEFAULT_CHIPS);
+      document.body.classList.add("lt-ob-chat-empty", "lt-ob-first");
+      heroOn = true;
+      startBoardGreeting().catch(() => {});
+    } catch (_) { /* ignore */ }
     maybeStyleCheck(id, true);
   }
 
@@ -1624,6 +1746,18 @@
     else l.querySelectorAll(".lt-qcp-dim").forEach((m) => m.classList.remove("lt-qcp-dim"));
   }
 
+  function hidePinnedCheckIn() {
+    const panel = ensureQcPanel();
+    if (panel) {
+      panel.hidden = true;
+      panel.classList.remove("is-ok-glow", "is-wrong-glow", "is-spring");
+      panel.innerHTML = "";
+    }
+    dimHistory(false);
+    document.body.classList.remove("lt-qcp-focus");
+    if (S) S.activeCheckIn = null;
+  }
+
   function showPinnedCheckIn(payload) {
     const ci = payload && payload.check_in;
     if (!ci || !ci.prompt) return false;
@@ -1670,21 +1804,68 @@
     }
 
     let finished = false;
+    const settleAndContinue = () => {
+      dimHistory(false);
+      document.body.classList.remove("lt-qcp-focus");
+      panel.hidden = true;
+      panel.classList.remove("is-ok-glow", "is-wrong-glow");
+      if (S.narrator && typeof S.narrator.resume === "function") {
+        try {
+          S.narrator.resume();
+        } catch (_) { /* ignore */ }
+      }
+      if (S.engine && typeof S.engine.resumeAfterCheckIn === "function") {
+        S.engine.resumeAfterCheckIn(payload.index);
+      }
+      S.activeCheckIn = null;
+    };
+
     const finish = (choice, btn, opts) => {
       if (finished) return;
-      finished = true;
       opts = opts || {};
       const skipped = choice === "__ready__" || choice === "__skip__";
       const hasAnswer = !!(ci.answer && String(ci.answer).trim());
       const given = String(choice || "").trim().toLowerCase();
       const expect = String(ci.answer || "").trim().toLowerCase();
-      const ok = !skipped && hasAnswer && (given === expect || (free && expect && (given.indexOf(expect) >= 0 || expect.indexOf(given) >= 0)));
+      const ok =
+        !skipped &&
+        hasAnswer &&
+        (given === expect || (free && expect && (given.indexOf(expect) >= 0 || expect.indexOf(given) >= 0)));
+      const softOk = !skipped && !hasAnswer && free && String(choice || "").trim();
+
+      // Wrong answer: glow red, stay warm, keep the card so the student can retry.
+      if (!ok && !skipped && !softOk) {
+        if (btn) {
+          btn.classList.add("is-amber");
+          btn.classList.remove("is-ok");
+        }
+        panel.classList.remove("is-ok-glow");
+        panel.classList.add("is-wrong-glow");
+        const fb = panel.querySelector(".lt-qcx-feedback");
+        if (fb) {
+          fb.hidden = false;
+          fb.className = "lt-qcx-feedback is-amber";
+          fb.textContent = ci.hint
+            ? "Close — " + ci.hint
+            : "Good try — take another look. You've got this.";
+        }
+        // Re-enable choices after a short beat so retry is obvious.
+        setTimeout(() => {
+          panel.querySelectorAll(".lt-qcx-choice, .lt-qcx-help, .lt-qcx-free-input, .lt-qcx-free-go").forEach((b) => {
+            b.disabled = false;
+            b.classList.remove("is-amber");
+          });
+        }, 450);
+        return;
+      }
+
+      finished = true;
       panel.querySelectorAll(".lt-qcx-choice, .lt-qcx-help, .lt-qcx-free-input, .lt-qcx-free-go").forEach((b) => {
         b.disabled = true;
       });
       if (btn) btn.classList.add(ok ? "is-ok" : "is-amber");
       panel.classList.toggle("is-ok-glow", ok && !skipped);
-      panel.classList.toggle("is-wrong-glow", !ok && !skipped);
+      panel.classList.toggle("is-wrong-glow", false);
       const fb = panel.querySelector(".lt-qcx-feedback");
       if (fb) {
         fb.hidden = false;
@@ -1700,33 +1881,13 @@
           fb.className = "lt-qcx-feedback is-amber";
           fb.textContent = "Alright — continuing.";
           panel.classList.remove("is-ok-glow", "is-wrong-glow");
-        } else if (!hasAnswer && free && String(choice || "").trim()) {
+        } else {
           fb.className = "lt-qcx-feedback is-amber";
           fb.textContent = "Thanks — I'll keep going from what you wrote.";
           panel.classList.remove("is-ok-glow", "is-wrong-glow");
-        } else {
-          fb.className = "lt-qcx-feedback is-amber";
-          fb.textContent = ci.hint
-            ? "Close — " + ci.hint
-            : "Good try — watch the next board move. You've got this.";
         }
       }
-      const delay = ok ? 900 : 1400;
-      setTimeout(() => {
-        dimHistory(false);
-        document.body.classList.remove("lt-qcp-focus");
-        panel.hidden = true;
-        panel.classList.remove("is-ok-glow", "is-wrong-glow");
-        if (S.narrator && typeof S.narrator.resume === "function") {
-          try {
-            S.narrator.resume();
-          } catch (_) { /* ignore */ }
-        }
-        if (S.engine && typeof S.engine.resumeAfterCheckIn === "function") {
-          S.engine.resumeAfterCheckIn(payload.index);
-        }
-        S.activeCheckIn = null;
-      }, delay);
+      setTimeout(settleAndContinue, ok ? 900 : 1100);
     };
 
     panel.querySelectorAll(".lt-qcx-choice:not(.lt-qcx-free-go)").forEach((b) => {
@@ -1753,6 +1914,7 @@
       setTimeout(() => freeIn.focus(), 200);
     }
     const help = $("ltQcxHelp");
+    const skip = $("ltQcxSkip");
     if (help)
       help.addEventListener("click", () => {
         const fb = panel.querySelector(".lt-qcx-feedback");
@@ -1763,7 +1925,6 @@
         }
         setTimeout(() => finish("__ready__", null), 800);
       });
-    const skip = $("ltQcxSkip");
     if (skip) skip.addEventListener("click", () => finish("__skip__", null));
     return true;
   }
@@ -2057,6 +2218,14 @@
     btn.textContent = "Export notes";
     btn.title = "Download this board as a PDF";
     btn.addEventListener("click", async () => {
+      const hasInk = !!(S && S.steps && S.steps.some((st) => st && st.id !== "greet"));
+      if (!hasInk && !(S && S.history && S.history.length)) {
+        btn.textContent = "Nothing to export";
+        setTimeout(() => {
+          btn.textContent = "Export notes";
+        }, 1800);
+        return;
+      }
       const saved = await persistLesson();
       const r = exportNotebookPdf();
       if (!r && saved && lessonId && getToken()) {
@@ -2077,7 +2246,13 @@
           }
         } catch (_) { /* ignore */ }
       }
-      if (!r && !saved) return;
+      if (!r && !saved) {
+        btn.textContent = "Nothing to export";
+        setTimeout(() => {
+          btn.textContent = "Export notes";
+        }, 1800);
+        return;
+      }
       btn.textContent = "Saved";
       setTimeout(() => {
         btn.textContent = "Export notes";
@@ -2092,6 +2267,7 @@
     endWelcome,
     welcome,
     showPinnedCheckIn,
+    hidePinnedCheckIn,
     noteLessonTopic,
     setCourseLabel,
     activeLearningStyle,

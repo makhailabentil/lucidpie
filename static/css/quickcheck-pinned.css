@@ -68,6 +68,15 @@ body.lt-qcp-demo .lt-tutor-caption.is-faded { opacity: 0; }
   body.lt-qcp-demo .lt-chat-panel { overflow: hidden; }
   body.lt-qcp-demo .lt-chat-inner { height: 100%; }
   body.lt-qcp-demo .lt-chat { padding: 8px 10px 4px; }
+  /* Keep Quick Check compact so older messages stay visible above it. */
+  body.lt-live-product #ltQcx.lt-qcp-card {
+    max-height: 42vh;
+    overflow-y: auto;
+    margin: 4px 6px;
+    padding: 8px 9px 9px;
+  }
+  body.lt-live-product #ltQcx .lt-qcx-prompt { font-size: 0.88rem; margin-bottom: 6px; }
+  body.lt-live-product #ltQcx .lt-qcx-choice { padding: 8px 10px; font-size: 0.86rem; }
   body.lt-qcp-demo .lt-mobile-tutor { padding-top: 4px; padding-bottom: 4px; min-height: 0; }
   body.lt-qcp-demo .lt-mobile-tutor .lt-mascot-host { max-width: 92px; }
   body.lt-qcp-demo .lt-mobile-tutor .lt-tutor-caption { font-size: 0.84rem; max-height: 58px; }

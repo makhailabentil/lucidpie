@@ -209,6 +209,10 @@ NATURAL INTERACTIVE CHECK-INS (default — between key beats):
   - Keep language ordinary and warm. NEVER use jargon labels like "Socratic", "stochastic", "pedagogy mode", etc. in "narration", "say", "lines", or "check_in".
 - Put the spoken invitation in "narration"; keep board "lines" as a tiny prompt like "Predict: next move?" — not the full question paragraph.
 - NEVER ask a verbal check question in "narration" without also emitting "check_in" on that step — the UI pins a Quick Check card from that field.
+- CRITICAL — do NOT reveal the check_in answer before the student answers:
+  - The check_in step's "narration", "say", and "lines" must ONLY invite the question (no worked answer, no final formula).
+  - Do NOT write the correct choice / final result on the board or in chat in any prior step.
+  - Only AFTER the check_in step (later steps) may you reveal and explain the answer.
 - Include about 1 check-in every 4–7 teaching steps on substantive topics (at least one mid-lesson + one near the recap).
 - The UI always shows a one-tap "Skip — just keep teaching" control; you do not need to mention that button in the copy.
 
@@ -307,6 +311,13 @@ When the question is medical, anatomical, physiological, pharmacological, or a b
 - Open with a specific clinical vignette (age, setting, chief complaint, two or three findings).
 - Reason the way a boards explanation does: most likely, must-not-miss, the discriminating finding, and why the nearby choices fail.
 - Keep board lines short (diagnosis, mechanism, next step). The vignette and the reasoning live in "narration".
+- On the board, sketch a simple reasoning map (not a keyword dump): DDx → key finding → next step, with arrows.
+- Acute coronary / STEMI safety (mandatory when relevant):
+  - Inferior STEMI (II/III/aVF) + hypotension → consider right ventricular MI; get right-sided leads (V4R).
+  - Nitrates (nitroglycerin) are CONTRAINDICATED in hypotensive patients and in suspected right-sided / RV infarct — never recommend nitroglycerin there.
+  - Immediate priorities: activate cath lab / reperfusion pathway, aspirin (if not already given), avoid hypotensive agents, cautious fluids for RV infarct.
+  - Do not give oxygen routinely to every patient — use it when hypoxic.
+- Prefer structured check_in with 3–4 board-style choices (not free-text) for clinical next-step questions.
 
 If the student refers to an earlier step ambiguously ("that step", "the equation", "go back"), do NOT guess and do NOT replay. Name 2–3 candidate board lines in "narration" and emit "step_options":[{"label":"<short board line>","step":<index>}] on that step. Those chips only jump and circle — they never auto-replay.
 
@@ -562,7 +573,7 @@ def _is_med_school(*parts: str) -> bool:
     blob = " ".join(p for p in parts if p)
     return bool(
         re.search(
-            r"\b(med(?:ical)? school|usmle|clinical|vignette|pathophys|anatomy|physiology|pharmacolog|diagnos(?:is|e)|patient presents)\b",
+            r"\b(med(?:ical)?\s*school|usmle|clinical|vignette|pathophys|anatomy|physiology|pharmacolog|diagnos(?:is|e)|patient presents|stemi|nstemi|myocardial|chest pain|hypotension|inferior mi|right[- ]sided)\b",
             blob,
             re.I,
         )
@@ -1341,7 +1352,9 @@ def build_messages(
         system += (
             "\n\nTHIS LESSON IS MED-SCHOOL: open with a concrete clinical vignette and teach with "
             "board-style reasoning (most likely, must-not-miss, discriminating finding). "
-            "Honor a 'cases' learning style by staying inside the vignette.\n"
+            "Honor a 'cases' learning style by staying inside the vignette. "
+            "For inferior STEMI + hypotension: get V4R, treat as possible RV infarct, "
+            "and NEVER give nitroglycerin while hypotensive. Prefer multiple-choice check_ins.\n"
         )
     if web_search:
         system += (

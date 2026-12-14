@@ -291,7 +291,9 @@
     const t = String(text || "").trim();
     if (!t || t.length > 180) return false;
     // Lecture openers that happen to quote the student's question are not a Quick Check.
-    if (/^(let's|lets|i'll|i will|we'll|we will|before we|fresh page|notice|think of|watch the|common pitfall|recap)/i.test(t)) return false;
+    if (/^(let's|lets|i'll|i will|we'll|we will|before we|fresh page|notice|think of|watch the|common pitfall|recap|great[! ]|excellent[! ]|now we have|so the answer|the derivative is)/i.test(t)) {
+      return false;
+    }
     if (/\?\s*$/.test(t) || (t.match(/\?/g) || []).length >= 1) {
       if (/\b(what|which|why|how|where|when|who|can you|do you|does|is it|are we|predict|choose|pick|spot the|try to|your turn|check)\b/i.test(t)) {
         return true;
@@ -303,9 +305,24 @@
     return false;
   }
 
+  function stepRevealsAnswer(step) {
+    const narr = stepNarrationText(step) || "";
+    const lines = Array.isArray(step.lines)
+      ? step.lines.map((l) => (typeof l === "string" ? l : (l && l.text) || "")).join(" ")
+      : "";
+    const blob = (narr + " " + lines).toLowerCase();
+    // If the step already states a worked final result, do not synthesize a Quick Check from it.
+    if (/\b(so the answer|the answer is|therefore|final answer|nailed it|great[! ]|excellent[! ]|now we have our)\b/.test(blob)) {
+      return true;
+    }
+    if (/=/.test(blob) && /\b(f'|dy\/dx|derivative)\b/.test(blob) && blob.length > 40) return true;
+    return false;
+  }
+
   function synthesizeCheckIn(step) {
     if (!step) return null;
     if (step.check_in && step.check_in.prompt) return null;
+    if (stepRevealsAnswer(step)) return null;
     const narr = stepNarrationText(step);
     const say = (step.say || step.cap || "").trim();
     const source = looksLikeLearnerQuestion(narr) ? narr : looksLikeLearnerQuestion(say) ? say : "";
@@ -331,6 +348,8 @@
 
   function ensureStepCheckIn(step) {
     if (!step || typeof step !== "object") return step;
+    // Never overwrite a structured model check_in; only fill gaps.
+    if (step.check_in && step.check_in.prompt) return step;
     const syn = synthesizeCheckIn(step);
     if (syn) step.check_in = syn;
     return step;
@@ -565,6 +584,56 @@
     }
   }
 
+  function attachKindIcon(kind) {
+    const k = String(kind || "doc").toLowerCase();
+    const common =
+      ' viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+    if (k === "link" || k === "url") {
+      return (
+        "<svg" +
+        common +
+        '><path d="M10 13a5 5 0 0 0 7.07 0l1.41-1.41a5 5 0 0 0-7.07-7.07L10 5"/><path d="M14 11a5 5 0 0 0-7.07 0L5.5 12.4a5 5 0 0 0 7.07 7.07L14 19"/></svg>'
+      );
+    }
+    if (k === "note" || k === "notebook") {
+      return (
+        "<svg" +
+        common +
+        '><path d="M7 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>'
+      );
+    }
+    if (k === "img" || k === "image") {
+      return (
+        "<svg" +
+        common +
+        '><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="M4 16l4-3 3 2 4-4 5 5"/></svg>'
+      );
+    }
+    if (k === "drive") {
+      return (
+        "<svg" +
+        common +
+        '><path d="M8 4h8l4 7-4 7H8L4 11z"/><path d="M8 4l4 7h8M4 11h8"/></svg>'
+      );
+    }
+    // pdf / doc / default — clean document icon (never raw "LIN"/"NOT" text)
+    return (
+      "<svg" +
+      common +
+      '><path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 3v5h5"/></svg>'
+    );
+  }
+
+  function attachKindLabel(kind) {
+    const k = String(kind || "doc").toLowerCase();
+    if (k === "link" || k === "url") return "Link";
+    if (k === "note" || k === "notebook") return "Note";
+    if (k === "img" || k === "image") return "Image";
+    if (k === "drive") return "Drive";
+    if (k === "pdf") return "PDF";
+    return "File";
+  }
+
   function renderAttachChips() {
     const row = $("ltAttachRow");
     if (!row) return;
@@ -577,14 +646,15 @@
     state.materials.forEach((m, idx) => {
       const chip = document.createElement("div");
       chip.className = "lt-attach-chip";
-      const badge = m.badge || kindOf(m.name, m.kind);
+      const kind = kindOf(m.name, m.kind || m.badge);
+      const label = m.badge && String(m.badge).length > 3 ? String(m.badge) : attachKindLabel(kind);
       chip.innerHTML =
         '<span class="lt-kind-tile" aria-hidden="true">' +
-        escapeHtml(String(badge).slice(0, 3).toUpperCase()) +
+        attachKindIcon(kind) +
         '</span><span class="meta"><span class="name">' +
         escapeHtml(m.name || "Material") +
         '</span><span class="badge">' +
-        escapeHtml(String(badge)) +
+        escapeHtml(label) +
         '</span></span><button type="button" class="rm" aria-label="Remove">×</button>';
       const rm = chip.querySelector(".rm");
       if (rm) rm.addEventListener("click", (e) => {
@@ -802,13 +872,35 @@
     return node;
   }
 
+  /** Light math typography for chat (x^2 → x², sin(x) stays readable). Never wraps mid-token. */
+  function formatChatMathHtml(text) {
+    let s = escapeHtml(text || "(See the board.)");
+    const supers = { 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹", "+": "⁺", "-": "⁻", n: "ⁿ" };
+    s = s.replace(/([A-Za-z0-9\)\]])\^(\{[^}]+\}|[0-9+\-n]+)/g, (_, base, exp) => {
+      const raw = String(exp).replace(/^\{|\}$/g, "");
+      const pretty = raw
+        .split("")
+        .map((ch) => supers[ch] || ch)
+        .join("");
+      return base + pretty;
+    });
+    s = s.replace(/_\{([^}]+)\}/g, (_, sub) => "<sub>" + sub + "</sub>");
+    s = s.replace(/\b(sin|cos|tan|log|lim|sqrt)\b/g, '<span class="lt-math-fn">$1</span>');
+    // Keep multi-char math tokens from wrapping mid-expression.
+    s = s.replace(/([A-Za-z0-9][A-Za-z0-9⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ'′]*\s*[=+\-−·∙×÷/]\s*[A-Za-z0-9(][^\n,<]{0,80})/g, (m) => {
+      if (m.length < 6) return m;
+      return '<span class="lt-math-expr">' + m + "</span>";
+    });
+    return s;
+  }
+
   function appendChatUser(text) {
-    appendChatMessage('<div class="lt-msg-user"><div class="bubble">' + escapeHtml(text) + "</div></div>");
+    appendChatMessage('<div class="lt-msg-user"><div class="bubble">' + formatChatMathHtml(text) + "</div></div>");
   }
 
   function appendChatTutorTurn(text, stepsInTurn) {
     const cites = collectCitationsFromSteps(stepsInTurn);
-    let inner = escapeHtml(text || "(See the board.)");
+    let inner = formatChatMathHtml(text || "(See the board.)");
     if (cites.length) {
       inner += '<div class="lt-cite-row">';
       cites.forEach((item) => {
@@ -1081,6 +1173,19 @@
     bpAward(20, "Lesson finished");
   }
 
+  function dismissActiveQuickCheck() {
+    if (
+      window.LucidLiveTutorProduct &&
+      typeof window.LucidLiveTutorProduct.hidePinnedCheckIn === "function"
+    ) {
+      window.LucidLiveTutorProduct.hidePinnedCheckIn();
+    }
+    hideCheckIn();
+    document.body.classList.remove("lt-qcp-focus");
+    const chat = $("ltChat");
+    if (chat) chat.querySelectorAll(".lt-qcp-dim").forEach((m) => m.classList.remove("lt-qcp-dim"));
+  }
+
   async function askQuestion(question, opts) {
     opts = opts || {};
     if (!requireAuth()) return;
@@ -1092,6 +1197,8 @@
 
     // Explicit user action: cancel any in-flight / queued narration before the new lesson.
     stopVoice();
+    dismissActiveQuickCheck();
+    state.chatShownSteps = Object.create(null);
 
     const leavingWelcome =
       document.body.classList.contains("lt-live-product") &&
@@ -1108,11 +1215,22 @@
 
     state.lessonBpAwardedForTurn = false;
 
+    // Snapshot attachments for this request, then clear chips so they don't linger after send.
+    const materialsForAsk = formatMaterialsPayload(state.materials);
+    const contextForAsk = state.context || null;
+
     // First send (and fresh-page): clear the board so the lesson starts on clean page 1.
+    // Follow-ups without fresh page keep prior ink but must not replay old check-ins.
+    const hadPriorSteps = !!(state.steps && state.steps.length);
+    const keepPriorBoard = hadPriorSteps && !(opts.freshPage || leavingWelcome);
     if (opts.freshPage || leavingWelcome) {
       state.steps = [];
       if (state.engine) state.engine.clear();
+    } else if (state.engine && typeof state.engine.dismissCheckInsBefore === "function") {
+      // Mark every existing check-in dismissed so a rebuild cannot resurface a stale Quick Check.
+      state.engine.dismissCheckInsBefore(state.steps.length);
     }
+    const priorCount = keepPriorBoard ? state.steps.length : 0;
 
     if (
       document.body.classList.contains("lt-live-product") &&
@@ -1128,6 +1246,10 @@
     if (ta) {
       ta.value = "";
       autoResizeQuestion();
+    }
+    if (state.materials.length) {
+      state.materials = [];
+      renderAttachChips();
     }
     syncSendEnabled();
     state.streaming = true;
@@ -1151,8 +1273,8 @@
         body: JSON.stringify({
           question,
           conversation_history: state.history.slice(0, -1),
-          context: state.context || null,
-          materials: formatMaterialsPayload(state.materials),
+          context: contextForAsk,
+          materials: materialsForAsk,
           session_id: state.sessionId || null,
           web_search: state.webSearch || undefined,
           course_label: (function () {
@@ -1217,16 +1339,20 @@
             ensureStepCheckIn(payload.step);
             received.push(payload.step);
             state.steps.push(payload.step);
-            rebuildScript({ preserveTime: received.length > 1, autoplay: true });
-            // Chat shows the same text TTS will speak for this step (one source of truth).
+            // Follow-ups must preserve time so we never rewind and re-fire old Quick Checks / redraw old ink.
+            const preserve = received.length > 1 || priorCount > 0;
+            rebuildScript({ preserveTime: preserve, autoplay: true });
             const spoken = chatTextForStep(payload.step);
-            if (spoken) {
+            const product = document.body.classList.contains("lt-live-product");
+            if (spoken && !product) {
+              // Legacy / fixture: append on stream. Product path appends in sync with the pen (engine "step").
               appendChatTutorTurn(spoken, [payload.step]);
-              if (document.body.classList.contains("lt-live-product")) setCaption("");
-              else if (received.length === 1) setCaption(spoken);
+              if (received.length === 1) setCaption(spoken);
+            } else if (product) {
+              setCaption("");
             }
             if (
-              document.body.classList.contains("lt-live-product") &&
+              product &&
               window.LucidLiveTutorProduct &&
               typeof window.LucidLiveTutorProduct.noteLessonTopic === "function"
             ) {
@@ -1468,22 +1594,33 @@
     });
     state.engine.on("step", (info) => {
       // Default product: no Graham caption card — chat is the only place spoken text appears.
-      if (!document.body.classList.contains("lt-live-product")) {
+      const product = document.body.classList.contains("lt-live-product");
+      if (!product) {
         setCaption(info.cap || info.say || stepNarrationText(info) || "");
       } else {
         setCaption("");
       }
       if (typeof info.page === "number") syncPageNav({ page: info.page, pages: state.engine.getPage().pages });
       const narr = stepNarrationText(info);
+      const stepIdx = typeof info.index === "number" ? info.index : null;
+      // Product path: append the chat bubble when the pen reaches this step (in sync with writing + TTS).
+      if (product && narr && stepIdx != null) {
+        if (!state.chatShownSteps) state.chatShownSteps = Object.create(null);
+        if (!state.chatShownSteps[stepIdx]) {
+          state.chatShownSteps[stepIdx] = true;
+          const stepObj = (state.steps && state.steps[stepIdx]) || info.step || info;
+          appendChatTutorTurn(narr, [stepObj]);
+        }
+      }
       if (narr) {
-        const key = "step-" + (info.index != null ? info.index : narr.slice(0, 24));
+        const key = "step-" + (stepIdx != null ? stepIdx : narr.slice(0, 24));
         const spoken = speakNarration(narr, key);
         // Pace board strokes to the narration queue: finish this step's ink, then hold until TTS completes.
         const end = typeof info.end === "number" ? info.end : null;
         if (spoken && state.engine && typeof state.engine.holdUntil === "function" && end != null) {
           state.engine.holdUntil(end, spoken);
         }
-        prefetchUpcoming(typeof info.index === "number" ? info.index : 0);
+        prefetchUpcoming(stepIdx != null ? stepIdx : 0);
       }
     });
     state.engine.on("checkin", (payload) => showCheckIn(payload));
@@ -1845,7 +1982,8 @@
     const toggle = $("ltWebToggle");
     const chip = $("ltWebChip");
     if (menuBtn) menuBtn.setAttribute("aria-checked", state.webSearch ? "true" : "false");
-    if (toggle) toggle.classList.toggle("is-on", state.webSearch);
+    // CSS uses .lt-plus-toggle.on (not .is-on)
+    if (toggle) toggle.classList.toggle("on", state.webSearch);
     if (chip) chip.hidden = !state.webSearch;
   }
 

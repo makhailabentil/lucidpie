@@ -2418,6 +2418,12 @@ function createEngine(canvas, wrap) {
       emit("playing", true);
       emit("checkin-done", { index: idx });
     },
+    /** Mark every check-in up to (but not including) `endExclusive` as done — used on follow-up asks. */
+    dismissCheckInsBefore(endExclusive) {
+      const n = typeof endExclusive === "number" ? endExclusive : (E.script.steps || []).length;
+      for (let i = 0; i < n; i++) E.dismissedCheckIns[i] = true;
+      E.checkInPaused = false;
+    },
     /**
      * Pace the board to narration: finish drawing through time `t`, then hold until
      * `promise` resolves. If narration finishes first, clear the hold so playback continues.

@@ -407,6 +407,10 @@ body.lt-desk-lock .lt-layout {
 .lt-layout.is-chat-min {
   grid-template-columns: minmax(0, 1fr) var(--lt-chat-min);
 }
+/* Desktop collapsed: cream board fills the widened stage (no grey seam under the page). */
+body.lt-live-product .lt-layout.is-chat-min .lt-board-stage {
+  background: #FCFBF7 !important;
+}
 .lt-panel {
   background: var(--lt-panel);
   border: 1px solid var(--lt-line);
@@ -1336,7 +1340,16 @@ body.dark-mode .lt-seg button.active {
   border-radius: 8px;
   display: grid;
   place-items: center;
+  background: #f3efe8;
+  color: #5c4f43;
 }
+.lt-kind-tile svg { display: block; }
+.lt-math-expr {
+  white-space: nowrap;
+  display: inline-block;
+  max-width: 100%;
+}
+.lt-math-fn { font-style: italic; }
 .lt-ask-box textarea {
   display: block;
   width: 100%;

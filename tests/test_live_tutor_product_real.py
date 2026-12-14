@@ -65,6 +65,19 @@ def test_med_school_prompt_and_web_search_wording():
     assert "clinical vignette" in system.lower() or "vignette" in system.lower()
 
 
+def test_med_school_stemi_safety_wording():
+    messages = build_messages(
+        "A 58-year-old man with crushing chest pain, ST elevation in II/III/aVF, and hypotension — "
+        "walk me through the acute management and why right-sided MI matters.",
+        course_label="Med school",
+    )
+    system = messages[0]["content"]
+    assert "MED-SCHOOL" in system
+    assert "nitroglycerin" in system.lower() or "nitrates" in system.lower()
+    assert "V4R" in system or "right" in system.lower()
+    assert "do NOT reveal the check_in answer" in system or "NEVER state the answer" in system or "CRITICAL" in system
+
+
 def test_store_courses_brownie_and_notes(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "DB_PATH", tmp_path / "live_tutor.json")
     uid = "user-test"
