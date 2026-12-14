@@ -251,27 +251,25 @@ body.lt-ob-chat-collapsed:not(.lt-ob-desk) .lt-page-footer { display: none !impo
 
 body.lt-ob-demo #ltObExpandBtn,
 body.lt-live-product #ltObExpandBtn { display: none !important; }
+/* Collapsed board: chevron expand control (not a "Chat" pill). */
 body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltObExpandBtn {
   display: inline-flex !important;
   position: absolute;
   right: 10px;
   bottom: 10px;
   z-index: 6;
-  min-width: 72px;
-  height: 44px;
-  gap: 6px;
+  width: 40px;
+  height: 40px;
   align-items: center;
   justify-content: center;
   border-radius: 999px;
   border: 1px solid rgba(120,100,80,0.28);
   background: rgba(255,253,249,0.96);
   color: #3f3429;
-  padding: 0 14px;
+  padding: 0;
   box-shadow: 0 2px 8px rgba(60,40,20,0.12);
-  font: 600 0.85rem/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
-body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltObExpandBtn svg { width: 18px; height: 18px; flex: 0 0 auto; }
-body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltObExpandBtn span { letter-spacing: 0.01em; }
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltObExpandBtn svg { width: 18px; height: 18px; }
 
 /* Header matches the live site: live nav logo is the "LucidPie" wordmark only (no pie icon),
    and the demo-only Brownie Points pill is taken out of the nav flow so the links sit where they do on live. */
