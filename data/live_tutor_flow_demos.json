@@ -5,11 +5,15 @@
       "say": "Bits vs qubits — big picture",
       "color": "ink",
       "draw": "draw_vector",
-      "lines": ["_Bits vs qubits_", "Classical · 0 or 1"],
+      "lines": [
+        "_Bits vs qubits_"
+      ],
       "diagram": {
         "type": "flow",
         "color": "blue",
-        "boxes": ["Classical bit", "0 or 1"]
+        "boxes": [
+          "Bit: 0 or 1"
+        ]
       },
       "new_page": false,
       "tier": 1
@@ -19,11 +23,20 @@
       "say": "Qubit = superposition",
       "color": "blue",
       "draw": "draw_vector",
-      "lines": ["Qubit: α|0> + β|1>", {"text": "Measure → 0 or 1", "color": "red"}],
+      "lines": [
+        {
+          "text": "Measure → 0 or 1",
+          "color": "red"
+        }
+      ],
       "diagram": {
         "type": "flow",
         "color": "purple",
-        "boxes": ["Qubit", "Superposition", "Measure"]
+        "boxes": [
+          "Qubit",
+          "Superposition",
+          "Measure"
+        ]
       },
       "new_page": false,
       "tier": 1
@@ -33,17 +46,32 @@
       "say": "Why it feels parallel",
       "color": "ink",
       "draw": "draw_vector",
-      "lines": ["Many amplitudes evolve", "One measurement"],
+      "lines": [],
       "diagram": {
         "type": "tree",
         "color": "blue",
-        "levels": [["State"], ["α|0>", "β|1>"], ["Outcome"]]
+        "levels": [
+          [
+            "State"
+          ],
+          [
+            "|0>",
+            "|1>"
+          ],
+          [
+            "Outcome"
+          ]
+        ]
       },
       "new_page": false,
       "tier": 1,
       "check_in": {
         "prompt": "Before measurement, a qubit is best described as…",
-        "choices": ["Only 0", "Only 1", "A weighted mix of 0 and 1"],
+        "choices": [
+          "Only 0",
+          "Only 1",
+          "A weighted mix of 0 and 1"
+        ],
         "answer": "A weighted mix of 0 and 1",
         "hint": "Superposition keeps both amplitudes until you measure."
       }
@@ -54,14 +82,12 @@
       "color": "purple",
       "draw": "draw_vector",
       "lines": [
-        {"text": "Bit = definite", "color": "ink"},
-        {"text": "Qubit = amplitudes → measure", "color": "purple"}
+        {
+          "text": "Bit definite · qubit amplitudes",
+          "color": "purple"
+        }
       ],
-      "diagram": {
-        "type": "flow",
-        "color": "ink",
-        "boxes": ["Bit", "Qubit", "Measure"]
-      },
+      "diagram": null,
       "new_page": false,
       "tier": 1
     }
@@ -72,11 +98,17 @@
       "say": "Comparison map",
       "color": "ink",
       "draw": "draw_vector",
-      "lines": ["_Compare_", "A vs B"],
+      "lines": [
+        "_Compare_"
+      ],
       "diagram": {
         "type": "flow",
         "color": "blue",
-        "boxes": ["Idea A", "Idea B", "Key difference"]
+        "boxes": [
+          "Idea A",
+          "Idea B",
+          "Diff"
+        ]
       },
       "new_page": false,
       "tier": 1
@@ -86,11 +118,27 @@
       "say": "The discriminating difference",
       "color": "blue",
       "draw": "draw_vector",
-      "lines": [{"text": "==Difference==", "color": "red"}, "Name it in one phrase"],
+      "lines": [
+        {
+          "text": "==Difference==",
+          "color": "red"
+        }
+      ],
       "diagram": {
         "type": "tree",
         "color": "blue",
-        "levels": [["Question"], ["A", "B"], ["Difference"]]
+        "levels": [
+          [
+            "Q"
+          ],
+          [
+            "A",
+            "B"
+          ],
+          [
+            "Diff"
+          ]
+        ]
       },
       "new_page": false,
       "tier": 1

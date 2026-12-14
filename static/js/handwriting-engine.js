@@ -1935,22 +1935,28 @@ function buildFromTutorSteps(steps, styleId, options) {
           shape([P([x0, base - hh]), P([x0 + bwid, base - hh]), P([x0 + bwid, base]), P([x0, base])], tints[i % tints.length], marker, rand);
         });
       } else if (it.t === "label") {
-        if (labelDrawn >= 4) return;
+        if (labelDrawn >= 8) return;
         let rawText = String(it.text || "").trim();
         if (!rawText) return;
         if (rawText.length > 28) rawText = rawText.slice(0, 26).replace(/\s+\S*$/, "") + "…";
         const textKey = rawText.toLowerCase().replace(/\s+/g, " ");
-        if (seenLabelText[textKey]) return;
         const s = it.size != null ? it.size : 4.2;
         let lx = X(it.x != null ? it.x : 0);
         let ly = Y(it.y != null ? it.y : 0);
+        // Same atom text at distant spots is intentional (two H's). Only skip near dupes.
+        const nearKey = textKey + "@" + Math.round(lx / 40) + "," + Math.round(ly / 40);
+        if (seenLabelText[nearKey]) return;
         // Push colliding labels down instead of stacking unreadable blue ink.
-        for (let g = 0; g < 6; g++) {
-          const hit = labelSlots.some(
-            (slot) => Math.abs(slot.x - lx) < Math.max(120, bw * 0.28) && Math.abs(slot.y - ly) < Math.max(26, s * 7)
-          );
-          if (!hit) break;
-          ly += Math.max(28, s * 7.5);
+        // Do not nudge short atom glyphs (H/O) — they must stay on their nuclei.
+        const isAtomGlyph = rawText.length <= 2 && !/[0-9]/.test(rawText);
+        if (!isAtomGlyph) {
+          for (let g = 0; g < 6; g++) {
+            const hit = labelSlots.some(
+              (slot) => Math.abs(slot.x - lx) < Math.max(120, bw * 0.28) && Math.abs(slot.y - ly) < Math.max(26, s * 7)
+            );
+            if (!hit) break;
+            ly += Math.max(28, s * 7.5);
+          }
         }
         // Prefer ink for labels when the diagram default is a loud blue wall.
         const labelMarker =
@@ -1961,7 +1967,7 @@ function buildFromTutorSteps(steps, styleId, options) {
           marker: sketchColorToMarker(it.c, it.color) || labelMarker,
           maxX: Math.min(W - 10, bx + bw - 8),
         });
-        seenLabelText[textKey] = true;
+        seenLabelText[nearKey] = true;
         labelSlots.push({ x: lx, y: ly });
         labelDrawn += 1;
         if (it.pointer) {
@@ -1992,14 +1998,18 @@ function buildFromTutorSteps(steps, styleId, options) {
     }
     if (diagram.type === "tree") {
       const levels = diagram.levels || [["root"], ["a", "b"]];
-      const startY = topY + 40, levelGap = 95, nodes = [];
+      // Extra gap so under-circle labels from the level above do not collide with children.
+      const startY = topY + 40, levelGap = 120, nodes = [];
       levels.forEach((level, li) => {
         const y = startY + li * levelGap, n = level.length, span = Math.min(900, 180 * n), left = 600 - span / 2;
         level.forEach((label, i) => {
           const x = left + (span * (i + 0.5)) / n, r = 28 + Math.min(10, String(label).length);
-          ellipse(x, y, r, r * 0.94, Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo));
-          text(String(label), x, y + 18, 4.6, Object.assign({ align: "center", maxX: x + 80 }, mo));
-          nodes.push({ x: x, y: y, r: r, level: li, i: i });
+          const lab = String(label);
+          const rr = Math.max(26, 18 + Math.min(14, lab.length * 1.6));
+          ellipse(x, y, rr, rr * 0.94, Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo));
+          // Put labels under the node so long words never collide with the circle stroke.
+          text(lab, x, y + rr + 22, Math.min(3.8, 3.0 + 10 / Math.max(3, lab.length)), Object.assign({ align: "center", maxX: x + Math.max(90, rr * 2) }, mo));
+          nodes.push({ x: x, y: y, r: rr, level: li, i: i });
         });
       });
       nodes.forEach((child) => {
@@ -2013,14 +2023,35 @@ function buildFromTutorSteps(steps, styleId, options) {
       return startY + levels.length * levelGap + 20;
     }
     if (diagram.type === "flow") {
-      const boxes = diagram.boxes || ["A", "B", "C"], y = topY + 50, boxW = 140, gap = 70;
-      const total = boxes.length * boxW + (boxes.length - 1) * gap;
-      let x = Math.max(marginX, (Wlocal - total) / 2);
+      const boxes = diagram.boxes || ["A", "B", "C"];
+      const widths = boxes.map((label) => {
+        const n = String(label || "").length;
+        return Math.max(150, Math.min(280, 36 + n * 12));
+      });
+      const hGap = 56;
+      const total = widths.reduce((a, b) => a + b, 0) + Math.max(0, boxes.length - 1) * hGap;
+      const maxW = Wlocal - marginX * 2 - 40;
+      // Prefer a vertical stack for 3+ chips so arrows never strike through labels.
+      if (boxes.length >= 3) {
+        const boxW = Math.min(320, Math.max(...widths));
+        let y = topY + 44;
+        const x = Math.max(marginX, (Wlocal - boxW) / 2);
+        boxes.forEach((label, i) => {
+          poly([[x, y - 28], [x + boxW, y - 28], [x + boxW, y - 28], [x + boxW, y + 28], [x + boxW, y + 28], [x, y + 28], [x, y + 28], [x, y - 28]], Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo));
+          text(String(label), x + boxW / 2, y + 8, 4.0, Object.assign({ align: "center", maxX: x + boxW - 10 }, mo));
+          if (i < boxes.length - 1) arrow(x + boxW / 2, y + 34, x + boxW / 2, y + 62, 0, Object.assign({ kind: 1, head: 14, w: 2.6 }, mo));
+          y += 98;
+        });
+        return y + 20;
+      }
+      let x = Math.max(marginX, (Wlocal - Math.min(total, maxW)) / 2);
+      const y = topY + 50;
       boxes.forEach((label, i) => {
+        const boxW = widths[i];
         poly([[x, y - 28], [x + boxW, y - 28], [x + boxW, y - 28], [x + boxW, y + 28], [x + boxW, y + 28], [x, y + 28], [x, y + 28], [x, y - 28]], Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo));
-        text(String(label), x + boxW / 2, y + 8, 4.4, Object.assign({ align: "center", maxX: x + boxW }, mo));
-        if (i < boxes.length - 1) arrow(x + boxW + 8, y, x + boxW + gap - 8, y, 0, Object.assign({ kind: 1, head: 14, w: 2.6 }, mo));
-        x += boxW + gap;
+        text(String(label), x + boxW / 2, y + 8, 4.0, Object.assign({ align: "center", maxX: x + boxW - 10 }, mo));
+        if (i < boxes.length - 1) arrow(x + boxW + 8, y, x + boxW + hGap - 8, y, 0, Object.assign({ kind: 1, head: 14, w: 2.6 }, mo));
+        x += boxW + hGap;
       });
       return y + 70;
     }
@@ -2049,6 +2080,7 @@ function buildFromTutorSteps(steps, styleId, options) {
   // later steps overlay axon/dendrites onto the same soma instead of stacking
   // detached fragments down the page.
   let sketchAnchor = null;
+  const sketchRegions = [];
 
   const placeSketchBox = (diagram, topY) => {
     const fallback = [marginX, topY + 10, Math.min(1000, Wlocal - marginX - 40), 480];
@@ -2056,19 +2088,26 @@ function buildFromTutorSteps(steps, styleId, options) {
       ? [Number(diagram.box[0]), Number(diagram.box[1]), Number(diagram.box[2]), Number(diagram.box[3])]
       : fallback;
     const relative = !(box[1] >= 40);
+    let placed;
     if (!relative) {
       sketchAnchor = box.slice();
-      return box;
+      placed = box;
+    } else {
+      const key = box[0] + "," + box[2] + "," + box[3];
+      if (sketchAnchor && sketchAnchor._key === key) {
+        placed = [sketchAnchor[0], sketchAnchor[1], sketchAnchor[2], sketchAnchor[3]];
+      } else {
+        // Tall/full-board relative boxes pin near the top; otherwise sit under the pen.
+        const y0 = box[3] >= Hlocal * 0.7 ? Math.min(topY + 8, 60) : Math.max(topY + 10, 90);
+        sketchAnchor = [box[0], y0, box[2], box[3]];
+        sketchAnchor._key = key;
+        placed = sketchAnchor.slice(0, 4);
+      }
     }
-    const key = box[0] + "," + box[2] + "," + box[3];
-    if (sketchAnchor && sketchAnchor._key === key) {
-      return [sketchAnchor[0], sketchAnchor[1], sketchAnchor[2], sketchAnchor[3]];
+    if (placed && placed.length >= 4) {
+      sketchRegions.push([placed[0], placed[1], placed[2], placed[3]]);
     }
-    // Tall/full-board relative boxes pin near the top; otherwise sit under the pen.
-    const y0 = box[3] >= Hlocal * 0.7 ? Math.min(topY + 8, 60) : Math.max(topY + 10, 90);
-    sketchAnchor = [box[0], y0, box[2], box[3]];
-    sketchAnchor._key = key;
-    return sketchAnchor.slice(0, 4);
+    return placed;
   };
 
   let pageIndex = 0;
@@ -2102,6 +2141,42 @@ function buildFromTutorSteps(steps, styleId, options) {
     const stepMarker = normalizeMarker(st && st.color);
     const drawMode = String((st && (st.draw || st.draw_mode)) || "draw_vector").toLowerCase().replace(/-/g, "_");
     const isNotebook = drawMode === "draw_notebook_sketch" || (st && st.notebook_sketch && st.notebook_sketch.strokes);
+    const wantsSketchFirst = !!(st && st.diagram && String(st.diagram.type || "").toLowerCase() === "sketch");
+
+    const writeStepLines = () => {
+      ((st && st.lines) || []).forEach((line) => {
+        let textStr = "";
+        let lineMarker = stepMarker;
+        if (typeof line === "string") {
+          textStr = line;
+        } else if (line && typeof line === "object") {
+          textStr = String(line.text || line.line || line.content || "");
+          lineMarker = normalizeMarker(line.color) || stepMarker;
+        } else {
+          textStr = String(line);
+        }
+        textStr = String(textStr || "").replace(/\s+/g, " ").trim();
+        if (!textStr) return;
+        const norm = normalizeBoardLine(textStr);
+        // Drop consecutive duplicate board lines (e.g. "c = hypotenuse" written twice).
+        if (norm && norm === lastWrittenNorm) return;
+        // Equations: shrink to fit one line inside the margins — never wrap mid-expression.
+        const eq = looksLikeEquation(textStr);
+        // Extra air when switching from prose/defs into a worked equation block.
+        if (eq && !lastWasEquation && lastWrittenNorm) cursorY += pitch * 0.45;
+        const res = text(textStr, marginX, cursorY, pitch / 11.4, {
+          wrap: !eq,
+          step: pitch,
+          maxX: maxX,
+          marker: lineMarker,
+          maxLines: eq ? 1 : undefined,
+        });
+        cursorY += Math.max(pitch, res.lines * pitch);
+        lastWrittenNorm = norm;
+        lastWasEquation = eq;
+      });
+    };
+
     // Sketch-only / layered: notebook base FIRST (ink→color), then vector overlays.
     // Leave room for the floating tutor PiP (bottom-right) — keep sketch box left/center.
     if (isNotebook && st.notebook_sketch) {
@@ -2122,40 +2197,25 @@ function buildFromTutorSteps(steps, styleId, options) {
       contentBottom = Math.max(contentBottom, nbBox[1] + nbBox[3]);
       lastWasEquation = false;
     }
-    ((st && st.lines) || []).forEach((line) => {
-      let textStr = "";
-      let lineMarker = stepMarker;
-      if (typeof line === "string") {
-        textStr = line;
-      } else if (line && typeof line === "object") {
-        textStr = String(line.text || line.line || line.content || "");
-        lineMarker = normalizeMarker(line.color) || stepMarker;
-      } else {
-        textStr = String(line);
+
+    // Vector sketch diagrams first so progressive boards stay on the figure;
+    // captions land under the shared box instead of stealing the camera upward.
+    if (st && st.diagram && wantsSketchFirst) {
+      let diagram = st.diagram;
+      if (isNotebook && st.notebook_sketch && Array.isArray(diagram.items)) {
+        const overlayTypes = { arrow: 1, label: 1, line: 1, dashed: 1, dot: 1 };
+        const overlays = diagram.items.filter((it) => it && overlayTypes[it.t]);
+        diagram = Object.assign({}, diagram, { items: overlays.length ? overlays : diagram.items });
       }
-      textStr = String(textStr || "").replace(/\s+/g, " ").trim();
-      if (!textStr) return;
-      const norm = normalizeBoardLine(textStr);
-      // Drop consecutive duplicate board lines (e.g. "c = hypotenuse" written twice).
-      if (norm && norm === lastWrittenNorm) return;
-      // Equations: shrink to fit one line inside the margins — never wrap mid-expression.
-      const eq = looksLikeEquation(textStr);
-      // Extra air when switching from prose/defs into a worked equation block.
-      if (eq && !lastWasEquation && lastWrittenNorm) cursorY += pitch * 0.45;
-      const res = text(textStr, marginX, cursorY, pitch / 11.4, {
-        wrap: !eq,
-        step: pitch,
-        maxX: maxX,
-        marker: lineMarker,
-        maxLines: eq ? 1 : undefined,
-      });
-      cursorY += Math.max(pitch, res.lines * pitch);
-      lastWrittenNorm = norm;
-      lastWasEquation = eq;
-    });
-    // Vector diagrams: primary for draw_vector; after notebook base, prefer callout overlays
-    // (arrows/labels/lines) so filled shapes do not redraw on top of the traced sketch.
-    if (st && st.diagram) {
+      const afterDiagram = drawDiagram(diagram, cursorY, stepMarker) + Math.round(pitch * 0.55);
+      if (!diagram.keep_cursor) cursorY = afterDiagram;
+      lastWasEquation = false;
+    }
+
+    writeStepLines();
+
+    // Non-sketch vector diagrams (flow/tree/axes) after lines — lecture cadence.
+    if (st && st.diagram && !wantsSketchFirst) {
       let diagram = st.diagram;
       if (isNotebook && st.notebook_sketch && diagram.type === "sketch" && Array.isArray(diagram.items)) {
         const overlayTypes = { arrow: 1, label: 1, line: 1, dashed: 1, dot: 1 };
@@ -2199,6 +2259,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     pages: pages,
     pageStarts: pageStarts,
     pageOffsets: pageOffsets,
+    sketchRegions: sketchRegions,
   };
 }
 
@@ -2384,6 +2445,25 @@ function createEngine(canvas, wrap) {
     if (typeof step.page === "number" && E.pageOverride == null) scrollToPage(step.page, true);
   };
   /** Pause after a check-in step finishes writing (never skip when rate jumps ahead). */
+  const scrollSketchIntoView = () => {
+    if (!wrap || !canvas || canvas.clientHeight <= 0) return;
+    const regions = (E.script && E.script.sketchRegions) || [];
+    if (!regions.length) {
+      wrap.scrollTop = 0;
+      return;
+    }
+    const b = regions[regions.length - 1];
+    if (!b || b.length < 4) {
+      wrap.scrollTop = 0;
+      return;
+    }
+    const scale = canvas.clientHeight / Math.max(H, E.contentHeight || H);
+    const prefer = Math.max(0, b[1] * scale - 16);
+    // Instant snap — smooth scroll was losing races to tip-follow / page settle.
+    wrap.scrollTop = prefer;
+    setTimeout(() => { if (wrap) wrap.scrollTop = prefer; }, 50);
+    setTimeout(() => { if (wrap) wrap.scrollTop = prefer; }, 200);
+  };
   const pauseForCheckIn = (idx) => {
     const step = E.script.steps[idx] || {};
     if (!step.check_in || E.dismissedCheckIns[idx]) return false;
@@ -2391,6 +2471,8 @@ function createEngine(canvas, wrap) {
     E.checkInPaused = true;
     E.playing = false;
     emit("playing", false);
+    // Demo parity: don't leave the student staring at caption lines under a scrolled-away figure.
+    scrollSketchIntoView();
     emitStepMeta(idx);
     emit("checkin", { index: idx, check_in: step.check_in, step: step });
     return true;
@@ -2408,7 +2490,12 @@ function createEngine(canvas, wrap) {
         // Pen waits for the narration queue. Emitting "playing" false pauses TTS and cuts Graham off.
       } else if (nextT >= E.script.total) {
         nextT = E.script.total;
-        if (!E.awaitingMore) { E.playing = false; emit("playing", false); emit("ended", true); }
+        if (!E.awaitingMore) {
+          E.playing = false;
+          emit("playing", false);
+          scrollSketchIntoView();
+          emit("ended", true);
+        }
       }
       // Clamp to the earliest undismissed check-in boundary in (prevT, nextT]
       const steps = E.script.steps || [];
@@ -2442,15 +2529,40 @@ function createEngine(canvas, wrap) {
       }
       const p = Math.round((1000 * E.t) / (E.script.total || 1));
       if (p !== E.prog) { E.prog = p; emit("progress", p); }
-      // Keep the moving pen tip in view while writing/sketching
+      // Keep the moving pen tip in view while writing/sketching.
+      // Progressive sketch lessons pin the figure in the viewport — demo parity over chasing
+      // stray caption baselines under a tall board.
       if (wrap && !(wrap.dataset && wrap.dataset.noFollow === "1") && E.playing && !E.checkInPaused && E.nibY != null && canvas && canvas.clientHeight > 0 && E.pageOverride == null) {
         const scale = canvas.clientHeight / Math.max(H, E.contentHeight || H);
         const tipCssY = E.nibY * scale;
         const pad = Math.min(120, wrap.clientHeight * 0.28);
-        const top = wrap.scrollTop;
-        const bot = top + wrap.clientHeight;
-        if (tipCssY < top + pad) wrap.scrollTop = Math.max(0, tipCssY - pad);
-        else if (tipCssY > bot - pad) wrap.scrollTop = tipCssY - wrap.clientHeight + pad;
+        const viewH = wrap.clientHeight;
+        const regions = (E.script && E.script.sketchRegions) || [];
+        let sketchTop = null;
+        let sketchBot = null;
+        if (regions.length) {
+          const b = regions[regions.length - 1];
+          if (b && b.length >= 4) {
+            sketchTop = b[1] * scale;
+            sketchBot = (b[1] + b[3]) * scale;
+          }
+        }
+        if (sketchTop != null && sketchBot != null) {
+          // Pin so the shared sketch region stays in frame; follow tip only inside that band.
+          const prefer = Math.max(0, sketchTop - 16);
+          const maxScroll = Math.max(prefer, sketchBot - viewH * 0.72);
+          let desired = wrap.scrollTop;
+          const top = desired;
+          const bot = top + viewH;
+          if (tipCssY < top + pad) desired = Math.max(0, tipCssY - pad);
+          else if (tipCssY > bot - pad) desired = tipCssY - viewH + pad;
+          wrap.scrollTop = Math.min(Math.max(prefer, desired), maxScroll);
+        } else {
+          const top = wrap.scrollTop;
+          const bot = top + viewH;
+          if (tipCssY < top + pad) wrap.scrollTop = Math.max(0, tipCssY - pad);
+          else if (tipCssY > bot - pad) wrap.scrollTop = tipCssY - viewH + pad;
+        }
       }
     }
     raf = requestAnimationFrame(frame);

@@ -481,13 +481,11 @@ def sanitize_sketch_items(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 it["text"] = text
             key = re.sub(r"\s+", " ", text.lower())
             x, y = _sketch_item_xy(it)
-            # Drop exact/near-duplicate labels (progressive re-emits).
+            # Drop only near-duplicate labels (same text + nearby position).
+            # Same atom text at distant spots is intentional (two H's on water).
             dup = False
             for prev_key, px, py in seen_labels:
                 if prev_key == key and abs(px - x) < 18 and abs(py - y) < 14:
-                    dup = True
-                    break
-                if prev_key == key:
                     dup = True
                     break
             if dup:
@@ -531,10 +529,14 @@ def maybe_simplify_sketch_to_flow(diagram: Dict[str, Any]) -> Dict[str, Any]:
                 labels.append(text[:36])
         elif t in ("rect", "polygon"):
             shapes += 1
-        elif t in ("curve", "ellipse", "circle", "arrow", "axes", "bar"):
+        elif t in ("curve", "ellipse", "circle", "arrow", "axes", "bar", "dot", "line", "dashed"):
+            # Dots/lines count as organic (Lewis electron pairs, bonds) — not a boxed dump.
             organic += 1
     # Mostly boxed labels / little freehand → structured flow is cleaner.
-    if organic >= 2:
+    # Require real box shapes; label+dot science sketches must stay sketches.
+    if organic >= 1:
+        return diagram
+    if shapes < 1:
         return diagram
     if len(labels) < 2 or shapes + len(labels) < 3:
         return diagram
@@ -1473,8 +1475,18 @@ class ProgressiveVisualState:
             if not isinstance(it, dict):
                 continue
             if str(it.get("t") or "").lower() == "label":
-                key = re.sub(r"\s+", " ", str(it.get("text") or "").strip().lower())
-                if not key or key in self.seen_labels:
+                text_key = re.sub(r"\s+", " ", str(it.get("text") or "").strip().lower())
+                if not text_key:
+                    continue
+                # Same atom text at different spots is intentional (two H's on water).
+                # Key by text + coarse position so we only drop true re-emits.
+                try:
+                    xq = int(round(float(it.get("x") or 0) / 3.0))
+                    yq = int(round(float(it.get("y") or 0) / 3.0))
+                except (TypeError, ValueError):
+                    xq, yq = 0, 0
+                key = f"{text_key}@{xq},{yq}"
+                if key in self.seen_labels:
                     continue
                 self.seen_labels.add(key)
             kept.append(it)
