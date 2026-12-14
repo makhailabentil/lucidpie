@@ -7,6 +7,7 @@
     "subscription": "unlimited",
     "credits": 1000,
     "auth_method": "password",
-    "password_hash": "75a090a8f4808c4e51fe683942221a3c21113a137770089965f42fd953b69572"
+    "password_hash": "75a090a8f4808c4e51fe683942221a3c21113a137770089965f42fd953b69572",
+    "last_login": "2026-12-14T01:30:03.327892"
   }
 }

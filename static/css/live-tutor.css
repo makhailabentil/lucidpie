@@ -453,7 +453,20 @@ body.lt-desk-lock .lt-panel {
 .lt-board-stage {
   position: relative;
   border: 1px solid var(--lt-line);
-  background: var(--lt-paper);
+  /* Continuous cream + ruling even below the canvas page (no grey unruled seam). */
+  background-color: #FCFBF7;
+  background-image:
+    linear-gradient(rgba(200, 110, 110, 0.22), rgba(200, 110, 110, 0.22)),
+    repeating-linear-gradient(
+      to bottom,
+      #FCFBF7 0px,
+      #FCFBF7 calc(var(--lt-rule, 28px) - 1px),
+      rgba(110, 130, 160, 0.18) calc(var(--lt-rule, 28px) - 1px),
+      rgba(110, 130, 160, 0.18) var(--lt-rule, 28px)
+    );
+  background-size: 1.5px 100%, 100% 100%;
+  background-position: calc(104 / 1200 * 100%) 0, 0 0;
+  background-repeat: no-repeat, repeat;
   padding: 0;
   overflow: hidden;
   flex: 1;

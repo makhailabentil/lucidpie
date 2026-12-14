@@ -1,0 +1,305 @@
+{
+  "EK0KNeh1wxqawECZeVIHuw": {
+    "courses": [
+      {
+        "id": "c_mxmlmsnx",
+        "label": "Derivatives",
+        "where": "Just started",
+        "created_at": 1797212018589,
+        "updated_at": "2026-12-14T01:37:39+00:00"
+      },
+      {
+        "id": "c_mxmllgem",
+        "label": "Calculus \u00b7 Derivatives",
+        "where": "Just started",
+        "created_at": 1797211956046,
+        "updated_at": "2026-12-14T01:37:39+00:00"
+      }
+    ],
+    "styles": {},
+    "active_course_id": "c_mxmlmsnx",
+    "brownie": {
+      "score": 25,
+      "log": [
+        {
+          "label": "Quick check nailed",
+          "amount": 25,
+          "ts": "2026-12-14T01:36:54+00:00"
+        }
+      ],
+      "streak": 1,
+      "last_study_date": "2026-12-14",
+      "initialized": true
+    },
+    "sessions": [
+      {
+        "id": "lt_mxmlryo7",
+        "course_id": "c_mxmlmsnx",
+        "title": "Derivatives",
+        "created_at": "2026-12-14T01:37:39+00:00",
+        "updated_at": "2026-12-14T01:37:39+00:00",
+        "pages": 2,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Briefly: derivative of x^2 sin(x) with the product rule?"
+          },
+          {
+            "role": "assistant",
+            "content": "Let's start with the big picture for Briefly: derivative of x^2 sin(x) with the pr.... I'll build intuition first, then the mechanism, then a worked example \u2014 the same arc a careful lecture would take, not a flashcard dump. Before we grind through details, sketch the path from what we already know to what we're solving. Think of it as a trail map before the hike \u2014 so you don't confuse the destination with the first foothold. Quick pause \u2014 before we dig in, predict the first move. Great students name the givens first instead of lunging at a final formula. Fresh page for the worked board. We'll trace the mechanism with real steps \u2014 not just the punchline \u2014 so you can re-derive it later without notes. Watch the colors teach roles: blue for the intermediate reasoning path, red for the key result you should box and remember. I'm talking through the why while the board stays shorthand. Common pitfall: skipping the check. Before you celebrate, verify units, edge cases, and whether we actually answered the original question. That recovery habit is what separates memorizing from understanding. Recap the arc: intuition, mechanism, worked path, then verify. Without looking, can you restate the key result in one sentence? If not yet, replay the red line and try again \u2014 that struggle is the learning."
+          }
+        ],
+        "steps": [
+          {
+            "id": "s0_BigpictureBriefl",
+            "say": "Big picture: Briefly: derivative of x^2 sin(x) with the pr...",
+            "narration": "Let's start with the big picture for Briefly: derivative of x^2 sin(x) with the pr.... I'll build intuition first, then the mechanism, then a worked example \u2014 the same arc a careful lecture would take, not a flashcard dump.",
+            "lines": [
+              "_Topic_: Briefly: derivative of x^2 sin(x) with the pr...",
+              "1) Intuition  2) Mechanism  3) Example"
+            ],
+            "new_page": false,
+            "page": null
+          },
+          {
+            "id": "s1_Mapknownstotheun",
+            "say": "Map knowns to the unknown",
+            "narration": "Before we grind through details, sketch the path from what we already know to what we're solving. Think of it as a trail map before the hike \u2014 so you don't confuse the destination with the first foothold.",
+            "lines": [
+              "Known -> Reason -> Unknown"
+            ],
+            "new_page": false,
+            "page": null
+          },
+          {
+            "id": "s2_Predictthefirstm",
+            "say": "Predict the first move",
+            "narration": "Quick pause \u2014 before we dig in, predict the first move. Great students name the givens first instead of lunging at a final formula.",
+            "lines": [
+              "Predict: first move?"
+            ],
+            "check_in": {
+              "prompt": "What do you think the first move should be?",
+              "choices": [
+                "Name what we know",
+                "Jump to the final formula",
+                "Skip the diagram"
+              ],
+              "answer": "Name what we know",
+              "hint": "Start from the given information, then reason forward."
+            },
+            "new_page": false,
+            "page": null
+          },
+          {
+            "id": "s3_Workedboardstepc",
+            "say": "Worked board \u2014 step carefully",
+            "narration": "Fresh page for the worked board. We'll trace the mechanism with real steps \u2014 not just the punchline \u2014 so you can re-derive it later without notes.",
+            "lines": [
+              "_Worked board_",
+              "Setup -> transform"
+            ],
+            "new_page": true,
+            "page": null
+          },
+          {
+            "id": "s4_Bluepathredtakea",
+            "say": "Blue path, red takeaway",
+            "narration": "Watch the colors teach roles: blue for the intermediate reasoning path, red for the key result you should box and remember. I'm talking through the why while the board stays shorthand.",
+            "lines": [
+              "setup -> transform -> result",
+              {
+                "text": "==Key result==",
+                "color": "red"
+              }
+            ],
+            "new_page": false,
+            "page": null
+          },
+          {
+            "id": "s5_Checkunitsandedg",
+            "say": "Check units and edge cases",
+            "narration": "Common pitfall: skipping the check. Before you celebrate, verify units, edge cases, and whether we actually answered the original question. That recovery habit is what separates memorizing from understanding.",
+            "lines": [
+              {
+                "text": "Watch out: skip-the-check",
+                "color": "red"
+              },
+              {
+                "text": "Check: units + edges?",
+                "color": "green"
+              }
+            ],
+            "new_page": false,
+            "page": null
+          },
+          {
+            "id": "s6_Recaprestatethek",
+            "say": "Recap \u2014 restate the key result",
+            "narration": "Recap the arc: intuition, mechanism, worked path, then verify. Without looking, can you restate the key result in one sentence? If not yet, replay the red line and try again \u2014 that struggle is the learning.",
+            "lines": [
+              {
+                "text": "Restate key result",
+                "color": "purple"
+              },
+              "Follow-up anytime"
+            ],
+            "check_in": {
+              "prompt": "Without looking, can you restate the key result in one sentence?",
+              "choices": [
+                "Yes \u2014 I can say it",
+                "Not yet \u2014 show me again"
+              ],
+              "answer": "Yes \u2014 I can say it",
+              "hint": "If not yet, replay the red key-result line, then try again."
+            },
+            "new_page": false,
+            "page": null
+          }
+        ],
+        "notes_text": "# Derivatives\n\n**You:** Briefly: derivative of x^2 sin(x) with the product rule?\n\n**Graham:** Let's start with the big picture for Briefly: derivative of x^2 sin(x) with the pr.... I'll build intuition first, then the mechanism, then a worked example \u2014 the same arc a careful lecture would take, not a flashcard dump. Before we grind through details, sketch the path from what we already know to what we're solving. Think of it as a trail map before the hike \u2014 so you don't confuse the destination with the first foothold. Quick pause \u2014 before we dig in, predict the first move. Great students name the givens first instead of lunging at a final formula. Fresh page for the worked board. We'll trace the mechanism with real steps \u2014 not just the punchline \u2014 so you can re-derive it later without notes. Watch the colors teach roles: blue for the intermediate reasoning path, red for the key result you should box and remember. I'm talking through the why while the board stays shorthand. Common pitfall: skipping the check. Before you celebrate, verify units, edge cases, and whether we actually answered the original question. That recovery habit is what separates memorizing from understanding. Recap the arc: intuition, mechanism, worked path, then verify. Without looking, can you restate the key result in one sentence? If not yet, replay the red line and try again \u2014 that struggle is the learning.\n\n## Big picture: Briefly: derivative of x^2 sin(x) with the pr...\nLet's start with the big picture for Briefly: derivative of x^2 sin(x) with the pr.... I'll build intuition first, then the mechanism, then a worked example \u2014 the same arc a careful lecture would take, not a flashcard dump.\n- _Topic_: Briefly: derivative of x^2 sin(x) with the pr...\n- 1) Intuition  2) Mechanism  3) Example\n\n## Map knowns to the unknown\nBefore we grind through details, sketch the path from what we already know to what we're solving. Think of it as a trail map before the hike \u2014 so you don't confuse the destination with the first foothold.\n- Known -> Reason -> Unknown\n\n## Predict the first move\nQuick pause \u2014 before we dig in, predict the first move. Great students name the givens first instead of lunging at a final formula.\n- Predict: first move?\n\n## Worked board \u2014 step carefully\nFresh page for the worked board. We'll trace the mechanism with real steps \u2014 not just the punchline \u2014 so you can re-derive it later without notes.\n- _Worked board_\n- Setup -> transform\n\n## Blue path, red takeaway\nWatch the colors teach roles: blue for the intermediate reasoning path, red for the key result you should box and remember. I'm talking through the why while the board stays shorthand.\n- setup -> transform -> result\n- ==Key result==\n\n## Check units and edge cases\nCommon pitfall: skipping the check. Before you celebrate, verify units, edge cases, and whether we actually answered the original question. That recovery habit is what separates memorizing from understanding.\n- Watch out: skip-the-check\n- Check: units + edges?\n\n## Recap \u2014 restate the key result\nRecap the arc: intuition, mechanism, worked path, then verify. Without looking, can you restate the key result in one sentence? If not yet, replay the red line and try again \u2014 that struggle is the learning.\n- Restate key result\n- Follow-up anytime\n"
+      },
+      {
+        "id": "lt_mxmlmsmv",
+        "course_id": "c_mxmlmsnx",
+        "title": "Derivatives",
+        "created_at": "2026-12-14T01:33:38+00:00",
+        "updated_at": "2026-12-14T01:33:38+00:00",
+        "pages": 2,
+        "messages": [
+          {
+            "role": "user",
+            "content": "Can you walk me through finding the derivative of f(x) = x^3 sin(x) using the product rule?"
+          },
+          {
+            "role": "assistant",
+            "content": "Let's start with the big picture for finding the derivative of f(x) = x^3 sin(x) u.... I'll build intuition first, then the mechanism, then a worked example \u2014 the same arc a careful lecture would take, not a flashcard dump. I'll lean on your study notes as context \u2014 not to skim them, but to go deeper than a summary and connect each board move to what you already wrote. Before we grind through details, sketch the path from what we already know to what we're solving. Think of it as a trail map before the hike \u2014 so you don't confuse the destination with the first foothold. Quick pause \u2014 before we dig in, predict the first move. Great students name the givens first instead of lunging at a final formula. Fresh page for the worked board. We'll trace the mechanism with real steps \u2014 not just the punchline \u2014 so you can re-derive it later without notes. Watch the colors teach roles: blue for the intermediate reasoning path, red for the key result you should box and remember. I'm talking through the why while the board stays shorthand. Common pitfall: skipping the check. Before you celebrate, verify units, edge cases, and whether we actually answered the original question. That recovery habit is what separates memorizing from understanding. Recap the arc: intuition, mechanism, worked path, then verify. Without looking, can you restate the key result in one sentence? If not yet, replay the red line and try again \u2014 that struggle is the learning."
+          }
+        ],
+        "steps": [
+          {
+            "id": "s0_Bigpicturefindin",
+            "say": "Big picture: finding the derivative of f(x) = x^3 sin(x) u...",
+            "narration": "Let's start with the big picture for finding the derivative of f(x) = x^3 sin(x) u.... I'll build intuition first, then the mechanism, then a worked example \u2014 the same arc a careful lecture would take, not a flashcard dump.",
+            "lines": [
+              "_Topic_: finding the derivative of f(x) = x^3 sin(x) u...",
+              "1) Intuition  2) Mechanism  3) Example"
+            ],
+            "new_page": false,
+            "page": null
+          },
+          {
+            "id": "s1_Usingyourstudyno",
+            "say": "Using your study notes",
+            "narration": "I'll lean on your study notes as context \u2014 not to skim them, but to go deeper than a summary and connect each board move to what you already wrote.",
+            "lines": [
+              {
+                "text": "_Notes_ as context",
+                "color": "green"
+              }
+            ],
+            "new_page": false,
+            "page": null
+          },
+          {
+            "id": "s2_Mapknownstotheun",
+            "say": "Map knowns to the unknown",
+            "narration": "Before we grind through details, sketch the path from what we already know to what we're solving. Think of it as a trail map before the hike \u2014 so you don't confuse the destination with the first foothold.",
+            "lines": [
+              "Known -> Reason -> Unknown"
+            ],
+            "new_page": false,
+            "page": null
+          },
+          {
+            "id": "s3_Predictthefirstm",
+            "say": "Predict the first move",
+            "narration": "Quick pause \u2014 before we dig in, predict the first move. Great students name the givens first instead of lunging at a final formula.",
+            "lines": [
+              "Predict: first move?"
+            ],
+            "check_in": {
+              "prompt": "What do you think the first move should be?",
+              "choices": [
+                "Name what we know",
+                "Jump to the final formula",
+                "Skip the diagram"
+              ],
+              "answer": "Name what we know",
+              "hint": "Start from the given information, then reason forward."
+            },
+            "new_page": false,
+            "page": null
+          },
+          {
+            "id": "s4_Workedboardstepc",
+            "say": "Worked board \u2014 step carefully",
+            "narration": "Fresh page for the worked board. We'll trace the mechanism with real steps \u2014 not just the punchline \u2014 so you can re-derive it later without notes.",
+            "lines": [
+              "_Worked board_",
+              "Setup -> transform"
+            ],
+            "new_page": true,
+            "page": null
+          },
+          {
+            "id": "s5_Bluepathredtakea",
+            "say": "Blue path, red takeaway",
+            "narration": "Watch the colors teach roles: blue for the intermediate reasoning path, red for the key result you should box and remember. I'm talking through the why while the board stays shorthand.",
+            "lines": [
+              "setup -> transform -> result",
+              {
+                "text": "==Key result==",
+                "color": "red"
+              }
+            ],
+            "new_page": false,
+            "page": null
+          },
+          {
+            "id": "s6_Checkunitsandedg",
+            "say": "Check units and edge cases",
+            "narration": "Common pitfall: skipping the check. Before you celebrate, verify units, edge cases, and whether we actually answered the original question. That recovery habit is what separates memorizing from understanding.",
+            "lines": [
+              {
+                "text": "Watch out: skip-the-check",
+                "color": "red"
+              },
+              {
+                "text": "Check: units + edges?",
+                "color": "green"
+              }
+            ],
+            "new_page": false,
+            "page": null
+          },
+          {
+            "id": "s7_Recaprestatethek",
+            "say": "Recap \u2014 restate the key result",
+            "narration": "Recap the arc: intuition, mechanism, worked path, then verify. Without looking, can you restate the key result in one sentence? If not yet, replay the red line and try again \u2014 that struggle is the learning.",
+            "lines": [
+              {
+                "text": "Restate key result",
+                "color": "purple"
+              },
+              "Follow-up anytime"
+            ],
+            "check_in": {
+              "prompt": "Without looking, can you restate the key result in one sentence?",
+              "choices": [
+                "Yes \u2014 I can say it",
+                "Not yet \u2014 show me again"
+              ],
+              "answer": "Yes \u2014 I can say it",
+              "hint": "If not yet, replay the red key-result line, then try again."
+            },
+            "new_page": false,
+            "page": null
+          }
+        ],
+        "notes_text": "# Derivatives\n\n**You:** Can you walk me through finding the derivative of f(x) = x^3 sin(x) using the product rule?\n\n**Graham:** Let's start with the big picture for finding the derivative of f(x) = x^3 sin(x) u.... I'll build intuition first, then the mechanism, then a worked example \u2014 the same arc a careful lecture would take, not a flashcard dump. I'll lean on your study notes as context \u2014 not to skim them, but to go deeper than a summary and connect each board move to what you already wrote. Before we grind through details, sketch the path from what we already know to what we're solving. Think of it as a trail map before the hike \u2014 so you don't confuse the destination with the first foothold. Quick pause \u2014 before we dig in, predict the first move. Great students name the givens first instead of lunging at a final formula. Fresh page for the worked board. We'll trace the mechanism with real steps \u2014 not just the punchline \u2014 so you can re-derive it later without notes. Watch the colors teach roles: blue for the intermediate reasoning path, red for the key result you should box and remember. I'm talking through the why while the board stays shorthand. Common pitfall: skipping the check. Before you celebrate, verify units, edge cases, and whether we actually answered the original question. That recovery habit is what separates memorizing from understanding. Recap the arc: intuition, mechanism, worked path, then verify. Without looking, can you restate the key result in one sentence? If not yet, replay the red line and try again \u2014 that struggle is the learning.\n\n## Big picture: finding the derivative of f(x) = x^3 sin(x) u...\nLet's start with the big picture for finding the derivative of f(x) = x^3 sin(x) u.... I'll build intuition first, then the mechanism, then a worked example \u2014 the same arc a careful lecture would take, not a flashcard dump.\n- _Topic_: finding the derivative of f(x) = x^3 sin(x) u...\n- 1) Intuition  2) Mechanism  3) Example\n\n## Using your study notes\nI'll lean on your study notes as context \u2014 not to skim them, but to go deeper than a summary and connect each board move to what you already wrote.\n- _Notes_ as context\n\n## Map knowns to the unknown\nBefore we grind through details, sketch the path from what we already know to what we're solving. Think of it as a trail map before the hike \u2014 so you don't confuse the destination with the first foothold.\n- Known -> Reason -> Unknown\n\n## Predict the first move\nQuick pause \u2014 before we dig in, predict the first move. Great students name the givens first instead of lunging at a final formula.\n- Predict: first move?\n\n## Worked board \u2014 step carefully\nFresh page for the worked board. We'll trace the mechanism with real steps \u2014 not just the punchline \u2014 so you can re-derive it later without notes.\n- _Worked board_\n- Setup -> transform\n\n## Blue path, red takeaway\nWatch the colors teach roles: blue for the intermediate reasoning path, red for the key result you should box and remember. I'm talking through the why while the board stays shorthand.\n- setup -> transform -> result\n- ==Key result==\n\n## Check units and edge cases\nCommon pitfall: skipping the check. Before you celebrate, verify units, edge cases, and whether we actually answered the original question. That recovery habit is what separates memorizing from understanding.\n- Watch out: skip-the-check\n- Check: units + edges?\n\n## Recap \u2014 restate the key result\nRecap the arc: intuition, mechanism, worked path, then verify. Without looking, can you restate the key result in one sentence? If not yet, replay the red line and try again \u2014 that struggle is the learning.\n- Restate key result\n- Follow-up anytime\n"
+      }
+    ],
+    "drive": null
+  }
+}

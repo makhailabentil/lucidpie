@@ -683,6 +683,16 @@
     else clearPaperExt();
   }
 
+  function syncRulePitch() {
+    // Keep CSS stage ruling aligned with the engine's PITCH at the current wrap width.
+    const wrap = $("ltCanvasWrap");
+    const stage = $("ltBoardStage");
+    if (!wrap || !stage) return;
+    const w = wrap.clientWidth || stage.clientWidth || 800;
+    const u = w / 1200;
+    stage.style.setProperty("--lt-rule", Math.max(12, PITCH * u) + "px");
+  }
+
   function fit() {
     const wrap = $("ltCanvasWrap");
     const stage = $("ltBoardStage");
@@ -698,6 +708,7 @@
         cv.style.height = wrap.clientHeight + "px";
       }
       wrap.style.overflow = heroOn ? "hidden" : wrap.style.overflow || "";
+      syncRulePitch();
       // Lesson AND empty state: fill any gap under the cream page so there is never a grey seam.
       paintStageFill();
     } else if (chatCollapsed && heroOn) {
@@ -710,9 +721,11 @@
       }
     } else if (chatCollapsed) {
       // Lesson board: one-page wrap + paper-ext continues ruling/margin below (no cream seam).
+      syncRulePitch();
       fillMobileCollapsed();
     } else {
       wrap.style.height = (wrap.clientWidth * PAGE) / 1200 + "px";
+      syncRulePitch();
       // Mobile open chat: still fill any leftover stage under the page.
       paintStageFill();
     }
@@ -1127,13 +1140,13 @@
     if (!blob.trim()) return null;
 
     const subjects = [
-      { re: /\b(calculus|derivativ|integral|limit|product rule|chain rule)\b/, course: "Calculus" },
+      { re: /\b(calculus|derivatives?|differentiate|integral|limits?|product rule|chain rule)\b/, course: "Calculus" },
       { re: /\b(algebra|quadratic|polynomial|factor)\b/, course: "Algebra" },
       { re: /\b(geometry|triangle|circle|angle)\b/, course: "Geometry" },
       { re: /\b(physics|force|velocity|newton|circuit)\b/, course: "Physics" },
-      { re: /\b(chemistr|molecule|atom|bond|stoich)\b/, course: "Chemistry" },
+      { re: /\b(chemistr\w*|molecule|atom|bond|stoich\w*)\b/, course: "Chemistry" },
       {
-        re: /\b(med(?:ical)?\s*school|usmle|clinical|vignette|stemi|nstemi|myocardial|chest pain|hypotension|pathophys|pharmacolog|diagnos|patient presents|inferior mi|right[- ]sided)\b/,
+        re: /\b(med(?:ical)?\s*school|usmle|clinical|vignette|stemi|nstemi|myocardial|chest pain|hypotension|pathophys\w*|pharmacolog\w*|diagnos\w*|patient presents|inferior mi|right[- ]sided)\b/,
         course: "Med school",
       },
       { re: /\b(anatomy|neuron|brachial|plexus|organ)\b/, course: "Anatomy" },
@@ -1141,19 +1154,19 @@
       { re: /\b(quantum|qubit|superposition|entangle)\b/, course: "Quantum Computing" },
       { re: /\b(data structure|algorithm|hash table|binary tree|big[- ]?o)\b/, course: "CS" },
       { re: /\b(history|civil war|revolution)\b/, course: "History" },
-      { re: /\b(statistic|probability|regression)\b/, course: "Statistics" },
+      { re: /\b(statistic\w*|probability|regression)\b/, course: "Statistics" },
     ];
     const topics = [
-      { re: /\bderivativ|derive|differentiat|product rule\b/, topic: "Derivatives" },
-      { re: /\bintegral|integrat\b/, topic: "Integrals" },
-      { re: /\blimit\b/, topic: "Limits" },
+      { re: /\b(derivatives?|derive|differentiat\w*|product rule)\b/, topic: "Derivatives" },
+      { re: /\b(integrals?|integrat\w*)\b/, topic: "Integrals" },
+      { re: /\blimits?\b/, topic: "Limits" },
       { re: /\bchain rule\b/, topic: "Chain rule" },
       { re: /\b(stemi|nstemi|myocardial|chest pain|inferior mi|right[- ]sided)\b/, topic: "Acute coronary" },
       { re: /\bneuron\b/, topic: "Neurons" },
       { re: /\bhash table\b/, topic: "Hash tables" },
       { re: /\bmerge sort\b/, topic: "Merge sort" },
       { re: /\bquadratic\b/, topic: "Quadratics" },
-      { re: /\bstoich\b/, topic: "Stoichiometry" },
+      { re: /\bstoich\w*\b/, topic: "Stoichiometry" },
     ];
     let course = null;
     for (let i = 0; i < subjects.length; i++) {

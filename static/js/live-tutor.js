@@ -872,7 +872,7 @@
     return node;
   }
 
-  /** Light math typography for chat (x^2 → x², sin(x) stays readable). Never wraps mid-token. */
+  /** Light math typography for chat (x^2 → x²). Unicode-only — never injects HTML tags into bubbles. */
   function formatChatMathHtml(text) {
     let s = escapeHtml(text || "(See the board.)");
     const supers = { 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹", "+": "⁺", "-": "⁻", n: "ⁿ" };
@@ -884,13 +884,7 @@
         .join("");
       return base + pretty;
     });
-    s = s.replace(/_\{([^}]+)\}/g, (_, sub) => "<sub>" + sub + "</sub>");
-    s = s.replace(/\b(sin|cos|tan|log|lim|sqrt)\b/g, '<span class="lt-math-fn">$1</span>');
-    // Keep multi-char math tokens from wrapping mid-expression.
-    s = s.replace(/([A-Za-z0-9][A-Za-z0-9⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ'′]*\s*[=+\-−·∙×÷/]\s*[A-Za-z0-9(][^\n,<]{0,80})/g, (m) => {
-      if (m.length < 6) return m;
-      return '<span class="lt-math-expr">' + m + "</span>";
-    });
+    // Keep dense math-ish chunks from wrapping mid-token (CSS class applied via wrapper in callers if needed).
     return s;
   }
 

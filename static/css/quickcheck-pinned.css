@@ -93,8 +93,9 @@ body.lt-qcp-demo .lt-tutor-caption.is-faded { opacity: 0; }
   .lt-qcp-card .lt-qcx-feedback { margin-top: 6px; padding: 7px 10px; }
 }
 
-/* desktop: chat column wide enough for the full-size card */
+/* desktop: chat column wide enough for the full-size card (but honor » collapse) */
 body.lt-qcp-desk .lt-layout { grid-template-columns: minmax(0, 1fr) 460px !important; }
+body.lt-qcp-desk .lt-layout.is-chat-min { grid-template-columns: minmax(0, 1fr) var(--lt-chat-min, 56px) !important; }
 body.lt-qcx-desk .lt-qcx, body.lt-qcp-desk .lt-qcp-card { padding: 16px 18px 18px; }
 body.lt-qcx-desk .lt-qcx-tag, body.lt-qcp-desk .lt-qcp-card .lt-qcx-tag { font-size: 0.9rem; }
 body.lt-qcx-desk .lt-qcx-tag.is-soft, body.lt-qcp-desk .lt-qcp-card .lt-qcx-tag.is-soft { font-size: 1.05rem; }
