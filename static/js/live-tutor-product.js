@@ -8,7 +8,8 @@
   "use strict";
 
   const PAGE = 720;
-  const PITCH = 80;
+  // Keep in sync with live-tutor refreshBoardOptions() phone pitch.
+  const PITCH = 88;
   const LOGO = "/static/images/lp-logo.png";
   const BROWNIE = "/static/images/brownie-final.svg";
   const LS_COURSES = "lucidpie-lt-courses";
@@ -842,13 +843,20 @@
   }
 
   function syncRulePitch() {
-    // Keep CSS stage ruling aligned with the engine's PITCH at the current wrap width.
+    // Keep CSS stage ruling aligned with the active board pitch at the current wrap width.
     const wrap = $("ltCanvasWrap");
     const stage = $("ltBoardStage");
     if (!wrap || !stage) return;
     const w = wrap.clientWidth || stage.clientWidth || 800;
     const u = w / 1200;
-    stage.style.setProperty("--lt-rule", Math.max(12, PITCH * u) + "px");
+    let pitch = PITCH;
+    try {
+      if (S && S.boardOptions && S.boardOptions.pitch) pitch = S.boardOptions.pitch;
+      else if (api && api.state && api.state.boardOptions && api.state.boardOptions.pitch) {
+        pitch = api.state.boardOptions.pitch;
+      }
+    } catch (_) { /* ignore */ }
+    stage.style.setProperty("--lt-rule", Math.max(12, pitch * u) + "px");
   }
 
   function fit() {

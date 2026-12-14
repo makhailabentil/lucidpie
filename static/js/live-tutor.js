@@ -138,8 +138,13 @@
     try {
       w = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || w;
     } catch (_) { /* ignore */ }
-    // Phone: taller ruling so handwritten text stays readable; desktop stays at 64.
-    state.boardOptions = { pitch: w <= 480 ? 80 : 64 };
+    // Phone: airier ruling so notes aren't cramped; desktop stays at 64.
+    state.boardOptions = {
+      pitch: w <= 480 ? 88 : 64,
+      marginX: w <= 480 ? 120 : 140,
+      topY: w <= 480 ? 112 : 100,
+      stepGap: w <= 480 ? 0.85 : 0.55,
+    };
   }
   refreshBoardOptions();
 

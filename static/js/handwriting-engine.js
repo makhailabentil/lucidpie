@@ -1574,9 +1574,20 @@ function buildFromTutorSteps(steps, styleId, options) {
   const marginX = options.marginX || 140;
   const maxX = options.maxX || (Wlocal - 40);
   let pitch = options.pitch || 64;
-  let cursorY = 100;
+  const topY0 = options.topY != null ? options.topY : 100;
+  const stepGapMul = options.stepGap != null ? options.stepGap : 0.55;
+  let cursorY = topY0;
   let lineCounter = 0;
   let contentBottom = Hlocal;
+  let lastWrittenNorm = "";
+  let lastWasEquation = false;
+
+  const normalizeBoardLine = (s) =>
+    String(s || "")
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .replace(/[·•]/g, "")
+      .trim();
 
   const addStroke = (st, pre, v) => {
     const p0 = pend + pre;
@@ -2041,10 +2052,20 @@ function buildFromTutorSteps(steps, styleId, options) {
       contentBottom = pageBottom;
       pageIndex += 1;
       pageOffsets.push(pageIndex * PAGE_H);
-      cursorY = pageIndex * PAGE_H + 100;
+      cursorY = pageIndex * PAGE_H + topY0;
       sketchAnchor = null; // fresh page → allow a new shared sketch region
       pageStarts.push(cur + 0.15);
+      lastWrittenNorm = "";
+      lastWasEquation = false;
       // Never pre-stamp a duplicate title on the fresh page — only what this step writes.
+    }
+    // Breath between tutor steps so definitions / worked examples don't pack into a brick.
+    if (idx > 0 && !(st && st.new_page)) {
+      const hasInk =
+        (Array.isArray(st && st.lines) && st.lines.length) ||
+        (st && st.diagram) ||
+        (st && st.notebook_sketch);
+      if (hasInk) cursorY += pitch * stepGapMul;
     }
     const stepStart = cur;
     stepCap((st && (st.say || st.cap)) || "", idx === 0 ? 0.35 : 0.75);
@@ -2066,9 +2087,10 @@ function buildFromTutorSteps(steps, styleId, options) {
       // Sketch-only steps still keep the old tight follow-on for overlays.
       cursorY = Math.max(
         cursorY,
-        hasLines ? nbBox[1] + nbBox[3] + pitch * 0.35 : nbBox[1] + nbBox[3] * 0.15
+        hasLines ? nbBox[1] + nbBox[3] + pitch * 0.55 : nbBox[1] + nbBox[3] * 0.15
       );
       contentBottom = Math.max(contentBottom, nbBox[1] + nbBox[3]);
+      lastWasEquation = false;
     }
     ((st && st.lines) || []).forEach((line) => {
       let textStr = "";
@@ -2081,8 +2103,15 @@ function buildFromTutorSteps(steps, styleId, options) {
       } else {
         textStr = String(line);
       }
+      textStr = String(textStr || "").replace(/\s+/g, " ").trim();
+      if (!textStr) return;
+      const norm = normalizeBoardLine(textStr);
+      // Drop consecutive duplicate board lines (e.g. "c = hypotenuse" written twice).
+      if (norm && norm === lastWrittenNorm) return;
       // Equations: shrink to fit one line inside the margins — never wrap mid-expression.
       const eq = looksLikeEquation(textStr);
+      // Extra air when switching from prose/defs into a worked equation block.
+      if (eq && !lastWasEquation && lastWrittenNorm) cursorY += pitch * 0.45;
       const res = text(textStr, marginX, cursorY, pitch / 11.4, {
         wrap: !eq,
         step: pitch,
@@ -2091,6 +2120,8 @@ function buildFromTutorSteps(steps, styleId, options) {
         maxLines: eq ? 1 : undefined,
       });
       cursorY += Math.max(pitch, res.lines * pitch);
+      lastWrittenNorm = norm;
+      lastWasEquation = eq;
     });
     // Vector diagrams: primary for draw_vector; after notebook base, prefer callout overlays
     // (arrows/labels/lines) so filled shapes do not redraw on top of the traced sketch.
@@ -2101,10 +2132,11 @@ function buildFromTutorSteps(steps, styleId, options) {
         const overlays = diagram.items.filter((it) => it && overlayTypes[it.t]);
         diagram = Object.assign({}, diagram, { items: overlays.length ? overlays : diagram.items });
       }
-      const afterDiagram = drawDiagram(diagram, cursorY, stepMarker) + 24;
+      const afterDiagram = drawDiagram(diagram, cursorY, stepMarker) + Math.round(pitch * 0.55);
       // keep_cursor: margin notes / callouts placed at absolute board coords
       // must not push the next written line off the ruling.
       if (!diagram.keep_cursor) cursorY = afterDiagram;
+      lastWasEquation = false;
     }
     if (st && Array.isArray(st.arrows)) {
       st.arrows.forEach((a) => {
