@@ -106,7 +106,6 @@ body.lt-ob-demo .lt-chat-head .lt-ob-saved + * { margin-left: 0; }
 /* first visit on desktop: stretch the single page's ruled paper down over the empty stage area (same colour, no seam) */
 body.lt-ob-first.lt-ob-desk #ltCanvasWrap { position: relative; }
 body.lt-ob-first.lt-ob-desk #ltBoardStage { position: relative; }
-.lt-ob-paper-ext { position: absolute; pointer-events: none; z-index: 0; }
 
 /* line icons: same stroke and colour as the cloud-upload icon */
 .lt-ob-big .ic svg { color: #E86A17; }
@@ -155,9 +154,40 @@ body.lt-ob-chat-empty:has(#ltPlusMenu:not([hidden])) .lt-ob-hello { visibility: 
 
 /* first-visit greeting: official pie logo centred just above the heading; the group stays centred in the empty area */
 body.lt-ob-chat-empty .lt-ob-hello-group { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 100%; }
+/* Size the logo always (not only after JS adds lt-ob-chat-empty) so first paint never shows a huge PNG. */
+.lt-ob-hello-logo { width: 40px; height: 40px; max-width: 40px; max-height: 40px; object-fit: contain; display: block; }
 body.lt-ob-chat-empty .lt-ob-hello-logo { width: 40px; height: 40px; object-fit: contain; display: block; }
-body.lt-ob-desk.lt-ob-chat-empty .lt-ob-hello-logo { width: 44px; height: 44px; }
+body.lt-ob-desk.lt-ob-chat-empty .lt-ob-hello-logo { width: 44px; height: 44px; max-width: 44px; max-height: 44px; }
 body.lt-ob-chat-empty:has(#ltPlusMenu:not([hidden])) .lt-ob-hello-logo { visibility: hidden; }
+
+/* Hold the Live Tutor shell until product mount paints greeting + Graham intro (no intermediate HTML flash). */
+body.lt-boot .lt-shell,
+body.lt-boot .lt-page-footer { visibility: hidden !important; }
+body.lt-boot .navbar { visibility: visible !important; }
+
+/* Collapsed board paper extension + margin bridge sit under the page canvas. */
+.lt-ob-paper-ext, .lt-ob-margin-bridge { position: absolute; pointer-events: none; z-index: 0; }
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltBoardStage { position: relative; background: #FCFBF7 !important; }
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltCanvasWrap { position: relative; z-index: 1; background: #FCFBF7 !important; }
+/* Keep composer usable while collapsed; iOS keyboard reflow is handled in JS via visualViewport. */
+body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltComposer { position: relative; z-index: 2; }
+body.lt-ob-kb.lt-ob-chat-collapsed { overflow: hidden; }
+
+/* Default product: never show Graham's speech/caption card above the board (chat is the only place). */
+body.lt-live-product.lt-ob-no-caption #ltCaption,
+body.lt-live-product.lt-ob-no-caption #ltCaptionMobile,
+body.lt-live-product #ltMobileTutor,
+body.lt-live-product .lt-mobile-tutor,
+body.lt-live-product #ltTutorCard,
+body.lt-live-product .lt-tutor-card { display: none !important; }
+
+/* Export notes chip in the chat head */
+body.lt-live-product #ltNbExport {
+  appearance: none; border: 1.5px solid #eadfce; background: #fff; color: #5c4f43;
+  border-radius: 999px; padding: 5px 10px; font: 700 0.72rem "Lato", system-ui, sans-serif;
+  cursor: pointer; margin-left: auto;
+}
+body.lt-live-product #ltNbExport:hover { border-color: #E86A17; color: #E86A17; }
 
 /* returning-visit empty state: the board tutor card/bubble carries no text (the chat greeting does), so hide the empty bubble */
 body.lt-ob-returning #ltCaption, body.lt-ob-returning #ltCaptionMobile { display: none !important; }

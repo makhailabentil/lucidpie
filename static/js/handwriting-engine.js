@@ -558,11 +558,15 @@ const lineWidth = (list, s, track) => {
 };
 const breakLines = (atoms, s, track, avail, wrap) => {
   if (!wrap) return [atoms];
+  // Keep parenthesized / math chunks together so expressions never split mid-formula.
   const words = [];
   let cur = [];
+  let depth = 0;
   atoms.forEach((a) => {
     cur.push(a);
-    if (a.g === " ") {
+    if (a.g === "(" || a.g === "[" || a.g === "{") depth++;
+    if (a.g === ")" || a.g === "]" || a.g === "}") depth = Math.max(0, depth - 1);
+    if (a.g === " " && depth === 0) {
       words.push(cur);
       cur = [];
     }
@@ -573,7 +577,14 @@ const breakLines = (atoms, s, track, avail, wrap) => {
   let lw = 0;
   words.forEach((wd) => {
     const ww = lineWidth(wd, s, track);
-    if (lw + ww > avail + 1 && line.length > 0) {
+    const chunk = wd.map((a) => a.g).join("");
+    const unbreakable = /[=√^_]|lim|f'\(|\/\s*\(|→/.test(chunk);
+    if (lw + ww > avail + 1 && line.length > 0 && !unbreakable) {
+      lines.push(line);
+      line = [];
+      lw = 0;
+    } else if (lw + ww > avail + 1 && line.length > 0 && unbreakable) {
+      // Prefer starting a new line before an unbreakable math chunk rather than splitting it.
       lines.push(line);
       line = [];
       lw = 0;
@@ -587,6 +598,15 @@ const breakLines = (atoms, s, track, avail, wrap) => {
     while (out.length > 0 && out[out.length - 1].g === " ") out.pop();
     return out;
   });
+};
+
+const looksLikeEquation = (str) => {
+  const t = String(str || "");
+  if (!t) return false;
+  if (/[=∫∑√]/.test(t)) return true;
+  if (/\blim\b|_\{|\^[0-9({]|f'\(|→/.test(t)) return true;
+  if (/\([^)]+\)\s*\/\s*\([^)]+\)/.test(t)) return true;
+  return false;
 };
 
 /* ------------------------------------------------------------------ */
@@ -2050,7 +2070,15 @@ function buildFromTutorSteps(steps, styleId, options) {
       } else {
         textStr = String(line);
       }
-      const res = text(textStr, marginX, cursorY, pitch / 11.4, { wrap: true, step: pitch, maxX: maxX, marker: lineMarker });
+      // Equations: shrink to fit one line inside the margins — never wrap mid-expression.
+      const eq = looksLikeEquation(textStr);
+      const res = text(textStr, marginX, cursorY, pitch / 11.4, {
+        wrap: !eq,
+        step: pitch,
+        maxX: maxX,
+        marker: lineMarker,
+        maxLines: eq ? 1 : undefined,
+      });
       cursorY += Math.max(pitch, res.lines * pitch);
     });
     // Vector diagrams: primary for draw_vector; after notebook base, prefer callout overlays
@@ -2115,6 +2143,10 @@ function createEngine(canvas, wrap) {
       if (typeof document !== "undefined" && document.body && document.body.classList.contains("lt-desk-lock")) {
         return false;
       }
+    } catch (_) { /* ignore */ }
+    // First-visit / collapsed hero: fill the wrap with continuous ruling (not a one-page phone snap).
+    try {
+      if (wrap && wrap.getAttribute("data-hero") === "1") return false;
     } catch (_) { /* ignore */ }
     // Phone / narrow layout: one PAGE_H viewport + snap (not the desktop hero stage).
     try {
@@ -2235,6 +2267,8 @@ function createEngine(canvas, wrap) {
       cap: step.cap || "",
       narration: step.narration || step.cap || "",
       page: step.page || 0,
+      start: typeof step.start === "number" ? step.start : 0,
+      end: typeof step.end === "number" ? step.end : null,
       check_in: step.check_in || null,
       tier: step.tier || 1,
       step: step,
@@ -2373,6 +2407,34 @@ function createEngine(canvas, wrap) {
       E.playing = true;
       emit("playing", true);
       emit("checkin-done", { index: idx });
+    },
+    /**
+     * Pace the board to narration: finish drawing through time `t`, then hold until
+     * `promise` resolves. If narration finishes first, clear the hold so playback continues.
+     * A newer holdUntil / cancelHold supersedes the previous one.
+     */
+    holdUntil(t, promise) {
+      const gen = (E.holdGen = (E.holdGen || 0) + 1);
+      if (typeof t === "number" && t >= 0) E.stopAt = t;
+      const p = promise && typeof promise.then === "function" ? promise : Promise.resolve();
+      p.then(
+        () => {
+          if (gen !== E.holdGen) return;
+          if (typeof t === "number" && E.stopAt === t) E.stopAt = -1;
+          if (!E.playing && !E.checkInPaused) {
+            E.playing = true;
+            emit("playing", true);
+          }
+        },
+        () => {
+          if (gen !== E.holdGen) return;
+          if (typeof t === "number" && E.stopAt === t) E.stopAt = -1;
+        }
+      );
+    },
+    cancelHold() {
+      E.holdGen = (E.holdGen || 0) + 1;
+      E.stopAt = -1;
     },
     goToPage(page) {
       const pages = Math.max(1, (E.script && E.script.pages) || 1);

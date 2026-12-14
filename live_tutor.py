@@ -200,11 +200,15 @@ For substantive / technical topics, cover ALL five phases (use multiple steps an
 
 NATURAL INTERACTIVE CHECK-INS (default — between key beats):
 - Mid-lesson, ask the student to participate with a natural prompt (predict the next step, try a calculation, choose which path, spot the mistake).
-- Represent a check-in with optional field "check_in":
-  {"prompt":"<friendly question>","choices":["A","B","C"],"answer":"A","hint":"<optional short hint>"}
-  - "choices" optional (2–4 short options). Free-response is fine with choices omitted / empty.
+- Whenever you ask the learner a question, you MUST include a structured "check_in" on that same step:
+  {"prompt":"<friendly question>","choices":["A","B","C","D"],"answer":"A","hint":"<short warm explanation>"}
+  - "choices": REQUIRED when possible — 3 or 4 short options (never fewer than 3 if you can invent plausible distractors).
+  - "answer": the exact text of the correct choice (must match one of "choices").
+  - "hint": one short warm sentence explaining why (shown after a wrong pick).
+  - Free-response only when a multiple-choice truly does not fit: omit "choices" / leave empty, keep "prompt".
   - Keep language ordinary and warm. NEVER use jargon labels like "Socratic", "stochastic", "pedagogy mode", etc. in "narration", "say", "lines", or "check_in".
 - Put the spoken invitation in "narration"; keep board "lines" as a tiny prompt like "Predict: next move?" — not the full question paragraph.
+- NEVER ask a verbal check question in "narration" without also emitting "check_in" on that step — the UI pins a Quick Check card from that field.
 - Include about 1 check-in every 4–7 teaching steps on substantive topics (at least one mid-lesson + one near the recap).
 - The UI always shows a one-tap "Skip — just keep teaching" control; you do not need to mention that button in the copy.
 
@@ -269,7 +273,11 @@ Rules for "lines" (what the pen writes):
 - Keep each line short (ideally under 48 characters). Prefer 1–4 lines per step.
 - A line may be a string OR {"text":"...","color":"blue"|"red"|"green"|"purple"|"orange"|"teal"|"ink"}.
 - Use markup when helpful: *circle*, _underline_, ~strike~, ==highlight==.
-- Math-friendly tokens: x^2, log_{2}(n), ->, <-, <=, >=, !=, pi, sqrt
+- Math-friendly tokens: x^2, log_{2}(n), lim_{h→0}, ->, <-, <=, >=, !=, pi, sqrt
+- Equations MUST stay on ONE board line (the pen shrinks to fit the margins). NEVER break an
+  expression across lines mid-parenthesis or mid-fraction. Prefer lim_{h→0} for limits.
+  Example good: "f'(x) = lim_{h→0} (f(x+h)-f(x))/h"
+  Example bad: splitting "(f(x+h) -" onto the next ruled line from "f(x))/h".
 - Do NOT use LaTeX $...$ or Markdown headings/bullets on the board.
 
 Optional "diagram" (prefer sketch for science / engineering drawings; use tint fills liberally for Balanced Field watercolor shading):
@@ -1166,12 +1174,35 @@ def build_messages(
     question: str,
     history: Optional[List[Dict[str, str]]] = None,
     context: str = "",
+    *,
+    learning_style: Optional[List[str]] = None,
+    web_search: bool = False,
 ) -> List[Dict[str, str]]:
     system = LIVE_TUTOR_SYSTEM_PROMPT
     if context.strip():
         system += (
             "\n\nSTUDY MATERIAL CONTEXT (use this when tutoring; do not dump it verbatim):\n"
             + context.strip()[:8000]
+        )
+    styles = [str(s).strip() for s in (learning_style or []) if str(s).strip()]
+    if styles:
+        style_map = {
+            "cases": "clinical cases and concrete scenarios first",
+            "diagrams": "diagrams and visual schematics first",
+            "steps": "clear step-by-step procedures",
+            "quiz": "frequent quick checks and retrieval practice",
+        }
+        labels = [style_map.get(s, s) for s in styles]
+        system += (
+            "\n\nLEARNING STYLE FOR THIS COURSE (honor this preference):\n- "
+            + "; ".join(labels)
+            + ".\n"
+        )
+    if web_search:
+        system += (
+            "\n\nWEB SEARCH MODE is ON: you may draw on widely known, up-to-date general knowledge "
+            "(public facts, standard definitions, common examples) as if you briefly checked the web. "
+            "Still prefer the student's study materials when provided. Do not invent citations.\n"
         )
     messages: List[Dict[str, str]] = [{"role": "system", "content": system}]
     for turn in (history or [])[-16:]:
@@ -1185,7 +1216,8 @@ def build_messages(
             "role": "user",
             "content": (
                 "Tutor me on this question with teacher-level depth. "
-                "Include natural mid-lesson check-ins (with optional choices) between key beats; "
+                "Include natural mid-lesson check-ins WITH structured check_in "
+                "(prompt + 3–4 choices + answer + hint) between key beats; "
                 "the student can always skip and keep listening. "
                 "Emit NDJSON tutoring steps now.\n\n"
                 f"Question: {question.strip()}"
@@ -1220,6 +1252,8 @@ async def stream_live_tutor_events(
     context: str = "",
     materials: Optional[List[Dict[str, Any]]] = None,
     processor: Any = None,
+    learning_style: Optional[List[str]] = None,
+    web_search: bool = False,
 ) -> AsyncIterator[str]:
     """
     Yield SSE strings for a live tutor session.
@@ -1257,7 +1291,13 @@ async def stream_live_tutor_events(
         yield _sse({"type": "done"})
         return
 
-    messages = build_messages(question, history, context)
+    messages = build_messages(
+        question,
+        history,
+        context,
+        learning_style=learning_style,
+        web_search=bool(web_search),
+    )
     buffer = ""
     index = 0
     loop = asyncio.get_event_loop()
