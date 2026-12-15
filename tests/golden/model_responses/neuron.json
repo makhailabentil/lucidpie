@@ -3,7 +3,7 @@
   "neuron"
  ],
  "prompt": "Label the parts of a neuron",
- "expect": "illustration",
+ "expect": "sketch",
  "structured": {
   "steps": [
    {
@@ -21,7 +21,7 @@
      }
     ],
     "visual": {
-     "type": "illustration",
+     "type": "sketch",
      "subject": "neuron",
      "parts": [
       {
@@ -48,7 +48,9 @@
        "label": "Glial pal",
        "note": ""
       }
-     ]
+     ],
+     "arrows": [],
+     "highlight": []
     },
     "check_in": null
    },

@@ -89,7 +89,7 @@ function checkScript(sc, label) {
 }
 
 const visualTypes = { fraction_bars: "fraction_bars", graph: "graph", cycle: "cycle", table: "table", timeline: "timeline", molecule: "molecule", steps: "flow",
-  network: "network", tree: "tree", geometry: "geometry", forces: "forces", circuit: "circuit", lewis: "lewis", illustration: "illustration", sketch: "sketch" };
+  network: "network", tree: "tree", geometry: "geometry", forces: "forces", circuit: "circuit", lewis: "lewis", illustration: "notebook_sketch", sketch: "notebook_sketch" };
 
 for (const [name, g] of Object.entries(golden)) {
   for (const [dev, opts] of Object.entries(DEVICES)) {

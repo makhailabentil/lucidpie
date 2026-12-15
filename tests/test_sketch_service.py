@@ -93,24 +93,20 @@ def test_cache_hit_miss_and_normalization(tmp_path, monkeypatch):
 
 def test_procedural_reference_subjects_have_ink_before_color():
     subjects = [
-        "plant vs animal cell",
-        "human heart blood flow",
-        "subduction volcano",
-        "sarajevo 1914",
+        "what are the parts of a plant cell",
+        "how does blood move through the heart?",
+        "why do volcanoes erupt?",
+        "how does a neuron send a signal",
     ]
     for subj in subjects:
         payload = procedural_sketch_for_subject(subj)
         errs = validate_stroke_payload(payload)
         assert not errs, (subj, errs)
         phases = [s["phase"] for s in payload["strokes"]]
-        assert "ink" in phases
-        # Once color starts, no ink may follow
-        seen_color = False
-        for ph in phases:
-            if ph == "color":
-                seen_color = True
-            elif seen_color and ph == "ink":
-                pytest.fail(f"{subj}: ink after color")
+        assert "ink" in phases and "color" in phases
+        # ink, then colour, then the fine re-ink: never ink after colour has started
+        order = {"ink": 0, "color": 1, "edge": 2}
+        assert [order[p] for p in phases] == sorted(order[p] for p in phases), subj
 
 
 def test_stroke_timing_non_overlapping():
@@ -159,9 +155,10 @@ def test_resolve_without_image_key_is_non_crashing(monkeypatch, tmp_path):
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     monkeypatch.delenv("XAI_API_KEY", raising=False)
     out = resolve_notebook_sketch("generic classroom sketch", allow_generate=True)
-    assert out["strokes"]
-    assert out.get("source") in ("procedural", "cache", "generated")
-    assert not validate_stroke_payload(out)
+    # Nothing matches and nothing can be generated: no placeholder drawing, the caller uses a template.
+    assert out["strokes"] == [] and out["source"] == "none"
+    lib = resolve_notebook_sketch("why do volcanoes erupt?", allow_generate=True)
+    assert lib["strokes"] and lib["source"] == "library" and not validate_stroke_payload(lib)
 
 
 def test_enrich_step_modes():
@@ -198,8 +195,7 @@ def test_seed_reference_sketches_idempotent(tmp_path, monkeypatch):
     import sketch_service as ss
 
     monkeypatch.setattr(ss, "_CACHE_DIR", tmp_path)
+    # The starter set lives in sketch_library (built in memory); nothing crude is written to the cache.
     n1 = seed_reference_sketches()
-    n2 = seed_reference_sketches()
-    assert n1 >= 1
-    assert n2 == 0
-    assert read_sketch_cache("human heart blood flow chambers notebook sketch") is not None
+    assert n1 >= 12
+    assert read_sketch_cache("human heart blood flow chambers notebook sketch") is None

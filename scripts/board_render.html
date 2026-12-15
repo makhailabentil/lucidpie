@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Board render harness</title>
+<style>
+  html, body { margin: 0; background: #e8e4da; }
+  #ltCanvasWrap { width: var(--w, 1000px); height: var(--h, 600px); overflow: auto; position: relative; background: #FCFBF7; }
+  #ltCanvas { display: block; width: 100%; }
+</style>
+</head>
+<body>
+<div id="ltCanvasWrap"><canvas id="ltCanvas"></canvas></div>
+<script src="../static/js/handwriting-engine.js"></script>
+<script>
+  // Dev-only: render engine steps straight to the board (no server, no chat) and jump to the end.
+  window.renderSteps = function (steps, opts) {
+    opts = opts || {};
+    const wrap = document.getElementById("ltCanvasWrap");
+    const canvas = document.getElementById("ltCanvas");
+    if (!window._eng) window._eng = LucidHandwriting.createEngine(canvas, wrap);
+    const script = LucidHandwriting.buildFromTutorSteps(steps, "neat", Object.assign({ pitch: 80, topY: 100, stepGap: 0 }, opts.board || {}));
+    window._eng.setScript(script, { autoplay: false });
+    window._eng.scrub(1);
+    return { pages: script.pages || 1, blocks: (script.blocks || []).length };
+  };
+</script>
+</body>
+</html>

@@ -42,6 +42,7 @@ const MARKERS = {
 const HL_COLOR = "#ffe14a";
 /** Balanced Field midpoint hues (Winsor & Newton–style translucent washes). */
 const TINTS = {
+  rose: "#d9665e", // oxygen-rich blood, magma, lava
   pink: "#f2ae6c",
   blue: "#7d9fe9",
   green: "#5d7e4f",
@@ -1899,17 +1900,18 @@ function buildFromTutorSteps(steps, styleId, options) {
     const mapY = (y) => (normalized ? by + (Number(y) * bh) / 100 : by + (Number(y) * bh) / srcH);
     const ink = [];
     const color = [];
+    const edge = [];
     sketchPayload.strokes.forEach((raw) => {
       if (!raw || !Array.isArray(raw.pts) || raw.pts.length < 2) return;
-      const phase = raw.phase === "color" ? "color" : "ink";
-      (phase === "color" ? color : ink).push(raw);
+      if (raw.phase === "edge") edge.push(raw);
+      else (raw.phase === "color" ? color : ink).push(raw);
     });
     const emitPhase = (list, isColor) => {
       list.forEach((raw) => {
         const pts = raw.pts.map((p) => [mapX(p[0]), mapY(p[1])]);
         // Build engine stroke via poly() so timing / pen tip stay unified.
         const w0 = Number(raw.width) || (isColor ? 7 : 2.4);
-        if (isColor) {
+        if (isColor === true) {
           poly(pts, {
             kind: 2,
             w: w0,
@@ -1924,9 +1926,9 @@ function buildFromTutorSteps(steps, styleId, options) {
           poly(pts, {
             kind: 0,
             w: w0,
-            wob: 0.55,
-            pre: 0.06,
-            v: 480,
+            wob: isColor === "edge" ? 0.25 : 0.55,
+            pre: isColor === "edge" ? 0.01 : 0.06,
+            v: isColor === "edge" ? 1400 : 480,
             fixedColor: raw.color || ORIGINAL_INK,
           });
         }
@@ -1936,6 +1938,8 @@ function buildFromTutorSteps(steps, styleId, options) {
     // Brief lift between ink and color (pen rises; no pixels elsewhere).
     pend = Math.max(pend, 0.18);
     emitPhase(color, true);
+    // Hand-drawn starter sketches: a quick fine re-ink so the pencil never greys out the line work.
+    if (edge.length) emitPhase(edge, "edge");
     // Lift / hide pen cleanly before any vector callouts on this beat.
     pend = Math.max(pend, 0.28);
     penX = bx + bw * 0.92;
@@ -2171,6 +2175,7 @@ function buildFromTutorSteps(steps, styleId, options) {
    * later steps can add to the same drawing (progressive build, traces).
    */
   const figAnchors = Object.create(null);
+  const sketchPayloads = Object.create(null); // sketch_key -> notebook sketch strokes (sent once per drawing)
   const drawFigureItems = (items, T, mo) => {
     const X = (x) => T.x0 + x * T.sc, Y = (y) => T.y0 + y * T.sc;
     const mk = (c) => ({ marker: c && MARKERS[c] ? c : (mo && mo.marker) || null });
@@ -2178,8 +2183,52 @@ function buildFromTutorSteps(steps, styleId, options) {
       if (!it || !it.t) return;
       const m = mk(it.color);
       if (it.t === "sketch") {
-        // The demo image pipeline's traced strokes: ink first, then coloured pencil, in a fixed box.
-        if (it.payload) playNotebookSketch([X(it.box[0]), Y(it.box[1]), it.box[2] * T.sc, it.box[3] * T.sc], it.payload);
+        // A notebook sketch (starter set, AI strokes or a traced image): ink, then coloured pencil, then a
+        // fine re-ink, in a fixed box. ref: the strokes ride on the step (notebook_sketch), once.
+        const payload = it.payload || (it.key && sketchPayloads[it.key]) || null;
+        if (payload) playNotebookSketch([X(it.box[0]), Y(it.box[1]), it.box[2] * T.sc, it.box[3] * T.sc], payload);
+      } else if (it.t === "curve") {
+        // Demo sketch stroke: a freehand curve, closed ones washed with a Balanced Field tint first.
+        const pp = (it.pts || []).map((p) => [X(p[0]), Y(p[1])]);
+        if (pp.length < 2) return;
+        if (it.closed && pp.length >= 3) {
+          const d = closedDense(pp, 5);
+          if (it.tint) fill(d, it.tint);
+          poly(d.concat(d.slice(1, 3)), Object.assign({ kind: 0, w: 2.8, wob: 1.0, pre: 0.12 }, m));
+        } else {
+          poly(pp, Object.assign({ kind: 0, w: 2.8, wob: 1.0, pre: 0.1 }, m));
+        }
+      } else if (it.t === "shape") {
+        // Demo sketch polygon: hand-jittered edges with a tint wash.
+        const v = (it.pts || []).map((p) => [X(p[0]), Y(p[1])]);
+        if (v.length < 3) return;
+        counter++;
+        const rand = rng(seedBase + 991 + counter * 131);
+        if (it.tint) fill(v, it.tint);
+        const vj = v.map((p) => [p[0] + (rand() - 0.5) * 2.2, p[1] + (rand() - 0.5) * 2.2]);
+        const seq = [vj[0]];
+        for (let i = 0; i < vj.length; i++) {
+          const a = vj[i], c2 = vj[(i + 1) % vj.length];
+          const dx = c2[0] - a[0], dy = c2[1] - a[1], l = Math.hypot(dx, dy) || 1, j = (rand() - 0.5) * 3;
+          seq.push([(a[0] + c2[0]) / 2 - (dy / l) * j, (a[1] + c2[1]) / 2 + (dx / l) * j]);
+          seq.push(c2);
+          if (i < vj.length - 1) seq.push(c2);
+        }
+        seq.push([seq[0][0] + (seq[1][0] - seq[0][0]) * 0.18, seq[0][1] + (seq[1][1] - seq[0][1]) * 0.18]);
+        poly(seq, Object.assign({ kind: 0, w: 2.8, wob: 0.8, pre: 0.12 }, m));
+      } else if (it.t === "dashed") {
+        const a = [X(it.a[0]), Y(it.a[1])], c2 = [X(it.b[0]), Y(it.b[1])];
+        const dx = c2[0] - a[0], dy = c2[1] - a[1], l = Math.hypot(dx, dy) || 1;
+        for (let d0 = 0; d0 < l; d0 += 24) {
+          const d1 = Math.min(l, d0 + 14);
+          poly([[a[0] + (dx / l) * d0, a[1] + (dy / l) * d0], [a[0] + (dx / l) * d1, a[1] + (dy / l) * d1]], Object.assign({ kind: 0, w: 2.6, wob: 0.3, pre: 0.02, v: 700 }, m));
+        }
+      } else if (it.t === "line" && it.hand) {
+        counter++;
+        const rand = rng(seedBase + 997 + counter * 131);
+        const a = [X(it.a[0]), Y(it.a[1])], c2 = [X(it.b[0]), Y(it.b[1])];
+        const dx = c2[0] - a[0], dy = c2[1] - a[1], l = Math.hypot(dx, dy) || 1, j = (rand() - 0.5) * 3;
+        poly([a, [(a[0] + c2[0]) / 2 - (dy / l) * j, (a[1] + c2[1]) / 2 + (dx / l) * j], c2], Object.assign({ kind: 0, w: it.w || 2.6, wob: 0.8, pre: 0.1, v: 600 }, m));
       } else if (it.t === "line") {
         poly([[X(it.a[0]), Y(it.a[1])], [X(it.b[0]), Y(it.b[1])]], Object.assign({ kind: 0, w: it.w || 2.4, wob: 0.5, pre: 0.05, v: 600 }, m));
       } else if (it.t === "arrow") {
@@ -2197,7 +2246,7 @@ function buildFromTutorSteps(steps, styleId, options) {
           for (let k = 0; k < 36; k++) w0.push([cx + Math.cos((k / 36) * 6.2832) * (rx - 2), cy + Math.sin((k / 36) * 6.2832) * (ry - 2)]);
           fill(w0, it.tint);
         }
-        ellipse(cx, cy, rx, ry, Object.assign({ kind: 0, w: 2.5, wob: 0.6, pre: 0.08 }, m));
+        ellipse(cx, cy, rx, ry, Object.assign(it.hand ? { kind: 0, w: 2.8, wob: 1.0, pre: 0.1 } : { kind: 0, w: 2.5, wob: 0.6, pre: 0.08 }, m));
       } else if (it.t === "dot") {
         const r = (it.r || 4) * Math.max(0.75, T.sc);
         ellipse(X(it.x), Y(it.y), r * 0.5, r * 0.5, Object.assign({ kind: 0, w: r * 1.3, wob: 0, pre: 0.03, v: 260 }, m));
@@ -2212,10 +2261,25 @@ function buildFromTutorSteps(steps, styleId, options) {
         const box = align === "left" ? { x0: x - 2, x1: x + w } : align === "right" ? { x0: x - w, x1: x + 2 } : { x0: x - w / 2, x1: x + w / 2 };
         box.y0 = y - 8.1 * s0; box.y1 = y + 3.6 * s0;
         const ax = align === "center" ? x : align === "left" ? box.x0 + 4 : box.x1 - 4;
-        if (align === "center") placeLabel(String(it.text), ax, y, s0, box, m);
+        let res;
+        if (align === "center") res = placeLabel(String(it.text), ax, y, s0, box, m);
         else {
-          const res = text(String(it.text), ax, y, s0, Object.assign({ align: align, maxX: box.x1 - 2, minX: box.x0 + 2, fit: true, minSize: minLabel() }, m));
+          res = text(String(it.text), ax, y, s0, Object.assign({ align: align, maxX: box.x1 - 2, minX: box.x0 + 2, fit: true, minSize: minLabel() }, m));
           layout.push({ kind: "label", s: res.s || s0, text: String(it.text), x0: res.x0, y0: y - 8.1 * (res.s || s0), x1: res.x1, y1: y + 3.6 * (res.s || s0), boxX0: box.x0, boxX1: box.x1, boxY0: box.y0, boxY1: box.y1 });
+        }
+        if (Array.isArray(it.pointer) && res) {
+          // Demo-style leader: from the side of the written label to a small ring on the part.
+          const s = res.s || s0, pt = [X(it.pointer[0]), Y(it.pointer[1])];
+          const ym = y - 3.7 * s, top = y - 7.7 * s, bot = y + 3.2 * s, cxm = (res.x0 + res.x1) / 2;
+          let st0;
+          if (pt[0] > res.x1 + 10) st0 = [res.x1 + 8, ym];
+          else if (pt[0] < res.x0 - 10) st0 = [res.x0 - 8, ym];
+          else if (pt[1] > y) st0 = [cxm, bot + 4];
+          else st0 = [cxm, top - 6];
+          counter++;
+          const rand = rng(seedBase + 983 + counter * 131);
+          poly([st0, [(st0[0] + pt[0]) / 2 + (rand() - 0.5) * 3, (st0[1] + pt[1]) / 2 + (rand() - 0.5) * 3], pt], Object.assign({ kind: 0, w: 1.9, wob: 0.6, pre: 0.1, v: 600 }, m));
+          ellipse(pt[0], pt[1], 3, 3, Object.assign({ kind: 0, w: 2, wob: 0.2, pre: 0.02, v: 300 }, m));
         }
       }
     });
@@ -2228,7 +2292,11 @@ function buildFromTutorSteps(steps, styleId, options) {
     let sc = Math.min(1, avail / w, (PAGE_H - topY0 - 70) / h);
     // Shrink a little (down to 70%) to use the room left on this page instead of flipping.
     const room = pageFloor() - (topY + 12) - 8;
-    if (h * sc > room && h * sc * 0.7 <= room) sc = room / h;
+    // Shrink to use the room left on this page instead of flipping: down to 70% normally, and down to
+    // 55% when the page so far holds only a heading (flipping would strand the title alone).
+    const headingOnly = topY - pageIndex * PAGE_H < topY0 + pitch * 1.6;
+    const minFrac = headingOnly ? 0.55 : 0.7;
+    if (h * sc > room && h * sc * minFrac <= room) sc = room / h;
     const T = { x0: marginX + (avail - w * sc) / 2, y0: topY + 12, sc: sc, page: pageIndex };
     drawFigureItems(diagram.items, T, mo);
     if (diagram.id) figAnchors[diagram.id] = T;
@@ -2941,7 +3009,11 @@ function buildFromTutorSteps(steps, styleId, options) {
     stepCap((st && (st.say || st.cap)) || "", idx === 0 ? 0.35 : 0.75);
     const stepMarker = normalizeMarker(st && st.color);
     const drawMode = String((st && (st.draw || st.draw_mode)) || "draw_vector").toLowerCase().replace(/-/g, "_");
-    const isNotebook = drawMode === "draw_notebook_sketch" || (st && st.notebook_sketch && st.notebook_sketch.strokes);
+    const figSketch = !!(st && st.diagram && st.diagram.type === "figure" && st.diagram.sketch_key);
+    if (figSketch && st.notebook_sketch && Array.isArray(st.notebook_sketch.strokes)) sketchPayloads[st.diagram.sketch_key] = st.notebook_sketch;
+    // A notebook sketch laid out as a figure goes through the measured figure path below (fit, page flip,
+    // overlap records); the legacy fixed-box path is only for older steps.
+    const isNotebook = !figSketch && (drawMode === "draw_notebook_sketch" || (st && st.notebook_sketch && st.notebook_sketch.strokes));
     // Sketch-only / layered: notebook base FIRST (ink→color), then vector overlays.
     // Leave room for the floating tutor PiP (bottom-right) — keep sketch box left/center.
     if (isNotebook && st.notebook_sketch) {

@@ -30,7 +30,8 @@ REPLAYS = {p.stem: json.loads(p.read_text()) for p in sorted(GOLDEN.glob("*.json
 ENGINE_TYPE = {"fraction_bars": "fraction_bars", "area_model": "area", "number_line": "number_line",
                "graph": "graph", "cycle": "cycle", "steps": "flow", "table": "table",
                "timeline": "timeline", "labeled_diagram": "labeled_diagram", "molecule": "molecule",
-               **{t: t for t in ("network", "tree", "geometry", "forces", "circuit", "lewis", "illustration", "sketch")}}
+               **{t: t for t in ("network", "tree", "geometry", "forces", "circuit", "lewis")},
+               "illustration": "notebook_sketch", "sketch": "notebook_sketch"}
 
 
 def steps_for(name):
@@ -89,7 +90,10 @@ def test_golden_prompt_chooses_the_right_visual_early(name):
 def test_every_answer_starts_on_a_fresh_page(name):
     steps = steps_for(name)
     assert steps and steps[0]["new_page"] is True
-    assert all(s["contract"] == bc.CONTRACT_VERSION and s["draw"] == "draw_vector" for s in steps)
+    assert all(s["contract"] == bc.CONTRACT_VERSION and s["draw"] in ("draw_vector", "draw_notebook_sketch") for s in steps)
+    # A notebook drawing's strokes ride on exactly the step that first shows it.
+    for s in steps:
+        assert (s["draw"] == "draw_notebook_sketch") == bool(s.get("notebook_sketch"))
 
 
 @pytest.mark.parametrize("name", sorted(REPLAYS))
@@ -394,8 +398,8 @@ def test_fallback_quick_check_is_marked_as_contract_step():
 # ---------------------------------------------------------------- lesson planner
 
 @pytest.mark.parametrize("q,concept,primary", [
-    ("Label the parts of a neuron", "structure", "illustration"),
-    ("How does the kidney filter blood?", "process", "steps"),
+    ("Label the parts of a neuron", "structure", "sketch"),
+    ("How does the kidney filter blood?", "structure", "sketch"),
     ("Explain the water cycle", "process", "cycle"),
     ("Compare mitosis and meiosis in a table", "comparison", "table"),
     ("Graph y = x^2", "relationship", "graph"),
@@ -411,7 +415,7 @@ def test_planner_decides_the_picture_without_being_asked(q, concept, primary):
 
 def test_plan_is_in_the_model_brief():
     msgs = live_tutor.build_structured_messages("Label the parts of a neuron")
-    assert "LESSON PLAN" in msgs[0]["content"] and '"illustration"' in msgs[0]["content"]
+    assert "LESSON PLAN" in msgs[0]["content"] and '"sketch"' in msgs[0]["content"]
 
 
 @pytest.mark.parametrize("name", sorted(REPLAYS))
@@ -443,7 +447,8 @@ def test_plain_oval_upgrades_to_real_drawing():
     raw = {"narration": "n", "say": "s", "new_page": False, "lines": [], "check_in": None,
            "visual": {"type": "labeled_diagram", "center": "Neuron", "parts": [{"label": "Axon", "note": ""}, {"label": "Dendrites", "note": ""}]}}
     st = g.apply(bc.to_engine_step(raw, 0, question=q, state=g.state))
-    assert bc.engine_type_of(st["diagram"]) == "illustration"
+    assert bc.engine_type_of(st["diagram"]) == "notebook_sketch"
+    assert st["draw"] == "draw_notebook_sketch" and st["notebook_sketch"]["topic"] == "neuron"
 
 
 def test_network_builds_up_on_the_same_drawing():
@@ -464,20 +469,22 @@ def test_live_stream_builds_network_progressively():
 
 
 def test_contract_steps_get_no_legacy_sketch_layer():
+    """One drawing, sent once: the starter-set neuron rides on the first step that shows it; the legacy
+    enrich path never adds a second sketch layer (the old double-neuron bug)."""
     r = REPLAYS["neuron"]
     client = _FakeClient(json.dumps(r["structured"]))
     frames = asyncio.run(_collect(live_tutor.stream_live_tutor_events(question=r["prompt"], processor=_Proc(client))))
-    for f in frames:
-        if f["type"] == "step":
-            assert not f["step"].get("notebook_sketch") and f["step"]["draw"] == "draw_vector"
+    with_strokes = [f["step"] for f in frames if f["type"] == "step" and f["step"].get("notebook_sketch")]
+    assert len(with_strokes) == 1 and with_strokes[0]["notebook_sketch"]["topic"] == "neuron"
+    assert with_strokes[0]["draw"] == "draw_notebook_sketch"
 
 
 
 # ---------------------------------------------------------------- picture selection (incl. the image pipeline)
 
 @pytest.mark.parametrize("q,primary", [
-    ("Label the parts of the human heart", "illustration"),          # hand-drawn library first
-    ("Explain how a volcano erupts with a cross-section", "sketch"),  # generated notebook sketch
+    ("Label the parts of the human heart", "sketch"),                # hand-drawn starter set first
+    ("Explain how a volcano erupts with a cross-section", "sketch"),
     ("What happened at the Boston Tea Party?", "sketch"),
     ("Graph y = x^2", "graph"),                                       # exact vector when content is precise
     ("Explain a series circuit with a 9 V battery and two resistors", "circuit"),
@@ -521,4 +528,5 @@ def test_library_beats_generation_for_known_subjects():
     st = bc.to_engine_step({"narration": "n", "say": "s", "new_page": False, "lines": [], "check_in": None,
                             "visual": {"type": "sketch", "subject": "human heart", "parts": [{"label": "Aorta", "note": ""}, {"label": "Left ventricle", "note": ""}]}},
                            0, question="Label the heart")
-    assert st["diagram"]["kind"] == "illustration"
+    assert st["diagram"]["kind"] == "notebook_sketch" and st["notebook_sketch"]["topic"] == "heart"
+    assert st["notebook_sketch"]["source"] == "procedural"  # the saved strokes, no model call

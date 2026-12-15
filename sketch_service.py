@@ -26,7 +26,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 logger = logging.getLogger(__name__)
 
 # Locked house style — must match the LucidPie notebook reference aesthetic.
-STYLE_VERSION = "notebook_v1"
+STYLE_VERSION = "notebook_v2"  # v1 cache files (crude procedural stubs) are ignored
 PAPER_HEX = "#FCFBF7"
 INK_HEX = "#1E1B18"
 NEAR_BLACK_LUMA = 34
@@ -799,11 +799,13 @@ def trace_image_to_strokes(
 
 
 def _enforce_stroke_order(strokes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    ink = [s for s in strokes if s.get("phase") != "color"]
+    """Ink first, then coloured pencil, then the fine re-ink ("edge") of hand-drawn sketches."""
+    ink = [s for s in strokes if s.get("phase") not in ("color", "edge")]
     color = [s for s in strokes if s.get("phase") == "color"]
+    edge = [s for s in strokes if s.get("phase") == "edge"]
     for s in ink:
         s["phase"] = "ink"
-    return ink + color
+    return ink + color + edge
 
 
 def validate_stroke_payload(payload: Dict[str, Any]) -> List[str]:
@@ -819,9 +821,9 @@ def validate_stroke_payload(payload: Dict[str, Any]) -> List[str]:
             errors.append(f"stroke[{i}] not object")
             continue
         phase = st.get("phase")
-        if phase not in ("ink", "color"):
+        if phase not in ("ink", "color", "edge"):
             errors.append(f"stroke[{i}] bad phase")
-        if phase == "color":
+        if phase in ("color", "edge"):
             seen_color = True
         elif seen_color and phase == "ink":
             errors.append("ink stroke after color (order violation)")
@@ -888,175 +890,38 @@ def _N(pts: Sequence[Sequence[float]], w: float = 100, h: float = 100) -> List[L
     return [[float(p[0]), float(p[1])] for p in pts]
 
 
-def procedural_sketch_for_subject(subject: str) -> Dict[str, Any]:
+def _library():
+    try:
+        from lucidpie import sketch_library as SL  # type: ignore
+    except Exception:  # noqa: BLE001
+        import sketch_library as SL  # type: ignore
+    return SL
+
+
+def _pipeline():
+    try:
+        from lucidpie import sketch_pipeline as SP  # type: ignore
+    except Exception:  # noqa: BLE001
+        import sketch_pipeline as SP  # type: ignore
+    return SP
+
+
+def procedural_sketch_for_subject(subject: str) -> Optional[Dict[str, Any]]:
     """
-    Cheap fineliner+wash stroke packs for textbook staples.
-    Coordinates are normalized 0–100 (client maps into board box).
+    The hand-coded starter-set drawing (sketch_library._proc_*) for a subject, matched by meaning
+    (keywords / synonyms, not exact text). None when no drawing fits: never a generic placeholder.
     """
-    key = normalize_sketch_subject(subject)
-    builder = _match_procedural(key)
-    strokes = builder()
-    strokes = assign_stroke_timing(_enforce_stroke_order(strokes))
-    return {
-        "subject": key,
-        "style_version": STYLE_VERSION,
-        "width": 100,
-        "height": 100,
-        "coord_space": "normalized_0_100",
-        "strokes": strokes,
-        "stroke_count": len(strokes),
-        "ink_count": sum(1 for s in strokes if s.get("phase") == "ink"),
-        "color_count": sum(1 for s in strokes if s.get("phase") == "color"),
-        "source": "procedural",
-        "provider": None,
-    }
-
-
-def _match_procedural(key: str):
-    if any(k in key for k in ("plant", "animal cell", "cell comparison", "cells")):
-        return _proc_cells
-    if any(k in key for k in ("heart", "cardiac", "blood flow")):
-        return _proc_heart
-    if any(k in key for k in ("volcano", "subduction", "trench", "magma", "tectonic")):
-        return _proc_volcano
-    if any(k in key for k in ("sarajevo", "1914", "franz", "archduke", "assassination")):
-        return _proc_sarajevo
-    if "neuron" in key:
-        return _proc_neuron
-    return _proc_generic
-
-
-def _ink(pts, width: float = 2.4) -> Dict[str, Any]:
-    return {"phase": "ink", "color": INK_HEX, "width": width, "pts": _N(pts)}
-
-
-def _color(pts, hex_color: str, width: float = 7.0) -> Dict[str, Any]:
-    return {"phase": "color", "color": hex_color, "width": width, "pts": _N(pts)}
-
-
-def _hatch_box(x0, y0, x1, y1, hex_color: str, n: int = 5) -> List[Dict[str, Any]]:
-    strokes = []
-    for i in range(n):
-        t = (i + 0.5) / n
-        # diagonal back-and-forth
-        if i % 2 == 0:
-            a = [x0 + (x1 - x0) * 0.05, y0 + (y1 - y0) * t]
-            b = [x0 + (x1 - x0) * 0.95, y0 + (y1 - y0) * (t + 0.08)]
-        else:
-            a = [x0 + (x1 - x0) * 0.95, y0 + (y1 - y0) * t]
-            b = [x0 + (x1 - x0) * 0.05, y0 + (y1 - y0) * (t + 0.08)]
-        mid = [(a[0] + b[0]) / 2 + 1.2, (a[1] + b[1]) / 2 - 0.8]
-        strokes.append(_color([a, mid, b], hex_color, width=max(5.5, (y1 - y0) / n * 1.1)))
-    return strokes
-
-
-def _proc_cells() -> List[Dict[str, Any]]:
-    # Plant (left hex) + animal (right blob)
-    plant = [
-        [12, 30], [28, 22], [44, 30], [44, 62], [28, 70], [12, 62], [12, 30],
-    ]
-    animal = [
-        [58, 38], [68, 28], [82, 30], [90, 42], [88, 58], [78, 68], [64, 66], [56, 54], [58, 38],
-    ]
-    strokes = [
-        _ink(plant, 2.8),
-        _ink([[14, 32], [42, 32], [42, 60], [14, 60], [14, 32]], 2.0),  # inner wall
-        _ink(animal, 2.6),
-        _ink([[24, 42], [24, 42.2]], 2.2),  # nucleus plant placeholder via tiny + ellipse ring
-        _ink(_ellipse_pts(24, 48, 5, 7), 2.2),
-        _ink(_ellipse_pts(28, 40, 3.5, 2.2), 2.0),  # chloroplast
-        _ink(_ellipse_pts(34, 55, 3.2, 2.0), 2.0),
-        _ink(_ellipse_pts(72, 46, 5, 6.5), 2.2),  # animal nucleus
-        _ink(_ellipse_pts(80, 52, 3, 1.8), 2.0),  # mitochondria
-    ]
-    strokes += _hatch_box(16, 34, 40, 58, "#b5ccf0", 4)  # vacuole wash
-    strokes += _hatch_box(25, 38, 31, 43, "#5d7e4f", 2)
-    strokes += _hatch_box(31, 53, 37, 57, "#5d7e4f", 2)
-    strokes += _hatch_box(68, 41, 76, 51, "#4c6ba0", 3)
-    strokes += _hatch_box(77, 50, 83, 54, "#bd7744", 2)
-    return strokes
-
-
-def _proc_heart() -> List[Dict[str, Any]]:
-    outline = [
-        [50, 18], [68, 22], [82, 38], [80, 58], [62, 78], [50, 88],
-        [38, 78], [20, 58], [18, 38], [32, 22], [50, 18],
-    ]
-    strokes = [
-        _ink(outline, 2.7),
-        _ink([[50, 22], [50, 82]], 2.2),
-        _ink([[28, 40], [48, 40], [48, 55], [28, 55], [28, 40]], 2.0),
-        _ink([[52, 40], [72, 40], [72, 55], [52, 55], [52, 40]], 2.0),
-        _ink([[30, 58], [48, 58], [48, 74], [34, 74], [30, 58]], 2.0),
-        _ink([[52, 58], [70, 58], [68, 74], [52, 74], [52, 58]], 2.0),
-    ]
-    strokes += _hatch_box(22, 36, 48, 74, "#7d9fe9", 5)  # right (viewer) blue
-    strokes += _hatch_box(52, 36, 78, 74, "#f2ae6c", 5)  # left red-ish
-    return strokes
-
-
-def _proc_volcano() -> List[Dict[str, Any]]:
-    strokes = [
-        _ink([[8, 42], [55, 42]], 2.2),  # ocean plate top
-        _ink([[8, 42], [40, 78], [55, 78], [55, 42]], 2.4),
-        _ink([[55, 40], [92, 40], [92, 78], [55, 78]], 2.3),  # continental
-        _ink([[62, 40], [72, 18], [82, 40]], 2.6),  # cone
-        _ink([[70, 18], [68, 8], [74, 10], [72, 18]], 2.0),  # plume
-        _ink([[10, 36], [18, 34], [28, 36], [38, 34], [48, 36]], 2.0),  # waves
-        _ink([[48, 70], [62, 48], [70, 28]], 2.2),  # magma path
-    ]
-    strokes += _hatch_box(10, 44, 52, 76, "#7e7378", 4)
-    strokes += _hatch_box(58, 42, 90, 76, "#bd7744", 4)
-    strokes += _hatch_box(66, 20, 78, 38, "#fedc55", 3)
-    strokes += _hatch_box(67, 8, 75, 16, "#7e7378", 2)
-    return strokes
-
-
-def _proc_sarajevo() -> List[Dict[str, Any]]:
-    strokes = [
-        _ink([[12, 70], [88, 70]], 2.2),  # street
-        _ink([[58, 40], [58, 70], [88, 70], [88, 40], [58, 40]], 2.4),  # cafe
-        _ink([[62, 40], [62, 28], [84, 28], [84, 40]], 2.2),
-        # car
-        _ink([[18, 62], [42, 62], [44, 54], [16, 54], [18, 62]], 2.3),
-        _ink(_ellipse_pts(22, 62, 3, 3), 2.0),
-        _ink(_ellipse_pts(38, 62, 3, 3), 2.0),
-        # stick figures
-        _ink([[24, 50], [24, 54]], 2.0),
-        _ink([[24, 48], [24, 48.2]], 2.4),
-        _ink([[34, 50], [34, 54]], 2.0),
-        _ink([[34, 48], [34, 48.2]], 2.4),
-        _ink([[64, 58], [64, 70]], 2.0),
-        _ink([[64, 56], [64, 56.2]], 2.4),
-        _ink([[72, 52], [72, 70]], 2.0),
-        _ink([[72, 50], [72, 50.2]], 2.4),
-    ]
-    strokes += _hatch_box(60, 42, 86, 68, "#c0b6b4", 3)
-    return strokes
-
-
-def _proc_neuron() -> List[Dict[str, Any]]:
-    strokes = [
-        _ink(_ellipse_pts(28, 50, 12, 14), 2.5),
-        _ink(_ellipse_pts(28, 50, 4, 5), 2.2),
-        _ink([[16, 42], [8, 30], [4, 22]], 2.1),
-        _ink([[16, 58], [8, 70], [4, 78]], 2.1),
-        _ink([[40, 50], [70, 50], [88, 48]], 2.4),
-        _ink([[70, 46], [70, 54], [78, 54], [78, 46], [70, 46]], 2.0),
-    ]
-    strokes += _hatch_box(20, 42, 36, 58, "#f2ae6c", 3)
-    strokes += _hatch_box(68, 46, 78, 54, "#fedc55", 2)
-    return strokes
-
-
-def _proc_generic() -> List[Dict[str, Any]]:
-    strokes = [
-        _ink(_ellipse_pts(50, 48, 28, 22), 2.5),
-        _ink([[30, 48], [70, 48]], 2.2),
-        _ink([[50, 30], [50, 66]], 2.2),
-    ]
-    strokes += _hatch_box(35, 38, 65, 58, "#7d9fe9", 4)
-    return strokes
+    SL = _library()
+    topic = SL.match_topic(subject)
+    if not topic:
+        return None
+    payload = dict(SL.sketch_payload(topic))
+    payload["strokes"] = assign_stroke_timing(_enforce_stroke_order([dict(st) for st in payload["strokes"]]))
+    payload["subject"] = topic
+    payload["stroke_count"] = len(payload["strokes"])
+    payload["ink_count"] = sum(1 for st in payload["strokes"] if st.get("phase") == "ink")
+    payload["color_count"] = sum(1 for st in payload["strokes"] if st.get("phase") == "color")
+    return payload
 
 
 def _ellipse_pts(cx: float, cy: float, rx: float, ry: float, n: int = 24) -> List[List[float]]:
@@ -1074,21 +939,8 @@ def _ellipse_pts(cx: float, cy: float, rx: float, ry: float, n: int = 24) -> Lis
 # ---------------------------------------------------------------------------
 
 def seed_reference_sketches() -> int:
-    """Ensure the 4 locked visual-reference subjects exist in cache."""
-    subjects = [
-        "plant vs animal cell comparison notebook sketch",
-        "human heart blood flow chambers notebook sketch",
-        "subduction zone volcano cross section notebook sketch",
-        "sarajevo 1914 archduke assassination history scene notebook sketch",
-    ]
-    n = 0
-    for subj in subjects:
-        if read_sketch_cache(subj):
-            continue
-        payload = procedural_sketch_for_subject(subj)
-        write_sketch_cache(subj, payload)
-        n += 1
-    return n
+    """The starter set is built in memory from sketch_library; nothing to seed. Returns its size."""
+    return len(_library().TOPICS)
 
 
 def resolve_notebook_sketch(
@@ -1096,54 +948,62 @@ def resolve_notebook_sketch(
     *,
     force_refresh: bool = False,
     allow_generate: bool = True,
+    question: str = "",
+    client: Any = None,
 ) -> Dict[str, Any]:
     """
-    Cache-first notebook sketch resolution.
-
-    Returns stroke JSON always (procedural fallback if generation unavailable).
+    Drawing for a subject: starter set (matched by meaning) -> cache -> AI strokes (quality-gated; needs an
+    OpenAI client) -> generated image traced to strokes -> nothing. Never a generic placeholder: when
+    nothing passes, strokes is empty and the caller uses a structured diagram template.
     """
-    subject = (subject or "").strip() or "educational notebook sketch"
-    if not force_refresh:
+    subject = (subject or "").strip()
+    lib = procedural_sketch_for_subject(subject) or (procedural_sketch_for_subject(question) if question else None)
+    if lib:
+        lib["cache_hit"] = True
+        lib["source"] = "library"
+        return lib
+    if not force_refresh and subject:
         hit = read_sketch_cache(subject)
-        if hit:
-            # Ensure timing present
-            if hit.get("strokes") and "t0" not in (hit["strokes"][0] or {}):
+        if hit and hit.get("strokes"):
+            if "t0" not in (hit["strokes"][0] or {}):
                 hit["strokes"] = assign_stroke_timing(hit["strokes"])
             hit["cache_hit"] = True
             hit.setdefault("source", "cache")
             return hit
-
-    generated = None
-    provider = image_gen_provider() if allow_generate else None
-    if provider:
-        img = generate_notebook_sketch_image(subject)
-        if img:
+    report: Dict[str, Any] = {}
+    payload = None
+    if allow_generate and subject:
+        if client is None and os.getenv("OPENAI_API_KEY"):
             try:
-                traced = trace_image_to_strokes(img)
-                traced["strokes"] = assign_stroke_timing(traced["strokes"])
-                traced["subject"] = normalize_sketch_subject(subject)
-                traced["subject_raw"] = subject[:200]
-                traced["coord_space"] = "pixel"
-                traced["source"] = "generated"
-                traced["provider"] = provider
-                traced["style_version"] = STYLE_VERSION
-                write_sketch_cache(subject, traced)
-                traced["cached"] = False
-                traced["cache_hit"] = False
-                traced["cache_key"] = subject_cache_key(subject)
-                return traced
-            except Exception:  # noqa: BLE001
-                logger.exception("trace failed; falling back to procedural")
+                from openai import OpenAI
 
-    payload = procedural_sketch_for_subject(subject)
-    write_sketch_cache(subject, payload)
-    payload["cache_hit"] = False
-    payload["cache_key"] = subject_cache_key(subject)
-    if provider is None:
-        payload["illustration_status"] = "fallback_procedural_no_image_key"
-    else:
-        payload["illustration_status"] = "fallback_procedural_after_generate_fail"
-    return payload
+                client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+            except Exception:  # noqa: BLE001
+                client = None
+        payload = _pipeline().resolve(subject, question or subject, client=client,
+                                      model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"), report=report)
+    if payload and payload.get("strokes"):
+        payload = dict(payload)
+        if "t0" not in (payload["strokes"][0] or {}):
+            payload["strokes"] = assign_stroke_timing(payload["strokes"])
+        try:
+            write_sketch_cache(subject, payload)
+        except Exception:  # noqa: BLE001
+            pass
+        payload["cache_hit"] = False
+        payload["cache_key"] = subject_cache_key(subject)
+        payload["route"] = report.get("route")
+        return payload
+    return {
+        "subject": normalize_sketch_subject(subject),
+        "style_version": STYLE_VERSION,
+        "strokes": [],
+        "source": "none",
+        "provider": None,
+        "cache_hit": False,
+        "illustration_status": "no_drawing_use_template",
+        "route": report.get("route") or "template",
+    }
 
 
 def enrich_step_with_notebook_sketch(step: Dict[str, Any], question: str = "") -> Dict[str, Any]:
@@ -1166,7 +1026,11 @@ def enrich_step_with_notebook_sketch(step: Dict[str, Any], question: str = "") -
     subject = str(subject).strip()[:200]
     out["sketch_subject"] = subject
     try:
-        sketch = resolve_notebook_sketch(subject, allow_generate=True)
+        sketch = resolve_notebook_sketch(subject, allow_generate=True, question=question)
+        if not sketch.get("strokes"):
+            out["sketch_status"] = "fallback_vector"
+            out["draw"] = "draw_vector"
+            return out
         # Keep payload compact for SSE — drop raw pixel arrays if somehow present
         slim = {
             "style_version": sketch.get("style_version", STYLE_VERSION),

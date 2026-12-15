@@ -253,7 +253,7 @@ def _trim_diagram(diagram: Any) -> Optional[Dict[str, Any]]:
         return out
     if dtype == "figure":
         # Server-compiled figure: keep the drawing (bounded) so saved notebooks redraw it.
-        for key in ("kind", "w", "h", "id", "anchor", "subject"):
+        for key in ("kind", "w", "h", "id", "anchor", "subject", "sketch_key"):
             if diagram.get(key) is not None:
                 out[key] = diagram.get(key)
         for key in ("items", "delta", "full"):
@@ -332,15 +332,24 @@ def _trim_step(step: Any) -> Optional[Dict[str, Any]]:
     # Persist a slim notebook sketch when present (subject + stroke count capped).
     nb = step.get("notebook_sketch")
     if isinstance(nb, dict) and isinstance(nb.get("strokes"), list) and nb.get("strokes"):
-        strokes = nb["strokes"][:80]
+        # Whole drawings (a starter-set or AI sketch is a few hundred strokes); coordinates at 0.1 precision.
+        strokes = []
+        for st in nb["strokes"][:1500]:
+            if isinstance(st, dict) and isinstance(st.get("pts"), list):
+                strokes.append({"phase": st.get("phase"), "color": st.get("color"), "width": st.get("width"),
+                                "pts": [[round(float(p[0]), 1), round(float(p[1]), 1)] for p in st["pts"][:80] if isinstance(p, (list, tuple)) and len(p) >= 2]})
         keep["notebook_sketch"] = {
             "subject": (nb.get("subject") or keep.get("sketch_subject") or "")[:160],
+            "topic": nb.get("topic"),
             "coord_space": nb.get("coord_space") or "normalized_0_100",
             "width": nb.get("width"),
             "height": nb.get("height"),
+            "w": nb.get("w"),
+            "h": nb.get("h"),
             "strokes": strokes,
             "box": nb.get("box"),
             "style_version": nb.get("style_version"),
+            "source": nb.get("source"),
         }
         keep["sketch_status"] = step.get("sketch_status") or "ready"
     return keep
