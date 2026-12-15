@@ -279,6 +279,11 @@ class Handler(BaseHTTPRequestHandler):
             with usage_meter._lock:
                 usage_meter._bucket(USER_ID)["credits"] = n
             return self._json(usage_meter.check(USER_ID, _dev_plan()))
+        if path == "/__bonus":  # dev only
+            from urllib.parse import parse_qs
+            n = int((parse_qs(urlparse(self.path).query).get("n") or ["0"])[0])
+            usage_meter.add_bonus(USER_ID, n, 30)
+            return self._json(usage_meter.check(USER_ID, _dev_plan()))
         if path == "/__reset":
             try:
                 store.DB_PATH.unlink()

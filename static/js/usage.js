@@ -50,8 +50,10 @@
     if (slot && last.allowed) slot.hidden = true;
     let el = document.getElementById("lpUsageNote");
     const left = (last.remaining || 0) + (last.extra || 0);
+    // Weekly credits gone but extra credits left: keep going, and say so quietly (like Claude's "Now using credits").
+    const onExtra = last.allowed && !(last.remaining > 0) && (last.extra || 0) > 0;
     const low = last.allowed && (last.percent >= 80 || left < 30);
-    if (!low) { if (el) el.hidden = true; return; }
+    if (!low && !onExtra) { if (el) el.hidden = true; return; }
     if (!el) {
       el = document.createElement("div");
       el.id = "lpUsageNote";
@@ -59,8 +61,12 @@
       comp.insertBefore(el, comp.querySelector(".lt-ask-box"));
     }
     el.hidden = false;
-    el.innerHTML = "<span>You've used " + (last.percent | 0) + "% of this week's credits · refills " + esc(fmtReset(last.resets_at)) +
-      '</span><a href="/dashboard#usage">See usage</a>';
+    el.classList.toggle("is-extra", onExtra);
+    el.innerHTML = onExtra
+      ? "<span>Now using extra credits · " + Number(last.extra).toLocaleString() + " left · weekly credits refill " + esc(fmtReset(last.resets_at)) +
+        '</span><a href="/dashboard#usage">See usage</a>'
+      : "<span>You've used " + (last.percent | 0) + "% of this week's credits · refills " + esc(fmtReset(last.resets_at)) +
+        '</span><a href="/dashboard#usage">See usage</a>';
   }
 
   /** The chat message shown when a question was not sent because the week's limit is reached. */

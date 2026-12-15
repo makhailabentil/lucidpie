@@ -261,3 +261,5 @@ body.lp-app .lt-ask-box:focus-within { border-color: #d6cdbf; box-shadow: 0 4px 
 .lt-limit-x { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent;
   color: #8a7e72; font-size: 1.2rem; line-height: 1; cursor: pointer; }
 .lt-limit-x:hover { background: #f4efe8; color: #1e1b18; }
+.lp-usage-note.is-extra { background: #f6f3ee; border-color: #e6dfd4; color: #4b433b; }
+.lp-usage-note.is-extra a { color: #6b6055; }
