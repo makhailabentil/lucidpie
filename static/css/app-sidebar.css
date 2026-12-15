@@ -202,3 +202,19 @@ body.lp-app .lp-side { display: flex; }
 .lp-side-usage-bar i { display: block; height: 100%; border-radius: 99px; background: #e48b3d; }
 .lp-side-usage-bar i.is-high { background: #c2410c; }
 .lp-side-usage small { display: block; font: 600 0.76rem "Lato", system-ui, sans-serif; color: #8c7f70; }
+
+/* No sliding or fading while the window is being resized (app-sidebar.js adds this class). */
+html.lp-resizing *, html.lp-resizing *::before, html.lp-resizing *::after { transition: none !important; }
+
+/* Small laptops (960-1179px): keep the board roomy. The sidebar folds to the icon rail and opens over the page
+   (like ChatGPT on narrow windows); the saved open/closed choice applies again on wider screens. */
+@media (min-width: 960px) and (max-width: 1179px) {
+  html body.lp-app, html body.lp-app.lp-side-collapsed { padding-left: var(--lp-rail-w) !important; }
+  body.lp-app .lp-rail, body.lp-app.lp-side-collapsed .lp-rail {
+    display: flex; position: fixed; top: 0; bottom: 0; left: 0; width: var(--lp-rail-w); z-index: 1050; flex-direction: column;
+    align-items: center; gap: 4px; padding-top: 12px; background: #f7f4ef; border-right: 1px solid #ece5db;
+  }
+  body.lp-app .lp-side, body.lp-app.lp-side-collapsed .lp-side { display: flex; z-index: 1060; transform: translateX(-102%); transition: transform 0.2s ease;
+    box-shadow: 16px 0 40px rgba(30, 27, 24, 0.18); }
+  body.lp-app.lp-side-open .lp-side { transform: none; }
+}

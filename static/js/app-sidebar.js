@@ -216,6 +216,9 @@
     document.documentElement.classList.toggle("lp-nav-lock", !!open);
   }
   const desk = () => window.matchMedia(DESK).matches;
+  // 960-1179px: the sidebar opens over the page from the icon rail instead of taking room from the board.
+  const MID = "(min-width: 960px) and (max-width: 1179px)";
+  const mid = () => window.matchMedia(MID).matches;
 
   function go(href) { location.href = href; }
 
@@ -237,7 +240,7 @@
     if (act !== "me" && act !== "learn" && menu) menu.hidden = true;
     switch (act) {
       case "toggle":
-        if (desk()) setCollapsed(!document.body.classList.contains("lp-side-collapsed"));
+        if (desk() && !mid()) setCollapsed(!document.body.classList.contains("lp-side-collapsed"));
         else setDrawer(false);
         return;
       case "new":
@@ -475,7 +478,7 @@
     rail.addEventListener("click", (e) => {
       const b = e.target.closest("[data-act]");
       if (!b) return;
-      if (b.getAttribute("data-act") === "toggle") setCollapsed(false);
+      if (b.getAttribute("data-act") === "toggle") { if (mid()) setDrawer(true); else setCollapsed(false); }
       else if (onTutor() && document.getElementById("ltNewChat")) document.getElementById("ltNewChat").click();
       else go("/");
     });
@@ -487,6 +490,7 @@
       if (menu && !menu.hidden && !e.target.closest(".lp-side-foot")) menu.hidden = true;
     });
     window.matchMedia(DESK).addEventListener("change", () => { setDrawer(false); placeTools(); });
+    window.matchMedia(MID).addEventListener("change", () => setDrawer(false));
     [0, 400, 1200, 3000].forEach((ms) => setTimeout(() => { placeTools(); renderCrumb(); }, ms));
     const layout = document.getElementById("ltLayout");
     if (layout && window.MutationObserver) {
@@ -539,6 +543,16 @@
     [0, 250, 900].forEach((ms) => setTimeout(() => window.dispatchEvent(new Event("resize")), ms));
     window.LucidSidebar = { open: () => setDrawer(true), close: () => setDrawer(false), refresh: load };
   }
+
+  // While the window is being resized, pause CSS transitions so nothing slides or flies across the screen
+  // (the sidebar crossing the phone/laptop width, the chat column, panels). Real resizes only.
+  let resizeTimer = 0;
+  window.addEventListener("resize", (e) => {
+    if (e && e.isTrusted === false) return;
+    document.documentElement.classList.add("lp-resizing");
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => document.documentElement.classList.remove("lp-resizing"), 220);
+  });
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
   else mount();

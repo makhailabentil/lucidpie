@@ -1284,6 +1284,51 @@
     return { w: (stageH * 1200) / PAGE, h: stageH };
   }
 
+  let relayoutTimer = 0;
+  let relayoutTimer2 = 0;
+  let lastGreetKind = "";
+  /** Fit the board to its current space (laptop or phone), then put Graham's greeting back in place. */
+  function relayoutBoard() {
+    const was = desk;
+    desk = isDesktop();
+    const wrap = $("ltCanvasWrap");
+    if (!desk) {
+      if (was && wrap) {
+        // Leaving the laptop layout: drop the fixed laptop sizes so the phone layout can size the board.
+        ["width", "maxWidth", "height", "maxHeight", "margin"].forEach((k) => { wrap.style[k] = ""; });
+      }
+      layoutCollapsedBoard();
+    } else {
+      if (!was) {
+        // Back from the phone layout: drop every size the phone layout pinned (board, sheet, intro).
+        const clear = (el, props) => { if (el) props.forEach((k) => el.style.removeProperty(k)); };
+        clear($("ltBoardStage"), ["height"]);
+        clear($("ltBoardMain"), ["height"]);
+        clear(document.querySelector(".lt-board-body"), ["height"]);
+        clear($("ltFsRoot"), ["height"]);
+        clear($("ltChatPanel"), ["top", "height", "min-height", "max-height"]);
+        clear(wrap, ["height", "max-height"]);
+        const intro = document.querySelector(".lt-hero");
+        if (intro) intro.style.removeProperty("display");
+        lastLayoutSig = "";
+      }
+      fit();
+      sizeChat();
+    }
+    if (nb) nb.refresh();
+    if (heroOn && S && S.engine) {
+      const g = greetLayout();
+      placeHero(g);
+      const kind = (g.stacked ? "s" : "w") + (g.lines[0] && g.lines[0].x < 300 ? "L" : "R") + (isDesktop() ? "d" : "m");
+      if (lastGreetKind && kind !== lastGreetKind && !(S.history || []).some((m) => m && m.role === "user")) {
+        // The greeting changed shape (side by side <-> stacked): redraw it quickly in the new shape.
+        S.steps = [];
+        writeSteps(greetSteps(), { fresh: true, rate: 40 }).catch(() => {});
+      }
+      lastGreetKind = kind;
+    }
+  }
+
   function fit() {
     const wrap = $("ltCanvasWrap");
     const stage = $("ltBoardStage");
@@ -2976,7 +3021,10 @@
         { text: w3, x: 600, y: mid + 70, size: 6.6, align: "left" },
       ],
       hint: { text: HINT, x: 600, y: mid + 170, size: 4.0, align: "left" },
-      arrow: { from: [985, mid + 155], to: [1060, mid + 155] },
+      // Laptop: the chat sits to the right of the board. Phones / tablets: the chat box is below it.
+      arrow: window.matchMedia && window.matchMedia("(min-width: 960px)").matches
+        ? { from: [985, mid + 155], to: [1060, mid + 155] }
+        : { from: [780, mid + 205], to: [780, mid + 300] },
     };
   }
 
@@ -3084,6 +3132,7 @@
     // Do not hold the page on the pen: the shell is revealed right away and the
     // greeting writes itself while the student can already type.
     writeSteps(greetSteps(), { fresh: true, rate: 3.2 }).catch(() => {});
+    { const g = greetLayout(); lastGreetKind = (g.stacked ? "s" : "w") + (g.lines[0] && g.lines[0].x < 300 ? "L" : "R") + (isDesktop() ? "d" : "m"); }
     if (api.sayGreeting) api.sayGreeting(greetWords.join(" "));
   }
 
@@ -3413,15 +3462,30 @@
         layoutCollapsedBoard();
       } catch (_) { /* ignore */ }
     }
+    // Resizing: lay the board out now, and again once the layout has settled (the sidebar / chat column
+    // animate, and measuring mid-animation left the board stuck at an in-between width).
     window.addEventListener("resize", () => {
-      desk = isDesktop();
-      if (!desk) layoutCollapsedBoard();
-      else {
-        fit();
-        sizeChat();
-      }
-      if (nb) nb.refresh();
+      relayoutBoard();
+      clearTimeout(relayoutTimer);
+      relayoutTimer = setTimeout(relayoutBoard, 160);
+      clearTimeout(relayoutTimer2);
+      relayoutTimer2 = setTimeout(relayoutBoard, 480);
     });
+    // Anything that changes the board's space (sidebar, chat column, window) re-fits it.
+    if (typeof ResizeObserver === "function") {
+      const stageEl = $("ltBoardStage");
+      if (stageEl) {
+        let rafId = 0;
+        let lastSig = "";
+        new ResizeObserver(() => {
+          const sig = Math.round(stageEl.clientWidth) + "x" + Math.round(stageEl.clientHeight) + (isDesktop() ? "d" : "m");
+          if (sig === lastSig) return;
+          lastSig = sig;
+          cancelAnimationFrame(rafId);
+          rafId = requestAnimationFrame(relayoutBoard);
+        }).observe(stageEl);
+      }
+    }
 
     // The address decides: /live-tutor is always a new lesson; /live-tutor/lesson/<id> reopens that
     // lesson (this tab's live copy first, so a refresh resumes mid-lesson, else the saved one).
