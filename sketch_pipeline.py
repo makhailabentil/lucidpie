@@ -228,7 +228,14 @@ def image_drawing(subject: str, *, client: Any = None, model: str = "gpt-4o-mini
         t0 = time.time()
         img = ss.generate_notebook_sketch_image(subject, people=list(entities), reference=ref, simpler=attempt == 1)
         dt = round(time.time() - t0, 2)
-        logger.info("live tutor image API call: provider=%s subject=%r attempt=%d ok=%s seconds=%s", provider, subject[:80], attempt + 1, bool(img), dt)
+        logger.info(
+            "live tutor image API call: provider=%s subject=%r attempt=%d ok=%s seconds=%s cache_hit=False",
+            provider,
+            subject[:80],
+            attempt + 1,
+            bool(img),
+            dt,
+        )
         entry = {"subject": subject[:80], "attempt": attempt + 1, "generated": bool(img), "seconds": dt, "provider": provider}
         if not img and getattr(ss, "LAST_ERROR", ""):
             entry["error"] = ss.LAST_ERROR
@@ -303,7 +310,15 @@ def resolve(subject: str, question: str = "", *, client: Any = None, model: str 
     key = image_key(subj)
     hit = _cache_get(key)
     if hit and _ss().image_path(key):
+        dt = round(time.time() - t0, 2)
         report["route"] = "cache"
+        report["seconds"] = dt
+        logger.info(
+            "live tutor image API call: provider=%s subject=%r attempt=0 ok=True seconds=%s cache_hit=True",
+            hit.get("provider") or _ss().image_gen_provider() or "cache",
+            (subj or "")[:80],
+            dt,
+        )
         return hit
     payload = image_drawing(subj, client=client, model=model, report=report, entities=entities)
     report["seconds"] = round(time.time() - t0, 2)

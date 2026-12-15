@@ -59,10 +59,14 @@ def test_subject_normalization_and_cache_key_stable():
 def test_locked_prompt_matches_notebook_aesthetic():
     prompt = locked_notebook_prompt("human heart")
     low = prompt.lower()
-    assert "#FCFBF7" in prompt and "stick figure" not in low
-    assert prompt.startswith("Detailed educational illustration of human heart") and "colored-pencil and watercolor" in low
-    assert "human heart" in low
-    assert "no text" in low and "labels" in low and "arrows" in low
+    assert "#FCFBF7" in prompt and "#1E1B18" in prompt and "stick figure" not in low
+    assert "one step up" not in low and "not polished" not in low
+    assert prompt.startswith("Detailed educational illustration of human heart")
+    assert "colored-pencil and watercolor fills in translucent glazes" in low
+    assert "accurate textbook-level structure" in low
+    assert "no text" in low and "no numbers" in low and "labels" in low and "arrows" in low
+    assert "not watercolor" not in low  # rich glazes are required; old sparse lock removed
+    assert "student's study diagram" not in low and "leaving lots of white paper" not in low
     people = locked_notebook_prompt("signing of the declaration", people=["Thomas Jefferson"], reference=True)
     assert "Thomas Jefferson" in people and "reference photo" in people
     assert "simple and uncluttered" in locked_notebook_prompt("x", simpler=True) and "uncluttered" not in prompt
