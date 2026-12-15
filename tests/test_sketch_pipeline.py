@@ -88,11 +88,10 @@ def test_house_prompt_is_the_locked_one(fake_api):
     SP.resolve("subduction and volcano", "subduction and volcano")
     prompt = fake_api["prompts"][0]
     assert prompt.startswith("Detailed educational illustration of subduction and volcano, drawn by a skilled teacher in a notebook")
-    assert "NO text, NO letters, NO numbers, NO labels, NO arrows, NO captions" in prompt
-    assert "#FCFBF7" in prompt and "#1E1B18" in prompt
-    assert "translucent glazes" in prompt.lower()
+    assert "NO text, NO letters, NO labels, NO arrows, NO captions anywhere in the image." in prompt
+    assert "#FCFBF7" in prompt
+    assert "felt-tip" in prompt.lower() and "not a digital painting" in prompt.lower()
     assert "stick figure" not in prompt.lower() and "not polished" not in prompt.lower()
-    assert "NOT watercolor" not in prompt
 
 
 def test_generation_failure_retries_once_then_vector_fallback(fake_api):

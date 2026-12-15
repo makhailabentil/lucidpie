@@ -59,13 +59,17 @@ def test_subject_normalization_and_cache_key_stable():
 def test_locked_prompt_matches_notebook_aesthetic():
     prompt = locked_notebook_prompt("human heart")
     low = prompt.lower()
-    assert "#FCFBF7" in prompt and "#1E1B18" in prompt and "stick figure" not in low
+    assert "#FCFBF7" in prompt and "stick figure" not in low
     assert "one step up" not in low and "not polished" not in low
-    assert prompt.startswith("Detailed educational illustration of human heart")
-    assert "colored-pencil and watercolor fills in translucent glazes" in low
-    assert "accurate textbook-level structure" in low
-    assert "no text" in low and "no numbers" in low and "labels" in low and "arrows" in low
-    assert "not watercolor" not in low  # rich glazes are required; old sparse lock removed
+    # MaKhaila's base prompt, word for word; the style lock follows it.
+    assert prompt.startswith(
+        "Detailed educational illustration of human heart, drawn by a skilled teacher in a notebook: confident black "
+        "fine-liner ink outlines with varied line weight and cross-hatching, rich colored-pencil and watercolor fills "
+        "with visible pencil texture, accurate textbook-level anatomy/structure, warm cream paper background #FCFBF7, "
+        "clean white space around the subject. NO text, NO letters, NO labels, NO arrows, NO captions anywhere in the image.")
+    assert "not photorealistic" in low and "felt-tip" in low
+    assert "no text" in low and "numbers" in low and "labels" in low and "arrows" in low
+    assert "not a digital painting" in low  # notebook sketch, not a painted textbook plate
     assert "student's study diagram" not in low and "leaving lots of white paper" not in low
     people = locked_notebook_prompt("signing of the declaration", people=["Thomas Jefferson"], reference=True)
     assert "Thomas Jefferson" in people and "reference photo" in people
@@ -200,3 +204,20 @@ def test_image_error_reason_is_kept(monkeypatch):
     monkeypatch.setattr(ss, "image_gen_provider", lambda: "openai")
     assert ss.generate_notebook_sketch_image("a heart") is None
     assert "Billing hard limit" in ss.LAST_ERROR
+
+
+def test_style_lab_choice_switches_prompt_and_keys(tmp_path, monkeypatch):
+    import sketch_service as ss
+    import sketch_pipeline as sp
+
+    monkeypatch.setenv("LUCIDPIE_STYLE_FILE", str(tmp_path / "style.json"))
+    ss._STYLE_STATE.update(mtime="x")
+    assert ss.active_style_id() == ss.DEFAULT_STYLE_ID
+    base = ss.locked_notebook_prompt("plant vs animal cell")
+    assert base.startswith("Detailed educational illustration of plant vs animal cell, drawn by a skilled teacher")
+    assert "NO captions anywhere in the image." in base and ss.STYLE_CANDIDATES["notebook"]["lock"] in base
+    k1 = sp.image_key("plant vs animal cell")
+    assert ss.set_active_style("marker") == "marker"
+    assert ss.STYLE_CANDIDATES["marker"]["lock"] in ss.locked_notebook_prompt("plant vs animal cell")
+    assert sp.image_key("plant vs animal cell") != k1 == sp.image_key("plant vs animal cell", "notebook")
+    assert ss.locked_notebook_prompt("x", style_id="pencil").endswith(ss.STYLE_CANDIDATES["pencil"]["lock"])
