@@ -106,12 +106,46 @@ def test_image_route_retries_simpler_then_falls_back(monkeypatch, tmp_path):
 
     for mod in (ss, ss2):
         monkeypatch.setattr(mod, "generate_notebook_sketch_image", fake_gen)
+    # A messy trace (e.g. two cells side by side) only shapes the pen's reveal path: the real image is kept.
+    looks = iter([{"subject_correct": False, "has_text": False, "parts": []},
+                  {"subject_correct": True, "has_text": False, "parts": []}])
+    monkeypatch.setattr(SP, "look", lambda *a, **k: next(looks))
     rep = {}
     p = SP.resolve("portrait of Ada Lovelace", "who was Ada Lovelace?", report=rep, tier="illustration")
-    assert calls == [False, True]  # messy first draw -> one simpler retry
+    # Only the vision check rejects: first draw "wrong subject" -> one simpler retry, which is shown.
+    assert calls == [False, True]
     assert p and rep["route"] == "image" and p["kind"] == "photo" and p["reveal"]["ink"]
-    assert not rep["image_attempts"][0].get("qa") == "ok" and rep["image_attempts"][1]["qa"] == "ok"
+    assert rep["image_attempts"][0]["qa"] != "ok" and rep["image_attempts"][1]["qa"] == "ok"
     # cached: the next student pays nothing
     calls.clear()
     again = SP.resolve("Ada Lovelace portrait", "who was Ada Lovelace?", report=(r2 := {}), tier="illustration")
     assert again and r2["route"] == "cache" and not calls
+
+
+
+def test_messy_trace_does_not_drop_a_good_image(monkeypatch, tmp_path):
+    import sketch_pipeline as SP
+    from lucidpie import sketch_service as ss2
+    import sketch_service as ss
+
+    for mod in (ss, ss2):
+        monkeypatch.setattr(mod, "_CACHE_DIR", tmp_path)
+        monkeypatch.setattr(mod, "image_gen_provider", lambda: "openai")
+    calls = []
+    two = np.full((600, 900, 3), CREAM, np.uint8)  # two separate subjects, open outlines
+    cv2.ellipse(two, (220, 300), (160, 200), 0, 20, 330, (24, 27, 30), 4)
+    cv2.circle(two, (660, 300), 170, (24, 27, 30), 4)
+    for k in range(60):
+        cv2.line(two, (100 + 9 * k, 120), (110 + 9 * k, 480), (60, 140, 60), 1)
+
+    def fake_gen(subject, people=(), reference=None, simpler=False):
+        calls.append(simpler)
+        return _png(two)
+
+    for mod in (ss, ss2):
+        monkeypatch.setattr(mod, "generate_notebook_sketch_image", fake_gen)
+    monkeypatch.setattr(SP, "look", lambda *a, **k: {"subject_correct": True, "has_text": False, "parts": []})
+    rep = {}
+    p = SP.resolve("plant vs animal cell", "plant vs animal cell", report=rep)
+    assert calls == [False]  # first good image is used: no second paid call, no fallback
+    assert p and rep["route"] == "image" and p["kind"] == "photo"
