@@ -72,6 +72,8 @@ def _user(data: Dict[str, Any], user_id: str) -> Dict[str, Any]:
     row.setdefault("courses", [])
     row.setdefault("styles", {})
     row.setdefault("sessions", [])
+    row.setdefault("deleted_courses", [])
+    _purge_trash(row)
     brownie = row.get("brownie")
     if not isinstance(brownie, dict):
         row["brownie"] = _empty_user()["brownie"]
@@ -81,6 +83,41 @@ def _user(data: Dict[str, Any], user_id: str) -> Dict[str, Any]:
         brownie.setdefault("streak", 0)
         brownie.setdefault("initialized", True)
     return row
+
+
+TRASH_DAYS = 30
+
+
+def _is_deleted(s: Any) -> bool:
+    return isinstance(s, dict) and bool(s.get("deleted_at"))
+
+
+def _purge_trash(row: Dict[str, Any]) -> None:
+    """Recently deleted keeps lessons and subjects for TRASH_DAYS, then they are gone for good."""
+    cutoff = (datetime.now(timezone.utc).timestamp() - TRASH_DAYS * 86400)
+
+    def expired(item: Dict[str, Any]) -> bool:
+        try:
+            return datetime.fromisoformat(str(item.get("deleted_at"))).timestamp() < cutoff
+        except Exception:  # noqa: BLE001
+            return False
+
+    row["sessions"] = [s for s in row["sessions"] if not (_is_deleted(s) and expired(s))]
+    row["deleted_courses"] = [c for c in row["deleted_courses"] if isinstance(c, dict) and not expired(c)]
+
+
+def _trash(row: Dict[str, Any]) -> Dict[str, Any]:
+    sessions = sorted([s for s in row["sessions"] if _is_deleted(s)], key=lambda s: s.get("deleted_at") or "", reverse=True)
+    courses = sorted(row.get("deleted_courses") or [], key=lambda c: c.get("deleted_at") or "", reverse=True)
+    return {
+        "days": TRASH_DAYS,
+        "sessions": [dict(_session_summary(s), deleted_at=s.get("deleted_at"), deleted_with=s.get("deleted_with")) for s in sessions],
+        "courses": [
+            {"id": c.get("id"), "label": c.get("label"), "deleted_at": c.get("deleted_at"),
+             "lessons": sum(1 for s in row["sessions"] if isinstance(s, dict) and s.get("deleted_with") == c.get("id"))}
+            for c in courses
+        ],
+    }
 
 
 def _public_brownie(brownie: Dict[str, Any]) -> Dict[str, Any]:
@@ -109,7 +146,7 @@ def get_state(user_id: str) -> Dict[str, Any]:
         data = _load()
         row = _user(data, user_id)
         sessions = sorted(
-            [s for s in row["sessions"] if isinstance(s, dict)],
+            [s for s in row["sessions"] if isinstance(s, dict) and not _is_deleted(s)],
             key=lambda s: s.get("updated_at") or "",
             reverse=True,
         )
@@ -119,6 +156,7 @@ def get_state(user_id: str) -> Dict[str, Any]:
             "active_course_id": row.get("active_course_id"),
             "brownie": _public_brownie(row["brownie"]),
             "sessions": [_session_summary(s) for s in sessions],
+            "trash": _trash(row),
             "drive_connected": bool(isinstance(row.get("drive"), dict) and row["drive"].get("refresh_token")),
         }
 
@@ -135,7 +173,7 @@ def save_profile(
         row = _user(data, user_id)
         if isinstance(courses, list):
             clean: List[Dict[str, Any]] = []
-            seen = set()
+            seen = {c.get("id") for c in row.get("deleted_courses") or [] if isinstance(c, dict)}
             for item in courses[:_MAX_COURSES]:
                 if not isinstance(item, dict):
                     continue
@@ -390,6 +428,8 @@ def save_session(user_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
             if s.get("id") == sid:
                 found = s
                 break
+        if found and _is_deleted(found):
+            return found  # deleted elsewhere (e.g. another tab still open): stay deleted
         record = {
             "id": sid,
             "course_id": course_id,
@@ -432,21 +472,134 @@ def update_session_meta(user_id: str, session_id: str, *, title: Any = _UNSET, c
                         s["title"] = t
                 if course_id is not _UNSET:
                     s["course_id"] = (str(course_id).strip()[:64] or None) if course_id else None
+                    s.pop("prev_course_id", None)  # moved on purpose: restoring an old subject leaves it be
                 _save(data)
                 return _session_summary(s)
     return None
 
 
-def delete_session(user_id: str, session_id: str) -> bool:
+def delete_session(user_id: str, session_id: str, permanent: bool = False) -> bool:
+    """Move a lesson to Recently deleted (or remove it for good)."""
     with _lock:
         data = _load()
         row = _user(data, user_id)
-        before = len(row["sessions"])
-        row["sessions"] = [s for s in row["sessions"] if not (isinstance(s, dict) and s.get("id") == session_id)]
-        if len(row["sessions"]) == before:
+        for s in row["sessions"]:
+            if isinstance(s, dict) and s.get("id") == session_id:
+                if permanent:
+                    row["sessions"] = [x for x in row["sessions"] if x is not s]
+                else:
+                    s["deleted_at"] = _now()
+                _save(data)
+                return True
+    return False
+
+
+def restore_session(user_id: str, session_id: str) -> Optional[Dict[str, Any]]:
+    with _lock:
+        data = _load()
+        row = _user(data, user_id)
+        live_courses = {c.get("id") for c in row["courses"] if isinstance(c, dict)}
+        for s in row["sessions"]:
+            if isinstance(s, dict) and s.get("id") == session_id and _is_deleted(s):
+                s.pop("deleted_at", None)
+                s.pop("deleted_with", None)
+                if s.get("course_id") and s["course_id"] not in live_courses:
+                    s["course_id"] = None  # its subject is gone: back to the plain lesson list
+                _save(data)
+                return _session_summary(s)
+    return None
+
+
+def delete_course(user_id: str, course_id: str, with_lessons: bool = False) -> Optional[Dict[str, Any]]:
+    """Move a subject to Recently deleted. Its lessons either leave the subject (kept) or go to
+    Recently deleted with it. Restoring the subject brings both back as they were."""
+    with _lock:
+        data = _load()
+        row = _user(data, user_id)
+        course = next((c for c in row["courses"] if isinstance(c, dict) and c.get("id") == course_id), None)
+        if not course:
+            return None
+        now = _now()
+        row["courses"] = [c for c in row["courses"] if c is not course]
+        row["deleted_courses"].insert(0, dict(course, deleted_at=now, with_lessons=bool(with_lessons)))
+        for s in row["sessions"]:
+            if not isinstance(s, dict) or s.get("course_id") != course_id:
+                continue
+            if _is_deleted(s):
+                continue
+            if with_lessons:
+                s["deleted_at"] = now
+                s["deleted_with"] = course_id
+            else:
+                s["course_id"] = None
+                s["prev_course_id"] = course_id
+        if row.get("active_course_id") == course_id:
+            row["active_course_id"] = None
+        _save(data)
+        return {"id": course_id, "label": course.get("label")}
+
+
+def restore_course(user_id: str, course_id: str) -> Optional[Dict[str, Any]]:
+    with _lock:
+        data = _load()
+        row = _user(data, user_id)
+        item = next((c for c in row["deleted_courses"] if isinstance(c, dict) and c.get("id") == course_id), None)
+        if not item:
+            return None
+        row["deleted_courses"] = [c for c in row["deleted_courses"] if c is not item]
+        course = {k: v for k, v in item.items() if k not in ("deleted_at", "with_lessons")}
+        row["courses"].insert(0, course)
+        for s in row["sessions"]:
+            if not isinstance(s, dict):
+                continue
+            if s.get("deleted_with") == course_id:
+                s.pop("deleted_at", None)
+                s.pop("deleted_with", None)
+                s["course_id"] = course_id
+            elif s.get("prev_course_id") == course_id and not s.get("course_id"):
+                s["course_id"] = course_id
+            if s.get("prev_course_id") == course_id:
+                s.pop("prev_course_id", None)
+        _save(data)
+        return course
+
+
+def purge_course(user_id: str, course_id: str) -> bool:
+    """Delete a subject from Recently deleted for good (with any lessons deleted along with it)."""
+    with _lock:
+        data = _load()
+        row = _user(data, user_id)
+        before = len(row["deleted_courses"])
+        row["deleted_courses"] = [c for c in row["deleted_courses"] if not (isinstance(c, dict) and c.get("id") == course_id)]
+        if len(row["deleted_courses"]) == before:
             return False
+        row["sessions"] = [s for s in row["sessions"] if not (isinstance(s, dict) and s.get("deleted_with") == course_id)]
+        for s in row["sessions"]:
+            if isinstance(s, dict) and s.get("prev_course_id") == course_id:
+                s.pop("prev_course_id", None)
         _save(data)
         return True
+
+
+def empty_trash(user_id: str) -> int:
+    with _lock:
+        data = _load()
+        row = _user(data, user_id)
+        gone = [c.get("id") for c in row["deleted_courses"] if isinstance(c, dict)]
+        n = sum(1 for s in row["sessions"] if _is_deleted(s)) + len(gone)
+        row["sessions"] = [s for s in row["sessions"] if not _is_deleted(s)]
+        row["deleted_courses"] = []
+        for s in row["sessions"]:
+            if isinstance(s, dict) and s.get("prev_course_id") in gone:
+                s.pop("prev_course_id", None)
+        _save(data)
+        return n
+
+
+def get_trash(user_id: str) -> Dict[str, Any]:
+    with _lock:
+        data = _load()
+        return _trash(_user(data, user_id))
 
 
 def list_sessions(user_id: str) -> List[Dict[str, Any]]:
@@ -454,14 +607,21 @@ def list_sessions(user_id: str) -> List[Dict[str, Any]]:
     return state["sessions"]
 
 
-def get_session(user_id: str, session_id: str) -> Optional[Dict[str, Any]]:
+def get_session(user_id: str, session_id: str, include_deleted: bool = False) -> Optional[Dict[str, Any]]:
     with _lock:
         data = _load()
         row = _user(data, user_id)
         for s in row["sessions"]:
             if isinstance(s, dict) and s.get("id") == session_id:
+                if _is_deleted(s) and not include_deleted:
+                    return None
                 return s
     return None
+
+
+def is_session_deleted(user_id: str, session_id: str) -> bool:
+    s = get_session(user_id, session_id, include_deleted=True)
+    return _is_deleted(s)
 
 
 def session_markdown(session: Dict[str, Any]) -> str:

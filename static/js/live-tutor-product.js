@@ -68,6 +68,8 @@
   let greetPasses = 0;
   let activeCourseId = null;
   let serverSessions = [];
+  let serverTrash = { days: 30, sessions: [], courses: [] };
+  let lastLessonGone = false;
   let hydrating = false;
   let syncTimer = null;
   let lessonId = null;
@@ -347,6 +349,7 @@
     if (!token) return null;
     try {
       const res = await fetch("/api/live-tutor/sessions/" + encodeURIComponent(id), { headers: { Authorization: "Bearer " + token } });
+      lastLessonGone = res.status === 410;
       if (!res.ok) return null;
       const session = ((await res.json()) || {}).session || {};
       const steps = Array.isArray(session.steps) ? session.steps : [];
@@ -468,6 +471,7 @@
       } catch (_) { /* ignore */ }
       hydrating = false;
       serverSessions = Array.isArray(data.sessions) ? data.sessions : [];
+      if (data.trash && typeof data.trash === "object") serverTrash = data.trash;
       if (api && typeof api.applyServerBrownie === "function") api.applyServerBrownie(data.brownie);
       writeBootCache();
       return data;
@@ -1805,7 +1809,9 @@
   // One full-height panel over the chat with a single scroll area (no nested scrollers).
   let lib = null;
   let libView = { name: "home", courseId: null };
-  let libOpenMenu = null; // { lesson | course, mode: "menu" | "rename" | "move" | "delete" }
+  let libOpenMenu = null; // { lesson | course, mode: "menu" | "rename" | "move" }
+  let libDialog = null; // { kind: "lesson" | "course" | "forever-lesson" | "forever-course" | "empty", id }
+  let libToastTimer = 0;
   const LIB_ICON = {
     back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
     plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
@@ -1813,6 +1819,7 @@
     folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
     chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.4A8 8 0 1 1 21 12z"/></svg>',
     next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>',
   };
 
   // Subject = the LucidPie pie on a rounded tile (like the original subject list).
@@ -1868,9 +1875,6 @@
       html += '<div class="lt-lib-menu is-move" data-lesson="' + esc(x.id) + '"><small>Move to</small>' + opts +
         (x.course_id ? '<button type="button" data-act="move-to" data-course="">No subject</button>' : "") +
         '<button type="button" data-act="menu-close">Cancel</button></div>';
-    } else if (m === "delete") {
-      html += '<div class="lt-lib-menu is-confirm" data-lesson="' + esc(x.id) + '"><small>Delete this lesson? This can’t be undone.</small>' +
-        '<button type="button" class="is-danger" data-act="delete-yes">Delete</button><button type="button" data-act="menu-close">Cancel</button></div>';
     }
     return html;
   }
@@ -1889,6 +1893,163 @@
       out += libLessonRow(x, showSubject);
     });
     return out;
+  }
+
+  function libDialogHtml() {
+    if (!libDialog) return "";
+    const d = libDialog;
+    let title = "";
+    let text = "";
+    let extra = "";
+    let ok = "Delete";
+    const days = (serverTrash && serverTrash.days) || 30;
+    if (d.kind === "lesson") {
+      const x = (serverSessions || []).find((y) => y.id === d.id) || {};
+      title = "Delete lesson?";
+      text = "“" + esc(x.title || "This lesson") + "” moves to Recently deleted. You can restore it for " + days + " days.";
+    } else if (d.kind === "course") {
+      const c = loadCourses().find((y) => y.id === d.id) || {};
+      const n = libLessons(d.id).length;
+      title = "Delete subject “" + esc(c.label || "") + "”?";
+      text = "It moves to Recently deleted. You can restore it for " + days + " days.";
+      if (n) {
+        extra = '<fieldset class="lt-lib-choice"><legend>Its ' + n + (n === 1 ? " lesson" : " lessons") + "</legend>" +
+          '<label><input type="radio" name="ltLibWith" value="keep"' + (d.withLessons ? "" : " checked") + "> Keep " + (n === 1 ? "it" : "them") +
+          " in my lesson list</label>" +
+          '<label><input type="radio" name="ltLibWith" value="delete"' + (d.withLessons ? " checked" : "") + "> Delete " + (n === 1 ? "it" : "them") +
+          " too</label></fieldset>";
+      }
+      ok = "Delete subject";
+    } else if (d.kind === "forever-lesson" || d.kind === "forever-course") {
+      const list = d.kind === "forever-lesson" ? (serverTrash.sessions || []) : (serverTrash.courses || []);
+      const x = list.find((y) => y.id === d.id) || {};
+      title = "Delete forever?";
+      text = "“" + esc(x.title || x.label || "This item") + "” will be permanently deleted" +
+        (d.kind === "forever-course" && x.lessons ? ", along with " + x.lessons + (x.lessons === 1 ? " lesson" : " lessons") + " deleted with it" : "") +
+        ". This can’t be undone.";
+      ok = "Delete forever";
+    } else if (d.kind === "empty") {
+      title = "Empty Recently deleted?";
+      text = "Everything in Recently deleted will be permanently deleted. This can’t be undone.";
+      ok = "Empty";
+    }
+    return '<div class="lt-lib-scrim" data-act="dialog-cancel"></div><div class="lt-lib-dialog" role="alertdialog" aria-modal="true" aria-labelledby="ltLibDlgT" aria-describedby="ltLibDlgD">' +
+      '<h3 id="ltLibDlgT">' + title + '</h3><p id="ltLibDlgD">' + text + "</p>" + extra +
+      '<div class="lt-lib-dlg-btns"><button type="button" data-act="dialog-cancel">Cancel</button><button type="button" class="is-danger" data-act="dialog-ok">' +
+      ok + "</button></div></div>";
+  }
+
+  /** Bottom toast with Undo (like Gmail / Notion), announced to screen readers. */
+  function libToast(text, undo) {
+    let t = $("ltLibToast");
+    if (!t) {
+      t = document.createElement("div");
+      t.id = "ltLibToast";
+      t.className = "lt-lib-toast";
+      t.setAttribute("role", "status");
+      t.setAttribute("aria-live", "polite");
+      document.body.appendChild(t);
+    }
+    clearTimeout(libToastTimer);
+    t.innerHTML = "<span>" + esc(text) + "</span>" + (undo ? '<button type="button">Undo</button>' : "");
+    t.hidden = false;
+    t.classList.add("is-on");
+    const b = t.querySelector("button");
+    if (b) {
+      b.addEventListener("click", async () => {
+        t.classList.remove("is-on");
+        t.hidden = true;
+        clearTimeout(libToastTimer);
+        try { await undo(); } catch (_) { libToast("Couldn’t undo that"); }
+      }, { once: true });
+    }
+    libToastTimer = setTimeout(() => { t.classList.remove("is-on"); t.hidden = true; }, undo ? 8000 : 4000);
+  }
+
+  /** Server state is the truth after any delete / restore: lessons, Recently deleted, subjects. */
+  function applyLibState(state) {
+    if (!state) return;
+    if (Array.isArray(state.sessions)) serverSessions = state.sessions;
+    if (state.trash) serverTrash = state.trash;
+    if (Array.isArray(state.courses)) {
+      hydrating = true;
+      saveCourses(state.courses);
+      hydrating = false;
+    }
+    if (activeCourseId && !loadCourses().some((c) => c.id === activeCourseId)) {
+      activeCourseId = null;
+      pinnedCourse = false;
+      try { localStorage.setItem(LS_ACTIVE, ""); } catch (_) { /* ignore */ }
+      setCourseLabel("Lessons", true);
+    }
+    if (S && S.tutorSessionId) {
+      const cur = serverSessions.find((x) => x.id === S.tutorSessionId);
+      if (cur && (cur.course_id || null) !== (activeCourseId || null) && cur.course_id) {
+        activeCourseId = cur.course_id;
+        pinnedCourse = true;
+        const c = loadCourses().find((y) => y.id === cur.course_id);
+        if (c) setCourseLabel(c.label, false);
+      }
+    }
+    if (nb) nb.refresh();
+    writeBootCache();
+    if (lib && !lib.hidden) renderLibrary();
+  }
+
+  async function libApi(method, url, body) {
+    const res = await fetch(url, { method: method, headers: authHeaders(), body: body ? JSON.stringify(body) : undefined });
+    if (!res.ok) throw new Error(String(res.status));
+    return res.json().catch(() => ({}));
+  }
+
+  async function refreshLibState() {
+    const res = await fetch("/api/live-tutor/state", { headers: { Authorization: "Bearer " + getToken() } });
+    if (res.ok) applyLibState(await res.json());
+  }
+
+  function leaveDeletedLesson(id) {
+    if (S && id && id === S.tutorSessionId) {
+      const nc = $("ltNewChat");
+      if (nc) nc.click();
+      else freshStart();
+    }
+  }
+
+  async function doDelete(d) {
+    if (d.kind === "lesson") {
+      const x = (serverSessions || []).find((y) => y.id === d.id) || {};
+      await libApi("DELETE", "/api/live-tutor/sessions/" + encodeURIComponent(d.id));
+      leaveDeletedLesson(d.id);
+      await refreshLibState();
+      libToast("“" + (x.title || "Lesson") + "” deleted", async () => {
+        await libApi("POST", "/api/live-tutor/sessions/" + encodeURIComponent(d.id) + "/restore");
+        await refreshLibState();
+        libToast("Lesson restored");
+      });
+    } else if (d.kind === "course") {
+      const c = loadCourses().find((y) => y.id === d.id) || {};
+      const out = await libApi("POST", "/api/live-tutor/courses/" + encodeURIComponent(d.id) + "/delete", { lessons: d.withLessons ? "delete" : "keep" });
+      if (d.withLessons && S && S.tutorSessionId && libLessons(d.id).some((x) => x.id === S.tutorSessionId)) leaveDeletedLesson(S.tutorSessionId);
+      libView = { name: "home", courseId: null };
+      applyLibState(out.state);
+      libToast("Subject “" + (c.label || "") + "” deleted", async () => {
+        const back = await libApi("POST", "/api/live-tutor/courses/" + encodeURIComponent(d.id) + "/restore");
+        applyLibState(back.state);
+        libToast("Subject restored");
+      });
+    } else if (d.kind === "forever-lesson") {
+      await libApi("DELETE", "/api/live-tutor/sessions/" + encodeURIComponent(d.id) + "?permanent=1");
+      await refreshLibState();
+      libToast("Deleted forever");
+    } else if (d.kind === "forever-course") {
+      const out = await libApi("DELETE", "/api/live-tutor/courses/" + encodeURIComponent(d.id));
+      applyLibState(out.state);
+      libToast("Deleted forever");
+    } else if (d.kind === "empty") {
+      const out = await libApi("POST", "/api/live-tutor/trash/empty");
+      applyLibState(out.state);
+      libToast("Recently deleted emptied");
+    }
   }
 
   function renderLibrary() {
@@ -1914,15 +2075,33 @@
         body += '<div class="lt-lib-menu"><button type="button" data-act="course-rename">Rename subject</button>' +
           '<button type="button" data-act="course-style">Learning style</button>' +
           '<button type="button" class="is-danger" data-act="course-delete">Delete subject</button></div>';
-      } else if (m === "course-delete") {
-        body += '<div class="lt-lib-menu is-confirm"><small>Delete “' + esc(c.label) + '”? Its lessons stay in your lesson list.</small>' +
-          '<button type="button" class="is-danger" data-act="course-delete-yes">Delete subject</button><button type="button" data-act="menu-close">Cancel</button></div>';
       }
       const list = libLessons(c.id);
       body += '<button type="button" class="lt-lib-new" data-act="new-in">' + LIB_ICON.plus + "<span>New lesson in " + esc(c.label) + "</span></button>";
       body += list.length
         ? '<div class="lt-lib-sec">Lessons</div>' + libLessonList(list, false, true)
         : '<p class="lt-lib-empty">No lessons in ' + esc(c.label) + " yet. Start one above, or move a lesson here from its ⋯ menu.</p>";
+    } else if (libView.name === "trash") {
+      const t = serverTrash || { days: 30, sessions: [], courses: [] };
+      head = '<button type="button" class="lt-lib-x" data-act="home" aria-label="All lessons">' + LIB_ICON.back +
+        '</button><b class="lt-lib-title">' + LIB_ICON.trash + "<span>Recently deleted</span></b>";
+      const n = (t.sessions || []).length + (t.courses || []).length;
+      body += '<p class="lt-lib-note">Deleted lessons and subjects stay here for ' + (t.days || 30) +
+        " days, then they are removed for good.</p>";
+      if (!n) body += '<p class="lt-lib-empty">Nothing here.</p>';
+      (t.courses || []).forEach((c) => {
+        body += '<div class="lt-lib-trow" data-course="' + esc(c.id) + '">' + LIB_PIE + "<span><b>" + esc(c.label || "Subject") + "</b><small>Subject" +
+          (c.lessons ? " · with " + c.lessons + (c.lessons === 1 ? " lesson" : " lessons") : "") + " · deleted " + esc(relTime(c.deleted_at)) +
+          '</small></span><button type="button" class="lt-lib-tbtn" data-act="restore-course">Restore</button>' +
+          '<button type="button" class="lt-lib-tbtn is-danger" data-act="forever-course" aria-label="Delete forever">' + LIB_ICON.trash + "</button></div>";
+      });
+      (t.sessions || []).filter((x) => !x.deleted_with).forEach((x) => {
+        body += '<div class="lt-lib-trow" data-lesson="' + esc(x.id) + '">' + '<span class="lt-lib-tico">' + LIB_ICON.chat + "</span><span><b>" +
+          esc(x.title || "Lesson") + "</b><small>Lesson · deleted " + esc(relTime(x.deleted_at)) +
+          '</small></span><button type="button" class="lt-lib-tbtn" data-act="restore-lesson">Restore</button>' +
+          '<button type="button" class="lt-lib-tbtn is-danger" data-act="forever-lesson" aria-label="Delete forever">' + LIB_ICON.trash + "</button></div>";
+      });
+      if (n) body += '<button type="button" class="lt-lib-addsub is-danger" data-act="empty-trash">' + LIB_ICON.trash + "<span>Empty Recently deleted</span></button>";
     } else {
       head = '<button type="button" class="lt-lib-x" data-act="close" aria-label="Back to chat">' + LIB_ICON.back +
         '</button><b class="lt-lib-title">' + LIB_PIE + '<span>Lessons</span></b><span class="lt-lib-hint">Everything auto-saves</span>';
@@ -1943,8 +2122,30 @@
       const all = libLessons(undefined);
       body += '<div class="lt-lib-sec">Recent lessons</div>';
       body += all.length ? libLessonList(all, true, true) : '<p class="lt-lib-empty">Your lessons show up here so you can go back to them.</p>';
+      const tn = ((serverTrash && serverTrash.sessions) || []).filter((x) => !x.deleted_with).length + ((serverTrash && serverTrash.courses) || []).length;
+      body += '<button type="button" class="lt-lib-trash" data-act="trash">' + LIB_ICON.trash + "<span>Recently deleted</span>" +
+        (tn ? '<small>' + tn + "</small>" : "") + "</button>";
     }
-    lib.innerHTML = '<div class="lt-lib-head">' + head + '</div><div class="lt-lib-body" id="ltLibBody">' + body + "</div>";
+    // Re-rendering must not move the list: keep the scroll position unless the view changed.
+    const prevBody = $("ltLibBody");
+    const viewKey = libView.name + ":" + (libView.courseId || "");
+    const keepTop = prevBody && lib.dataset.view === viewKey ? prevBody.scrollTop : 0;
+    lib.dataset.view = viewKey;
+    lib.innerHTML = '<div class="lt-lib-head">' + head + '</div><div class="lt-lib-body" id="ltLibBody">' + body + "</div>" + libDialogHtml();
+    const nextBody = $("ltLibBody");
+    if (nextBody) nextBody.scrollTop = keepTop;
+    // An opened menu stays in view by scrolling the list only (never the page or the chat).
+    const openMenu = lib.querySelector(".lt-lib-body .lt-lib-menu");
+    if (openMenu && nextBody) {
+      const mb = openMenu.getBoundingClientRect();
+      const bb = nextBody.getBoundingClientRect();
+      if (mb.bottom > bb.bottom - 8) nextBody.scrollTop += mb.bottom - bb.bottom + 8;
+    }
+    const dlgBtn = lib.querySelector(".lt-lib-dialog [data-act=dialog-cancel]");
+    if (dlgBtn) {
+      setTimeout(() => { try { dlgBtn.focus(); } catch (_) { /* ignore */ } }, 0);
+      return;
+    }
     const input = lib.querySelector(".lt-lib-edit input");
     if (input) setTimeout(() => { try { input.focus(); input.select(); } catch (_) { /* ignore */ } }, 0);
   }
@@ -1965,7 +2166,7 @@
     lib.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        if (libOpenMenu) { libOpenMenu = null; renderLibrary(); } else closeLibrary();
+        if (libDialog) { libDialog = null; renderLibrary(); } else if (libOpenMenu) { libOpenMenu = null; renderLibrary(); } else closeLibrary();
       }
     });
     return lib;
@@ -1975,6 +2176,7 @@
     if (!mountLibrary()) return;
     libView = view || { name: "home", courseId: null };
     libOpenMenu = null;
+    libDialog = null;
     closeCourseDrawer();
     // Leave the composer (and the phone keyboard layout) before the library takes the chat area.
     try {
@@ -2050,8 +2252,10 @@
         libOpenMenu = libOpenMenu && libOpenMenu.lesson === lessonId ? null : { lesson: lessonId, mode: "menu" };
         renderLibrary(); return;
       case "menu-close": libOpenMenu = null; renderLibrary(); return;
-      case "rename": case "move": case "delete":
+      case "rename": case "move":
         libOpenMenu = { lesson: lessonId, mode: act }; renderLibrary(); return;
+      case "delete":
+        libOpenMenu = null; libDialog = { kind: "lesson", id: lessonId }; renderLibrary(); return;
       case "move-to": {
         const target = b.getAttribute("data-course") || null;
         try {
@@ -2067,37 +2271,50 @@
         } catch (_) { libStatus("Couldn't move that lesson"); }
         libOpenMenu = null; renderLibrary(); return;
       }
-      case "delete-yes":
-        try {
-          const res = await fetch("/api/live-tutor/sessions/" + encodeURIComponent(lessonId), { method: "DELETE", headers: authHeaders() });
-          if (!res.ok && res.status !== 404) throw new Error("delete failed");
-          serverSessions = (serverSessions || []).filter((x) => x.id !== lessonId);
-          writeBootCache();
-          if (S && lessonId === S.tutorSessionId) { const nc = $("ltNewChat"); if (nc) nc.click(); else freshStart(); }
-          libStatus("Lesson deleted");
-        } catch (_) { libStatus("Couldn't delete that lesson"); }
-        libOpenMenu = null; renderLibrary(); return;
       case "new-subject": libOpenMenu = { mode: "new-subject" }; renderLibrary(); return;
       case "course-menu":
         libOpenMenu = libOpenMenu && libOpenMenu.course === courseId ? null : { course: courseId, mode: "course-menu" };
         renderLibrary(); return;
       case "course-rename": libOpenMenu = { course: courseId, mode: "rename-course" }; renderLibrary(); return;
       case "course-style": closeLibrary(); maybeStyleCheck(courseId, true); return;
-      case "course-delete": libOpenMenu = { course: courseId, mode: "course-delete" }; renderLibrary(); return;
-      case "course-delete-yes": {
-        saveCourses(loadCourses().filter((c) => c.id !== courseId));
-        serverSessions = (serverSessions || []).map((x) => (x.course_id === courseId ? Object.assign({}, x, { course_id: null }) : x));
-        if (activeCourseId === courseId) {
-          activeCourseId = null;
-          pinnedCourse = false;
-          try { localStorage.setItem(LS_ACTIVE, ""); } catch (_) { /* ignore */ }
-          setCourseLabel("Lessons", true);
-          if (nb) nb.refresh();
-        }
-        scheduleSync();
-        writeBootCache();
-        libView = { name: "home", courseId: null };
-        libOpenMenu = null; renderLibrary(); libStatus("Subject deleted; its lessons are still in your list");
+      case "course-delete":
+        libOpenMenu = null;
+        libDialog = { kind: "course", id: courseId, withLessons: false };
+        renderLibrary(); return;
+      case "trash": libView = { name: "trash", courseId: null }; libOpenMenu = null; renderLibrary(); refreshLibState().catch(() => {}); return;
+      case "restore-lesson": {
+        const id = b.closest("[data-lesson]").getAttribute("data-lesson");
+        try {
+          await libApi("POST", "/api/live-tutor/sessions/" + encodeURIComponent(id) + "/restore");
+          await refreshLibState();
+          libToast("Lesson restored");
+        } catch (_) { libToast("Couldn’t restore that lesson"); }
+        return;
+      }
+      case "restore-course": {
+        const id = b.closest("[data-course]").getAttribute("data-course");
+        try {
+          const out = await libApi("POST", "/api/live-tutor/courses/" + encodeURIComponent(id) + "/restore");
+          applyLibState(out.state);
+          libToast("Subject restored");
+        } catch (_) { libToast("Couldn’t restore that subject"); }
+        return;
+      }
+      case "forever-lesson":
+        libDialog = { kind: "forever-lesson", id: b.closest("[data-lesson]").getAttribute("data-lesson") }; renderLibrary(); return;
+      case "forever-course":
+        libDialog = { kind: "forever-course", id: b.closest("[data-course]").getAttribute("data-course") }; renderLibrary(); return;
+      case "empty-trash": libDialog = { kind: "empty" }; renderLibrary(); return;
+      case "dialog-cancel": libDialog = null; renderLibrary(); return;
+      case "dialog-ok": {
+        const d = libDialog;
+        if (!d) return;
+        const radio = lib.querySelector("input[name=ltLibWith]:checked");
+        if (radio) d.withLessons = radio.value === "delete";
+        b.disabled = true;
+        libDialog = null;
+        try { await doDelete(d); } catch (_) { libToast("Couldn’t delete that. Check your connection and try again."); }
+        renderLibrary();
         return;
       }
       default:
@@ -2986,7 +3203,11 @@
       restored = restoreActiveLessonSnapshot(snap || (await fetchLessonData(urlLesson)) || {});
       if (!restored) {
         setNewLessonUrl(false);
-        if (api.setStatus) api.setStatus("That lesson could not be opened, so here is a fresh page");
+        if (api.setStatus) {
+          api.setStatus(lastLessonGone
+            ? "That lesson was deleted. Restore it from Lessons › Recently deleted."
+            : "That lesson could not be opened, so here is a fresh page");
+        }
       }
     } else {
       clearActiveLessonSnapshot();
