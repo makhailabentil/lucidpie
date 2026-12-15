@@ -79,7 +79,7 @@
             var seenBoot = Object.create(null);
             var bootLabels = [];
             (boot.chips || []).forEach(function (t) {
-              var s = String(t || "").trim();
+              var s = String((t && typeof t === "object" ? t.title : t) || "").trim();
               if (!s) return;
               var k = s.toLowerCase().replace(/\s+/g, " ");
               if (seenBoot[k]) return;

@@ -154,6 +154,11 @@ def save_profile(
                     }
                 )
             row["courses"] = clean
+            # A deleted subject's lessons stay, without a subject (like chats leaving a deleted project).
+            ids = {c["id"] for c in clean}
+            for sess in row["sessions"]:
+                if isinstance(sess, dict) and sess.get("course_id") and sess["course_id"] not in ids:
+                    sess["course_id"] = None
         if isinstance(styles, dict):
             nxt: Dict[str, List[str]] = {}
             allowed = {"cases", "diagrams", "steps", "quiz"}
@@ -400,6 +405,7 @@ def save_session(user_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
             sessions = [record if s.get("id") == sid else s for s in sessions]
         else:
             sessions.insert(0, record)
+        sessions.sort(key=lambda s: (s.get("updated_at") or ""), reverse=True)
         row["sessions"] = sessions[:_MAX_SESSIONS]
         # Keep the course switcher subtitle in sync with the saved notebook.
         for course in row["courses"]:
@@ -408,6 +414,39 @@ def save_session(user_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
                 course["updated_at"] = now
         _save(data)
         return record
+
+
+_UNSET = object()
+
+
+def update_session_meta(user_id: str, session_id: str, *, title: Any = _UNSET, course_id: Any = _UNSET) -> Optional[Dict[str, Any]]:
+    """Rename a lesson or move it to another subject (None = no subject). Returns the summary, or None."""
+    with _lock:
+        data = _load()
+        row = _user(data, user_id)
+        for s in row["sessions"]:
+            if isinstance(s, dict) and s.get("id") == session_id:
+                if title is not _UNSET:
+                    t = str(title or "").strip()[:80]
+                    if t:
+                        s["title"] = t
+                if course_id is not _UNSET:
+                    s["course_id"] = (str(course_id).strip()[:64] or None) if course_id else None
+                _save(data)
+                return _session_summary(s)
+    return None
+
+
+def delete_session(user_id: str, session_id: str) -> bool:
+    with _lock:
+        data = _load()
+        row = _user(data, user_id)
+        before = len(row["sessions"])
+        row["sessions"] = [s for s in row["sessions"] if not (isinstance(s, dict) and s.get("id") == session_id)]
+        if len(row["sessions"]) == before:
+            return False
+        _save(data)
+        return True
 
 
 def list_sessions(user_id: str) -> List[Dict[str, Any]]:

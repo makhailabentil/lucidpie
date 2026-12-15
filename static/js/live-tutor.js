@@ -1789,7 +1789,9 @@
           course_label: (function () {
             const lab = $("ltCourseLabel");
             const text = lab ? (lab.textContent || "").trim() : "";
-            return text && text !== "New subject" ? text : undefined;
+            if (text && !/^(New subject|New lesson|Lessons)$/.test(text)) return text;
+            const P = window.LucidLiveTutorProduct;
+            return (P && typeof P.topicLabel === "function" && P.topicLabel()) || undefined;
           })(),
           learning_style: (function () {
             try {

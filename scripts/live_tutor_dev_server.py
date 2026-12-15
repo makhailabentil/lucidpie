@@ -270,6 +270,23 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"session": store._session_summary(saved), "id": saved.get("id")})
         self._json({"ok": True})
 
+    def do_PATCH(self):
+        path = urlparse(self.path).path
+        body = self._body()
+        if path.startswith("/api/live-tutor/sessions/"):
+            sid = path.rsplit("/", 1)[-1]
+            kw = {k: body.get(k) for k in ("title", "course_id") if k in body}
+            out = store.update_session_meta(USER_ID, sid, **kw)
+            return self._json({"session": out} if out else {"detail": "not found"}, 200 if out else 404)
+        self._json({"ok": True})
+
+    def do_DELETE(self):
+        path = urlparse(self.path).path
+        if path.startswith("/api/live-tutor/sessions/"):
+            ok = store.delete_session(USER_ID, path.rsplit("/", 1)[-1])
+            return self._json({"ok": ok}, 200 if ok else 404)
+        self._json({"ok": True})
+
     def do_POST(self):
         path = urlparse(self.path).path
         body = self._body()
