@@ -2145,7 +2145,13 @@ async def stream_live_tutor_events(
         nonlocal index, saw_check
         if saw_check or index <= 0:
             return None
-        step = _finalize_step(_norm(fallback_check_in_step(question, index), index), index)
+        raw_check = fallback_check_in_step(question, index)
+        normed = _norm(raw_check, index)
+        if normed and contract_mode:
+            # Contract lessons: the old question-keyword "upgrade" must not paste a second
+            # picture (a duplicate molecule / graph) onto the Quick Check step.
+            normed["diagram"] = None
+        step = _finalize_step(normed, index)
         if not step:
             return None
         frame = _sse({"type": "step", "index": index, "step": step})

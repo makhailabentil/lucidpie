@@ -378,3 +378,4 @@ def test_fallback_quick_check_is_marked_as_contract_step():
     steps = [f["step"] for f in frames if f["type"] == "step"]
     assert steps[-1].get("check_in") and steps[-1].get("contract") == bc.CONTRACT_VERSION
     assert all(s.get("contract") == bc.CONTRACT_VERSION for s in steps)
+    assert steps[-1].get("diagram") is None  # no duplicate molecule pasted onto the Quick Check
