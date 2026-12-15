@@ -2368,6 +2368,15 @@ async def _stream_structured_lesson(
     regenerate, regenerate_for_type = bc.make_regenerator(client, model, question)
     guard = bc.LessonGuard(question, regenerate_for_type=regenerate_for_type)
     guard.state["locate"] = bc.make_locator(client, model)  # label positions on generated sketches
+    # Drawings for any subject: starter set -> cache -> AI strokes (quality-gated) -> traced image. The
+    # classifier + drawing call start now, in parallel with the lesson stream.
+    drawing_reports: List[Dict[str, Any]] = []
+    resolver = bc.make_resolver(client, model, question, drawing_reports)
+    guard.state["resolver"] = resolver
+    try:
+        resolver.start()
+    except Exception:  # noqa: BLE001
+        logger.debug("drawing prefetch did not start", exc_info=True)
     extractor = bc.StepArrayExtractor()
     cancel = threading.Event()
     loop = asyncio.get_event_loop()
@@ -2421,6 +2430,12 @@ async def _stream_structured_lesson(
     finally:
         # Client aborted (new question) or we are done: stop pulling tokens upstream.
         cancel.set()
+        try:
+            resolver.shutdown()
+        except Exception:  # noqa: BLE001
+            pass
+        for rep in drawing_reports:
+            logger.info("live tutor drawing report: %s", json.dumps(rep, default=str)[:600])
 
 
 def _maybe_enrich_illustration(step: Dict[str, Any], question: str) -> Dict[str, Any]:

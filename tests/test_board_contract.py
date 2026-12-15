@@ -30,7 +30,8 @@ REPLAYS = {p.stem: json.loads(p.read_text()) for p in sorted(GOLDEN.glob("*.json
 ENGINE_TYPE = {"fraction_bars": "fraction_bars", "area_model": "area", "number_line": "number_line",
                "graph": "graph", "cycle": "cycle", "steps": "flow", "table": "table",
                "timeline": "timeline", "labeled_diagram": "labeled_diagram", "molecule": "molecule",
-               **{t: t for t in ("network", "tree", "geometry", "forces", "circuit", "lewis", "illustration", "sketch")}}
+               **{t: t for t in ("network", "tree", "geometry", "forces", "circuit", "lewis")},
+               "illustration": "notebook_sketch", "sketch": "notebook_sketch"}
 
 
 def steps_for(name):
@@ -89,7 +90,10 @@ def test_golden_prompt_chooses_the_right_visual_early(name):
 def test_every_answer_starts_on_a_fresh_page(name):
     steps = steps_for(name)
     assert steps and steps[0]["new_page"] is True
-    assert all(s["contract"] == bc.CONTRACT_VERSION and s["draw"] == "draw_vector" for s in steps)
+    assert all(s["contract"] == bc.CONTRACT_VERSION and s["draw"] in ("draw_vector", "draw_notebook_sketch") for s in steps)
+    # A notebook drawing's strokes ride on exactly the step that first shows it.
+    for s in steps:
+        assert (s["draw"] == "draw_notebook_sketch") == bool(s.get("notebook_sketch"))
 
 
 @pytest.mark.parametrize("name", sorted(REPLAYS))
@@ -394,9 +398,9 @@ def test_fallback_quick_check_is_marked_as_contract_step():
 # ---------------------------------------------------------------- lesson planner
 
 @pytest.mark.parametrize("q,concept,primary", [
-    ("Label the parts of a neuron", "structure", "illustration"),
-    ("How does the kidney filter blood?", "process", "steps"),
-    ("Explain the water cycle", "process", "cycle"),
+    ("Label the parts of a neuron", "structure", "sketch"),
+    ("How does the kidney filter blood?", "structure", "sketch"),
+    ("Explain the water cycle", "process", "sketch"),  # the drawn water cycle leads; the cycle template stays an option
     ("Compare mitosis and meiosis in a table", "comparison", "table"),
     ("Graph y = x^2", "relationship", "graph"),
     ("Why did the Roman Empire fall?", "causal", "steps"),
@@ -411,7 +415,7 @@ def test_planner_decides_the_picture_without_being_asked(q, concept, primary):
 
 def test_plan_is_in_the_model_brief():
     msgs = live_tutor.build_structured_messages("Label the parts of a neuron")
-    assert "LESSON PLAN" in msgs[0]["content"] and '"illustration"' in msgs[0]["content"]
+    assert "LESSON PLAN" in msgs[0]["content"] and '"sketch"' in msgs[0]["content"]
 
 
 @pytest.mark.parametrize("name", sorted(REPLAYS))
@@ -443,7 +447,8 @@ def test_plain_oval_upgrades_to_real_drawing():
     raw = {"narration": "n", "say": "s", "new_page": False, "lines": [], "check_in": None,
            "visual": {"type": "labeled_diagram", "center": "Neuron", "parts": [{"label": "Axon", "note": ""}, {"label": "Dendrites", "note": ""}]}}
     st = g.apply(bc.to_engine_step(raw, 0, question=q, state=g.state))
-    assert bc.engine_type_of(st["diagram"]) == "illustration"
+    # No image key in tests: never a code-drawn picture, the clean labeled diagram stays.
+    assert bc.engine_type_of(st["diagram"]) == "labeled_diagram"
 
 
 def test_network_builds_up_on_the_same_drawing():
@@ -464,49 +469,28 @@ def test_live_stream_builds_network_progressively():
 
 
 def test_contract_steps_get_no_legacy_sketch_layer():
+    """Illustrations ride on the board figure (a real image); no step ever gets a legacy sketch layer
+    (the old double-neuron bug) or code-drawn strokes."""
     r = REPLAYS["neuron"]
     client = _FakeClient(json.dumps(r["structured"]))
     frames = asyncio.run(_collect(live_tutor.stream_live_tutor_events(question=r["prompt"], processor=_Proc(client))))
-    for f in frames:
-        if f["type"] == "step":
-            assert not f["step"].get("notebook_sketch") and f["step"]["draw"] == "draw_vector"
+    steps = [f["step"] for f in frames if f["type"] == "step"]
+    assert steps and not any(s.get("notebook_sketch") for s in steps)
+    assert all(s["draw"] == "draw_vector" for s in steps)
 
 
 
 # ---------------------------------------------------------------- picture selection (incl. the image pipeline)
 
 @pytest.mark.parametrize("q,primary", [
-    ("Label the parts of the human heart", "illustration"),          # hand-drawn library first
-    ("Explain how a volcano erupts with a cross-section", "sketch"),  # generated notebook sketch
+    ("Label the parts of the human heart", "sketch"),                # hand-drawn starter set first
+    ("Explain how a volcano erupts with a cross-section", "sketch"),
     ("What happened at the Boston Tea Party?", "sketch"),
     ("Graph y = x^2", "graph"),                                       # exact vector when content is precise
     ("Explain a series circuit with a 9 V battery and two resistors", "circuit"),
 ])
 def test_selection_order(q, primary):
     assert bc.lesson_plan(q)["primary"] == primary
-
-
-def test_sketch_uses_the_demo_pipeline_and_labels_by_located_points():
-    from lucidpie import board_figures as F
-
-    calls = []
-
-    def locate(payload, labels):
-        calls.append(labels)
-        assert F.rasterize_sketch(payload)[:4] == b"\x89PNG"
-        return {"magma chamber": (50, 80), "vent": (52, 20)}
-
-    f = F.compile_sketch({"subject": "subduction zone volcano cross section", "parts": [{"label": "Magma chamber", "note": ""}, {"label": "Vent", "note": "out"}]}, locate=locate)
-    assert calls and f["kind"] == "sketch"
-    assert f["items"][0]["t"] == "sketch" and len(f["items"][0]["payload"]["strokes"]) >= 5
-    assert sum(1 for it in f["items"] if it["t"] == "line") == 2  # one leader line per located part
-
-
-def test_sketch_without_positions_uses_a_legend_not_guessed_leaders():
-    from lucidpie import board_figures as F
-
-    f = F.compile_sketch({"subject": "subduction zone volcano cross section", "parts": [{"label": "Magma chamber", "note": ""}]})
-    assert not any(it["t"] == "line" for it in f["items"]) and any(it["t"] == "label" for it in f["items"])
 
 
 def test_no_fake_picture_when_no_sketch_exists():
@@ -517,8 +501,3 @@ def test_no_fake_picture_when_no_sketch_exists():
     assert st["diagram"]["type"] == "labeled_diagram"  # generic placeholder never drawn
 
 
-def test_library_beats_generation_for_known_subjects():
-    st = bc.to_engine_step({"narration": "n", "say": "s", "new_page": False, "lines": [], "check_in": None,
-                            "visual": {"type": "sketch", "subject": "human heart", "parts": [{"label": "Aorta", "note": ""}, {"label": "Left ventricle", "note": ""}]}},
-                           0, question="Label the heart")
-    assert st["diagram"]["kind"] == "illustration"

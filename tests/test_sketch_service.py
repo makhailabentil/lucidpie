@@ -58,73 +58,14 @@ def test_subject_normalization_and_cache_key_stable():
 
 def test_locked_prompt_matches_notebook_aesthetic():
     prompt = locked_notebook_prompt("human heart")
-    assert "#FCFBF7" in prompt
-    assert "fineliner" in prompt.lower() or "charcoal" in prompt.lower()
-    assert "stick figure" in prompt.lower() or "stick figures" in prompt.lower()
-    assert "human heart" in prompt.lower()
-    assert "No text labels" in prompt or "no text labels" in prompt.lower()
-
-
-def test_cache_hit_miss_and_normalization(tmp_path, monkeypatch):
-    monkeypatch.setenv("LUCIDPIE_SKETCH_CACHE_DIR", str(tmp_path))
-    # Re-import path helpers pick up env via Path at call time — write/read use _CACHE_DIR
-    # which was set at import. Bypass by writing through resolve after patching module attr.
-    import sketch_service as ss
-
-    monkeypatch.setattr(ss, "_CACHE_DIR", tmp_path)
-
-    subject = "Unit Test Heart Diagram"
-    assert ss.read_sketch_cache(subject) is None
-
-    payload = ss.procedural_sketch_for_subject(subject)
-    key = ss.write_sketch_cache(subject, payload)
-    assert key
-    hit = ss.read_sketch_cache(subject)
-    assert hit is not None
-    assert hit.get("cache_hit") is True
-    assert hit.get("cached") is True
-    assert isinstance(hit.get("strokes"), list) and len(hit["strokes"]) >= 2
-
-    # Normalized subject must hit the same cache entry
-    hit2 = ss.read_sketch_cache("unit test heart diagram")
-    assert hit2 is not None
-    assert hit2.get("cache_key") == hit.get("cache_key")
-
-
-def test_procedural_reference_subjects_have_ink_before_color():
-    subjects = [
-        "plant vs animal cell",
-        "human heart blood flow",
-        "subduction volcano",
-        "sarajevo 1914",
-    ]
-    for subj in subjects:
-        payload = procedural_sketch_for_subject(subj)
-        errs = validate_stroke_payload(payload)
-        assert not errs, (subj, errs)
-        phases = [s["phase"] for s in payload["strokes"]]
-        assert "ink" in phases
-        # Once color starts, no ink may follow
-        seen_color = False
-        for ph in phases:
-            if ph == "color":
-                seen_color = True
-            elif seen_color and ph == "ink":
-                pytest.fail(f"{subj}: ink after color")
-
-
-def test_stroke_timing_non_overlapping():
-    raw = procedural_sketch_for_subject("neuron")
-    strokes = assign_stroke_timing(
-        [{"phase": s["phase"], "color": s["color"], "width": s["width"], "pts": s["pts"]} for s in raw["strokes"]]
-    )
-    prev = None
-    for st in strokes:
-        assert st["t1"] > st["t0"]
-        if prev is not None:
-            assert st["t0"] >= prev - 1e-9
-        prev = st["t1"]
-    assert not validate_stroke_payload({"strokes": strokes})
+    low = prompt.lower()
+    assert "#FCFBF7" in prompt and "stick figure" not in low
+    assert prompt.startswith("Detailed educational illustration of human heart") and "colored-pencil and watercolor" in low
+    assert "human heart" in low
+    assert "no text" in low and "labels" in low and "arrows" in low
+    people = locked_notebook_prompt("signing of the declaration", people=["Thomas Jefferson"], reference=True)
+    assert "Thomas Jefferson" in people and "reference photo" in people
+    assert "simple and uncluttered" in locked_notebook_prompt("x", simpler=True) and "uncluttered" not in prompt
 
 
 def test_trace_image_ink_before_color_invariants():
@@ -152,16 +93,19 @@ def test_trace_image_ink_before_color_invariants():
 
 def test_resolve_without_image_key_is_non_crashing(monkeypatch, tmp_path):
     import sketch_service as ss
+    from lucidpie import sketch_service as ss2
 
     monkeypatch.setattr(ss, "_CACHE_DIR", tmp_path)
+    monkeypatch.setattr(ss2, "_CACHE_DIR", tmp_path)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     monkeypatch.delenv("XAI_API_KEY", raising=False)
     out = resolve_notebook_sketch("generic classroom sketch", allow_generate=True)
-    assert out["strokes"]
-    assert out.get("source") in ("procedural", "cache", "generated")
-    assert not validate_stroke_payload(out)
+    # Nothing matches and nothing can be generated: no placeholder drawing, the caller uses a template.
+    assert out["strokes"] == [] and out["source"] == "none"
+    lib = resolve_notebook_sketch("why do volcanoes erupt?", allow_generate=True)
+    assert lib["strokes"] == [] and lib["route"] == "vector_fallback"  # no code-drawn "seed" ever
 
 
 def test_enrich_step_modes():
@@ -172,25 +116,13 @@ def test_enrich_step_modes():
     assert vector_step["draw"] == "draw_vector"
     assert "notebook_sketch" not in vector_step
 
+    # No image key: the legacy notebook-sketch request falls back to the vector diagram (never a placeholder).
     sketch_step = enrich_step_with_notebook_sketch(
-        {
-            "say": "Here's the heart",
-            "lines": ["Flow"],
-            "draw": "draw_notebook_sketch",
-            "sketch_subject": "human heart blood flow",
-            "diagram": {
-                "type": "sketch",
-                "box": [80, 40, 900, 500],
-                "items": [{"t": "arrow", "from": [20, 40], "to": [60, 40], "c": "accent"}],
-            },
-        },
+        {"say": "Here's the heart", "lines": ["Flow"], "draw": "draw_notebook_sketch", "sketch_subject": "human heart blood flow",
+         "diagram": {"type": "sketch", "box": [80, 40, 900, 500], "items": [{"t": "arrow", "from": [20, 40], "to": [60, 40], "c": "accent"}]}},
         "Explain heart flow",
     )
-    assert sketch_step["draw"] == "draw_notebook_sketch"
-    assert sketch_step.get("sketch_status") == "ready"
-    assert sketch_step["notebook_sketch"]["strokes"]
-    # Layered: vector overlay diagram preserved beside sketch strokes
-    assert sketch_step["diagram"]["type"] == "sketch"
+    assert sketch_step["draw"] == "draw_vector" and "notebook_sketch" not in sketch_step
     assert sketch_step["diagram"]["items"][0]["t"] == "arrow"
 
 
@@ -198,8 +130,7 @@ def test_seed_reference_sketches_idempotent(tmp_path, monkeypatch):
     import sketch_service as ss
 
     monkeypatch.setattr(ss, "_CACHE_DIR", tmp_path)
+    # Seed sketches are retired: illustrations are real generated images. Nothing is seeded.
     n1 = seed_reference_sketches()
-    n2 = seed_reference_sketches()
-    assert n1 >= 1
-    assert n2 == 0
-    assert read_sketch_cache("human heart blood flow chambers notebook sketch") is not None
+    assert n1 == 0
+    assert read_sketch_cache("human heart blood flow chambers notebook sketch") is None

@@ -28,6 +28,10 @@ import re
 from fractions import Fraction
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 CONTRACT_VERSION = "board-v1"
 
 LINE_COLORS = ["ink", "blue", "red", "green", "purple", "orange"]
@@ -48,7 +52,6 @@ VISUAL_TYPES = [
     "forces",
     "circuit",
     "lewis",
-    "illustration",
     "sketch",
 ]
 FIGURE_TYPES = {"network", "tree", "geometry", "forces", "circuit", "lewis", "illustration", "sketch"}
@@ -178,7 +181,8 @@ VISUAL_SCHEMAS: Dict[str, Dict[str, Any]] = {
         }
     ),
     "illustration": _obj({"type": _const("illustration"), "subject": _S, "parts": _arr(_obj({"label": _S, "note": _S}))}),
-    "sketch": _obj({"type": _const("sketch"), "subject": _S, "parts": _arr(_obj({"label": _S, "note": _S}))}),
+    "sketch": _obj({"type": _const("sketch"), "subject": _S, "parts": _arr(_obj({"label": _S, "note": _S})),
+                    "arrows": _arr(_S), "highlight": _arr(_S)}),
 }
 
 NOTE_COLORS = ["orange", "teal", "green", "red", "purple", "blue"]
@@ -264,11 +268,14 @@ Return ONE JSON object {"steps":[...]} that matches the schema. Each step:
     forces {object, incline_deg, forces:[{label, angle_deg, size}]} — free-body diagrams. angle_deg: 0 = right, 90 = up,
         -90 = down; size 0.5–1.5 is the relative arrow length. incline_deg 0 for flat ground.
     circuit {source_label, series:[{kind, label}], parallel:[{kind, label}], current_label} — DC circuits.
-    illustration {subject, parts:[{label, note}]} — a drawn structure to label: neuron, animal cell, plant cell,
-        heart, atom (Bohr model), DNA. Use the usual part names (e.g. "Myelin sheath", "Left ventricle").
-    sketch {subject, parts:[{label, note}]} — a notebook sketch for anything organic or scene-like outside that list
-        (kidney, eye, volcano cross-section, a historical scene, a lab setup). subject = a short description of the
-        picture; parts = what to label. The board draws and labels it; never describe it in words instead.
+    sketch {subject, parts:[{label, note}], arrows, highlight} — a hand-drawn notebook DRAWING of any physical thing:
+        organs and anatomy (heart, kidney nephron, eye, lungs), cells, neurons, atoms, DNA, geology (volcano, plate
+        boundaries, rock layers), apparatus and lab setups, maps, machines, historical scenes. The board draws the
+        picture itself; you only name it and say what to point at. subject = what to draw ("kidney nephron").
+        parts = the parts to LABEL in this step (2-5, textbook names). arrows = processes to show as arrows in this
+        step ("blood flow", "evaporation", "filtrate path") or []. highlight = parts to circle in this step or [].
+        BUILD IT UP: repeat the SAME subject on later steps with the next parts / arrows; the drawing stays put and
+        the new labels are added to it. Never describe a picture in words instead of drawing it.
   graph also takes more_equations (up to 2 extra curves), shade_from/shade_to (shade the area under the first
   curve, else null) and points [{x, y, label}] (marked points such as a vertex or intercept).
   Labels are short (under 24 characters). Never describe a picture in text that you did not put in "visual".
@@ -279,8 +286,8 @@ Visual rules (non-negotiable):
 - Match the type to the question: fractions → fraction_bars or area_model; "graph"/"plot" → graph; a cycle → cycle;
   "compare"/"table" → table; history / dates → timeline; molecules → molecule; Lewis → lewis; trees → tree;
   layered anatomy / pathways → network (built up step by step); triangles / circles / angles → geometry;
-  forces / inclines → forces; circuits → circuit; cells / organs / neurons / atoms / DNA → illustration;
-  other organs, systems, landscapes, historical or story scenes, experiment setups → sketch;
+  forces / inclines → forces; circuits → circuit; anything physical you would draw in a textbook (cells, organs,
+  anatomy, neurons, atoms, DNA, geology, landscapes, apparatus, historical or story scenes) → sketch;
   clinical vignette → steps (reasoning map) or table.
 - Build a lesson of 5–12 steps. Text-only steps are fine for the hook and the recap only.
 """
@@ -774,6 +781,16 @@ def _is_clinical(q: str) -> bool:
 
 
 def expected_visual_types(question: str) -> List[str]:
+    """Visual types that answer this question, best first. A starter-set drawing leads when one fits
+    (water cycle, Lewis CO2, the heart...), with the matching template kept as an alternative."""
+    base = _expected_templates(question)
+    if "table" not in base[:1] and _pipeline()[1].match_topic(question):
+        rest = [t for t in base if t not in ("sketch", "labeled_diagram")]
+        return ["sketch"] + rest + ["labeled_diagram"]
+    return base
+
+
+def _expected_templates(question: str) -> List[str]:
     q = normalize_board_text(question).lower()
     if _is_clinical(q):
         return ["steps", "table", "labeled_diagram"]
@@ -803,9 +820,7 @@ def expected_visual_types(question: str) -> List[str]:
         return ["cycle"]
     if molecule_in_question(q) or re.search(r"\bmolecul|lewis structure|bond angle|vsepr", q):
         return ["molecule"]
-    if _figures().illustration_subject(q) and re.search(r"label|parts?|draw|structure|diagram|anatomy|what does|explain|show", q):
-        return ["illustration", "labeled_diagram"]
-    if re.search(dict(CONCEPTS)["scene"], q):
+    if re.search(dict(CONCEPTS)["scene"], q) or re.search(dict(CONCEPTS)["structure"], q):
         return ["sketch", "labeled_diagram"]
     return []
 
@@ -1084,27 +1099,169 @@ def compile_figure(v: Dict[str, Any], question: str = "", state: Optional[Dict[s
             return full
         if t == "circuit":
             v = dict(v, source={"label": v.get("source_label") or ""})
-        if t == "sketch":
-            # Library drawing first (instant, exact anchors), then the generated notebook sketch.
-            if F.illustration_subject(v.get("subject")):
-                try:
-                    return F.compile_illustration(v)
-                except F.FigureError:
-                    pass
-            return F.compile_sketch(v, locate=(state or {}).get("locate"))
+        if t in ("sketch", "illustration"):
+            return compile_notebook(v, question, state)
         return F.COMPILERS[t](v)
     except F.FigureError as err:
-        if t == "illustration" and F.illustration_subject(v.get("subject")) is None:
-            # Not in the hand-drawn library: try the generated notebook sketch next.
-            try:
-                return F.compile_sketch(v, locate=(state or {}).get("locate"))
-            except F.FigureError:
-                pass
-        if t in ("illustration", "sketch"):
-            # No drawing for this subject: a clean labeled diagram of the same parts.
-            parts = [p for p in (v.get("parts") or []) if isinstance(p, dict) and str(p.get("label") or "").strip()]
-            return repair_visual({"type": "labeled_diagram", "center": v.get("subject") or "", "parts": parts}, question)
         raise VisualError(str(err)) from err
+
+
+def _pipeline():
+    try:
+        from lucidpie import sketch_pipeline as SP  # type: ignore
+        from lucidpie import sketch_library as SL  # type: ignore
+    except Exception:  # noqa: BLE001
+        import sketch_pipeline as SP  # type: ignore
+        import sketch_library as SL  # type: ignore
+    return SP, SL
+
+
+def compile_notebook(v: Dict[str, Any], question: str = "", state: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """A notebook drawing of any subject: starter set -> cache -> AI strokes (gated) -> traced image, then
+    labels / arrows / circles as vector overlays, built up across steps. Nothing good enough -> a clean
+    labeled_diagram template (never a placeholder drawing)."""
+    SP, SL = _pipeline()
+    subject = _short(v.get("subject") or v.get("center"), 80) or _short(question, 80)
+    parts = [p.get("label") if isinstance(p, dict) else p for p in (v.get("parts") or [])]
+    parts = [_short(p, 26) for p in parts if str(p or "").strip()][:6]
+    reg = state.setdefault("sketch_payloads", {}) if state is not None else {}
+    topic = SL.match_topic(subject) or (SL.match_topic(question) if not reg else None)
+    if topic and topic.startswith("lewis_"):
+        # Lewis structures are a precise vector diagram, not an illustration.
+        F = _figures()
+        try:
+            return F.compile_lewis({"formula": topic.split("_", 1)[1].upper()})
+        except F.FigureError as err:
+            raise VisualError(str(err)) from err
+    key = topic or SP.canonical_subject(subject)
+    payload = reg.get(key)
+    if payload is None and len(reg) == 1 and not topic:
+        # A later step naming the same drawing a little differently ("the nephron" vs "kidney nephron").
+        only_key = next(iter(reg))
+        if set(key.split()) & set(only_key.split()):
+            key, payload = only_key, reg[only_key]
+    if payload is None:
+        resolver = (state or {}).get("resolver")
+        try:
+            payload = resolver(subject, question) if resolver else SP.resolve(subject, question, client=None)
+        except Exception:  # noqa: BLE001
+            logger.warning("illustration failed for %r", subject, exc_info=True)
+            payload = None
+        if not payload:
+            # No real image passed: a clean vector diagram of the same parts (never a blank board).
+            clean = [{"label": p, "note": ""} for p in parts]
+            if len(clean) >= 2:
+                return repair_visual({"type": "labeled_diagram", "center": subject, "parts": clean}, question)
+            raise VisualError(f"no illustration for {subject!r}")
+        reg[key] = payload
+    return SP.figure_for(payload, parts=parts, flows=[_short(a, 40) for a in (v.get("arrows") or []) if a],
+                         highlight=[_short(h, 26) for h in (v.get("highlight") or []) if h], state=state, key=key)
+
+
+def attach_notebook_sketch(step: Dict[str, Any], payload: Dict[str, Any]) -> None:
+    """The step that first shows a drawing carries its strokes (draw_notebook_sketch); the board figure
+    references them by key, and later steps only add overlays."""
+    step["draw"] = "draw_notebook_sketch"
+    step["tier"] = 2
+    step["sketch_subject"] = str(payload.get("subject") or payload.get("title") or payload.get("topic") or "")[:160]
+    step["notebook_sketch"] = {k: payload.get(k) for k in ("topic", "title", "subject", "coord_space", "width", "height", "strokes",
+                                                          "source", "provider", "style_version", "w", "h")}
+    step["sketch_status"] = "ready"
+
+
+def make_resolver(client: Any, model: str, question: str, reports: Optional[List[Dict[str, Any]]] = None):
+    """Drawing resolver for one lesson. prefetch() starts the drawing as soon as the question arrives,
+    in parallel with the lesson stream; resolve() joins it when the lesson's sketch step comes in."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    SP, SL = _pipeline()
+    import threading
+
+    pool = ThreadPoolExecutor(max_workers=2)
+    futures: Dict[str, Any] = {}
+
+    hints: Dict[str, Any] = {}
+
+    def _run(subject: str, q: str):
+        rep: Dict[str, Any] = {"subject": subject}
+        out = SP.resolve(subject, q, client=client, model=model, report=rep,
+                         tier=hints.get("kind"), entities=hints.get("real_entities") or ())
+        if reports is not None:
+            reports.append(rep)
+        logger.info("live tutor drawing %s -> %s", subject[:60], rep.get("route"))
+        return out
+
+    def prefetch(subject: str) -> None:
+        t = SL.match_topic(subject)
+        if t and t.startswith("lewis_"):
+            return  # simple vector seed: instant
+        k = SP.canonical_subject(subject)
+        if k not in futures:
+            futures[k] = pool.submit(_run, subject, question)
+
+    def start() -> None:
+        """Cheap classification at lesson start: does this answer need a drawing, and of what? If so the
+        drawing is generated in parallel with the lesson stream."""
+        topic = SL.match_topic(question)
+        if client is None or (topic and topic.startswith("lewis_")):
+            return
+        if topic:
+            futures["__start__"] = pool.submit(_run, question, question)  # common topic: cached image, or draw it now
+            return
+        if classify_concept(question) in ("calculation", "relationship", "comparison", "chronology"):
+            return  # worked math, graphs, tables, timelines: the lesson's own templates, no drawing call
+
+        def classify():
+            schema = _obj({"needs_drawing": {"type": "boolean"}, "subject": _S,
+                           "kind": {"type": "string", "enum": ["illustration", "diagram"]}, "real_entities": _arr(_S)})
+            try:
+                resp = client.chat.completions.create(
+                    model=model, temperature=0, max_tokens=60,
+                    messages=[{"role": "system", "content": "Decide if a tutor's whiteboard answer to this question should include a hand-drawn "
+                               "textbook drawing of a physical thing or setup (organ, anatomy, cell, machine, apparatus, geology, map, "
+                               "molecule model, experiment, scene, labeled cycle like the Krebs cycle, a physiology trace like an action "
+                               "potential). Pure math, grammar, definitions of abstract ideas and essays need none. subject = what to draw, "
+                               "a short noun phrase. kind = illustration for organic or recognisable things (anatomy, people, "
+                               "historical scenes, maps, landscapes, animals, landmarks), diagram for structural ones (cycles, "
+                               "apparatus schematics, processes, traces). real_entities = named real people or landmarks to "
+                               "depict (full names), else []."},
+                              {"role": "user", "content": question}],
+                    response_format={"type": "json_schema", "json_schema": {"name": "needs_drawing", "strict": True, "schema": schema}})
+                data = json.loads(resp.choices[0].message.content or "{}")
+            except Exception:  # noqa: BLE001
+                return
+            if data.get("kind") == "diagram":
+                return None  # structural: the lesson's own vector diagram types draw it (Tier 1)
+            if data.get("needs_drawing") and str(data.get("subject") or "").strip():
+                hints["kind"] = data.get("kind")
+                hints["real_entities"] = [str(e)[:80] for e in (data.get("real_entities") or [])][:3]
+                return _run(str(data["subject"]).strip(), question)
+            return None
+
+        # Classify and draw as ONE job, so a sketch step that arrives early joins it instead of starting
+        # a second drawing.
+        futures["__start__"] = pool.submit(classify)
+
+    def resolve(subject: str, q: str):
+        k = SP.canonical_subject(subject)
+        fut = futures.get(k) or futures.get(SP.canonical_subject(q))
+        if fut is None:
+            fut = futures.get("__start__")
+            if fut is None and len(futures) == 1:
+                fut = next(iter(futures.values()))
+        if fut is not None:
+            try:
+                got = fut.result(timeout=60)
+                if got:
+                    return got
+            except Exception:  # noqa: BLE001
+                logger.warning("prefetched drawing failed", exc_info=True)
+        return _run(subject, q)
+
+    resolve.prefetch = prefetch  # type: ignore[attr-defined]
+    resolve.start = start  # type: ignore[attr-defined]
+    resolve.shutdown = lambda: pool.shutdown(wait=False)  # type: ignore[attr-defined]
+    return resolve
 
 
 def deterministic_visual_for(question: str, vtype: str) -> Optional[Dict[str, Any]]:
@@ -1159,20 +1316,7 @@ def deterministic_visual_for(question: str, vtype: str) -> Optional[Dict[str, An
                 {"label": "mg", "angle_deg": -90, "size": 1.2},
                 {"label": "N", "angle_deg": 90 + ang, "size": 1.0},
                 {"label": "f", "angle_deg": ang, "size": 0.7}]})
-    if vtype == "sketch":
-        subject = re.sub(r"^(label|draw|sketch|show|explain|describe)( me)?( the)?( parts of)?( a| an| the)?\s+", "", q.strip(" ?.!"), flags=re.I)
-        try:
-            return F.compile_sketch({"subject": subject, "parts": []})
-        except F.FigureError:
-            return None
-    if vtype in ("illustration", "labeled_diagram"):
-        subj = F.illustration_subject(q)
-        if subj:
-            parts = [{"label": k, "note": ""} for k in DEFAULT_PARTS.get(subj, [])]
-            try:
-                return F.compile_illustration({"subject": subj, "parts": parts})
-            except F.FigureError:
-                return None
+    # sketch / illustration: drawn by compile_notebook (needs the lesson's drawing state), not here.
     return None
 
 
@@ -1290,6 +1434,7 @@ def to_engine_step(raw: Dict[str, Any], index: int, *, question: str = "",
                         note["error2"] = str(err2)
             if diagram is None:
                 note["action"] = "dropped"
+    nb = diagram.pop("_notebook_sketch", None) if isinstance(diagram, dict) else None
     if diagram is not None and diagram.get("type") in ("fraction_bars", "area"):
         # Lines like "3/4 (shaded)" only narrate the picture the board already draws.
         lines = [ln for ln in lines if not re.match(r"^\s*\d+\s*/\s*\d+\s*\((?:is\s+)?shaded\)\s*$", ln if isinstance(ln, str) else ln.get("text", ""), re.I)]
@@ -1313,6 +1458,8 @@ def to_engine_step(raw: Dict[str, Any], index: int, *, question: str = "",
         "index": index,
         "contract": CONTRACT_VERSION,
     }
+    if nb:
+        attach_notebook_sketch(step, nb)
     check_in = lt.normalize_check_in(raw.get("check_in"))
     if check_in:
         step["check_in"] = check_in
@@ -1331,7 +1478,7 @@ CONCEPTS = [
     ("comparison", r"\b(compare|comparison|difference|differ|vs\.?|versus|similarit|pros and cons|advantages)"),
     ("spatial", r"\b(triangle|angle|circle|geometry|polygon|forces?|incline|vector|free[- ]body|circuit|tree\b|lewis|bond)"),
     ("scene", r"\b(scene|battle of|signing of|assassination|tea party|landing|surrender|landscape|setup|apparatus|experiment set ?up|cross[- ]section|what did .* look like)"),
-    ("structure", r"\b(parts? of|label|anatomy|structure of|organelle|organ|cell\b|neuron|heart|atom|dna|plexus|layers? of|components? of|made of|what does .* look like|shape of|draw (a|the)|diagram of)"),
+    ("structure", r"\b(parts? of|label|anatomy|structure of|organelle|organ|cell\b|neuron|heart|atom|dna|plexus|layers? of|components? of|made of|what does .* look like|shape of|draw (a|the)|diagram of|nephron|kidney|eye\b|ear\b|brain|lungs?|liver|stomach|intestine|skeleton|skull|muscle|tooth|teeth|skin|bone|joint|tectonic|plates?\b|fault|earth'?s layers|rock layers|cross[- ]section|apparatus|microscope|telescope|engine|machine|lever|pulley)"),
     ("process", r"\b(how does|how do|process|cycle|steps? (of|in|to)|stages?|phases?|pathway|mechanism|works?\b|happens when|krebs|mitosis|meiosis|photosynthesis|respiration)"),
     ("relationship", r"\b(graph|plot|y\s*=|f\(x\)|function|slope|rate of change|derivative|integral|area under|proportional|supply and demand|depends on|vs\.? time)"),
     ("chronology", r"\b(timeline|history|chronolog|when did|era|century|revolution|war\b|dynasty|evolution of)"),
@@ -1341,8 +1488,8 @@ CONCEPTS = [
 
 PLAN_GUIDE = {
     "clinical": ("steps", "Open with the vignette; the main picture is a reasoning map (steps: findings -> diagnosis -> next step), then a do/avoid table."),
-    "structure": ("illustration", "This is a STRUCTURE question: lead with a labeled drawing (illustration if the subject is a neuron, cell, plant cell, heart, atom or DNA; otherwise labeled_diagram or network), then zoom into parts with short lines + margin notes."),
-    "scene": ("sketch", "This is a SCENE / PICTURE question: lead with a sketch of it (subject + the parts to label), then the story or reasoning in short lines with margin notes."),
+    "structure": ("sketch", "This is a STRUCTURE question: lead with a sketch (a drawing of the real thing; label 3-4 parts), then build it up: later steps repeat the same sketch subject with the next parts / arrows, with short lines + margin notes."),
+    "scene": ("sketch", "This is a SCENE / PICTURE question: lead with a sketch of it (subject + the parts to label), then build it up with the story or reasoning in short lines with margin notes."),
     "process": ("steps", "This is a PROCESS question: lead with the whole process as a cycle (if it repeats) or steps (if it ends), then one step per stage with short lines."),
     "relationship": ("graph", "This is a RELATIONSHIP question: lead with a graph (mark key points / shade areas), then the algebra as equation lines with the result circled."),
     "comparison": ("table", "This is a COMPARISON question: lead with a table, then one line per key difference with margin notes."),
@@ -1370,10 +1517,8 @@ def lesson_plan(question: str) -> Dict[str, Any]:
     specific = expected_visual_types(question)
     if specific:
         primary = specific[0]
-    if concept == "structure" and _figures().illustration_subject(question):
-        primary = "illustration"
-    elif concept == "structure" and not specific:
-        primary = "sketch"  # organs / systems outside the library: the generated notebook sketch
+    if concept in ("structure", "scene") and not specific:
+        primary = "sketch"  # any physical thing: starter set, else an AI drawing that passed the gate
     if concept == "process" and not specific and re.search(r"cycle|krebs|loop|recycl", normalize_board_text(question), re.I):
         primary = "cycle"
     return {"concept": concept, "primary": primary, "guide": guide}
@@ -1404,7 +1549,7 @@ class LessonGuard:
         self.injected = False
         self.state: Dict[str, Any] = {}  # progressive drawings (network build-up, traces)
         self.plan = lesson_plan(self.question)
-        if not self.expected and self.plan.get("primary") and deterministic_visual_for(self.question, self.plan["primary"]):
+        if not self.expected and (self.plan.get("primary") == "sketch" or (self.plan.get("primary") and deterministic_visual_for(self.question, self.plan["primary"]))):
             self.expected = [self.plan["primary"]]
             self.has_expected = False
         self.visual_steps = 0
@@ -1441,13 +1586,16 @@ class LessonGuard:
                 and self.visual_steps / max(1, i) > 0.6 and not (isinstance(d0, dict) and d0.get("anchor"))):
             step["diagram"] = None
         # A plain labeled oval when a real drawing of that subject exists: use the drawing.
-        if t0 == "labeled_diagram" and isinstance(d0, dict):
-            F = _figures()
-            subj = F.illustration_subject(d0.get("center")) or F.illustration_subject(self.question)
-            if subj:
+        if t0 == "labeled_diagram" and isinstance(d0, dict) and not self.state.get("sketch_payloads"):
+            SP, SL = _pipeline()
+            if SL.match_topic(str(d0.get("center") or "")) or SL.match_topic(self.question):
                 try:
-                    step["diagram"] = F.compile_illustration({"subject": subj, "parts": d0.get("parts") or []})
-                except F.FigureError:
+                    fig = compile_notebook({"subject": d0.get("center") or self.question, "parts": d0.get("parts") or []}, self.question, self.state)
+                    nb = fig.pop("_notebook_sketch", None)
+                    step["diagram"] = fig
+                    if nb:
+                        attach_notebook_sketch(step, nb)
+                except VisualError:
                     pass
         # A long run of words with no picture: add the planned picture if it can be built exactly.
         if (step.get("diagram") is None and self.text_run >= 2 and i >= 3 and not self.has_visual_recent()
@@ -1475,6 +1623,14 @@ class LessonGuard:
         if not self.has_expected and i == 1:
             want = self.expected[0]
             built = deterministic_visual_for(self.question, want)
+            if built is None and want in ("sketch", "illustration"):
+                try:
+                    built = compile_notebook({"subject": self.question, "parts": []}, self.question, self.state)
+                    nb = built.pop("_notebook_sketch", None)
+                    if nb:
+                        attach_notebook_sketch(step, nb)
+                except VisualError:
+                    built = None
             if built is None and self.regenerate_for_type:
                 raw = self.regenerate_for_type(want)
                 if raw:
@@ -1490,7 +1646,7 @@ class LessonGuard:
         return step
 
 
-_ENGINE_TYPE = {"area_model": "area", "steps": "flow"}
+_ENGINE_TYPE = {"area_model": "area", "steps": "flow", "sketch": "notebook_sketch", "illustration": "notebook_sketch"}
 
 
 def engine_type_of(diagram: Optional[Dict[str, Any]]) -> Optional[str]:

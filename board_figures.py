@@ -867,8 +867,7 @@ def resolve_sketch(subject: str, allow_generate: bool = True) -> Optional[Dict[s
     if not strokes or len(strokes) < 5:
         return None
     source = str(payload.get("source") or "")
-    if source == "procedural" and ss._match_procedural(ss.normalize_sketch_subject(subject)) is ss._proc_generic:
-        return None  # the generic placeholder: better a clean labeled diagram than a fake picture
+
     keep = ("width", "height", "coord_space", "strokes", "style_version", "subject", "source", "provider")
     return {k: payload.get(k) for k in keep if payload.get(k) is not None}
 

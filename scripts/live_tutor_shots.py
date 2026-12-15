@@ -41,6 +41,16 @@ GOLDEN_PROMPTS = [
 
 FIXTURES = ["notebook", "quickcheck", "onboarding"]
 
+# Real-image acceptance run (needs the image API key on the server): the two reference boards + hard topics.
+HARD_PROMPTS = [
+    ("cells", "Plant vs animal cell"),
+    ("subduction", "Subduction and volcano"),
+    ("nephron", "Explain the kidney nephron"),
+    ("dijkstra", "Trace Dijkstra's algorithm on a small weighted graph"),
+    ("history", "What happened at the signing of the Declaration of Independence?"),
+    ("eye", "How does the human eye focus light?"),
+]
+
 SIGNED_IN = """() => {
   if (!localStorage.getItem('token')) {
     localStorage.setItem('token', 'dev.' + btoa(JSON.stringify({sub:'dev-user'})) + '.sig');
@@ -139,17 +149,25 @@ def main():
     ap.add_argument("--scenario", default="greeting,fixtures,golden,interrupt,collapsed")
     ap.add_argument("--finish", action="store_true", help="jump the pen to the end before the shot")
     ap.add_argument("--only", default="", help="comma list of golden prompt names")
+    ap.add_argument("--hard", action="store_true", help="use the real-image acceptance prompts (desktop + 390px dark mode)")
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     scen = set(args.scenario.split(","))
+    global GOLDEN_PROMPTS
+    if args.hard:
+        GOLDEN_PROMPTS = HARD_PROMPTS
+        args.sizes = "desktop,iphone-dark"
     live = not args.base.startswith("http://127.0.0.1")
     report = {}
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--autoplay-policy=no-user-gesture-required"])
         for size in args.sizes.split(","):
-            w, h = SIZES[size]
-            ctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=2 if size == "iphone" else 1, is_mobile=size == "iphone", has_touch=size == "iphone")
+            dark = size.endswith("-dark")
+            w, h = SIZES[size.replace("-dark", "")]
+            phone = size.startswith("iphone")
+            ctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=2 if phone else 1, is_mobile=phone, has_touch=phone,
+                                      color_scheme="dark" if dark else "light")
             page = ctx.new_page()
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
@@ -179,7 +197,8 @@ def main():
                     if args.only and name not in args.only.split(","):
                         continue
                     # Fresh signed-in session per prompt so lessons never chain together.
-                    gctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=2 if size == "iphone" else 1, is_mobile=size == "iphone", has_touch=size == "iphone")
+                    gctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=2 if phone else 1, is_mobile=phone, has_touch=phone,
+                                               color_scheme="dark" if dark else "light")
                     gp = gctx.new_page()
                     gp.on("pageerror", lambda e: errors.append(str(e)))
                     if live:

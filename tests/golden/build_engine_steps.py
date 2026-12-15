@@ -15,6 +15,21 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2]))
 
 from lucidpie import board_contract as bc  # noqa: E402
+from lucidpie import sketch_service as _ss  # noqa: E402
+
+
+def _stand_in_image(subject, people=(), reference=None, simpler=False):
+    """Offline stand-in for the image API (layout tests only): a notebook-style PNG so the golden lessons
+    exercise the real photo figure + reveal path + label layout. Real images come from the API."""
+    sys.path.insert(0, str(HERE.parent))
+    from test_sketch_trace import portrait_like
+
+    return portrait_like()
+
+
+if not os.environ.get("LT_GOLDEN_REAL_IMAGES"):
+    _ss.image_gen_provider = lambda: "openai"
+    _ss.generate_notebook_sketch_image = _stand_in_image
 
 
 def main() -> None:
