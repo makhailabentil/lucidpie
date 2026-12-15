@@ -284,3 +284,9 @@ body.lp-app .lt-ask-box:focus-within { border-color: #d6cdbf; box-shadow: 0 4px 
 @media (max-width: 959px) {
   .lp-tutor-pick .lt-gear-pop { position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; max-height: 80vh; overflow-y: auto; z-index: 1300; }
 }
+
+/* No "Hide chat" (<<) button on laptops: the chat column always stays beside the board.
+   (Phones keep their own button: it closes the chat sheet.) */
+@media (min-width: 960px) {
+  body.lp-app #ltChatMinBtn { display: none !important; }
+}
