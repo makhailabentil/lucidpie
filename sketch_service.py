@@ -584,6 +584,79 @@ def ink_path(key: str) -> Optional[Path]:
     return path
 
 
+COLOR_LAYERS = 4
+
+
+def color_layers_png(data: bytes, k: int = COLOR_LAYERS) -> Optional[List[bytes]]:
+    """The colour picture split into k colour groups (lightest first), each on a transparent background,
+    so the board can colour it in one colour at a time after drawing the black outline."""
+    try:
+        import cv2  # type: ignore
+        import numpy as np  # type: ignore
+    except Exception:  # noqa: BLE001
+        return None
+    try:
+        cut = cutout_png(data)
+        if not cut:
+            return None
+        rgba = cv2.imdecode(np.frombuffer(cut, np.uint8), cv2.IMREAD_UNCHANGED)
+        bgr = rgba[:, :, :3]
+        alpha = rgba[:, :, 3].astype(np.float32) / 255.0
+        lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB).astype(np.float32)
+        gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        sat = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)[:, :, 1].astype(np.float32)
+        ink = (gray < 90) & (sat < 90)  # the black line art: drawn by the outline pass, not a colour
+        fill = (alpha > 0.35) & ~ink
+        # Group by hue more than by brightness (a, b count double), so each layer is one colour family.
+        feat = lab * np.array([0.5, 1.0, 1.0], np.float32)
+        pts = feat[fill]
+        if pts.shape[0] < k * 20:
+            return None
+        step = max(1, pts.shape[0] // 40000)
+        sample = np.ascontiguousarray(pts[::step])
+        crit = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 20, 1.0)
+        _c, _l, centers = cv2.kmeans(sample, k, None, crit, 2, cv2.KMEANS_PP_CENTERS)
+        order = np.argsort(-centers[:, 0])  # lightest colour first, darkest last
+        centers = centers[order]
+        d = ((feat.reshape(-1, 1, 3) - centers.reshape(1, -1, 3)) ** 2).sum(axis=2)
+        labels = d.argmin(axis=1).reshape(alpha.shape)
+        out: List[bytes] = []
+        for i in range(k):
+            m = ((labels == i) & fill).astype(np.float32)
+            m = cv2.GaussianBlur(m, (5, 5), 0)  # soft edges so neighbouring colours meet without gaps
+            layer = np.dstack([bgr, (np.clip(m * alpha, 0, 1) * 255.0).astype(np.uint8)])
+            ok, buf = cv2.imencode(".png", layer)
+            if not ok:
+                return None
+            out.append(buf.tobytes())
+        return out
+    except Exception:  # noqa: BLE001
+        logger.warning("colour layers failed", exc_info=True)
+        return None
+
+
+def color_path(key: str, i: int) -> Optional[Path]:
+    """One colour layer (0 = lightest) of a cached illustration; all layers are made on first request."""
+    if not _IMG_KEY.match(str(key or "")) or not (0 <= int(i) < COLOR_LAYERS):
+        return None
+    d = _ensure_cache_dir()
+    path = d / f"img_{key}_c{int(i)}.png"
+    if path.is_file():
+        return path
+    src = image_path(key)
+    if src is None:
+        return None
+    layers = color_layers_png(src.read_bytes())
+    if not layers:
+        return None
+    try:
+        for j, data in enumerate(layers):
+            (d / f"img_{key}_c{j}.png").write_bytes(data)
+    except Exception:  # noqa: BLE001
+        return None
+    return path if path.is_file() else None
+
+
 def save_image(key: str, data: bytes) -> Optional[str]:
     """Store a generated illustration on the cache disk (persistent on Render: repeats are free)."""
     if not _IMG_KEY.match(str(key or "")):

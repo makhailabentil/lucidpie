@@ -676,14 +676,16 @@ const buildScript = (lesson, styleId, custom) => {
   let pend = 0.4;
   let counter = 0;
 
-  const addStroke = (st, pre, v) => {
+  const addStroke = (st, pre, v, quick) => {
     const p0 = pend + pre;
     pend = 0;
     const dist = Math.hypot(st.x[0] - penX, st.y[0] - penY);
-    const travel = strokes.length === 0 ? 0.3 : 0.02 + Math.min(0.5, dist / 2400);
+    // quick: a picture's many short outline strokes (hundreds): no pen-travel pause, tiny minimum, so the
+    // whole outline is drawn in a couple of seconds instead of ~20.
+    const travel = quick ? 0.002 : strokes.length === 0 ? 0.3 : 0.02 + Math.min(0.5, dist / 2400);
     st.t0 = cur + p0;
     st.tw = st.t0 + travel;
-    st.t1 = st.tw + Math.max(0.05, st.len / v);
+    st.t1 = st.tw + Math.max(quick ? 0.004 : 0.05, st.len / v);
     cur = st.t1;
     const n = st.x.length;
     penX = st.x[n - 1];
@@ -1731,14 +1733,16 @@ function buildFromTutorSteps(steps, styleId, options) {
       .replace(/[·•]/g, "")
       .trim();
 
-  const addStroke = (st, pre, v) => {
+  const addStroke = (st, pre, v, quick) => {
     const p0 = pend + pre;
     pend = 0;
     const dist = Math.hypot(st.x[0] - penX, st.y[0] - penY);
-    const travel = strokes.length === 0 ? 0.3 : 0.02 + Math.min(0.5, dist / 2400);
+    // quick: a picture's many short outline strokes (hundreds): no pen-travel pause, tiny minimum, so the
+    // whole outline is drawn in a couple of seconds instead of ~20.
+    const travel = quick ? 0.002 : strokes.length === 0 ? 0.3 : 0.02 + Math.min(0.5, dist / 2400);
     st.t0 = cur + p0;
     st.tw = st.t0 + travel;
-    st.t1 = st.tw + Math.max(0.05, st.len / v);
+    st.t1 = st.tw + Math.max(quick ? 0.004 : 0.05, st.len / v);
     cur = st.t1;
     const n = st.x.length;
     penX = st.x[n - 1];
@@ -1761,7 +1765,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     if (o.tint) st.tint = o.tint;
     if (o.pencil) st.pencil = true;
     if (o.photo) { st.photo = o.photo; st.photoW = o.w; }
-    addStroke(st, o.pre != null ? o.pre : 0.05, o.v != null ? o.v : 520);
+    addStroke(st, o.pre != null ? o.pre : 0.05, o.v != null ? o.v : 520, !!o.quick);
   };
 
   const ellipse = (cx, cy, rx, ry, o) => {
@@ -2277,12 +2281,22 @@ function buildFromTutorSteps(steps, styleId, options) {
         const lenOf = (l) => l.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0);
         // 1) the pen follows the image's ink lines (silhouette first), revealing a band of the real picture
         const inkLen = lines.reduce((a, l) => a + lenOf(l), 0);
-        const vInk = Math.max(700, inkLen / 7);
+        // Brisk: the whole outline takes at most ~2.5 s.
+        const vInk = Math.max(900, inkLen / 2.5);
         const band = Math.max(14, dest[2] / 42);
-        lines.forEach((l) => poly(l, { kind: 0, w: band, wob: 0, pre: 0.012, v: vInk, photo: inkPhoto }));
-        // 2) colour: two glazes of broad diagonal brush swipes across the illustration (~4 s)
+        lines.forEach((l, i) => poly(l, { kind: 0, w: band, wob: 0, pre: i ? 0 : 0.05, v: vInk, photo: inkPhoto, quick: true }));
+        // 2) colour. With colour layers (newer payloads): one colour at a time, lightest first, each brushed
+        //    in with a quick pass of diagonal swipes (~0.6 s per colour), like colouring in a drawing.
+        //    Without them: two quick glazes of the whole colour picture.
+        const colorSrcs = Array.isArray(it.colors) ? it.colors.filter(Boolean) : [];
+        colorSrcs.forEach((u) => loadPhoto(u));
+        const passes = colorSrcs.length
+          ? colorSrcs.map((u, i) => ({ deg: i % 2 ? -32 : 40, n: 6, g: i, photo: { src: u, dest: dest, crop: it.crop }, secs: 0.6 }))
+          : [{ deg: 40, n: 8, g: 0, photo: photo, secs: 1.1 }, { deg: -32, n: 6, g: 1, photo: photo, secs: 0.9 }];
+        passes.forEach((pass) => {
         const swipes = [];
-        [[40, 8], [-32, 6]].forEach(([deg, n], g) => {
+        [[pass.deg, pass.n]].forEach(([deg, n]) => {
+          const g = pass.g;
           const th = (deg * Math.PI) / 180, ux = Math.cos(th), uy = Math.sin(th), nx = -uy, ny = ux;
           const cx = dest[0] + dest[2] / 2, cy = dest[1] + dest[3] / 2;
           const half = Math.hypot(dest[2], dest[3]) / 2;
@@ -2312,7 +2326,8 @@ function buildFromTutorSteps(steps, styleId, options) {
           }
         });
         const swLen = swipes.reduce((a, s) => a + lenOf(s.pts), 0);
-        swipes.forEach((sw) => poly(sw.pts, { kind: 0, w: sw.w, wob: 0, pre: 0.02, v: Math.max(900, swLen / 4), photo: photo }));
+        swipes.forEach((sw) => poly(sw.pts, { kind: 0, w: sw.w, wob: 0, pre: 0, v: Math.max(1400, swLen / pass.secs), photo: pass.photo, quick: true }));
+        });
         // 3) the final frame is the full-quality image
         poly([[dest[0], dest[1]], [dest[0] + 2, dest[1] + 2]], { kind: 0, w: 1, wob: 0, pre: 0, v: 4000, photo: Object.assign({ full: true }, photo) });
       } else if (it.t === "sketch") {

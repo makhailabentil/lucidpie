@@ -293,10 +293,16 @@ body.lp-app .lt-ask-box:focus-within { border-color: #d6cdbf; box-shadow: 0 4px 
 
 /* Export notes lives in the lesson menu now (with Rename, Move and Delete), like Share/Export in ChatGPT. */
 body.lp-app #ltNbExport { display: none !important; }
-/* Laptop: the tutor picker sits top-left, before the lesson title, like ChatGPT's model picker. */
-@media (min-width: 960px) {
-  body.lp-app .lt-hero .lp-tutor-pick { flex: none; margin-right: 4px; }
-  body.lp-app .lt-hero .lp-tutor-btn { border-color: transparent; background: transparent; font-size: 1rem; height: 38px; padding: 0 8px 0 4px; }
-  body.lp-app .lt-hero .lp-tutor-btn:hover, body.lp-app .lt-hero .lp-tutor-btn[aria-expanded="true"] { background: #efe9e0; }
-  body.lp-app .lt-hero .lp-tutor-btn img { width: 40px; height: 30px; }
+
+/* The tutor picker sits in the chat box next to Send (like Claude's model picker), at every size. */
+.lt-ask-actions .lp-tutor-pick { margin-left: auto; flex: none; }
+.lt-ask-actions .lp-tutor-pick + .lt-send-btn { margin-left: 6px; }
+.lt-ask-actions .lp-tutor-btn { height: 34px; padding: 0 8px 0 4px; border-color: transparent; background: transparent; font-size: 0.88rem; color: #5d534a; }
+.lt-ask-actions .lp-tutor-btn:hover, .lt-ask-actions .lp-tutor-btn[aria-expanded="true"] { background: #f4efe8; color: #1e1b18; }
+.lt-ask-actions .lp-tutor-btn img { width: 34px; height: 24px; object-fit: contain; }
+/* Its menu opens upward from the chat box. */
+.lt-ask-actions .lp-tutor-pick .lt-gear-pop { top: auto; bottom: calc(100% + 10px); left: auto; right: 0; width: 290px; }
+@media (max-width: 959px) {
+  .lt-ask-actions .lp-tutor-pick .lt-gear-pop { position: absolute; left: auto; right: -6px; bottom: calc(100% + 12px); top: auto; width: min(320px, calc(100vw - 24px)); max-height: calc(100dvh - 140px); overflow-y: auto; }
+  .lt-ask-actions .lp-tutor-btn span { display: none; } /* phones: just the face and the arrow */
 }

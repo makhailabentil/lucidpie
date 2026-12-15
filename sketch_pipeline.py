@@ -578,6 +578,7 @@ def figure_for(payload: Dict[str, Any], *, parts: Sequence[str] = (), flows: Seq
         sketch_item = {"t": "photo", "box": box, "src": url, "crop": payload.get("crop"),
                        "ink": url[:-4] + "-ink.png" if url.endswith(".png") else None,
                        "cut": url[:-4] + "-cut.png" if url.endswith(".png") else None,
+                       "colors": [url[:-4] + "-c%d.png" % i for i in range(4)] if url.endswith(".png") else None,
                        "size": payload.get("image_size"), "reveal": payload.get("reveal") or {}}
     else:
         sketch_item = {"t": "sketch", "box": box, "ref": "notebook_sketch", "key": key}

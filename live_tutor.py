@@ -2397,7 +2397,7 @@ async def _late_picture(bc: Any, guard: Any, resolver: Any, question: str, emitt
             title = str(subject).strip()
             title = title[:1].upper() + title[1:]
             raw = {"narration": f"Here's a sketch of {subject} to tie it together.", "say": f"Here's {subject}.",
-                   "new_page": True, "lines": [title[:48]], "check_in": None, "visual": None}
+                   "new_page": False, "lines": [title[:48]], "check_in": None, "visual": None}
             st = bc.to_engine_step(raw, index, question=question, state=guard.state)
             if not st:
                 return None
@@ -2405,7 +2405,9 @@ async def _late_picture(bc: Any, guard: Any, resolver: Any, question: str, emitt
             if nb:
                 bc.attach_notebook_sketch(st, nb)
             st["diagram"] = built
-            st["new_page"] = True
+            # Flows right after what's on the board (a forced new page left a big empty gap on the page
+            # before it); the board still starts a new page if the picture doesn't fit.
+            st["new_page"] = False
             st["lines"] = list(st.get("lines") or [])[:1]
             return finalize(st, index) or st
 

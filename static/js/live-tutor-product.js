@@ -3839,7 +3839,10 @@
     wrap.id = "lpTutorPick";
     wrap.innerHTML = '<button type="button" class="lp-tutor-btn" id="lpTutorBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="ltGearPop" title="Choose your tutor">' +
       '<img alt="" width="26" height="26"><span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>';
-    head.insertBefore(wrap, head.firstChild);
+    // In the chat box, next to Send (like Claude's model picker).
+    const sendBtn = $("ltSend");
+    if (sendBtn && sendBtn.parentNode) sendBtn.parentNode.insertBefore(wrap, sendBtn);
+    else head.insertBefore(wrap, head.firstChild);
     wrap.appendChild(pop);
     pop.setAttribute("aria-label", "Tutor and voice");
     // Faces on the Graham / Ginger choices.
