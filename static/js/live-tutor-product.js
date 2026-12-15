@@ -1819,6 +1819,33 @@
     startBoardGreeting().catch(() => {});
   }
 
+  /** "New chat": a truly new lesson -- voice, pen, stream, board, chat and Quick Check all reset. */
+  function freshStart() {
+    try {
+      if (api && typeof api.cancelLesson === "function") api.cancelLesson();
+      else if (api && typeof api.stopVoice === "function") api.stopVoice();
+    } catch (_) { /* ignore */ }
+    clearActiveLessonSnapshot();
+    if (!S) return;
+    S.steps = [];
+    S.history = [];
+    S.chatShownSteps = Object.create(null);
+    S.tbarMaxT = 0;
+    S.userPaused = false;
+    S.stepHoldIdx = null;
+    if (S.engine && typeof S.engine.clear === "function") S.engine.clear();
+    const wrap = $("ltCanvasWrap");
+    if (wrap) wrap.scrollTop = 0;
+    const chat = $("ltChat");
+    if (chat) chat.querySelectorAll(".lt-msg-tutor, .lt-msg-user, .lt-topic-divider").forEach((m) => m.remove());
+    if (typeof hidePinnedCheckIn === "function") hidePinnedCheckIn();
+    welcome(greetingLine(true), chipsFromSessions(serverSessions || [], ""));
+    greetWords = ["Fresh page!", "What should we", "dig into?"];
+    setHero(true);
+    document.body.classList.add("lt-ob-chat-empty");
+    startBoardGreeting().catch(() => {});
+  }
+
   function startNewSubject() {
     // No browser prompt — create a blank subject; the next question detects the real label.
     clearActiveLessonSnapshot();
@@ -2696,6 +2723,7 @@
   global.LucidLiveTutorProduct = {
     mount,
     exportNotes,
+    freshStart,
     greetingLine,
     endWelcome,
     welcome,

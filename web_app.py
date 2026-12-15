@@ -9525,6 +9525,67 @@ async def live_tutor_illustration_status():
     }
 
 
+_STYLE_LAB_USES: Dict[str, List[float]] = {}
+
+
+@app.post("/api/live-tutor/style-preview")
+async def live_tutor_style_preview(request: Request, current_user: dict = Depends(get_current_user)):
+    """Signed-in style lab: draw one illustration with a candidate style wording (and optional model /
+    quality) so the house style can be tuned against the reference demos without a deploy per try.
+    Rate-limited per user; images land in the normal cache and are viewed via /sketch-image/<key>.png."""
+    import hashlib as _hashlib
+    import time as _time
+
+    from starlette.concurrency import run_in_threadpool
+
+    try:
+        from lucidpie import sketch_service as ss  # type: ignore
+    except Exception:  # noqa: BLE001
+        import sketch_service as ss  # type: ignore
+    uid = str((current_user or {}).get("id") or (current_user or {}).get("sub") or (current_user or {}).get("email") or "user")
+    now = _time.time()
+    uses = [t for t in _STYLE_LAB_USES.get(uid, []) if now - t < 3600]
+    if len(uses) >= 30:
+        raise HTTPException(status_code=429, detail="style lab limit reached (30 per hour)")
+    body = await request.json()
+    subject = str(body.get("subject") or "plant vs animal cell")[:120]
+    style = body.get("style")
+    base = body.get("base")
+    model = str(body.get("model") or "").strip()
+    quality = str(body.get("quality") or "").strip()
+    template = str(base) if base else ss.NOTEBOOK_SKETCH_PROMPT_TEMPLATE.replace("{style}{people}{simpler}", "")
+    prompt = template.replace("{subject}", subject) + (str(style) if style is not None else ss.STYLE_LOCK)
+    uses.append(now)
+    _STYLE_LAB_USES[uid] = uses
+    old_env = (os.environ.get("OPENAI_IMAGE_MODEL"), os.environ.get("OPENAI_IMAGE_QUALITY"))
+
+    def run():
+        if model:
+            os.environ["OPENAI_IMAGE_MODEL"] = model
+        if quality:
+            os.environ["OPENAI_IMAGE_QUALITY"] = quality
+        try:
+            return ss._generate_openai_image(prompt)
+        finally:
+            for k, v in (("OPENAI_IMAGE_MODEL", old_env[0]), ("OPENAI_IMAGE_QUALITY", old_env[1])):
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+    t0 = _time.time()
+    try:
+        img = await run_in_threadpool(run)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"image API: {str(exc)[:300]}")
+    if not img:
+        raise HTTPException(status_code=502, detail="no image returned")
+    key = _hashlib.sha256((prompt + "|" + model + "|" + quality).encode()).hexdigest()[:24]
+    ss.save_image(key, img)
+    return {"url": f"/api/live-tutor/sketch-image/{key}.png", "key": key, "seconds": round(_time.time() - t0, 1),
+            "prompt": prompt}
+
+
 @app.get("/api/live-tutor/sketch-image/{name}")
 async def live_tutor_sketch_image(name: str):
     """A cached generated illustration (PNG on the persistent sketch-cache disk). Same-origin, so the board

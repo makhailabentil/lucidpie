@@ -1750,6 +1750,13 @@ class LessonGuard:
                 self.has_expected = True
                 self.has_visual = True
                 self.injected = True
+        # A real illustration owns its page (like the demos): keep only the heading line on the board;
+        # the rest of the step is spoken, so the picture is not pushed onto the next page.
+        dd2 = step.get("diagram")
+        if (isinstance(dd2, dict) and engine_type_of(dd2) == "notebook_sketch"
+                and any(isinstance(it, dict) and it.get("t") == "photo" for it in (dd2.get("items") or []))
+                and len(step.get("lines") or []) > 1):
+            step["lines"] = list(step["lines"])[:1]
         return step
 
 

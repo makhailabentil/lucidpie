@@ -204,6 +204,7 @@ def build_payload(subject: str, img: bytes, plan: Dict[str, Any], seen: Optional
         "image_size": [iw, ih], "crop": crop, "w": round(W, 1), "h": round(H, 1),
         "reveal": {"ink": plan.get("ink") or [], "wash": plan.get("wash") or []},
         "parts": parts, "part_order": list(parts)[:MAX_PARTS], "flows": {}, "fixed": [],
+        "mask": _ss().paper_mask(img, crop) if hasattr(_ss(), "paper_mask") else None,
         "source": "generated", "provider": _ss().image_gen_provider(), "style_version": _ss().STYLE_VERSION,
         "coord_space": "normalized_0_100", "width": 100, "height": 100,
         "strokes": [{"phase": "ink", "pts": pts, "width": 2.4} for pts in plan.get("ink") or []]
@@ -453,8 +454,16 @@ def figure_for(payload: Dict[str, Any], *, parts: Sequence[str] = (), flows: Seq
             Wk, Hk = W * k, H * k
             grid = LL.occupancy(payload, Wk, Hk)
             if photo:
-                # Labels sit on the paper around a real picture, never on top of its pixels.
-                LL.mark(grid, (0.0, 0.0, Wk, Hk))
+                # Labels sit on the paper -- around the picture or in its open areas -- never on its pixels.
+                mask = payload.get("mask")
+                if mask:
+                    mr, mc = len(mask), max(1, len(mask[0]))
+                    for yy, row in enumerate(mask):
+                        for xx, v in enumerate(row):
+                            if v == "1":
+                                LL.mark(grid, (xx * Wk / mc, yy * Hk / mr, (xx + 1) * Wk / mc, (yy + 1) * Hk / mr))
+                else:
+                    LL.mark(grid, (0.0, 0.0, Wk, Hk))
             for f in payload.get("fixed") or []:  # text that is part of the drawing (atom symbols)
                 fb = _lbox(dict(_label_item(f["text"], f["x"] * k, f["y"] * k, f.get("align") or "center"), size=max(LABEL_SIZE, f.get("size", LABEL_SIZE) * k)))
                 LL.mark(grid, (max(0.0, fb[0]), max(0.0, fb[1]), min(Wk, fb[2]), min(Hk, fb[3])))
