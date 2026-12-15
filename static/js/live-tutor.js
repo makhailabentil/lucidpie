@@ -204,7 +204,13 @@
     const links = $("navLinks");
     const login = $("loginLink");
     const ham = $("hamburgerMenu");
-    if (!wrap || !links || !login) return;
+    if (!wrap) return;
+    const right = document.querySelector("nav.lp-nav .lp-nav-right");
+    if (right) {
+      if (wrap.parentNode !== right) right.insertBefore(wrap, right.firstChild);
+      return;
+    }
+    if (!links || !login) return;
     if (isDesktop()) {
       links.insertBefore(wrap, login);
     } else if (ham && ham.parentNode) {

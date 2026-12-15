@@ -1,0 +1,323 @@
+/* LucidPie navbar (see static/js/navbar.js). Scoped to nav.lp-nav and written to win over the older
+   page-by-page nav rules, so every page gets the same calm, standard bar. */
+html body nav.navbar.lp-nav {
+  --nav-ink: #1e1b18;
+  --nav-muted: #5d534a;
+  --nav-hover: #f5f0e8;
+  --nav-current: #f0e8dc;
+  --nav-line: #efe9e1;
+  background: rgba(255, 255, 255, 0.92) !important;
+  -webkit-backdrop-filter: saturate(1.4) blur(10px);
+  backdrop-filter: saturate(1.4) blur(10px);
+  border-bottom: 1px solid var(--nav-line) !important;
+  box-shadow: 0 1px 0 rgba(30, 27, 24, 0.02) !important;
+}
+html body nav.navbar.lp-nav .nav-container {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  max-width: 1200px !important;
+  height: 75px !important;
+  margin: 0 auto !important;
+  padding: 0 24px !important;
+  position: relative !important;
+}
+
+/* Logo */
+html body nav.navbar.lp-nav .nav-logo {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  margin: 0 18px 0 0 !important;
+  padding: 0 !important;
+  text-decoration: none !important;
+  order: 0 !important;
+  flex: none !important;
+}
+html body nav.navbar.lp-nav .nav-logo .logo-icon {
+  display: block !important;
+  width: 32px !important;
+  height: 32px !important;
+  overflow: visible !important;
+}
+html body nav.navbar.lp-nav .nav-logo .logo-icon img { width: 32px !important; height: 32px !important; display: block !important; }
+html body nav.navbar.lp-nav .nav-logo .nav-logo-text {
+  font: 800 1.55rem/1 "Lato", system-ui, -apple-system, sans-serif !important;
+  letter-spacing: -0.02em !important;
+  color: var(--nav-ink) !important;
+}
+
+/* Page links */
+html body nav.navbar.lp-nav #navLinks {
+  order: 1 !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 2px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  position: static !important;
+  transform: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  flex: 0 1 auto !important;
+}
+html body nav.navbar.lp-nav #navLinks a.lp-nav-link {
+  display: inline-flex !important;
+  align-items: center !important;
+  height: 38px !important;
+  padding: 0 12px !important;
+  border: 0 !important;
+  border-radius: 10px !important;
+  color: var(--nav-muted) !important;
+  background: transparent !important;
+  font: 600 0.94rem/1 "Lato", system-ui, -apple-system, sans-serif !important;
+  text-decoration: none !important;
+  transition: background 0.15s ease, color 0.15s ease !important;
+}
+html body nav.navbar.lp-nav #navLinks a.lp-nav-link:hover { background: var(--nav-hover) !important; color: var(--nav-ink) !important; }
+html body nav.navbar.lp-nav #navLinks a.lp-nav-link.is-current {
+  background: var(--nav-current) !important;
+  color: var(--nav-ink) !important;
+  font-weight: 800 !important;
+}
+html body nav.navbar.lp-nav #navLinks a.lp-nav-link::after { display: none !important; }
+html body nav.navbar.lp-nav a:focus-visible,
+html body nav.navbar.lp-nav button:focus-visible { outline: 2px solid var(--nav-ink) !important; outline-offset: 2px !important; }
+/* The old login / sign-up / profile bits are replaced by the account area */
+html body nav.navbar.lp-nav #loginLink,
+html body nav.navbar.lp-nav #signupLink,
+html body nav.navbar.lp-nav .profile-container,
+html body nav.navbar.lp-nav .profile-container-mobile { display: none !important; }
+html body nav.navbar.lp-nav .lp-nav-sheet-acct { display: none; }
+
+/* Right side */
+html body nav.navbar.lp-nav .lp-nav-right {
+  order: 2 !important;
+  margin-left: auto !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  flex: none !important;
+}
+html body nav.navbar.lp-nav .lp-nav-right .lt-bp-wrap { margin: 0 !important; order: 0 !important; }
+html body nav.navbar.lp-nav .lp-nav-acct { position: relative; display: flex; align-items: center; gap: 8px; }
+html body nav.navbar.lp-nav .lp-nav-login,
+html body nav.navbar.lp-nav .lp-nav-signup {
+  display: inline-flex !important;
+  align-items: center !important;
+  height: 38px !important;
+  padding: 0 14px !important;
+  border-radius: 10px !important;
+  font: 700 0.92rem/1 "Lato", system-ui, sans-serif !important;
+  text-decoration: none !important;
+  white-space: nowrap !important;
+}
+html body nav.navbar.lp-nav .lp-nav-login { color: var(--nav-ink) !important; background: transparent !important; }
+html body nav.navbar.lp-nav .lp-nav-login:hover { background: var(--nav-hover) !important; }
+html body nav.navbar.lp-nav .lp-nav-signup { color: #fff !important; background: var(--nav-ink) !important; }
+html body nav.navbar.lp-nav .lp-nav-signup:hover { background: #3a332d !important; }
+html body nav.navbar.lp-nav .lp-nav-avatar {
+  appearance: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--nav-ink) !important;
+  color: #fff !important;
+  font: 800 0.95rem/1 "Lato", system-ui, sans-serif;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px transparent;
+  transition: box-shadow 0.15s ease;
+  flex: none;
+}
+html body nav.navbar.lp-nav button.lp-nav-avatar:hover,
+html body nav.navbar.lp-nav button.lp-nav-avatar[aria-expanded="true"] { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #d9cbb8; }
+html body nav.navbar.lp-nav .lp-nav-avatar.is-big { width: 40px; height: 40px; font-size: 1.05rem; cursor: default; box-shadow: none; }
+html body nav.navbar.lp-nav .lp-nav-menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 248px;
+  padding: 8px;
+  background: #fff !important;
+  border: 1px solid var(--nav-line);
+  border-radius: 14px;
+  box-shadow: 0 16px 40px rgba(30, 27, 24, 0.14);
+  z-index: 1100;
+}
+html body nav.navbar.lp-nav .lp-nav-menu[hidden] { display: none; }
+html body nav.navbar.lp-nav .lp-nav-who { display: flex; align-items: center; gap: 10px; padding: 8px 8px 12px; border-bottom: 1px solid var(--nav-line); margin-bottom: 6px; }
+html body nav.navbar.lp-nav .lp-nav-who span:last-child { min-width: 0; }
+html body nav.navbar.lp-nav .lp-nav-who b { display: block; font: 800 0.95rem "Lato", system-ui, sans-serif; color: var(--nav-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body nav.navbar.lp-nav .lp-nav-who small { display: block; font: 600 0.8rem "Lato", system-ui, sans-serif; color: #8c7f70; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html body nav.navbar.lp-nav .lp-nav-menu a,
+html body nav.navbar.lp-nav .lp-nav-menu button[role="menuitem"] {
+  appearance: none;
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent !important;
+  color: var(--nav-ink) !important;
+  font: 600 0.92rem "Lato", system-ui, sans-serif;
+  text-decoration: none !important;
+  cursor: pointer;
+}
+html body nav.navbar.lp-nav .lp-nav-menu a:hover,
+html body nav.navbar.lp-nav .lp-nav-menu button[role="menuitem"]:hover { background: var(--nav-hover) !important; }
+html body nav.navbar.lp-nav .lp-nav-menu .lp-nav-logout { color: #b42318 !important; margin-top: 4px; border-top: 1px solid var(--nav-line); border-radius: 0 0 9px 9px; }
+
+/* Menu button (phones / small tablets) */
+html body nav.navbar.lp-nav .lp-nav-ham {
+  display: none;
+  appearance: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent !important;
+  color: var(--nav-ink) !important;
+  cursor: pointer;
+  place-items: center;
+  padding: 0;
+}
+html body nav.navbar.lp-nav .lp-nav-ham:hover { background: var(--nav-hover) !important; }
+html body nav.navbar.lp-nav .lp-nav-ham svg { width: 24px; height: 24px; display: block; }
+html body nav.navbar.lp-nav .lp-nav-ham path { transition: transform 0.2s ease, opacity 0.2s ease; transform-origin: 12px 12px; }
+html body nav.navbar.lp-nav.is-open .lp-nav-ham .l1 { transform: translateY(5px) rotate(45deg); }
+html body nav.navbar.lp-nav.is-open .lp-nav-ham .l2 { opacity: 0; }
+html body nav.navbar.lp-nav.is-open .lp-nav-ham .l3 { transform: translateY(-5px) rotate(-45deg); }
+.lp-nav-scrim { position: fixed; inset: 0; background: rgba(30, 27, 24, 0.28); z-index: 998; }
+.lp-nav-scrim[hidden] { display: none; }
+html.lp-nav-lock, html.lp-nav-lock body { overflow: hidden !important; }
+
+@media (max-width: 959px) {
+  html body nav.navbar.lp-nav .nav-container { padding: 0 16px !important; gap: 6px !important; }
+  html body nav.navbar.lp-nav .nav-logo { margin-right: 0 !important; gap: 8px !important; }
+  html body nav.navbar.lp-nav .nav-logo .logo-icon,
+  html body nav.navbar.lp-nav .nav-logo .logo-icon img { width: 30px !important; height: 30px !important; }
+  html body nav.navbar.lp-nav .nav-logo .nav-logo-text { font-size: 1.4rem !important; }
+  html body nav.navbar.lp-nav .lp-nav-ham { display: grid; }
+  html body nav.navbar.lp-nav .lp-nav-acct { display: none; }
+  html body nav.navbar.lp-nav .lp-nav-right { gap: 6px !important; }
+  /* The menu: a sheet under the bar with the pages, then the account */
+  html body nav.navbar.lp-nav #navLinks {
+    position: fixed !important;
+    top: 75px !important;
+    left: 0 !important;
+    right: 0 !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 2px !important;
+    padding: 10px 12px 16px !important;
+    background: #fff !important;
+    border-bottom: 1px solid var(--nav-line) !important;
+    border-radius: 0 0 18px 18px !important;
+    box-shadow: 0 18px 40px rgba(30, 27, 24, 0.16) !important;
+    z-index: 999 !important;
+    max-height: calc(100dvh - 75px) !important;
+    overflow-y: auto !important;
+    transform: translateY(-8px) !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+    transition: transform 0.18s ease, opacity 0.18s ease, visibility 0s linear 0.18s !important;
+  }
+  html body nav.navbar.lp-nav #navLinks.active {
+    transform: none !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+    transition: transform 0.18s ease, opacity 0.18s ease !important;
+  }
+  html body nav.navbar.lp-nav #navLinks a.lp-nav-link {
+    height: 48px !important;
+    padding: 0 14px !important;
+    font-size: 1.02rem !important;
+    border-radius: 12px !important;
+  }
+  html body nav.navbar.lp-nav .lp-nav-sheet-acct {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--nav-line);
+  }
+  html body nav.navbar.lp-nav .lp-nav-sheet-acct .lp-nav-who { border: 0; margin: 0; padding: 0 4px 4px; }
+  html body nav.navbar.lp-nav .lp-nav-sheet-btn {
+    appearance: none;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    height: 46px !important;
+    border-radius: 12px !important;
+    border: 1px solid #e4dbcf !important;
+    background: #fff !important;
+    color: var(--nav-ink) !important;
+    font: 700 0.98rem "Lato", system-ui, sans-serif !important;
+    text-decoration: none !important;
+    cursor: pointer;
+  }
+  html body nav.navbar.lp-nav .lp-nav-sheet-btn.is-primary { background: var(--nav-ink) !important; border-color: var(--nav-ink) !important; color: #fff !important; }
+  html body nav.navbar.lp-nav .lp-nav-sheet-btn.lp-nav-logout { color: #b42318 !important; }
+}
+
+/* Dark mode */
+html body.dark-mode nav.navbar.lp-nav {
+  --nav-ink: #f4efe9;
+  --nav-muted: #c9bfb4;
+  --nav-hover: #1d1a17;
+  --nav-current: #26221e;
+  --nav-line: #2a2622;
+  background: rgba(5, 4, 2, 0.92) !important;
+}
+html body.dark-mode nav.navbar.lp-nav * { background-color: transparent; }
+html body.dark-mode nav.navbar.lp-nav .lp-nav-avatar { background: #f4efe9 !important; color: #050402 !important; box-shadow: 0 0 0 2px #050402; }
+html body.dark-mode nav.navbar.lp-nav .lp-nav-signup,
+html body.dark-mode nav.navbar.lp-nav .lp-nav-sheet-btn.is-primary { background: #f4efe9 !important; color: #050402 !important; }
+html body.dark-mode nav.navbar.lp-nav .lp-nav-menu,
+html body.dark-mode nav.navbar.lp-nav #navLinks.active,
+html body.dark-mode nav.navbar.lp-nav .lp-nav-sheet-btn { background: #0d0b09 !important; }
+
+/* Older page rules (ids, !important) must not resize or bring back the old avatar bits */
+html body nav.navbar.lp-nav #profileContainerMobile,
+html body nav.navbar.lp-nav #profileCircleMobile,
+html body nav.navbar.lp-nav #profileContainer { display: none !important; }
+html body nav.navbar.lp-nav .lp-nav-acct button.lp-nav-avatar,
+html body nav.navbar.lp-nav .lp-nav-avatar {
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  max-width: 36px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  line-height: 1 !important;
+  border-radius: 50% !important;
+  font-size: 0.95rem !important;
+  aspect-ratio: 1 / 1;
+}
+html body nav.navbar.lp-nav .lp-nav-avatar.is-big {
+  width: 40px !important; height: 40px !important; min-width: 40px !important; max-width: 40px !important; font-size: 1.05rem !important;
+}
+
+/* Beat the old id-based link colours (#loginLink/#signupLink :not() chains) */
+html body nav.navbar.lp-nav #navLinks#navLinks#navLinks a.lp-nav-link { color: var(--nav-muted) !important; }
+html body nav.navbar.lp-nav #navLinks#navLinks#navLinks a.lp-nav-link:hover,
+html body nav.navbar.lp-nav #navLinks#navLinks#navLinks a.lp-nav-link.is-current { color: var(--nav-ink) !important; }
+html body nav.navbar.lp-nav #navLinks#navLinks#navLinks .lp-nav-sheet-btn { color: var(--nav-ink) !important; }
+html body nav.navbar.lp-nav #navLinks#navLinks#navLinks .lp-nav-sheet-btn.is-primary { color: #fff !important; }
+html body nav.navbar.lp-nav #navLinks#navLinks#navLinks .lp-nav-sheet-btn.lp-nav-logout { color: #b42318 !important; }
+html body nav.navbar.lp-nav .lp-nav-menu button[role="menuitem"].lp-nav-logout { color: #b42318 !important; }
+html body nav.navbar.lp-nav #hamburgerMenu.lp-nav-ham,
+html body nav.navbar.lp-nav #hamburgerMenu.lp-nav-ham:focus { box-shadow: none !important; background: transparent !important; border: 0 !important; }
+html body nav.navbar.lp-nav #hamburgerMenu.lp-nav-ham:hover { background: var(--nav-hover) !important; }
+html body nav.navbar.lp-nav.is-open { background: #fff !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html body.dark-mode nav.navbar.lp-nav.is-open { background: #050402 !important; }
