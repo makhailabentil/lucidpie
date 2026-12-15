@@ -26,7 +26,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 logger = logging.getLogger(__name__)
 
 # Locked house style — must match the LucidPie notebook reference aesthetic.
-STYLE_VERSION = "illustration_v4"  # real generated images; older stroke caches are ignored
+STYLE_VERSION = "illustration_v5"  # real generated images; older stroke caches are ignored
 PAPER_HEX = "#FCFBF7"
 INK_HEX = "#1E1B18"
 NEAR_BLACK_LUMA = 34
@@ -44,13 +44,16 @@ NOTEBOOK_SKETCH_PROMPT_TEMPLATE = (
 # lines, scenery, even multi-panel collages). This locks the look of the house demos (plant vs animal cell,
 # subduction & volcano): a teacher's notebook diagram in black marker and light colored pencil.
 STYLE_LOCK = (
-    " Style: a simple hand-drawn notebook diagram, like a teacher sketching with a thick black marker and "
-    "colored pencils. Every shape has a bold, confident black marker outline. Shapes are simplified and clean, "
-    "like a textbook diagram, not a realistic rendering. Fills are light and loose: colored-pencil strokes with "
-    "at most a light watercolor tint, plenty of paper showing through, a little black cross-hatching for shadow. "
-    "One single drawing, centered, filling about two thirds of the canvas, on plain flat cream paper with "
-    "nothing behind it. NOT a painting, NOT a heavy watercolor, NOT photorealistic, NOT a storybook scene, "
-    "no sky, no landscape or background scenery, no 3D rendering, no multiple panels, no collage, no frames."
+    " Style: a quick hand-drawn notebook sketch, exactly like a teacher drawing on lined notebook paper with a "
+    "black marker and a few colored pencils. The black marker LINE ART is the main thing: bold, slightly "
+    "wobbly, hand-drawn black outlines around every shape, plus a little black hatching for shadow. Color is "
+    "secondary and sketchy: quick, uneven colored-pencil strokes that cover only part of each shape, leaving "
+    "lots of white paper showing inside the shapes; never solid, smooth or fully painted fills, no gradients. "
+    "Draw only the main parts (about 5 to 8 key elements), simplified like a student's study diagram, not a "
+    "detailed textbook plate. One single drawing, centered, filling about two thirds of the canvas, on plain "
+    "flat cream paper with nothing behind it. NOT a painting, NOT watercolor washes, NOT photorealistic, NOT "
+    "a storybook scene, no sky or landscape behind it, no 3D render, no panels, no collage, no frames, and "
+    "absolutely no arrows, numbers, letters or words."
 )
 
 SIMPLER_RULES = " Keep the composition simple and uncluttered: one clear subject, bold continuous outlines."
