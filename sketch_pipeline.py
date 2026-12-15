@@ -116,12 +116,12 @@ def _tracer():
     return ST if ST.available() else None
 
 
-def image_key(subject: str) -> str:
+def image_key(subject: str, style_id: Optional[str] = None) -> str:
     """Stable file key: style version + normalized subject (topic-normalized for common topics)."""
     ss = _ss()
     topic = SL.match_topic(subject)
     norm = ("topic " + topic) if topic else canonical_subject(subject)
-    return hashlib.sha256(f"{ss.STYLE_VERSION}|{norm}".encode()).hexdigest()[:24]
+    return hashlib.sha256(f"{ss.style_version(style_id)}|{norm}".encode()).hexdigest()[:24]
 
 
 def reveal_plan(img: bytes) -> Optional[Dict[str, Any]]:
@@ -213,7 +213,7 @@ def build_payload(subject: str, img: bytes, plan: Dict[str, Any], seen: Optional
 
 
 def image_drawing(subject: str, *, client: Any = None, model: str = "gpt-4o-mini", report: Optional[Dict[str, Any]] = None,
-                  entities: Sequence[str] = ()) -> Optional[Dict[str, Any]]:
+                  entities: Sequence[str] = (), style_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """Generate (retry once) -> QA -> reveal plan -> parts -> payload. None when nothing passes."""
     ss = _ss()
     report = report if report is not None else {}
@@ -223,11 +223,12 @@ def image_drawing(subject: str, *, client: Any = None, model: str = "gpt-4o-mini
         _note({"subject": subject[:80], "generated": False, "error": "no image API key set"})
         logger.warning("live tutor illustration skipped: no image API key set (OPENAI_API_KEY / GEMINI_API_KEY / XAI_API_KEY)")
         return None
-    key = image_key(subject)
+    key = image_key(subject, style_id)
     ref = _reference_photo(entities) if entities else None
     for attempt in range(2):
         t0 = time.time()
-        img = ss.generate_notebook_sketch_image(subject, people=list(entities), reference=ref, simpler=attempt == 1)
+        img = ss.generate_notebook_sketch_image(subject, people=list(entities), reference=ref, simpler=attempt == 1,
+                                               **({"style_id": style_id} if style_id else {}))
         dt = round(time.time() - t0, 2)
         logger.info(
             "live tutor image API call: provider=%s subject=%r attempt=%d ok=%s seconds=%s cache_hit=False",
@@ -303,12 +304,13 @@ def _reference_photo(entities: Sequence[str]) -> Optional[bytes]:
 
 
 def resolve(subject: str, question: str = "", *, client: Any = None, model: str = "gpt-4o-mini",
-            report: Optional[Dict[str, Any]] = None, entities: Sequence[str] = (), **_: Any) -> Optional[Dict[str, Any]]:
+            report: Optional[Dict[str, Any]] = None, entities: Sequence[str] = (), style_id: Optional[str] = None,
+            **_: Any) -> Optional[Dict[str, Any]]:
     """The illustration for a subject: cache -> generate. None -> the caller draws a vector diagram."""
     report = report if report is not None else {}
     t0 = time.time()
     subj = subject or question
-    key = image_key(subj)
+    key = image_key(subj, style_id)
     hit = _cache_get(key)
     if hit and _ss().image_path(key):
         dt = round(time.time() - t0, 2)
@@ -321,7 +323,7 @@ def resolve(subject: str, question: str = "", *, client: Any = None, model: str 
             dt,
         )
         return hit
-    payload = image_drawing(subj, client=client, model=model, report=report, entities=entities)
+    payload = image_drawing(subj, client=client, model=model, report=report, entities=entities, style_id=style_id)
     report["seconds"] = round(time.time() - t0, 2)
     if payload:
         _cache_put(key, payload)

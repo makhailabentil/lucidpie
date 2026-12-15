@@ -25,8 +25,9 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 logger = logging.getLogger(__name__)
 
-# Locked house style — rich textbook notebook illustration (pixels stay; labels are vector overlays).
-STYLE_VERSION = "illustration_v6"  # richer watercolor+pencil fills; older sketchy caches ignored
+# House style. The base prompt is MaKhaila's, word for word; the style lock after it decides the look.
+# Several candidate locks are kept so the look can be compared on /live-tutor/style-lab and switched there
+# without a deploy; the choice is stored on the persistent disk (data/style_choice.json).
 PAPER_HEX = "#FCFBF7"
 INK_HEX = "#1E1B18"
 NEAR_BLACK_LUMA = 34
@@ -34,23 +35,122 @@ THIN_LINE_MAX_PX = 5
 
 NOTEBOOK_SKETCH_PROMPT_TEMPLATE = (
     "Detailed educational illustration of {subject}, drawn by a skilled teacher in a notebook: confident black "
-    "fine-liner ink outlines (#1E1B18) with varied line weight and cross-hatching, rich colored-pencil and "
-    "watercolor fills in translucent glazes with visible pencil texture, accurate textbook-level structure, "
-    "warm cream paper background #FCFBF7, clean white space around the subject. NO text, NO letters, NO numbers, "
-    "NO labels, NO arrows, NO captions anywhere."
+    "fine-liner ink outlines with varied line weight and cross-hatching, rich colored-pencil and watercolor fills "
+    "with visible pencil texture, accurate textbook-level anatomy/structure, warm cream paper background #FCFBF7, "
+    "clean white space around the subject. NO text, NO letters, NO labels, NO arrows, NO captions anywhere in the image."
     "{style}{people}{simpler}"
 )
 
-# Guardrails only — do not flatten the rich textbook look. Blocks photoreal/panels/collages while keeping
-# translucent watercolor + colored-pencil glazes and accurate structure.
-STYLE_LOCK = (
-    " Style notes: one single centered drawing on plain cream paper (nothing behind it). Ink is true black "
-    f"{INK_HEX} fine-liner with varied weight and hatching — not thin brown lines. Fills are translucent "
-    "colored-pencil and watercolor glazes with visible pencil grain; broad dark areas (black hair, dark clothes, "
-    "deep shadows) stay as soft washes, never solid digital black. Accurate textbook structure with clear "
-    "parts a teacher would label later. NOT photorealistic, NOT a 3D render, NOT a storybook scene with "
-    "sky/landscape behind the subject, no panels, no collage, no frames."
+_ON_PAPER = (
+    " It is drawn straight onto the notebook page: one single drawing, centered, filling about two thirds of the "
+    "canvas, on plain flat cream paper with nothing behind it (no sky, no landscape, no scene, no background wash, "
+    "no border, no frame, no panels, no collage). NOT photorealistic, NOT a digital painting, NOT a 3D render, no "
+    "smooth gradients, no airbrushing, no glossy highlights. Absolutely no arrows, numbers, letters or words."
 )
+
+STYLE_CANDIDATES: Dict[str, Dict[str, str]] = {
+    "notebook": {
+        "name": "Notebook study sketch",
+        "blurb": "Bold black pen, simple shapes, quick colored pencil with paper showing.",
+        "lock": (
+            " Style (this overrides anything above): a teacher's hand-drawn study sketch, drawn live in a notebook "
+            "with a black felt-tip pen and a few colored pencils to explain the lesson. Bold, confident, slightly "
+            "imperfect black felt-tip outlines around every part (thicker outer outline, thinner inner lines), "
+            "simple flat shapes, and black diagonal hatching for shadow and for cut surfaces. Color is colored "
+            "pencil only, NOT watercolor: visible diagonal pencil strokes, applied quickly and a little unevenly so "
+            "paper texture and some white show through. Show the key structures clearly and simply, like a clear "
+            "study diagram with about 6 to 10 parts, flat 2D or a simple cutaway cross-section."
+        ) + _ON_PAPER,
+    },
+    "marker": {
+        "name": "Bold marker diagram",
+        "blurb": "Thick black marker, flat bright fills, very clean (like the cell demo).",
+        "lock": (
+            " Style (this overrides anything above): a clean hand-drawn notebook diagram made with a thick black "
+            "marker and colored markers. Thick, even, hand-drawn black marker outlines on every shape, simple "
+            "rounded flat shapes, few details. Each part is filled with one flat, bright marker color laid down in "
+            "loose strokes that do not quite reach the outline, with small white gaps; a lighter tint inside big "
+            "shapes. No watercolor, no shading except a little black hatching. Only the main parts (about 5 to 8), "
+            "flat 2D like a student's study diagram."
+        ) + _ON_PAPER,
+    },
+    "pencil": {
+        "name": "Colored-pencil cutaway",
+        "blurb": "Richer pencil texture and hatching, still hand-drawn (like the volcano demo).",
+        "lock": (
+            " Style (this overrides anything above): a hand-drawn notebook cutaway sketch in black ink and colored "
+            "pencil. Black ink outlines with wobbly hand-drawn lines, lots of black cross-hatching and stipple dots "
+            "for texture, and dense colored-pencil scribble filling the shapes with clearly visible strokes in warm, "
+            "saturated colors. Rough, energetic and hand-made, like an excellent student's notebook, flat 2D or a "
+            "simple cutaway block, with ragged pencil edges where the drawing ends. No watercolor, no smooth paint."
+        ) + _ON_PAPER,
+    },
+    "light": {
+        "name": "Quick line sketch",
+        "blurb": "Mostly black line art, very light color.",
+        "lock": (
+            " Style (this overrides anything above): a quick hand-drawn notebook sketch, like a teacher drawing on "
+            "lined notebook paper with a black marker and a few colored pencils. The black marker LINE ART is the "
+            "main thing: bold, slightly wobbly outlines around every shape, plus a little black hatching for shadow. "
+            "Color is secondary and sketchy: quick, uneven colored-pencil strokes that cover only part of each shape, "
+            "leaving lots of white paper showing; never solid or painted fills. Only the main parts (about 5 to 8), "
+            "simplified like a student's study diagram, not a detailed textbook plate."
+        ) + _ON_PAPER,
+    },
+}
+DEFAULT_STYLE_ID = "notebook"
+STYLE_LAB_SUBJECTS = ("plant vs animal cell", "subduction and volcano")
+
+
+def style_version(style_id: Optional[str] = None) -> str:
+    sid = style_id if style_id in STYLE_CANDIDATES else active_style_id()
+    return f"illustration_v7_{sid}"
+
+
+_STYLE_STATE = {"mtime": None, "id": DEFAULT_STYLE_ID}
+
+
+def _style_file() -> Path:
+    return Path(os.getenv("LUCIDPIE_STYLE_FILE") or str(_DATA_DIR / "style_choice.json"))
+
+
+def active_style_id() -> str:
+    """The house style in use: the choice saved from the style lab (read on change), else the default."""
+    path = _style_file()
+    try:
+        mt = path.stat().st_mtime
+    except Exception:  # noqa: BLE001
+        mt = None
+    if mt != _STYLE_STATE["mtime"]:
+        sid = DEFAULT_STYLE_ID
+        if mt is not None:
+            try:
+                sid = str(json.loads(path.read_text(encoding="utf-8")).get("style") or DEFAULT_STYLE_ID)
+            except Exception:  # noqa: BLE001
+                sid = DEFAULT_STYLE_ID
+        _STYLE_STATE.update(mtime=mt, id=sid if sid in STYLE_CANDIDATES else DEFAULT_STYLE_ID)
+    _sync_style_globals()
+    return _STYLE_STATE["id"]
+
+
+def set_active_style(style_id: str) -> str:
+    if style_id not in STYLE_CANDIDATES:
+        raise ValueError(f"unknown style {style_id!r}")
+    path = _style_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"style": style_id, "at": time.time()}), encoding="utf-8")
+    return active_style_id()
+
+
+def _sync_style_globals() -> None:
+    global STYLE_VERSION, STYLE_LOCK
+    sid = _STYLE_STATE["id"]
+    STYLE_VERSION = f"illustration_v7_{sid}"
+    STYLE_LOCK = STYLE_CANDIDATES[sid]["lock"]
+
+
+STYLE_VERSION = f"illustration_v7_{DEFAULT_STYLE_ID}"
+STYLE_LOCK = STYLE_CANDIDATES[DEFAULT_STYLE_ID]["lock"]
 
 SIMPLER_RULES = " Keep the composition simple and uncluttered: one clear subject, bold continuous outlines."
 
@@ -86,7 +186,8 @@ def subject_cache_key(subject: str, style_version: str = STYLE_VERSION) -> str:
     return f"{style_version}_{digest}"
 
 
-def locked_notebook_prompt(subject: str, *, people: Sequence[str] = (), simpler: bool = False, reference: bool = False) -> str:
+def locked_notebook_prompt(subject: str, *, people: Sequence[str] = (), simpler: bool = False, reference: bool = False,
+                           style_id: Optional[str] = None) -> str:
     who = ""
     if people:
         who = " Real people / places shown (keep their true likeness): " + "; ".join(str(p)[:80] for p in people[:4]) + "."
@@ -94,7 +195,7 @@ def locked_notebook_prompt(subject: str, *, people: Sequence[str] = (), simpler:
             who += " Use the attached reference photo for likeness and proportions; redraw it in this notebook style."
     return NOTEBOOK_SKETCH_PROMPT_TEMPLATE.format(
         subject=(subject or "educational diagram").strip()[:200],
-        style=STYLE_LOCK,
+        style=STYLE_CANDIDATES[style_id if style_id in STYLE_CANDIDATES else active_style_id()]["lock"],
         people=who,
         simpler=SIMPLER_RULES if simpler else "",
     )
@@ -240,7 +341,7 @@ def image_gen_provider() -> Optional[str]:
 
 
 def generate_notebook_sketch_image(subject: str, *, people: Sequence[str] = (), reference: Optional[bytes] = None,
-                                   simpler: bool = False) -> Optional[bytes]:
+                                   simpler: bool = False, style_id: Optional[str] = None) -> Optional[bytes]:
     """
     Call the first available image API. Returns PNG/JPEG bytes or None.
     Never raises to callers — tutoring must continue without images.
@@ -249,7 +350,7 @@ def generate_notebook_sketch_image(subject: str, *, people: Sequence[str] = (), 
     provider = image_gen_provider()
     if not provider:
         return None
-    prompt = locked_notebook_prompt(subject, people=people, simpler=simpler, reference=bool(reference))
+    prompt = locked_notebook_prompt(subject, people=people, simpler=simpler, reference=bool(reference), style_id=style_id)
     global LAST_ERROR
     LAST_ERROR = ""
     try:

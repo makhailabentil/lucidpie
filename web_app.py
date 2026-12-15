@@ -857,6 +857,13 @@ def _start_illustration_prewarm() -> None:
                          ",".join(ss.openai_image_models()), json.dumps({k: v for k, v in rep.items() if k != "subject"})[:600])
                 if not out:
                     log.error("illustration prewarm FAILED for %r: %s", subject, getattr(ss, "LAST_ERROR", ""))
+            # Style lab gallery: each candidate house style draws the two reference subjects once (cached).
+            if os.getenv("LT_STYLE_LAB", "1") != "0":
+                for sid in ss.STYLE_CANDIDATES:
+                    for subject in ss.STYLE_LAB_SUBJECTS:
+                        rep = {}
+                        out = sp.resolve(subject, subject, client=client, model="gpt-4o-mini", report=rep, style_id=sid)
+                        log.info("style lab: %s / %s -> %s", sid, subject, rep.get("route") if out else "FAILED")
             # End to end for an ordinary question (no starter topic): the real classifier decides, then draws.
             if client is not None:
                 import time as _time
@@ -9520,12 +9527,100 @@ async def live_tutor_illustration_status():
         "cache_writable": writable,
         "cached_images": len(list(d.glob("img_*.png"))),
         "reveal_tracer": st.available(),
-        "style_version": ss.STYLE_VERSION,
+        "style_version": ss.style_version(),
         "recent_attempts": sp.RECENT[:10],
     }
 
 
 _STYLE_LAB_USES: Dict[str, List[float]] = {}
+
+
+def _style_modules():
+    try:
+        from lucidpie import sketch_pipeline as sp, sketch_service as ss  # type: ignore
+    except Exception:  # noqa: BLE001
+        import sketch_pipeline as sp  # type: ignore
+        import sketch_service as ss  # type: ignore
+    return sp, ss
+
+
+def _style_lab_take(current_user: dict) -> None:
+    import time as _time
+
+    uid = str((current_user or {}).get("id") or (current_user or {}).get("sub") or (current_user or {}).get("email") or "user")
+    now = _time.time()
+    uses = [t for t in _STYLE_LAB_USES.get(uid, []) if now - t < 3600]
+    if len(uses) >= 40:
+        raise HTTPException(status_code=429, detail="style lab limit reached (40 drawings per hour)")
+    uses.append(now)
+    _STYLE_LAB_USES[uid] = uses
+
+
+def _openai_client():
+    try:
+        from openai import OpenAI
+
+        return OpenAI(api_key=os.getenv("OPENAI_API_KEY")) if os.getenv("OPENAI_API_KEY") else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+@app.get("/live-tutor/style-lab")
+async def live_tutor_style_lab_page():
+    html_path = _static_dir / "style-lab.html"
+    html = html_path.read_text(encoding="utf-8") if html_path.exists() else "<h1>style-lab.html missing</h1>"
+    return HTMLResponse(content=html, headers={"Cache-Control": "no-cache, no-store, must-revalidate, max-age=0"})
+
+
+@app.get("/api/live-tutor/style-lab")
+async def live_tutor_style_lab(subject: str = ""):
+    """Every candidate house style with its drawing of each reference subject (null until drawn)."""
+    sp, ss = _style_modules()
+    subjects = [subject[:120]] if subject else list(ss.STYLE_LAB_SUBJECTS)
+    out = []
+    for sid, c in ss.STYLE_CANDIDATES.items():
+        imgs = []
+        for subj in subjects:
+            key = sp.image_key(subj, sid)
+            ready = bool(sp._cache_get(key) and ss.image_path(key))
+            imgs.append({"subject": subj, "url": f"/api/live-tutor/sketch-image/{key}.png" if ready else None})
+        out.append({"id": sid, "name": c["name"], "blurb": c["blurb"], "images": imgs})
+    return {"active": ss.active_style_id(), "candidates": out}
+
+
+@app.post("/api/live-tutor/style-lab/draw")
+async def live_tutor_style_lab_draw(request: Request, current_user: dict = Depends(get_current_user)):
+    """Draw one subject in one candidate style (signed in, rate-limited). Cached like lesson pictures."""
+    from starlette.concurrency import run_in_threadpool
+
+    sp, ss = _style_modules()
+    body = await request.json()
+    sid = str(body.get("style") or "")
+    subject = str(body.get("subject") or "").strip()[:120]
+    if sid not in ss.STYLE_CANDIDATES or not subject:
+        raise HTTPException(status_code=400, detail="style and subject are required")
+    key = sp.image_key(subject, sid)
+    if not (sp._cache_get(key) and ss.image_path(key)):
+        _style_lab_take(current_user)
+        rep: Dict[str, Any] = {}
+        out = await run_in_threadpool(lambda: sp.resolve(subject, subject, client=_openai_client(), model="gpt-4o-mini",
+                                                         report=rep, style_id=sid))
+        if not out:
+            raise HTTPException(status_code=502, detail=f"drawing failed: {getattr(ss, 'LAST_ERROR', '') or rep.get('image')}")
+    return {"style": sid, "subject": subject, "url": f"/api/live-tutor/sketch-image/{key}.png"}
+
+
+@app.post("/api/live-tutor/style-lab/choose")
+async def live_tutor_style_lab_choose(request: Request, current_user: dict = Depends(get_current_user)):
+    """Make a candidate the house style for every new lesson picture (stored on the persistent disk)."""
+    _, ss = _style_modules()
+    body = await request.json()
+    try:
+        sid = ss.set_active_style(str(body.get("style") or ""))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    _logging.getLogger("lucidpie.live_tutor").info("house illustration style set to %s", sid)
+    return {"active": sid}
 
 
 @app.post("/api/live-tutor/style-preview")
@@ -9554,7 +9649,7 @@ async def live_tutor_style_preview(request: Request, current_user: dict = Depend
     model = str(body.get("model") or "").strip()
     quality = str(body.get("quality") or "").strip()
     template = str(base) if base else ss.NOTEBOOK_SKETCH_PROMPT_TEMPLATE.replace("{style}{people}{simpler}", "")
-    prompt = template.replace("{subject}", subject) + (str(style) if style is not None else ss.STYLE_LOCK)
+    prompt = template.replace("{subject}", subject) + (str(style) if style is not None else ss.STYLE_CANDIDATES[ss.active_style_id()]["lock"])
     uses.append(now)
     _STYLE_LAB_USES[uid] = uses
     old_env = (os.environ.get("OPENAI_IMAGE_MODEL"), os.environ.get("OPENAI_IMAGE_QUALITY"))

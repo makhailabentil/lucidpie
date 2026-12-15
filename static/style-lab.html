@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Illustration style · LucidPie</title>
+<style>
+  :root { --ink:#1E1B18; --paper:#FCFBF7; --line:#dfe6ee; --margin:#f2b8b8; --accent:#c9882b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:#f6f4ee; }
+  header { display:flex; align-items:center; gap:10px; padding:14px 18px; background:#fff; border-bottom:1px solid #eee; }
+  header img { height:30px; }
+  header a { margin-left:auto; color:var(--ink); font-size:14px; }
+  main { max-width:1180px; margin:0 auto; padding:18px 14px 60px; }
+  h1 { font-size:22px; margin:6px 0 4px; }
+  p.lead { margin:0 0 16px; color:#555; font-size:15px; }
+  h2 { font-size:16px; margin:22px 0 8px; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .page { position:relative; aspect-ratio: 3 / 2; border-radius:10px; overflow:hidden; border:1px solid #e6e1d6;
+          background: linear-gradient(90deg, transparent 38px, var(--margin) 38px, var(--margin) 39.5px, transparent 39.5px),
+                      repeating-linear-gradient(180deg, var(--paper) 0 27px, var(--line) 27px 28px); }
+  .page img { position:absolute; inset:6% 6% 6% 9%; width:85%; height:88%; object-fit:contain; }
+  .page img.demo { inset:0; width:100%; height:100%; object-fit:cover; }
+  .page .wait { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#888; font-size:14px; }
+  .card { background:#fff; border:1px solid #e9e4d8; border-radius:14px; padding:12px; margin-bottom:14px; }
+  .card.on { border-color:var(--accent); box-shadow:0 0 0 2px #f0d6ad; }
+  .head { display:flex; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap; }
+  .head b { font-size:16px; }
+  .head span { color:#666; font-size:13px; flex:1 1 220px; }
+  button { font:inherit; font-size:14px; padding:9px 14px; border-radius:999px; border:1px solid var(--ink); background:var(--ink); color:#fff; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--ink); }
+  button:disabled { opacity:.5; cursor:default; }
+  .badge { font-size:12px; padding:4px 10px; border-radius:999px; background:#fbeed8; color:#7a4d0e; }
+  .try { display:flex; gap:8px; margin:6px 0 4px; }
+  .try input { flex:1; font:inherit; font-size:16px; padding:9px 12px; border-radius:999px; border:1px solid #ccc; }
+  .msg { font-size:13px; color:#7a4d0e; min-height:18px; }
+  @media (max-width: 640px) { .row { grid-template-columns:1fr; } h1 { font-size:19px; } }
+</style>
+</head>
+<body>
+<header><img src="/static/images/lp-logo.png" alt="LucidPie"><strong>Illustration style</strong><a href="/live-tutor">Back to Live Tutor</a></header>
+<main>
+  <h1>Pick how Graham draws</h1>
+  <p class="lead">Each style below drew the same two lessons, shown on the notebook page the way the board shows them. Tap <b>Use this style</b> and every new lesson picture is drawn that way.</p>
+
+  <h2>Your examples</h2>
+  <div class="row">
+    <div class="page"><img class="demo" src="/static/images/style-lab/demo-cell.jpg" alt="Plant vs animal cell example"></div>
+    <div class="page"><img class="demo" src="/static/images/style-lab/demo-volcano.jpg" alt="Subduction and volcano example"></div>
+  </div>
+
+  <h2>Try another topic in every style</h2>
+  <div class="try"><input id="topic" placeholder="e.g. the human heart" autocomplete="off"><button id="go">Draw</button></div>
+  <div class="msg" id="msg"></div>
+
+  <div id="list"></div>
+</main>
+<script>
+(function () {
+  var list = document.getElementById("list"), msg = document.getElementById("msg");
+  var extra = null; // {subject, urls:{style:url}}
+  function token() { try { return localStorage.getItem("token") || ""; } catch (e) { return ""; } }
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]; }); }
+  function cut(url) { return url ? url.replace(/\.png$/, "-cut.png") : null; }
+  function page(url, label) {
+    return '<div class="page">' + (url ? '<img src="' + cut(url) + '" alt="' + esc(label) + '">' : '<div class="wait">Drawing ' + esc(label) + '…</div>') + "</div>";
+  }
+  function render(data) {
+    var html = "";
+    data.candidates.forEach(function (c) {
+      var on = c.id === data.active;
+      html += '<div class="card' + (on ? " on" : "") + '"><div class="head"><b>' + esc(c.name) + "</b><span>" + esc(c.blurb) + "</span>" +
+        (on ? '<span class="badge">In use</span>' : '<button data-use="' + c.id + '">Use this style</button>') + "</div>";
+      html += '<div class="row">' + c.images.map(function (im) { return page(im.url, im.subject); }).join("") + "</div>";
+      if (extra) html += '<div class="row" style="margin-top:12px">' + page(extra.urls[c.id], extra.subject) + "</div>";
+      html += "</div>";
+    });
+    list.innerHTML = html;
+  }
+  var last = null, timer = null;
+  function load() {
+    fetch("/api/live-tutor/style-lab").then(function (r) { return r.json(); }).then(function (d) {
+      last = d; render(d);
+      var pending = d.candidates.some(function (c) { return c.images.some(function (i) { return !i.url; }); });
+      clearTimeout(timer); if (pending) timer = setTimeout(load, 15000);
+    }).catch(function () { msg.textContent = "Couldn't load the styles. Refresh to try again."; });
+  }
+  function post(path, body) {
+    return fetch(path, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token() }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.detail || r.status); return j; }); });
+  }
+  list.addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-use]"); if (!b) return;
+    if (!token()) { msg.textContent = "Log in first, then come back to pick a style."; return; }
+    b.disabled = true;
+    post("/api/live-tutor/style-lab/choose", { style: b.getAttribute("data-use") })
+      .then(function (j) { last.active = j.active; render(last); msg.textContent = "Saved. New lesson pictures use this style."; })
+      .catch(function (err) { b.disabled = false; msg.textContent = "Couldn't save: " + err.message; });
+  });
+  document.getElementById("go").addEventListener("click", function () {
+    var subject = document.getElementById("topic").value.trim(); if (!subject || !last) return;
+    if (!token()) { msg.textContent = "Log in first to draw new topics."; return; }
+    extra = { subject: subject, urls: {} }; render(last);
+    msg.textContent = "Drawing “" + subject + "” in " + last.candidates.length + " styles (about 30 seconds)…";
+    var left = last.candidates.length;
+    last.candidates.forEach(function (c) {
+      post("/api/live-tutor/style-lab/draw", { style: c.id, subject: subject })
+        .then(function (j) { extra.urls[c.id] = j.url; })
+        .catch(function (err) { msg.textContent = c.name + ": " + err.message; })
+        .then(function () { render(last); if (--left === 0 && !/:/.test(msg.textContent)) msg.textContent = ""; });
+    });
+  });
+  document.getElementById("topic").addEventListener("keydown", function (e) { if (e.key === "Enter") document.getElementById("go").click(); });
+  load();
+})();
+</script>
+</body>
+</html>
