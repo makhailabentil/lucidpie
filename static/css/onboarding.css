@@ -28,8 +28,7 @@ body.lt-ob-chat-collapsed .lt-canvas-wrap,
 /* chat head: course chip + saved status stay visible on phones too */
 body.lt-ob-demo .lt-chat-head,
 body.lt-live-product .lt-chat-head { display: flex !important; align-items: center; gap: 8px; padding: 6px 10px; }
-body.lt-ob-demo:not(.lt-ob-desk) #ltNewChat,
-body.lt-live-product:not(.lt-ob-desk) #ltNewChat { display: none !important; }
+body.lt-ob-demo:not(.lt-live-product):not(.lt-ob-desk) #ltNewChat { display: none !important; }
 body.lt-ob-demo:not(.lt-ob-desk) #ltChatMinBtn { display: none !important; }
 body.lt-ob-demo .lt-course-pill,
 body.lt-live-product .lt-course-pill { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: box-shadow 0.3s, transform 0.2s; }
@@ -186,3 +185,16 @@ body.lt-ob-demo #ltCanvasWrap, body.lt-ob-demo #ltBoardStage, body.lt-ob-demo #l
 .lt-ob-veil.is-out { opacity: 0; }
 
 .lt-ob-hero { left: 2.5%; top: 11%; width: 44%; }
+
+/* Lessons list in the subject drawer (go back to a lesson, like a chat history) */
+.lt-ob-newlesson { appearance: none; width: 100%; margin: 2px 0 6px; border: 1.5px solid #1E1B18; background: #1E1B18; color: #fff; border-radius: 14px; padding: 10px; font: 900 0.94rem "Lato", system-ui, sans-serif; cursor: pointer; }
+.lt-ob-lessons { display: flex; flex-direction: column; gap: 2px; max-height: 38vh; overflow-y: auto; margin-bottom: 6px; }
+.lt-ob-lesson { appearance: none; width: 100%; display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: center; text-align: left; padding: 8px; border: 1.5px solid transparent; border-radius: 12px; background: transparent; font-family: inherit; color: var(--ob-ink, #1E1B18); cursor: pointer; }
+.lt-ob-lesson:hover, .lt-ob-lesson:focus-visible { background: #fff6ec; }
+.lt-ob-lesson.is-cur { border-color: #f0d6ad; background: #fffaf3; }
+.lt-ob-lesson b { display: block; font: 800 0.9rem "Lato", system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lt-ob-lesson small { display: block; font: 600 0.78rem "Lato", system-ui, sans-serif; color: #8c7f70; }
+.lt-ob-lesson .lt-ob-resume-ico, .lt-ob-resume .lt-ob-resume-ico { width: 18px; height: 18px; color: #9a4410; flex: none; }
+.lt-ob-lesson span { min-width: 0; }
+.lt-ob-subhead { margin-top: 8px; }
+.lt-ob-chips .lt-ob-resume { display: inline-flex; align-items: center; gap: 6px; }

@@ -21,10 +21,10 @@ DB_PATH = Path(os.environ.get("LUCIDPIE_LIVE_TUTOR_DB") or (DB_DIR / "live_tutor
 _lock = threading.Lock()
 
 _MAX_COURSES = 40
-_MAX_SESSIONS = 60
+_MAX_SESSIONS = 1000  # every lesson is kept, like chatbot history
 _MAX_LOG = 24
 _MAX_NOTES = 80000
-_MAX_STEPS = 40
+_MAX_STEPS = 240
 _AWARD_CAP = 40
 
 
@@ -362,7 +362,7 @@ def save_session(user_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
     notes = str(payload.get("notes_text") or "")[:_MAX_NOTES]
     messages_in = payload.get("messages") if isinstance(payload.get("messages"), list) else []
     messages: List[Dict[str, str]] = []
-    for msg in messages_in[-40:]:
+    for msg in messages_in[-200:]:
         if not isinstance(msg, dict):
             continue
         role = msg.get("role")

@@ -282,7 +282,7 @@
         const st = steps[si];
         if (st && st.id === "greet") { si++; continue; }
         const text = api.chatTextForStep ? api.chatTextForStep(st) : "";
-        if (shown[si] && text) {
+        if ((ti !== lastTutor || shown[si]) && text) {
           api.appendChatTutorTurn(text, [st]);
           any = true;
         }
@@ -385,6 +385,8 @@
         try {
           localStorage.setItem(LS_ACTIVE, activeCourseId || "");
         } catch (_) { /* ignore */ }
+        const c = loadCourses().find((x) => x.id === activeCourseId);
+        if (c) setCourseLabel(c.label, false);
       }
       // endWelcome() wipes the board when the intro hero is up — drop the hero FIRST,
       // otherwise the restored lesson was cleared and the page sat empty after a reload.
@@ -534,7 +536,7 @@
 
   function courseAwareStarters(courseLabel) {
     const label = String(courseLabel || "").trim();
-    if (!label || label === "New subject") return [];
+    if (!label || label === "New subject" || label === "New lesson") return [];
     const short = label.includes("·") ? label.split("·").pop().trim() : label;
     const topic = short.length > 36 ? short.slice(0, 34) + "…" : short;
     return [
@@ -568,6 +570,35 @@
     return out;
   }
 
+  const RESUME_ICON =
+    '<svg class="lt-ob-resume-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
+
+  /** Go back to a saved lesson (its own address, like opening an old ChatGPT conversation). */
+  function openLesson(id) {
+    if (!id) return;
+    try {
+      if (api && typeof api.cancelLesson === "function") api.cancelLesson();
+      else if (api && typeof api.stopVoice === "function") api.stopVoice();
+    } catch (_) { /* ignore */ }
+    if (S && S.tutorSessionId && S.steps && S.steps.length) {
+      try { persistLesson(); } catch (_) { /* ignore */ }
+    }
+    location.assign("/live-tutor/lesson/" + encodeURIComponent(id));
+  }
+
+  function relTime(iso) {
+    const t = Date.parse(iso || "");
+    if (!t) return "";
+    const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+    if (m < 1) return "just now";
+    if (m < 60) return m + " min ago";
+    const h = Math.round(m / 60);
+    if (h < 24) return h + "h ago";
+    const d = Math.round(h / 24);
+    if (d < 7) return d + "d ago";
+    return new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  }
+
   function chipsFromSessions(sessions, courseLabel) {
     const courses = loadCourses();
     const courseLabels = courses
@@ -582,7 +613,7 @@
 
     const seen = Object.create(null);
     const out = [];
-    const push = (raw) => {
+    const push = (raw, lessonId) => {
       if (out.length >= 3) return;
       let title = String(raw || "").trim().replace(/\s+/g, " ");
       if (!title) return;
@@ -591,25 +622,27 @@
       const key = chipKey(title);
       if (!key || seen[key]) return;
       seen[key] = true;
-      out.push(title);
+      out.push(lessonId ? { title: title, lessonId: lessonId } : title);
     };
 
-    // 1) Resume chips: only real prior asks / questions (never bare course labels).
+    // 1) Resume chips: a saved lesson reopens that lesson (its own page); never asks it again.
     (sessions || []).forEach((s) => {
       if (out.length >= 3) return;
       const title = (s && (s.title || s.question) || "").trim();
       if (!looksLikeAskPrompt(title)) return;
-      push(title);
+      const id = s && s.id && /^lt_/.test(String(s.id)) ? String(s.id) : null;
+      if (id && S && id === S.tutorSessionId) return;
+      push(title, id);
     });
 
     // 2) Course-aware prompts when a subject is already selected.
-    courseAwareStarters(activeLabel).forEach(push);
+    courseAwareStarters(activeLabel).forEach((t) => push(t));
 
     // 3) Rotating general starters (changes by day / user) — never the same three forever.
-    rotatedStarters(8).forEach(push);
+    rotatedStarters(8).forEach((t) => push(t));
 
     // 4) Absolute fallback.
-    DEFAULT_CHIPS.forEach(push);
+    DEFAULT_CHIPS.forEach((t) => push(t));
 
     return out.length ? out.slice(0, 3) : DEFAULT_CHIPS.slice(0, 3);
   }
@@ -634,10 +667,22 @@
       if (composer && composer.parentNode) composer.parentNode.insertBefore(chips, composer);
     }
     const labels = chipsFor && chipsFor.length ? chipsFor : DEFAULT_CHIPS;
-    chips.innerHTML = labels.map((t) => '<button type="button">' + esc(t) + "</button>").join("");
+    chips.innerHTML = labels
+      .map((t) =>
+        t && typeof t === "object"
+          ? '<button type="button" class="lt-ob-resume" data-lesson="' + esc(t.lessonId) + '" aria-label="Reopen lesson: ' +
+            esc(t.title) + '">' + RESUME_ICON + "<span>" + esc(t.title) + "</span></button>"
+          : '<button type="button">' + esc(t) + "</button>"
+      )
+      .join("");
     chips.hidden = false;
     chips.querySelectorAll("button").forEach((b) => {
       b.addEventListener("click", () => {
+        const lesson = b.getAttribute("data-lesson");
+        if (lesson) {
+          openLesson(lesson);
+          return;
+        }
         const ta = $("ltQuestion");
         if (!ta) return;
         ta.value = b.textContent || "";
@@ -1676,11 +1721,15 @@
 
   function labelScore(label) {
     const s = String(label || "").trim();
-    if (!s || s === "New subject") return 0;
+    if (!s || s === "New subject" || s === "New lesson") return 0;
     return (s.indexOf("·") >= 0 ? 100 : 0) + Math.min(80, s.length);
   }
 
+  // A subject the student picked on purpose (tapped it, or made a new one) is kept for this lesson.
+  let pinnedCourse = false;
+
   function noteLessonTopic(question, step) {
+    if (pinnedCourse) return;
     const label = inferCourseLabel(question, step);
     if (!label) return;
     const lab = $("ltCourseLabel");
@@ -1700,16 +1749,18 @@
         const rest = courses.filter((c) => c.id !== active.id);
         saveCourses(rest);
       }
-      selectCourse(sameLabel.id);
+      selectCourse(sameLabel.id, { keepBoard: true });
       setCourseLabel(label, false);
       return;
     }
-    // Prefer renaming the active course in place when we're upgrading/filling it.
-    if (active && (labelScore(active.label) <= labelScore(label))) {
+    // Fill a blank subject, or sharpen the same one ("Calculus" -> "Calculus · Derivatives"). A different
+    // topic never renames an existing subject (its older lessons would be mislabeled).
+    if (active && (labelScore(active.label) === 0 ||
+        (courseFamily(active.label) === courseFamily(label) && labelScore(active.label) <= labelScore(label)))) {
       active.label = label;
       if (!active.where) active.where = "Just started";
       saveCourses(courses);
-      selectCourse(active.id);
+      selectCourse(active.id, { keepBoard: true });
       setCourseLabel(label, false);
       return;
     }
@@ -1719,7 +1770,7 @@
       courses.unshift(cur);
       saveCourses(courses);
     }
-    selectCourse(cur.id);
+    selectCourse(cur.id, { keepBoard: true });
     setCourseLabel(label, false);
   }
 
@@ -1762,6 +1813,16 @@
     else setCourseLabel("New subject", true);
   }
 
+  /** A new lesson starts without a subject; the first question names it (or the student picks one). */
+  function clearLessonSubject() {
+    pinnedCourse = false;
+    activeCourseId = null;
+    try {
+      localStorage.setItem(LS_ACTIVE, "");
+    } catch (_) { /* ignore */ }
+    setCourseLabel("New lesson", true);
+  }
+
   function closeCourseDrawer() {
     pillOpen(false);
     if (card && card.classList.contains("lt-ob-subjects")) hideCard();
@@ -1778,8 +1839,32 @@
       const map = { cases: "Cases first", diagrams: "Diagrams first", steps: "Step by step", quiz: "Quiz me a lot" };
       return map[keys[0]] || keys[0];
     };
+    const lessons = (serverSessions || [])
+      .filter((x) => x && x.id && /^lt_/.test(String(x.id)))
+      .slice()
+      .sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")))
+      .slice(0, 8);
+    const courseName = (cid) => {
+      const c = courses.find((x) => x.id === cid);
+      return c && c.label && c.label !== "New subject" ? c.label : "";
+    };
+    const lessonRows = lessons
+      .map((x) => {
+        const cur = S && x.id === S.tutorSessionId;
+        const meta = [courseName(x.course_id), relTime(x.updated_at)].filter(Boolean).join(" · ");
+        return (
+          '<button type="button" class="lt-ob-lesson' + (cur ? " is-cur" : "") + '" data-lesson="' + esc(x.id) + '">' +
+          RESUME_ICON + '<span><b>' + esc(x.title || "Lesson") + "</b><small>" + esc(cur ? "Open now" : meta) + "</small></span></button>"
+        );
+      })
+      .join("");
     setCard(
-      '<div class="lt-qcx-head"><span class="lt-qcx-tag is-soft">Your subjects</span><span class="lt-ob-hint">Everything auto-saves</span></div>' +
+      '<div class="lt-qcx-head"><span class="lt-qcx-tag is-soft">Lessons</span><span class="lt-ob-hint">Everything auto-saves</span></div>' +
+        '<button type="button" class="lt-ob-newlesson">+ New lesson</button>' +
+        (lessonRows
+          ? '<div class="lt-ob-lessons">' + lessonRows + "</div>"
+          : '<p style="margin:6px 4px 10px;font:600 0.88rem Lato,system-ui;color:#8c7f70">Your lessons show up here so you can go back to them.</p>') +
+        '<div class="lt-qcx-head lt-ob-subhead"><span class="lt-qcx-tag is-soft">Your subjects</span></div>' +
         (courses.length
           ? courses
               .map((c) => {
@@ -1807,10 +1892,30 @@
         '<button type="button" class="lt-ob-newsub">+ New subject</button>',
       "lt-ob-subjects"
     );
+    card.querySelectorAll(".lt-ob-lesson").forEach((b) => {
+      b.addEventListener("click", () => {
+        const id = b.getAttribute("data-lesson");
+        closeCourseDrawer();
+        if (S && id === S.tutorSessionId) return;
+        openLesson(id);
+      });
+    });
+    const newLesson = card.querySelector(".lt-ob-newlesson");
+    if (newLesson) {
+      newLesson.addEventListener("click", () => {
+        closeCourseDrawer();
+        const nc = $("ltNewChat");
+        if (nc) nc.click();
+        else freshStart();
+      });
+    }
     card.querySelectorAll(".lt-ob-course").forEach((b) => {
       b.addEventListener("click", () => {
         const id = b.getAttribute("data-course");
+        const fromLesson = !!(S && S.steps && S.steps.some((x) => x && x.id !== "greet"));
+        if (id === activeCourseId && fromLesson) resetBoardForCourse("");
         selectCourse(id);
+        pinnedCourse = true;
         closeCourseDrawer();
         maybeStyleCheck(id, false);
       });
@@ -1850,7 +1955,8 @@
     }, 0);
   }
 
-  function selectCourse(id) {
+  function selectCourse(id, opts) {
+    opts = opts || {};
     const prev = activeCourseId;
     const courses = loadCourses();
     const cur = courses.find((c) => c.id === id);
@@ -1861,7 +1967,7 @@
     if (cur) setCourseLabel(cur.label, false);
     // Switching courses cuts Graham, the pen and the stream, and opens a clean board for
     // the new course (it used to stay on the old course's page).
-    if (prev && id && prev !== id && !hydrating) resetBoardForCourse(cur ? cur.label : "");
+    if (prev && id && prev !== id && !hydrating && !opts.keepBoard) resetBoardForCourse(cur ? cur.label : "");
     if (!hydrating) scheduleSync();
     writeBootCache();
   }
@@ -1901,6 +2007,7 @@
     clearActiveLessonSnapshot();
     setNewLessonUrl(true);
     lessonId = null;
+    clearLessonSubject();
     if (!S) return;
     S.tutorSessionId = null;
     S.steps = [];
@@ -1935,6 +2042,7 @@
     courses.unshift({ id, label: "New subject", where: "Just started", created_at: Date.now() });
     saveCourses(courses);
     selectCourse(id);
+    pinnedCourse = true;
     setCourseLabel("New subject", true);
     pillOpen(false);
     hideCard();
@@ -2573,6 +2681,7 @@
       clearActiveLessonSnapshot();
       if (S) S.tutorSessionId = null;
       lessonId = null;
+      clearLessonSubject();
     }
     window.addEventListener("popstate", () => location.reload());
     // Returning / hydrated sessions can remount the board — re-assert phone board-first layout.
@@ -2693,6 +2802,10 @@
       S.tutorSessionId = lessonId;
     }
     const pages = S.engine && S.engine.getPage ? S.engine.getPage().pages : 1;
+    // Capture this lesson now: by the time the save returns, a new topic may have started another one.
+    const savedId = lessonId;
+    const savedTitle = lessonTitle();
+    const savedCourse = activeCourseId;
     snapshotActiveLesson();
     try {
       const res = await fetch("/api/live-tutor/sessions", {
@@ -2703,17 +2816,17 @@
           course_id: activeCourseId,
           title: lessonTitle(),
           pages: pages,
-          messages: (S.history || []).slice(-40),
+          messages: (S.history || []).slice(-200),
           steps: S.steps || [],
           notes_text: notesTextFromSteps(),
         }),
       });
       if (!res.ok) return null;
       const data = await res.json();
-      if (data && data.id) lessonId = data.id;
-      const known = serverSessions.find((s) => s.id === lessonId);
-      const summary = { id: lessonId, course_id: activeCourseId, title: lessonTitle(), updated_at: new Date().toISOString(), pages: pages };
-      serverSessions = [summary].concat(serverSessions.filter((s) => s.id !== lessonId));
+      const sid = (data && data.id) || savedId;
+      const known = serverSessions.find((s) => s.id === sid);
+      const summary = { id: sid, course_id: savedCourse, title: savedTitle, updated_at: new Date().toISOString(), pages: pages };
+      serverSessions = [summary].concat(serverSessions.filter((s) => s.id !== sid));
       if (!known) writeBootCache();
       return data;
     } catch (_) {
