@@ -207,6 +207,11 @@
       }
       box.insertBefore(ham, box.firstChild);
       ham.setAttribute("aria-label", "Open sidebar");
+      ham.title = "Open sidebar";
+      // Same sidebar icon as on a laptop (not a hamburger): one control, one look, at every size.
+      ham.classList.add("is-side");
+      ham.innerHTML =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg>';
       const nb = document.createElement("button");
       nb.type = "button";
       nb.className = "lp-nav-newbtn";
