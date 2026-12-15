@@ -154,14 +154,12 @@ html body.dark-mode:not(#q#q#q#q) .lp-usage-note.is-extra a { color: #c9beb1 !im
 html body.dark-mode:not(#q#q#q#q) .lp-tutor-btn { border: 1px solid #52483e !important; background: #26221e !important; color: #f3ede6 !important; }
 html body.dark-mode:not(#q#q#q#q) .lp-tutor-btn:hover,
 html body.dark-mode:not(#q#q#q#q) .lp-tutor-btn[aria-expanded="true"] { background: #1b1815 !important; }
-html body.dark-mode:not(#q#q#q#q) .lp-tutor-btn img { background: #1b1815 !important; }
 html body.dark-mode:not(#q#q#q#q) .lp-tutor-btn svg { color: #9c9083 !important; }
 html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-gear-pop { border-color: #3a332c !important; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.512) !important; }
 html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-gear-pop .lt-label { color: #9c9083 !important; }
 html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-seg { background: #302b26 !important; }
 html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-seg button { border: 0 !important; background: transparent !important; color: #c9beb1 !important; }
 html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-seg button.active { background: #26221e !important; color: #f3ede6 !important; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.416) !important; }
-html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-seg button[data-group="tutor"] img { background: #1b1815 !important; }
 html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-gear-pop .lt-done { background: #f3ede6 !important; }
 /* ---- from navbar.css ---- */
 html body.dark-mode:not(#q#q#q#q) nav.navbar.lp-nav { background: rgba(0, 0, 0, 0.6) !important; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.128) !important; }
@@ -959,8 +957,6 @@ html body.dark-mode:not(#q#q#q#q) #ltBoardStage [class*="lt-page"] { color: #3b3
 html body.dark-mode:not(#q#q#q#q) #ltBoardStage { background: #1f1c19 !important; border-color: #3a332c !important; }
 
 /* Tutor picker + board settings */
-html body.dark-mode:not(#q#q#q#q) .lp-tutor-btn img,
-html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-seg button[data-group="tutor"] img { background: #3a2a1c !important; }
 html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-gear-pop { background: #26221e !important; border-color: #3a332c !important; color-scheme: dark; }
 html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-seg { background: #1b1815 !important; }
 html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-seg button { color: #b5aa9d !important; background: transparent !important; }

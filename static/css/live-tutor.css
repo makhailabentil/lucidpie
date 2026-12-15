@@ -2037,6 +2037,11 @@ body.lt-desk-lock #ltStatus { display: none; }
     left: 10px;
     right: 10px;
     width: auto;
+    /* Tablet-width windows: keep it a compact card under the pill, not a full-width sheet. */
+    max-width: 380px;
+    margin-left: auto;
+    max-height: calc(100dvh - 80px);
+    overflow-y: auto;
   }
   /* Compact horizontal dock — must fully fit inside ~320px board stages (375/390). */
   .lt-promethean-dock {

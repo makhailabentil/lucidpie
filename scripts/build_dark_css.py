@@ -344,8 +344,6 @@ html body.dark-mode:not(#q#q#q#q) #ltBoardStage [class*="lt-page"] { color: #3b3
 html body.dark-mode:not(#q#q#q#q) #ltBoardStage { background: #1f1c19 !important; border-color: #3a332c !important; }
 
 /* Tutor picker + board settings */
-html body.dark-mode:not(#q#q#q#q) .lp-tutor-btn img,
-html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-seg button[data-group="tutor"] img { background: #3a2a1c !important; }
 html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-gear-pop { background: #26221e !important; border-color: #3a332c !important; color-scheme: dark; }
 html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-seg { background: #1b1815 !important; }
 html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-seg button { color: #b5aa9d !important; background: transparent !important; }
