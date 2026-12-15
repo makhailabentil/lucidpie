@@ -9168,6 +9168,36 @@ async def live_tutor_get_session(session_id: str, authorization: Optional[str] =
     return JSONResponse({"session": session})
 
 
+@app.patch("/api/live-tutor/sessions/{session_id}")
+async def live_tutor_update_session(session_id: str, request: Request, authorization: Optional[str] = Header(None)):
+    """Rename a lesson ({"title"}) or move it to a subject ({"course_id": id or null})."""
+    user_id = _live_tutor_user_id(authorization)
+    body = await request.json()
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="JSON body must be an object")
+    from lucidpie import live_tutor_store as lts
+
+    kw: Dict[str, Any] = {}
+    if "title" in body:
+        kw["title"] = body.get("title")
+    if "course_id" in body:
+        kw["course_id"] = body.get("course_id")
+    out = lts.update_session_meta(user_id, session_id, **kw)
+    if not out:
+        raise HTTPException(status_code=404, detail="Lesson not found")
+    return JSONResponse({"session": out})
+
+
+@app.delete("/api/live-tutor/sessions/{session_id}")
+async def live_tutor_delete_session(session_id: str, authorization: Optional[str] = Header(None)):
+    user_id = _live_tutor_user_id(authorization)
+    from lucidpie.live_tutor_store import delete_session
+
+    if not delete_session(user_id, session_id):
+        raise HTTPException(status_code=404, detail="Lesson not found")
+    return JSONResponse({"ok": True})
+
+
 @app.get("/api/live-tutor/sessions/{session_id}/export")
 async def live_tutor_export_session(session_id: str, authorization: Optional[str] = Header(None)):
     user_id = _live_tutor_user_id(authorization)

@@ -387,7 +387,11 @@
         } catch (_) { /* ignore */ }
         const c = loadCourses().find((x) => x.id === activeCourseId);
         if (c) setCourseLabel(c.label, false);
+      } else {
+        activeCourseId = null;
+        setCourseLabel("Lessons", true);
       }
+      pinnedCourse = !!activeCourseId;
       // endWelcome() wipes the board when the intro hero is up — drop the hero FIRST,
       // otherwise the restored lesson was cleared and the page sat empty after a reload.
       setHero(false);
@@ -536,7 +540,7 @@
 
   function courseAwareStarters(courseLabel) {
     const label = String(courseLabel || "").trim();
-    if (!label || label === "New subject" || label === "New lesson") return [];
+    if (!label || label === "New subject" || label === "New lesson" || label === "Lessons") return [];
     const short = label.includes("·") ? label.split("·").pop().trim() : label;
     const topic = short.length > 36 ? short.slice(0, 34) + "…" : short;
     return [
@@ -1721,58 +1725,34 @@
 
   function labelScore(label) {
     const s = String(label || "").trim();
-    if (!s || s === "New subject" || s === "New lesson") return 0;
+    if (!s || s === "New subject" || s === "New lesson" || s === "Lessons") return 0;
     return (s.indexOf("·") >= 0 ? 100 : 0) + Math.min(80, s.length);
   }
 
   // A subject the student picked on purpose (tapped it, or made a new one) is kept for this lesson.
   let pinnedCourse = false;
 
+  // The lesson's topic ("Anatomy · Neurons") titles its notebook. Subjects are the student's own folders:
+  // a lesson joins one only when started there, moved there, or when its topic is plainly that subject.
+  let lessonTopic = "";
+
   function noteLessonTopic(question, step) {
-    if (pinnedCourse) return;
     const label = inferCourseLabel(question, step);
     if (!label) return;
-    const lab = $("ltCourseLabel");
-    const curLabel = lab ? (lab.textContent || "").trim() : "";
-    if (curLabel === label) return;
-    // Never downgrade a richer pill (e.g. "Calculus · Derivatives" → "Derivatives") when a later step re-infers.
-    if (labelScore(label) < labelScore(curLabel)) return;
-
-    const courses = loadCourses();
-    const active = courses.find((c) => c.id === activeCourseId);
-    const sameLabel = courses.find(
-      (c) => c && c.id !== activeCourseId && normalizeCourseLabel(c.label) === normalizeCourseLabel(label)
-    );
-    // If another course already owns this label, jump there instead of cloning.
-    if (sameLabel) {
-      if (active && (active.label === "New subject" || !String(active.label || "").trim())) {
-        const rest = courses.filter((c) => c.id !== active.id);
-        saveCourses(rest);
+    if (labelScore(label) >= labelScore(lessonTopic)) lessonTopic = label;
+    if (!pinnedCourse && !activeCourseId) {
+      const fam = courseFamily(label);
+      const match = loadCourses().find((c) => c && labelScore(c.label) > 0 && courseFamily(c.label) === fam);
+      if (match) {
+        activeCourseId = match.id;
+        try { localStorage.setItem(LS_ACTIVE, match.id); } catch (_) { /* ignore */ }
+        setCourseLabel(match.label, false);
+        scheduleSync();
       }
-      selectCourse(sameLabel.id, { keepBoard: true });
-      setCourseLabel(label, false);
-      return;
     }
-    // Fill a blank subject, or sharpen the same one ("Calculus" -> "Calculus · Derivatives"). A different
-    // topic never renames an existing subject (its older lessons would be mislabeled).
-    if (active && (labelScore(active.label) === 0 ||
-        (courseFamily(active.label) === courseFamily(label) && labelScore(active.label) <= labelScore(label)))) {
-      active.label = label;
-      if (!active.where) active.where = "Just started";
-      saveCourses(courses);
-      selectCourse(active.id, { keepBoard: true });
-      setCourseLabel(label, false);
-      return;
-    }
-    let cur = courses.find((c) => normalizeCourseLabel(c.label) === normalizeCourseLabel(label));
-    if (!cur) {
-      cur = { id: "c_" + Date.now().toString(36), label: label, where: "Just started", created_at: Date.now() };
-      courses.unshift(cur);
-      saveCourses(courses);
-    }
-    selectCourse(cur.id, { keepBoard: true });
-    setCourseLabel(label, false);
+    if (nb) nb.refresh();
   }
+
 
   function initCoursePill() {
     const pill = $("ltCoursePill");
@@ -1788,12 +1768,9 @@
       );
     }
     pill.addEventListener("click", () => {
-      if (card && !card.hidden && card.classList.contains("lt-ob-subjects")) {
-        pillOpen(false);
-        hideCard();
-      } else {
-        openCourseDrawer();
-      }
+      if (lib && !lib.hidden) closeLibrary();
+      else openLibrary(activeCourseId && loadCourses().some((c) => c.id === activeCourseId)
+        ? { name: "subject", courseId: activeCourseId } : { name: "home", courseId: null });
     });
     pill.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
@@ -1810,7 +1787,7 @@
     }
     const cur = courses.find((c) => c.id === activeCourseId);
     if (cur) setCourseLabel(cur.label, false);
-    else setCourseLabel("New subject", true);
+    else setCourseLabel("Lessons", true);
   }
 
   /** A new lesson starts without a subject; the first question names it (or the student picks one). */
@@ -1820,7 +1797,341 @@
     try {
       localStorage.setItem(LS_ACTIVE, "");
     } catch (_) { /* ignore */ }
-    setCourseLabel("New lesson", true);
+    setCourseLabel("Lessons", true);
+    lessonTopic = "";
+  }
+
+  // ---------- Library: lessons work like chats, subjects like projects ----------
+  // One full-height panel over the chat with a single scroll area (no nested scrollers).
+  let lib = null;
+  let libView = { name: "home", courseId: null };
+  let libOpenMenu = null; // { lesson | course, mode: "menu" | "rename" | "move" | "delete" }
+  const LIB_ICON = {
+    back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    more: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
+    folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+    chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.4A8 8 0 1 1 21 12z"/></svg>',
+    next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+  };
+
+  // Subject = the LucidPie pie on a rounded tile (like the original subject list).
+  const LIB_PIE = '<span class="lt-lib-pie"><img src="' + LOGO + '" alt="" width="20" height="20" decoding="async"></span>';
+
+  function libLessons(courseId) {
+    return (serverSessions || [])
+      .filter((x) => x && x.id && /^lt_/.test(String(x.id)))
+      .filter((x) => courseId === undefined || (x.course_id || null) === courseId)
+      .slice()
+      .sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
+  }
+
+  function libGroup(iso) {
+    const t = Date.parse(iso || "");
+    if (!t) return "Older";
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+    const day = 86400000;
+    if (t >= d0.getTime()) return "Today";
+    if (t >= d0.getTime() - day) return "Yesterday";
+    if (t >= d0.getTime() - 7 * day) return "Previous 7 days";
+    if (t >= d0.getTime() - 30 * day) return "Previous 30 days";
+    return "Older";
+  }
+
+  function libCourseName(cid) {
+    const c = loadCourses().find((x) => x.id === cid);
+    return c ? c.label : "";
+  }
+
+  function libLessonRow(x, showSubject) {
+    const cur = S && x.id === S.tutorSessionId;
+    const m = libOpenMenu && libOpenMenu.lesson === x.id ? libOpenMenu.mode : null;
+    const meta = cur ? "Open now" : [showSubject ? libCourseName(x.course_id) : "", relTime(x.updated_at)].filter(Boolean).join(" · ");
+    let html = '<div class="lt-lib-row' + (cur ? " is-cur" : "") + (m ? " is-menu" : "") + '" data-lesson="' + esc(x.id) + '">';
+    if (m === "rename") {
+      html += '<form class="lt-lib-edit" data-act="rename-save"><input name="t" maxlength="80" value="' + esc(x.title || "") +
+        '" aria-label="Lesson name"><button type="submit">Save</button><button type="button" data-act="menu-close">Cancel</button></form>';
+    } else {
+      html += '<button type="button" class="lt-lib-open" data-act="open">' + LIB_ICON.chat + '<span><b>' + esc(x.title || "Lesson") +
+        "</b><small>" + esc(meta) + '</small></span></button><button type="button" class="lt-lib-more" data-act="menu" aria-label="Lesson options">' +
+        LIB_ICON.more + "</button>";
+    }
+    html += "</div>";
+    if (m === "menu") {
+      html += '<div class="lt-lib-menu" data-lesson="' + esc(x.id) + '"><button type="button" data-act="rename">Rename</button>' +
+        '<button type="button" data-act="move">Move to subject</button><button type="button" class="is-danger" data-act="delete">Delete</button></div>';
+    } else if (m === "move") {
+      const opts = loadCourses()
+        .filter((c) => c.id !== x.course_id)
+        .map((c) => '<button type="button" data-act="move-to" data-course="' + esc(c.id) + '">' + LIB_PIE + "<span>" + esc(c.label) + "</span></button>")
+        .join("");
+      html += '<div class="lt-lib-menu is-move" data-lesson="' + esc(x.id) + '"><small>Move to</small>' + opts +
+        (x.course_id ? '<button type="button" data-act="move-to" data-course="">No subject</button>' : "") +
+        '<button type="button" data-act="menu-close">Cancel</button></div>';
+    } else if (m === "delete") {
+      html += '<div class="lt-lib-menu is-confirm" data-lesson="' + esc(x.id) + '"><small>Delete this lesson? This can’t be undone.</small>' +
+        '<button type="button" class="is-danger" data-act="delete-yes">Delete</button><button type="button" data-act="menu-close">Cancel</button></div>';
+    }
+    return html;
+  }
+
+  function libLessonList(list, showSubject, grouped) {
+    if (!list.length) return "";
+    if (!grouped) return list.map((x) => libLessonRow(x, showSubject)).join("");
+    let out = "";
+    let last = null;
+    list.forEach((x) => {
+      const g = libGroup(x.updated_at);
+      if (g !== last) {
+        out += '<div class="lt-lib-group">' + esc(g) + "</div>";
+        last = g;
+      }
+      out += libLessonRow(x, showSubject);
+    });
+    return out;
+  }
+
+  function renderLibrary() {
+    if (!lib) return;
+    const courses = loadCourses();
+    let head = "";
+    let body = "";
+    if (libView.name === "subject") {
+      const c = courses.find((x) => x.id === libView.courseId);
+      if (!c) {
+        libView = { name: "home", courseId: null };
+        return renderLibrary();
+      }
+      const m = libOpenMenu && libOpenMenu.course === c.id ? libOpenMenu.mode : null;
+      head =
+        '<button type="button" class="lt-lib-x" data-act="home" aria-label="All lessons">' + LIB_ICON.back + "</button>" +
+        (m === "rename-course"
+          ? '<form class="lt-lib-edit is-head" data-act="course-rename-save"><input name="t" maxlength="60" value="' + esc(c.label) +
+            '" aria-label="Subject name"><button type="submit">Save</button><button type="button" data-act="menu-close">Cancel</button></form>'
+          : '<b class="lt-lib-title">' + LIB_PIE + "<span>" + esc(c.label) + "</span></b>" +
+            '<button type="button" class="lt-lib-more" data-act="course-menu" aria-label="Subject options">' + LIB_ICON.more + "</button>");
+      if (m === "course-menu") {
+        body += '<div class="lt-lib-menu"><button type="button" data-act="course-rename">Rename subject</button>' +
+          '<button type="button" data-act="course-style">Learning style</button>' +
+          '<button type="button" class="is-danger" data-act="course-delete">Delete subject</button></div>';
+      } else if (m === "course-delete") {
+        body += '<div class="lt-lib-menu is-confirm"><small>Delete “' + esc(c.label) + '”? Its lessons stay in your lesson list.</small>' +
+          '<button type="button" class="is-danger" data-act="course-delete-yes">Delete subject</button><button type="button" data-act="menu-close">Cancel</button></div>';
+      }
+      const list = libLessons(c.id);
+      body += '<button type="button" class="lt-lib-new" data-act="new-in">' + LIB_ICON.plus + "<span>New lesson in " + esc(c.label) + "</span></button>";
+      body += list.length
+        ? '<div class="lt-lib-sec">Lessons</div>' + libLessonList(list, false, true)
+        : '<p class="lt-lib-empty">No lessons in ' + esc(c.label) + " yet. Start one above, or move a lesson here from its ⋯ menu.</p>";
+    } else {
+      head = '<button type="button" class="lt-lib-x" data-act="close" aria-label="Back to chat">' + LIB_ICON.back +
+        '</button><b class="lt-lib-title">' + LIB_PIE + '<span>Lessons</span></b><span class="lt-lib-hint">Everything auto-saves</span>';
+      body += '<button type="button" class="lt-lib-new" data-act="new">' + LIB_ICON.plus + "<span>New lesson</span></button>";
+      body += '<div class="lt-lib-sec">Subjects</div>';
+      body += courses
+        .map((c) => {
+          const n = libLessons(c.id).length;
+          return '<button type="button" class="lt-lib-subj' + (c.id === activeCourseId ? " is-cur" : "") + '" data-act="subject" data-course="' +
+            esc(c.id) + '">' + LIB_PIE + "<span><b>" + esc(c.label) + "</b><small>" + n + (n === 1 ? " lesson" : " lessons") +
+            "</small></span>" + LIB_ICON.next + "</button>";
+        })
+        .join("");
+      body += libOpenMenu && libOpenMenu.mode === "new-subject"
+        ? '<form class="lt-lib-edit" data-act="new-subject-save"><input name="t" maxlength="60" placeholder="Subject name, e.g. Biology 101" aria-label="Subject name">' +
+          '<button type="submit">Create</button><button type="button" data-act="menu-close">Cancel</button></form>'
+        : '<button type="button" class="lt-lib-addsub" data-act="new-subject">' + LIB_ICON.plus + "<span>New subject</span></button>";
+      const all = libLessons(undefined);
+      body += '<div class="lt-lib-sec">Recent lessons</div>';
+      body += all.length ? libLessonList(all, true, true) : '<p class="lt-lib-empty">Your lessons show up here so you can go back to them.</p>';
+    }
+    lib.innerHTML = '<div class="lt-lib-head">' + head + '</div><div class="lt-lib-body" id="ltLibBody">' + body + "</div>";
+    const input = lib.querySelector(".lt-lib-edit input");
+    if (input) setTimeout(() => { try { input.focus(); input.select(); } catch (_) { /* ignore */ } }, 0);
+  }
+
+  function mountLibrary() {
+    if (lib) return lib;
+    const inner = $("ltChatInner") || ($("ltChatPanel") && $("ltChatPanel").firstElementChild);
+    if (!inner) return null;
+    inner.classList.add("lt-lib-host");
+    lib = document.createElement("section");
+    lib.className = "lt-lib";
+    lib.id = "ltLib";
+    lib.hidden = true;
+    lib.setAttribute("aria-label", "Lessons and subjects");
+    inner.appendChild(lib);
+    lib.addEventListener("click", onLibClick);
+    lib.addEventListener("submit", onLibSubmit);
+    lib.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        if (libOpenMenu) { libOpenMenu = null; renderLibrary(); } else closeLibrary();
+      }
+    });
+    return lib;
+  }
+
+  function openLibrary(view) {
+    if (!mountLibrary()) return;
+    libView = view || { name: "home", courseId: null };
+    libOpenMenu = null;
+    closeCourseDrawer();
+    // Leave the composer (and the phone keyboard layout) before the library takes the chat area.
+    try {
+      if (document.activeElement && document.activeElement.id === "ltQuestion") document.activeElement.blur();
+    } catch (_) { /* ignore */ }
+    document.body.classList.remove("lt-ob-kb");
+    renderLibrary();
+    lib.hidden = false;
+    document.body.classList.add("lt-lib-on");
+    pillOpen(true);
+    if (!isDesktop() && chatCollapsed) {
+      try { setChatCollapsed(false); } catch (_) { /* ignore */ }
+    }
+    const body = $("ltLibBody");
+    if (body) body.scrollTop = 0;
+  }
+
+  function closeLibrary() {
+    if (!lib || lib.hidden) return;
+    lib.hidden = true;
+    libOpenMenu = null;
+    document.body.classList.remove("lt-lib-on");
+    pillOpen(false);
+  }
+
+  /** Start a new lesson that belongs to a subject (like a new chat inside a project). */
+  function startLessonIn(courseId) {
+    const nc = $("ltNewChat");
+    if (nc) nc.click();
+    else freshStart();
+    const c = loadCourses().find((x) => x.id === courseId);
+    if (!c) return;
+    activeCourseId = c.id;
+    pinnedCourse = true;
+    try { localStorage.setItem(LS_ACTIVE, c.id); } catch (_) { /* ignore */ }
+    setCourseLabel(c.label, false);
+    scheduleSync();
+    if (nb) nb.refresh();
+  }
+
+  async function libPatch(id, body) {
+    const res = await fetch("/api/live-tutor/sessions/" + encodeURIComponent(id), { method: "PATCH", headers: authHeaders(), body: JSON.stringify(body) });
+    if (!res.ok) throw new Error("save failed");
+    const out = ((await res.json()) || {}).session;
+    if (out) serverSessions = (serverSessions || []).map((x) => (x.id === id ? Object.assign({}, x, out) : x));
+    writeBootCache();
+    return out;
+  }
+
+  function libStatus(text) {
+    if (api && api.setStatus) api.setStatus(text);
+  }
+
+  async function onLibClick(e) {
+    const b = e.target.closest("[data-act]");
+    if (!b || !lib.contains(b) || b.tagName === "FORM") return;
+    const act = b.getAttribute("data-act");
+    const row = b.closest("[data-lesson]");
+    const lessonId = row ? row.getAttribute("data-lesson") : null;
+    const courseId = libView.courseId;
+    switch (act) {
+      case "close": closeLibrary(); return;
+      case "home": libView = { name: "home", courseId: null }; libOpenMenu = null; renderLibrary(); return;
+      case "subject": libView = { name: "subject", courseId: b.getAttribute("data-course") }; libOpenMenu = null; renderLibrary(); return;
+      case "new": closeLibrary(); { const nc = $("ltNewChat"); if (nc) nc.click(); else freshStart(); } return;
+      case "new-in": closeLibrary(); startLessonIn(courseId); return;
+      case "open":
+        closeLibrary();
+        if (S && lessonId === S.tutorSessionId) return;
+        openLesson(lessonId);
+        return;
+      case "menu":
+        libOpenMenu = libOpenMenu && libOpenMenu.lesson === lessonId ? null : { lesson: lessonId, mode: "menu" };
+        renderLibrary(); return;
+      case "menu-close": libOpenMenu = null; renderLibrary(); return;
+      case "rename": case "move": case "delete":
+        libOpenMenu = { lesson: lessonId, mode: act }; renderLibrary(); return;
+      case "move-to": {
+        const target = b.getAttribute("data-course") || null;
+        try {
+          await libPatch(lessonId, { course_id: target });
+          if (S && lessonId === S.tutorSessionId) {
+            activeCourseId = target;
+            pinnedCourse = !!target;
+            try { localStorage.setItem(LS_ACTIVE, target || ""); } catch (_) { /* ignore */ }
+            setCourseLabel(target ? libCourseName(target) : "Lessons", !target);
+            if (nb) nb.refresh();
+          }
+          libStatus(target ? "Moved to " + libCourseName(target) : "Removed from its subject");
+        } catch (_) { libStatus("Couldn't move that lesson"); }
+        libOpenMenu = null; renderLibrary(); return;
+      }
+      case "delete-yes":
+        try {
+          const res = await fetch("/api/live-tutor/sessions/" + encodeURIComponent(lessonId), { method: "DELETE", headers: authHeaders() });
+          if (!res.ok && res.status !== 404) throw new Error("delete failed");
+          serverSessions = (serverSessions || []).filter((x) => x.id !== lessonId);
+          writeBootCache();
+          if (S && lessonId === S.tutorSessionId) { const nc = $("ltNewChat"); if (nc) nc.click(); else freshStart(); }
+          libStatus("Lesson deleted");
+        } catch (_) { libStatus("Couldn't delete that lesson"); }
+        libOpenMenu = null; renderLibrary(); return;
+      case "new-subject": libOpenMenu = { mode: "new-subject" }; renderLibrary(); return;
+      case "course-menu":
+        libOpenMenu = libOpenMenu && libOpenMenu.course === courseId ? null : { course: courseId, mode: "course-menu" };
+        renderLibrary(); return;
+      case "course-rename": libOpenMenu = { course: courseId, mode: "rename-course" }; renderLibrary(); return;
+      case "course-style": closeLibrary(); maybeStyleCheck(courseId, true); return;
+      case "course-delete": libOpenMenu = { course: courseId, mode: "course-delete" }; renderLibrary(); return;
+      case "course-delete-yes": {
+        saveCourses(loadCourses().filter((c) => c.id !== courseId));
+        serverSessions = (serverSessions || []).map((x) => (x.course_id === courseId ? Object.assign({}, x, { course_id: null }) : x));
+        if (activeCourseId === courseId) {
+          activeCourseId = null;
+          pinnedCourse = false;
+          try { localStorage.setItem(LS_ACTIVE, ""); } catch (_) { /* ignore */ }
+          setCourseLabel("Lessons", true);
+          if (nb) nb.refresh();
+        }
+        scheduleSync();
+        writeBootCache();
+        libView = { name: "home", courseId: null };
+        libOpenMenu = null; renderLibrary(); libStatus("Subject deleted; its lessons are still in your list");
+        return;
+      }
+      default:
+    }
+  }
+
+  async function onLibSubmit(e) {
+    const form = e.target.closest("form[data-act]");
+    if (!form) return;
+    e.preventDefault();
+    const act = form.getAttribute("data-act");
+    const val = ((form.querySelector("input") || {}).value || "").trim();
+    if (!val) return;
+    if (act === "rename-save") {
+      const id = (form.closest("[data-lesson]") || {}).getAttribute && form.closest("[data-lesson]").getAttribute("data-lesson");
+      try { await libPatch(id, { title: val }); } catch (_) { libStatus("Couldn't rename that lesson"); }
+    } else if (act === "new-subject-save") {
+      const courses = loadCourses();
+      const c = { id: "c_" + Date.now().toString(36), label: val.slice(0, 60), where: "Just started", created_at: Date.now() };
+      courses.unshift(c);
+      saveCourses(courses);
+      libView = { name: "subject", courseId: c.id };
+    } else if (act === "course-rename-save") {
+      const courses = loadCourses();
+      const c = courses.find((x) => x.id === libView.courseId);
+      if (c) {
+        c.label = val.slice(0, 60);
+        saveCourses(courses);
+        if (activeCourseId === c.id) setCourseLabel(c.label, false);
+        if (nb) nb.refresh();
+      }
+    }
+    libOpenMenu = null;
+    renderLibrary();
   }
 
   function closeCourseDrawer() {
@@ -2617,7 +2928,7 @@
           if (!asked || heroOn) return "New lesson";
           const courses = loadCourses();
           const cur = courses.find((c) => c.id === activeCourseId);
-          return (cur && cur.label) || lessonTitle() || "Notebook";
+          return (cur && cur.label) || lessonTopic || lessonTitle() || "Notebook";
         },
       });
       S.notebook = nb;
@@ -2929,6 +3240,8 @@
     exportNotes,
     freshStart,
     setLessonUrl,
+    openLibrary,
+    topicLabel: () => lessonTopic,
     greetingLine,
     endWelcome,
     welcome,

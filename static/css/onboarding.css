@@ -198,3 +198,55 @@ body.lt-ob-demo #ltCanvasWrap, body.lt-ob-demo #ltBoardStage, body.lt-ob-demo #l
 .lt-ob-lesson span { min-width: 0; }
 .lt-ob-subhead { margin-top: 8px; }
 .lt-ob-chips .lt-ob-resume { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ---------- Library: lessons (like chats) + subjects (like projects); one scroll area ---------- */
+.lt-lib-host { position: relative; }
+.lt-lib { position: absolute; inset: 0; z-index: 40; display: flex; flex-direction: column; background: #fff; border-radius: inherit; overflow: hidden; color: #1E1B18; font-family: "Lato", system-ui, sans-serif; }
+.lt-lib[hidden] { display: none !important; }
+.lt-lib-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #f0ebe3; min-height: 52px; }
+.lt-lib-title { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1 1 auto; font-size: 1.02rem; font-weight: 900; }
+.lt-lib-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lt-lib-title svg { width: 18px; height: 18px; color: #9a4410; flex: none; }
+.lt-lib-hint { font-size: 0.78rem; color: #8c7f70; font-weight: 700; white-space: nowrap; }
+.lt-lib-x, .lt-lib-more { appearance: none; flex: none; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: #1E1B18; cursor: pointer; }
+.lt-lib-x:hover, .lt-lib-more:hover { background: #f6f1ea; }
+.lt-lib-x svg { width: 20px; height: 20px; }
+.lt-lib-more svg { width: 18px; height: 18px; color: #8c7f70; }
+.lt-lib-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 10px 10px 24px; }
+.lt-lib-new, .lt-lib-addsub { appearance: none; width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; padding: 11px; font: 900 0.94rem "Lato", system-ui, sans-serif; cursor: pointer; }
+.lt-lib-new { border: 1.5px solid #1E1B18; background: #1E1B18; color: #fff; }
+.lt-lib-addsub { border: 1.5px dashed #e3c9ae; background: #fffaf5; color: #9a4410; margin-top: 2px; }
+.lt-lib-new svg, .lt-lib-addsub svg { width: 18px; height: 18px; }
+.lt-lib-sec { margin: 18px 6px 6px; font-size: 0.78rem; font-weight: 900; letter-spacing: 0.04em; text-transform: uppercase; color: #8c7f70; }
+.lt-lib-group { margin: 12px 8px 2px; font-size: 0.76rem; font-weight: 800; color: #a3978a; }
+.lt-lib-subj { appearance: none; width: 100%; display: grid; grid-template-columns: 22px 1fr 18px; gap: 10px; align-items: center; text-align: left; padding: 9px 8px; border: 1.5px solid transparent; border-radius: 12px; background: transparent; color: inherit; font-family: inherit; cursor: pointer; }
+.lt-lib-subj:hover { background: #fff6ec; }
+.lt-lib-subj.is-cur { border-color: #f0d6ad; background: #fffaf3; }
+.lt-lib-subj > svg { width: 20px; height: 20px; color: #9a4410; }
+.lt-lib-subj > svg:last-child { width: 16px; height: 16px; color: #a3978a; }
+.lt-lib-subj span, .lt-lib-open span { min-width: 0; }
+.lt-lib-subj b, .lt-lib-open b { display: block; font-size: 0.92rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lt-lib-subj small, .lt-lib-open small { display: block; font-size: 0.78rem; font-weight: 600; color: #8c7f70; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lt-lib-row { display: flex; align-items: center; gap: 2px; border-radius: 12px; border: 1.5px solid transparent; }
+.lt-lib-row:hover, .lt-lib-row.is-menu { background: #fff6ec; }
+.lt-lib-row.is-cur { border-color: #f0d6ad; background: #fffaf3; }
+.lt-lib-open { appearance: none; flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: 20px 1fr; gap: 10px; align-items: center; text-align: left; padding: 8px; border: 0; background: transparent; color: inherit; font-family: inherit; cursor: pointer; }
+.lt-lib-open > svg { width: 18px; height: 18px; color: #9a4410; }
+.lt-lib-menu { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 8px 10px 38px; }
+.lt-lib-menu small { flex: 1 0 100%; font-size: 0.8rem; font-weight: 700; color: #6b6055; }
+.lt-lib-menu button { appearance: none; display: inline-flex; align-items: center; gap: 6px; border: 1px solid #e8dfd3; background: #fff; color: #1E1B18; border-radius: 999px; padding: 7px 12px; font: 800 0.84rem "Lato", system-ui, sans-serif; cursor: pointer; }
+.lt-lib-menu button svg { width: 15px; height: 15px; color: #9a4410; }
+.lt-lib-menu button.is-danger { color: #b42318; border-color: #f3c7c2; }
+.lt-lib-menu.is-confirm button.is-danger { background: #b42318; color: #fff; border-color: #b42318; }
+.lt-lib-edit { display: flex; gap: 6px; align-items: center; width: 100%; padding: 6px; }
+.lt-lib-edit.is-head { padding: 0; }
+.lt-lib-edit input { flex: 1 1 auto; min-width: 0; font: 700 16px "Lato", system-ui, sans-serif; padding: 8px 10px; border: 1.5px solid #e3c9ae; border-radius: 10px; }
+.lt-lib-edit button { appearance: none; border: 1px solid #1E1B18; background: #1E1B18; color: #fff; border-radius: 10px; padding: 8px 10px; font: 800 0.84rem "Lato", system-ui, sans-serif; cursor: pointer; }
+.lt-lib-edit button[type="button"] { background: #fff; color: #1E1B18; border-color: #e8dfd3; }
+.lt-lib-empty { margin: 8px 8px; font-size: 0.86rem; font-weight: 600; color: #8c7f70; }
+body.lt-lib-on #ltObChips, body.lt-lib-on #ltObCard { display: none !important; }
+.lt-lib-pie { flex: none; width: 32px; height: 32px; border-radius: 10px; background: #E3F2EF; display: grid; place-items: center; }
+.lt-lib-pie img { width: 20px; height: 20px; display: block; }
+.lt-lib-subj { grid-template-columns: 32px 1fr 18px; }
+.lt-lib-menu button .lt-lib-pie { width: 22px; height: 22px; border-radius: 7px; }
+.lt-lib-menu button .lt-lib-pie img { width: 12px; height: 12px; }
