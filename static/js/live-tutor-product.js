@@ -365,10 +365,77 @@
         t: 1e9,
         atEnd: true,
         activeCourseId: session.course_id || null,
+        title: session.title || "",
+        updatedAt: session.updated_at || "",
       };
     } catch (_) {
       return null;
     }
+  }
+
+  /** "Welcome back" choice for a reopened lesson: a quick recap from Graham, or carry straight on. */
+  function showWelcomeBack(data) {
+    if (!api || document.getElementById("ltWb")) return;
+    const asked = (data.history || []).filter((m) => m && m.role === "user").length;
+    if (!asked) return;
+    const title = (data.title || "this lesson").trim();
+    const when = relTime(data.updatedAt);
+    const el = document.createElement("div");
+    el.id = "ltWb";
+    el.className = "lt-wb";
+    el.innerHTML =
+      '<div class="lt-wb-scrim" data-wb="continue"></div>' +
+      '<div class="lt-wb-card" role="dialog" aria-modal="true" aria-labelledby="ltWbT">' +
+      '<button type="button" class="lt-wb-x" data-wb="continue" aria-label="Close">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' +
+      '<img class="lt-wb-logo" src="' + LOGO + '" alt="" width="40" height="40">' +
+      '<h3 id="ltWbT">Welcome back to “' + esc(title.length > 60 ? title.slice(0, 58) + "…" : title) + '”</h3>' +
+      (when ? '<p class="lt-wb-when">Last studied ' + esc(when) + "</p>" : "") +
+      '<div class="lt-wb-opts">' +
+      '<button type="button" class="lt-wb-opt is-primary" data-wb="recap"><b>Recap</b><span>Graham gives a quick overview of what you covered last time</span></button>' +
+      '<button type="button" class="lt-wb-opt" data-wb="continue"><b>Continue</b><span>Pick up right where you left off</span></button>' +
+      "</div></div>";
+    document.body.appendChild(el);
+    const close = () => {
+      el.remove();
+      document.removeEventListener("keydown", onKey, true);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        close();
+        afterContinue();
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    const afterContinue = () => {
+      if (api.setStatus) api.setStatus("Ask a follow-up to keep going");
+      if (isDesktop()) {
+        const q = $("ltQuestion");
+        if (q) {
+          q.setAttribute("placeholder", "Ask a follow-up…");
+          try { q.focus(); } catch (_) { /* ignore */ }
+        }
+      }
+    };
+    el.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-wb]");
+      if (!b) return;
+      const choice = b.getAttribute("data-wb");
+      close();
+      if (choice === "recap" && typeof api.askQuestion === "function") {
+        api.askQuestion(
+          "Give me a short recap of what we covered in this lesson so far: the main ideas in a few quick steps, " +
+            "redrawing the key picture or diagram if there was one, then one question to check I remember it and a suggestion for what to learn next.",
+          { keepLesson: true, display: "Recap what we covered last time" }
+        );
+      } else {
+        afterContinue();
+      }
+    });
+    setTimeout(() => {
+      const first = el.querySelector(".lt-wb-opt");
+      if (first) try { first.focus(); } catch (_) { /* ignore */ }
+    }, 0);
   }
 
   function restoreActiveLessonSnapshot(given) {
@@ -3311,7 +3378,10 @@
     let restored = false;
     if (urlLesson) {
       const snap = readSnapshot(urlLesson);
-      restored = restoreActiveLessonSnapshot(snap || (await fetchLessonData(urlLesson)) || {});
+      const saved = snap ? null : await fetchLessonData(urlLesson);
+      restored = restoreActiveLessonSnapshot(snap || saved || {});
+      // Coming back to a lesson from another day / device: let the student choose how to pick it up.
+      if (restored && saved) setTimeout(() => showWelcomeBack(saved), 350);
       if (!restored) {
         S.noGreetVoice = false;
         setNewLessonUrl(false);
