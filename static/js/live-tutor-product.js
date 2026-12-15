@@ -1825,21 +1825,29 @@
   // Subject = the LucidPie pie on a rounded tile (like the original subject list).
   // Each subject picks its tile color (⋯ › Color). New subjects take the next color so they differ.
   const SUBJECT_COLORS = [
-    { id: "mint", name: "Mint", bg: "#E3F2EF" },
-    { id: "peach", name: "Peach", bg: "#FFE9D9" },
-    { id: "butter", name: "Butter", bg: "#FFF3C9" },
-    { id: "sky", name: "Sky", bg: "#DFEDFB" },
-    { id: "lavender", name: "Lavender", bg: "#ECE4FB" },
-    { id: "rose", name: "Rose", bg: "#FCE3EA" },
-    { id: "sage", name: "Sage", bg: "#E5F0DA" },
-    { id: "sand", name: "Sand", bg: "#EFE7DC" },
+    { id: "red", name: "Red", bg: "#F48A84" },
+    { id: "orange", name: "Orange", bg: "#FFBF90" },
+    { id: "yellow", name: "Yellow", bg: "#FAE27D" },
+    { id: "green", name: "Green", bg: "#94D69A" },
+    { id: "teal", name: "Teal", bg: "#70D0CE" },
+    { id: "blue", name: "Blue", bg: "#7ABCF7" },
+    { id: "purple", name: "Purple", bg: "#B49CF0" },
+    { id: "pink", name: "Pink", bg: "#FBB4D8" },
+    { id: "gray", name: "Gray", bg: "#C9C6C2" },
   ];
+  // Colors saved before the palette change.
+  const OLD_COLOR = { mint: "teal", peach: "orange", butter: "yellow", sky: "blue", lavender: "purple", rose: "pink", sage: "green", sand: "gray" };
+  const colorId = (c) => {
+    const id = c && c.color ? OLD_COLOR[c.color] || c.color : "teal";
+    return SUBJECT_COLORS.some((x) => x.id === id) ? id : "teal";
+  };
+
   function subjectBg(c) {
-    const hit = SUBJECT_COLORS.find((x) => c && x.id === c.color);
-    return (hit || SUBJECT_COLORS[0]).bg;
+    const id = colorId(c);
+    return SUBJECT_COLORS.find((x) => x.id === id).bg;
   }
   function nextSubjectColor() {
-    const used = loadCourses().map((c) => c.color || "mint");
+    const used = loadCourses().map((c) => colorId(c));
     const free = SUBJECT_COLORS.find((x) => used.indexOf(x.id) < 0);
     return (free || SUBJECT_COLORS[used.length % SUBJECT_COLORS.length]).id;
   }
@@ -1919,6 +1927,23 @@
   function libDialogHtml() {
     if (!libDialog) return "";
     const d = libDialog;
+    if (d.kind === "course-edit") {
+      const cur = SUBJECT_COLORS.find((x) => x.id === d.color) || SUBJECT_COLORS[0];
+      return '<div class="lt-lib-scrim" data-act="dialog-cancel"></div>' +
+        '<form class="lt-lib-dialog lt-lib-editdlg" data-act="course-edit-save" role="dialog" aria-modal="true" aria-labelledby="ltLibDlgT">' +
+        '<h3 id="ltLibDlgT">' + (d.id ? "Edit subject" : "New subject") + "</h3>" +
+        '<div class="lt-lib-preview" aria-hidden="true"><span class="lt-lib-pie" style="background:' + cur.bg + '"><img src="' + LOGO +
+        '" alt="" width="22" height="22"></span><b>' + esc(d.name || "Subject name") + "</b></div>" +
+        '<label class="lt-lib-field"><span>Name</span><input name="t" maxlength="60" required value="' + esc(d.name || "") +
+        '" placeholder="e.g. Biology 101" autocomplete="off"></label>' +
+        '<div class="lt-lib-field"><span id="ltLibColorL">Color</span><div class="lt-lib-swatches" role="radiogroup" aria-labelledby="ltLibColorL">' +
+        SUBJECT_COLORS.map((x) => '<button type="button" class="lt-lib-swatchbtn' + (x.id === cur.id ? " is-on" : "") + '" role="radio" aria-checked="' +
+          (x.id === cur.id) + '" aria-label="' + x.name + '" title="' + x.name + '" data-act="edit-color" data-color="' + x.id +
+          '"><span style="background:' + x.bg + '"></span><small>' + x.name + "</small></button>").join("") +
+        "</div></div>" +
+        '<div class="lt-lib-dlg-btns"><button type="button" data-act="dialog-cancel">Cancel</button><button type="submit" class="is-primary">' +
+        (d.id ? "Save" : "Create subject") + "</button></div></form>";
+    }
     let title = "";
     let text = "";
     let extra = "";
@@ -2075,22 +2100,12 @@
 
   /** A subject's ⋯ menu (Color, Rename, Learning style, Delete), from its page or its row in the list. */
   function courseMenuHtml(c, m) {
-    const cur = c.color || "mint";
-    if (m === "course-color") {
-      return '<div class="lt-lib-menu lt-lib-colors" data-course="' + esc(c.id) + '" role="radiogroup" aria-label="Color for ' + esc(c.label) + '">' +
-        SUBJECT_COLORS.map((x) => '<button type="button" class="lt-lib-swatch' + (cur === x.id ? " is-on" : "") +
-          '" role="radio" aria-checked="' + (cur === x.id) + '" aria-label="' + x.name + '" title="' + x.name +
-          '" data-act="course-color-set" data-color="' + x.id + '" style="background:' + x.bg + '"><img src="' + LOGO + '" alt="" width="16" height="16"></button>').join("") +
-        '<button type="button" data-act="menu-close">Done</button></div>';
-    }
-    if (m === "course-menu") {
-      return '<div class="lt-lib-menu" data-course="' + esc(c.id) + '"><button type="button" data-act="course-color">' +
-        '<span class="lt-lib-dot" style="background:' + subjectBg(c) + '"></span>Color</button>' +
-        '<button type="button" data-act="course-rename">Rename</button><button type="button" data-act="course-style">Learning style</button>' +
-        '<button type="button" class="is-danger" data-act="course-delete">Delete subject</button></div>';
-    }
-    return "";
+    if (m !== "course-menu") return "";
+    return '<div class="lt-lib-menu" data-course="' + esc(c.id) + '"><button type="button" data-act="course-edit">Edit subject</button>' +
+      '<button type="button" data-act="course-style">Learning style</button>' +
+      '<button type="button" class="is-danger" data-act="course-delete">Delete subject</button></div>';
   }
+
 
   function renderLibrary() {
     if (!lib) return;
@@ -2106,11 +2121,9 @@
       const m = libOpenMenu && libOpenMenu.course === c.id ? libOpenMenu.mode : null;
       head =
         '<button type="button" class="lt-lib-x" data-act="home" aria-label="All lessons">' + LIB_ICON.back + "</button>" +
-        (m === "rename-course"
-          ? '<form class="lt-lib-edit is-head" data-act="course-rename-save"><input name="t" maxlength="60" value="' + esc(c.label) +
-            '" aria-label="Subject name"><button type="submit">Save</button><button type="button" data-act="menu-close">Cancel</button></form>'
-          : '<b class="lt-lib-title">' + libPie(c) + "<span>" + esc(c.label) + "</span></b>" +
-            '<button type="button" class="lt-lib-more" data-act="course-menu" aria-label="Subject options">' + LIB_ICON.more + "</button>");
+        '<button type="button" class="lt-lib-tile" data-act="course-edit" aria-label="Edit ' + esc(c.label) + '">' + libPie(c) + "</button>" +
+        '<b class="lt-lib-title"><span>' + esc(c.label) + "</span></b>" +
+        '<button type="button" class="lt-lib-more" data-act="course-menu" aria-label="Subject options">' + LIB_ICON.more + "</button>";
       body += courseMenuHtml(c, m);
       const list = libLessons(c.id);
       body += '<button type="button" class="lt-lib-new" data-act="new-in">' + LIB_ICON.plus + "<span>New lesson in " + esc(c.label) + "</span></button>";
@@ -2147,12 +2160,8 @@
         .map((c) => {
           const n = libLessons(c.id).length;
           const m = libOpenMenu && libOpenMenu.course === c.id ? libOpenMenu.mode : null;
-          if (m === "rename-course") {
-            return '<div class="lt-lib-srow" data-course="' + esc(c.id) + '"><form class="lt-lib-edit" data-act="course-rename-save"><input name="t" maxlength="60" value="' +
-              esc(c.label) + '" aria-label="Subject name"><button type="submit">Save</button><button type="button" data-act="menu-close">Cancel</button></form></div>';
-          }
           return '<div class="lt-lib-srow' + (m ? " is-menu" : "") + '" data-course="' + esc(c.id) + '">' +
-            '<button type="button" class="lt-lib-tile" data-act="course-color" aria-label="Change color of ' + esc(c.label) + '" title="Change color">' + libPie(c) + "</button>" +
+            '<button type="button" class="lt-lib-tile" data-act="course-edit" aria-label="Edit ' + esc(c.label) + '" title="Edit subject">' + libPie(c) + "</button>" +
             '<button type="button" class="lt-lib-subj' + (c.id === activeCourseId ? " is-cur" : "") + '" data-act="subject" data-course="' +
             esc(c.id) + '"><span><b>' + esc(c.label) + "</b><small>" + n + (n === 1 ? " lesson" : " lessons") +
             "</small></span>" + LIB_ICON.next + "</button>" +
@@ -2160,10 +2169,7 @@
             courseMenuHtml(c, m);
         })
         .join("");
-      body += libOpenMenu && libOpenMenu.mode === "new-subject"
-        ? '<form class="lt-lib-edit" data-act="new-subject-save"><input name="t" maxlength="60" placeholder="Subject name, e.g. Biology 101" aria-label="Subject name">' +
-          '<button type="submit">Create</button><button type="button" data-act="menu-close">Cancel</button></form>'
-        : '<button type="button" class="lt-lib-addsub" data-act="new-subject">' + LIB_ICON.plus + "<span>New subject</span></button>";
+      body += '<button type="button" class="lt-lib-addsub" data-act="new-subject">' + LIB_ICON.plus + "<span>New subject</span></button>";
       const all = libLessons(undefined);
       body += '<div class="lt-lib-sec">Recent lessons</div>';
       body += all.length ? libLessonList(all, true, true) : '<p class="lt-lib-empty">Your lessons show up here so you can go back to them.</p>';
@@ -2185,6 +2191,16 @@
       const mb = openMenu.getBoundingClientRect();
       const bb = nextBody.getBoundingClientRect();
       if (mb.bottom > bb.bottom - 8) nextBody.scrollTop += mb.bottom - bb.bottom + 8;
+    }
+    const dlgInput = lib.querySelector(".lt-lib-editdlg input");
+    if (dlgInput) {
+      dlgInput.addEventListener("input", () => {
+        if (libDialog) libDialog.name = dlgInput.value;
+        const pb = lib.querySelector(".lt-lib-preview b");
+        if (pb) pb.textContent = dlgInput.value.trim() || "Subject name";
+      });
+      setTimeout(() => { try { dlgInput.focus(); dlgInput.select(); } catch (_) { /* ignore */ } }, 0);
+      return;
     }
     const dlgBtn = lib.querySelector(".lt-lib-dialog [data-act=dialog-cancel]");
     if (dlgBtn) {
@@ -2317,21 +2333,33 @@
         } catch (_) { libStatus("Couldn't move that lesson"); }
         libOpenMenu = null; renderLibrary(); return;
       }
-      case "new-subject": libOpenMenu = { mode: "new-subject" }; renderLibrary(); return;
+      case "new-subject":
+        libOpenMenu = null;
+        libDialog = { kind: "course-edit", id: null, name: "", color: nextSubjectColor() };
+        renderLibrary(); return;
+      case "course-edit": {
+        const c = loadCourses().find((x) => x.id === courseId);
+        if (!c) return;
+        libOpenMenu = null;
+        libDialog = { kind: "course-edit", id: c.id, name: c.label, color: colorId(c) };
+        renderLibrary(); return;
+      }
+      case "edit-color": {
+        // Pick a color in the Edit subject dialog: update it in place (keeps what was typed).
+        if (!libDialog) return;
+        libDialog.color = b.getAttribute("data-color");
+        lib.querySelectorAll(".lt-lib-swatchbtn").forEach((x) => {
+          const on = x === b;
+          x.classList.toggle("is-on", on);
+          x.setAttribute("aria-checked", on ? "true" : "false");
+        });
+        const pv = lib.querySelector(".lt-lib-preview .lt-lib-pie");
+        if (pv) pv.style.background = (SUBJECT_COLORS.find((x) => x.id === libDialog.color) || SUBJECT_COLORS[0]).bg;
+        return;
+      }
       case "course-menu":
         libOpenMenu = libOpenMenu && libOpenMenu.course === courseId ? null : { course: courseId, mode: "course-menu" };
         renderLibrary(); return;
-      case "course-rename": libOpenMenu = { course: courseId, mode: "rename-course" }; renderLibrary(); return;
-      case "course-color": libOpenMenu = { course: courseId, mode: "course-color" }; renderLibrary(); return;
-      case "course-color-set": {
-        const courses = loadCourses();
-        const c = courses.find((x) => x.id === courseId);
-        if (c) {
-          c.color = b.getAttribute("data-color");
-          saveCourses(courses);
-        }
-        renderLibrary(); return;
-      }
       case "course-style": closeLibrary(); maybeStyleCheck(courseId, true); return;
       case "course-delete":
         libOpenMenu = null;
@@ -2387,22 +2415,26 @@
     if (act === "rename-save") {
       const id = (form.closest("[data-lesson]") || {}).getAttribute && form.closest("[data-lesson]").getAttribute("data-lesson");
       try { await libPatch(id, { title: val }); } catch (_) { libStatus("Couldn't rename that lesson"); }
-    } else if (act === "new-subject-save") {
+    } else if (act === "course-edit-save") {
+      const d = libDialog || {};
       const courses = loadCourses();
-      const c = { id: "c_" + Date.now().toString(36), label: val.slice(0, 60), where: "Just started", created_at: Date.now(), color: nextSubjectColor() };
-      courses.unshift(c);
-      saveCourses(courses);
-      libView = { name: "subject", courseId: c.id };
-    } else if (act === "course-rename-save") {
-      const courses = loadCourses();
-      const cid = (form.closest("[data-course]") && form.closest("[data-course]").getAttribute("data-course")) || libView.courseId;
-      const c = courses.find((x) => x.id === cid);
-      if (c) {
-        c.label = val.slice(0, 60);
+      if (d.id) {
+        const c = courses.find((x) => x.id === d.id);
+        if (c) {
+          c.label = val.slice(0, 60);
+          c.color = d.color;
+          saveCourses(courses);
+          if (activeCourseId === c.id) setCourseLabel(c.label, false);
+          if (nb) nb.refresh();
+          libToast("Subject saved");
+        }
+      } else {
+        const c = { id: "c_" + Date.now().toString(36), label: val.slice(0, 60), where: "Just started", created_at: Date.now(), color: d.color || nextSubjectColor() };
+        courses.unshift(c);
         saveCourses(courses);
-        if (activeCourseId === c.id) setCourseLabel(c.label, false);
-        if (nb) nb.refresh();
+        libView = { name: "subject", courseId: c.id };
       }
+      libDialog = null;
     }
     libOpenMenu = null;
     renderLibrary();
