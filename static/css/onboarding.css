@@ -326,3 +326,7 @@ body.lt-lib-on #ltObChips, body.lt-lib-on #ltObCard { display: none !important; 
 .lt-lib-swatchbtn span.is-none::before { content: ""; position: absolute; left: 50%; top: 3px; bottom: 3px; width: 1.5px; background: #b9aea1; transform: translateX(-50%) rotate(45deg); }
 .lt-lib-swatchbtn.is-on span.is-none::before { display: none; }
 .lt-lib-swatches { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+/* Subject row order: ⋯ · pie tile · name › */
+.lt-lib-srow { padding-left: 0; gap: 4px; }
+.lt-lib-srow .lt-lib-more { width: 32px; margin-left: 2px; }
+.lt-lib-srow + .lt-lib-menu { padding-left: 38px; }
