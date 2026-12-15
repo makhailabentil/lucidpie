@@ -284,3 +284,7 @@ body.lt-lib-on #ltObChips, body.lt-lib-on #ltObCard { display: none !important; 
 .lt-lib-toast[hidden] { display: none; }
 .lt-lib-toast span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lt-lib-toast button { appearance: none; border: 0; background: transparent; color: #ffcf9a; font: 900 0.9rem "Lato", system-ui, sans-serif; cursor: pointer; padding: 4px 6px; }
+.lt-lib-colors { padding-left: 8px; align-items: center; }
+.lt-lib-colors .lt-lib-swatch { width: 38px; height: 38px; padding: 0; justify-content: center; border-radius: 11px; border: 2px solid transparent; }
+.lt-lib-colors .lt-lib-swatch.is-on { border-color: #1E1B18; }
+.lt-lib-colors .lt-lib-swatch img { width: 18px; height: 18px; }

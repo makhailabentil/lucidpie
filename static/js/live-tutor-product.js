@@ -1823,7 +1823,28 @@
   };
 
   // Subject = the LucidPie pie on a rounded tile (like the original subject list).
-  const LIB_PIE = '<span class="lt-lib-pie"><img src="' + LOGO + '" alt="" width="20" height="20" decoding="async"></span>';
+  // Each subject picks its tile color (⋯ › Color). New subjects take the next color so they differ.
+  const SUBJECT_COLORS = [
+    { id: "mint", name: "Mint", bg: "#E3F2EF" },
+    { id: "peach", name: "Peach", bg: "#FFE9D9" },
+    { id: "butter", name: "Butter", bg: "#FFF3C9" },
+    { id: "sky", name: "Sky", bg: "#DFEDFB" },
+    { id: "lavender", name: "Lavender", bg: "#ECE4FB" },
+    { id: "rose", name: "Rose", bg: "#FCE3EA" },
+    { id: "sage", name: "Sage", bg: "#E5F0DA" },
+    { id: "sand", name: "Sand", bg: "#EFE7DC" },
+  ];
+  function subjectBg(c) {
+    const hit = SUBJECT_COLORS.find((x) => c && x.id === c.color);
+    return (hit || SUBJECT_COLORS[0]).bg;
+  }
+  function nextSubjectColor() {
+    const used = loadCourses().map((c) => c.color || "mint");
+    const free = SUBJECT_COLORS.find((x) => used.indexOf(x.id) < 0);
+    return (free || SUBJECT_COLORS[used.length % SUBJECT_COLORS.length]).id;
+  }
+  const libPie = (c) => '<span class="lt-lib-pie" style="background:' + subjectBg(c) + '"><img src="' + LOGO + '" alt="" width="20" height="20" decoding="async"></span>';
+  const LIB_PIE = libPie(null);
 
   function libLessons(courseId) {
     return (serverSessions || [])
@@ -1870,7 +1891,7 @@
     } else if (m === "move") {
       const opts = loadCourses()
         .filter((c) => c.id !== x.course_id)
-        .map((c) => '<button type="button" data-act="move-to" data-course="' + esc(c.id) + '">' + LIB_PIE + "<span>" + esc(c.label) + "</span></button>")
+        .map((c) => '<button type="button" data-act="move-to" data-course="' + esc(c.id) + '">' + libPie(c) + "<span>" + esc(c.label) + "</span></button>")
         .join("");
       html += '<div class="lt-lib-menu is-move" data-lesson="' + esc(x.id) + '"><small>Move to</small>' + opts +
         (x.course_id ? '<button type="button" data-act="move-to" data-course="">No subject</button>' : "") +
@@ -2069,10 +2090,17 @@
         (m === "rename-course"
           ? '<form class="lt-lib-edit is-head" data-act="course-rename-save"><input name="t" maxlength="60" value="' + esc(c.label) +
             '" aria-label="Subject name"><button type="submit">Save</button><button type="button" data-act="menu-close">Cancel</button></form>'
-          : '<b class="lt-lib-title">' + LIB_PIE + "<span>" + esc(c.label) + "</span></b>" +
+          : '<b class="lt-lib-title">' + libPie(c) + "<span>" + esc(c.label) + "</span></b>" +
             '<button type="button" class="lt-lib-more" data-act="course-menu" aria-label="Subject options">' + LIB_ICON.more + "</button>");
+      if (m === "course-color") {
+        body += '<div class="lt-lib-menu lt-lib-colors" role="radiogroup" aria-label="Subject color">' +
+          SUBJECT_COLORS.map((x) => '<button type="button" class="lt-lib-swatch' + ((c.color || "mint") === x.id ? " is-on" : "") +
+            '" role="radio" aria-checked="' + ((c.color || "mint") === x.id) + '" aria-label="' + x.name + '" title="' + x.name +
+            '" data-act="course-color-set" data-color="' + x.id + '" style="background:' + x.bg + '"><img src="' + LOGO + '" alt="" width="16" height="16"></button>').join("") +
+          '<button type="button" data-act="menu-close">Done</button></div>';
+      }
       if (m === "course-menu") {
-        body += '<div class="lt-lib-menu"><button type="button" data-act="course-rename">Rename subject</button>' +
+        body += '<div class="lt-lib-menu"><button type="button" data-act="course-color">Color</button><button type="button" data-act="course-rename">Rename subject</button>' +
           '<button type="button" data-act="course-style">Learning style</button>' +
           '<button type="button" class="is-danger" data-act="course-delete">Delete subject</button></div>';
       }
@@ -2090,7 +2118,7 @@
         " days, then they are removed for good.</p>";
       if (!n) body += '<p class="lt-lib-empty">Nothing here.</p>';
       (t.courses || []).forEach((c) => {
-        body += '<div class="lt-lib-trow" data-course="' + esc(c.id) + '">' + LIB_PIE + "<span><b>" + esc(c.label || "Subject") + "</b><small>Subject" +
+        body += '<div class="lt-lib-trow" data-course="' + esc(c.id) + '">' + libPie(c) + "<span><b>" + esc(c.label || "Subject") + "</b><small>Subject" +
           (c.lessons ? " · with " + c.lessons + (c.lessons === 1 ? " lesson" : " lessons") : "") + " · deleted " + esc(relTime(c.deleted_at)) +
           '</small></span><button type="button" class="lt-lib-tbtn" data-act="restore-course">Restore</button>' +
           '<button type="button" class="lt-lib-tbtn is-danger" data-act="forever-course" aria-label="Delete forever">' + LIB_ICON.trash + "</button></div>";
@@ -2111,7 +2139,7 @@
         .map((c) => {
           const n = libLessons(c.id).length;
           return '<button type="button" class="lt-lib-subj' + (c.id === activeCourseId ? " is-cur" : "") + '" data-act="subject" data-course="' +
-            esc(c.id) + '">' + LIB_PIE + "<span><b>" + esc(c.label) + "</b><small>" + n + (n === 1 ? " lesson" : " lessons") +
+            esc(c.id) + '">' + libPie(c) + "<span><b>" + esc(c.label) + "</b><small>" + n + (n === 1 ? " lesson" : " lessons") +
             "</small></span>" + LIB_ICON.next + "</button>";
         })
         .join("");
@@ -2276,6 +2304,16 @@
         libOpenMenu = libOpenMenu && libOpenMenu.course === courseId ? null : { course: courseId, mode: "course-menu" };
         renderLibrary(); return;
       case "course-rename": libOpenMenu = { course: courseId, mode: "rename-course" }; renderLibrary(); return;
+      case "course-color": libOpenMenu = { course: courseId, mode: "course-color" }; renderLibrary(); return;
+      case "course-color-set": {
+        const courses = loadCourses();
+        const c = courses.find((x) => x.id === courseId);
+        if (c) {
+          c.color = b.getAttribute("data-color");
+          saveCourses(courses);
+        }
+        renderLibrary(); return;
+      }
       case "course-style": closeLibrary(); maybeStyleCheck(courseId, true); return;
       case "course-delete":
         libOpenMenu = null;
@@ -2333,7 +2371,7 @@
       try { await libPatch(id, { title: val }); } catch (_) { libStatus("Couldn't rename that lesson"); }
     } else if (act === "new-subject-save") {
       const courses = loadCourses();
-      const c = { id: "c_" + Date.now().toString(36), label: val.slice(0, 60), where: "Just started", created_at: Date.now() };
+      const c = { id: "c_" + Date.now().toString(36), label: val.slice(0, 60), where: "Just started", created_at: Date.now(), color: nextSubjectColor() };
       courses.unshift(c);
       saveCourses(courses);
       libView = { name: "subject", courseId: c.id };
