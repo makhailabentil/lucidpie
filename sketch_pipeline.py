@@ -240,7 +240,11 @@ def image_drawing(subject: str, *, client: Any = None, model: str = "gpt-4o-mini
             continue
         if bad and any("subject" in b or "text" in b for b in bad):
             continue  # a wrong subject or baked-in text is never shown
-        ss.save_image(key, img)
+        if not ss.save_image(key, img) or ss.image_path(key) is None:
+            # The board loads the picture from the cache disk: if it cannot be stored, it cannot be shown.
+            logger.error("live tutor illustration not stored (cache dir %s not writable?) -> vector fallback", ss._CACHE_DIR)
+            report["image"] = "could not store image"
+            return None
         payload = build_payload(subject, img, plan, seen, key)
         report["image"] = "ok"
         return payload
