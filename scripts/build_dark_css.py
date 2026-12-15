@@ -39,7 +39,7 @@ OUT = CSS / "app-dark.css"
 PREFIX = "html body.dark-mode:not(#q#q#q#q)"
 
 # Selectors that sit on the cream paper of the board: they keep their light colors.
-PAPER = re.compile(r"lt-canvas|ltCanvas|lt-board-body|lt-ob-hero|ltObHero|lt-page-|lt-paper|ln-paper|lt-hw|lt-nb-|lt-notebook")
+PAPER = re.compile(r"lt-cc|lt-canvas|ltCanvas|lt-board-body|lt-ob-hero|ltObHero|lt-page-|lt-paper|ln-paper|lt-hw|lt-nb-|lt-notebook")
 
 COLOR_PROPS = {
     "color", "background", "background-color", "background-image", "border", "border-color",

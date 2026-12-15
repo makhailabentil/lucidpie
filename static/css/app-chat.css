@@ -306,3 +306,45 @@ body.lp-app #ltNbExport { display: none !important; }
   .lt-ask-actions .lp-tutor-pick .lt-gear-pop { position: absolute; left: auto; right: -6px; bottom: calc(100% + 12px); top: auto; width: min(320px, calc(100vw - 24px)); max-height: calc(100dvh - 140px); overflow-y: auto; }
   .lt-ask-actions .lp-tutor-btn span { display: none; } /* phones: just the face and the arrow */
 }
+
+/* ---- Subtitles on the board (CC) replace the tutor strip ---- */
+body.lt-live-product.lt-cc-ui #ltMobileTutor,
+body.lt-live-product.lt-cc-ui #ltTutorDockSlot,
+body.lt-live-product.lt-cc-ui .lt-tutor-card { display: none !important; }
+body.lt-live-product .lt-cc {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 6;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
+}
+body.lt-live-product.lt-hero-on .lt-cc { display: none; }
+.lt-cc-pie { width: 92px; flex: none; }
+.lt-cc-pie .lt-mascot-host { width: 100%; max-width: none; }
+.lt-cc-pie .lt-mascot, .lt-cc-pie .lt-mascot-stage { background: transparent !important; }
+.lt-cc-text {
+  display: none;
+  max-width: min(640px, calc(100% - 100px));
+  margin-bottom: 12px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(22, 19, 16, 0.84);
+  color: #fff;
+  font-size: 1rem;
+  line-height: 1.42;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+}
+.lt-cc.is-cc.has-text .lt-cc-text { display: block; animation: ltCcIn 0.18s ease-out; }
+.lt-cc-text .lt-cc-word { color: #ffc98a; }
+@keyframes ltCcIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.lt-tb.lt-tb-cc.is-on { color: #e07a2e; }
+@media (max-width: 959px) {
+  .lt-cc-pie { width: 62px; }
+  .lt-cc-text { font-size: 0.9rem; padding: 7px 11px; margin-bottom: 8px; max-width: calc(100% - 68px); }
+}
+body.lt-live-product .lt-cc.is-top { top: 44px; bottom: auto; align-items: flex-start; }
+.lt-cc.is-top .lt-cc-text { margin-bottom: 0; margin-top: 14px; }

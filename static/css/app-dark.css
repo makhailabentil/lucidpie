@@ -164,6 +164,11 @@ html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-gear-pop .lt-done { backgro
 html body.dark-mode:not(#q#q#q#q) .lt-ask-actions .lp-tutor-btn { border-color: transparent !important; background: transparent !important; color: #c9beb1 !important; }
 html body.dark-mode:not(#q#q#q#q) .lt-ask-actions .lp-tutor-btn:hover,
 html body.dark-mode:not(#q#q#q#q) .lt-ask-actions .lp-tutor-btn[aria-expanded="true"] { background: #302b26 !important; color: #f3ede6 !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-cc-pie .lt-mascot,
+html body.dark-mode:not(#q#q#q#q) .lt-cc-pie .lt-mascot-stage { background: transparent !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-cc-text { background: rgba(22, 19, 16, 0.84) !important; color: #fff !important; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14) !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-cc-text .lt-cc-word { color: #ffc98a !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-tb.lt-tb-cc.is-on { color: #eaa571 !important; }
 /* ---- from navbar.css ---- */
 html body.dark-mode:not(#q#q#q#q) nav.navbar.lp-nav { background: rgba(0, 0, 0, 0.6) !important; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.128) !important; }
 html body.dark-mode:not(#q#q#q#q) nav.navbar.lp-nav #navLinks { background: transparent !important; box-shadow: none !important; }

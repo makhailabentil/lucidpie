@@ -3775,6 +3775,8 @@ function createEngine(canvas, wrap) {
         pages: E.script.pages || 1,
         checkInPaused: E.checkInPaused,
         washes: (E.script.washes || []).length,
+        nibY: E.nibY,
+        contentH: Math.max(H, E.contentHeight || H),
       };
     },
     /** Recompute canvas bitmap for the current wrap size (heroFill / collapse / desk fit). */

@@ -109,6 +109,7 @@ body.lt-live-product .lt-tbar {
   body.lt-live-product .lt-tbar .lt-tbar-seek { order: 4; }
   body.lt-live-product .lt-tbar #ltTbLive { order: 5; }
   body.lt-live-product .lt-tbar .lt-tbar-page { order: 6; }
+  body.lt-live-product .lt-tbar #ltTbCc { order: 7; }
   body.lt-live-product .lt-tbar #ltTbMute { order: 7; }
   body.lt-live-product .lt-tbar #ltTbSave { order: 8; }
   body.lt-live-product .lt-tbar #ltTbFull { order: 9; }
