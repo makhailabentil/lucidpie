@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="/static/favicon.png">
+    <link rel="apple-touch-icon" href="/static/favicon.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <title>LucidNotes — Your study library | LucidPie</title>
+    <meta name="description" content="LucidNotes is your study library. Bring a lecture, PDF, or chapter and keep organized notes you can search and review before an exam. Ask the Live Tutor about any section.">
+    <link rel="canonical" href="https://lucidpie.com/lucidnotes">
+    <link rel="stylesheet" href="/static/styles.css">
+    <link rel="stylesheet" href="/static/css/notes-studio.css">
+    <link rel="stylesheet" href="/static/css/navbar.css">
+</head>
+<body>
+    <script>(function(){var v=localStorage.getItem('lucidpie-dark-mode');if(v==='1')document.body.classList.add('dark-mode');})();</script>
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="/" class="nav-logo" style="display: flex; align-items: center; gap: 0.45rem;">
+                <span class="logo-icon" aria-hidden="true" style="display:inline-flex;width:36px;height:36px;">
+                    <img src="/static/favicon.png" alt="" width="36" height="36" decoding="async">
+                </span>
+                <span class="nav-logo-text" style="font-size: 2rem; font-weight: 700; font-family: 'Lato', sans-serif; letter-spacing: -0.02em;">LucidPie</span>
+            </a>
+            <button class="hamburger-menu" id="hamburgerMenu" aria-label="Toggle menu" aria-expanded="false">
+                <span></span><span></span><span></span>
+            </button>
+            <div class="nav-links" id="navLinks">
+                <a href="/">Home</a>
+                <a href="/about">About</a>
+                <a href="/pricing">Pricing</a>
+                <a href="/lucidnotes" class="active-notes">LucidNotes</a>
+                <a href="/live-tutor">Live Tutor</a>
+                <a href="/login" id="loginLink">Login</a>
+                <a href="/signup" id="signupLink">Sign Up</a>
+                <div class="profile-container" id="profileContainer" style="display: none;">
+                    <a href="/dashboard" class="profile-circle" id="profileCircle" tabindex="0" role="link" aria-label="Dashboard" style="text-decoration: none; display: flex; align-items: center; justify-content: center;">U</a>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="ln-shell" id="lnApp" aria-live="polite">
+        <header class="ln-hero">
+            <p class="ln-kicker">Study library</p>
+            <h1>LucidNotes</h1>
+            <p class="ln-lead">Bring a lecture, a PDF, or a chapter. Leave with notes you can search, revisit, and quiz yourself on before an exam.</p>
+            <p class="ln-distinction">LucidNotes keeps the material you bring (lectures, PDFs, chapters) as notes you can search and review. Your <a href="/live-tutor">Live Tutor</a> lessons are kept separately, under Lessons in the tutor. From any section, one tap has Graham explain just that part.</p>
+        </header>
+        <p class="ln-status">Opening your library…</p>
+    </main>
+
+    <script src="/static/dark-mode.js"></script>
+    <script src="/static/app.js"></script>
+    <script src="/static/js/notes-studio.js"></script>
+    <script>
+      (function () {
+        const btn = document.getElementById("hamburgerMenu");
+        const links = document.getElementById("navLinks");
+        if (btn && links) {
+          btn.addEventListener("click", () => {
+            const open = links.classList.toggle("active");
+            btn.classList.toggle("active", open);
+            btn.setAttribute("aria-expanded", open ? "true" : "false");
+          });
+        }
+      })();
+    </script>
+    <script src="/static/js/navbar.js"></script>
+</body>
+</html>

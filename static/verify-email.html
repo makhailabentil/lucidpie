@@ -277,9 +277,10 @@
                 <div class="verification-text">
                     <strong>We've sent you a verification email</strong>
                     <p>Please check your inbox and click the verification link to activate your account. The link will expire in 24 hours.</p>
-                    <p style="margin-top: 1rem; font-size: 0.9rem; color: #666;"><strong>Note:</strong> You must verify your email before you can access your dashboard.</p>
+                    <p style="margin-top: 1rem; font-size: 0.9rem; color: #666;"><strong>Note:</strong> You must verify your email before you can access your dashboard. LucidNotes is ready now — your account already has its free credits.</p>
                 </div>
                 <button id="resendBtn" class="btn-primary">Resend Verification Email</button>
+                <button type="button" id="continueToNotesBtn" class="btn-secondary" style="margin-top: 0.75rem;">Continue to LucidNotes</button>
             </div>
         </div>
     </div>
@@ -313,6 +314,22 @@
         // Get token from URL
         const urlParams = new URLSearchParams(window.location.search);
         const token = urlParams.get('token');
+        const returnParam = urlParams.get('return') || '';
+        function notesContinueUrl() {
+            try {
+                const decoded = decodeURIComponent(returnParam);
+                if (decoded.startsWith('/') && !decoded.startsWith('//') && !decoded.startsWith('/\\')) {
+                    return decoded;
+                }
+            } catch (e) { /* ignore */ }
+            return '/lucidnotes';
+        }
+        const continueBtn = document.getElementById('continueToNotesBtn');
+        if (continueBtn) {
+            continueBtn.addEventListener('click', function () {
+                window.location.href = notesContinueUrl();
+            });
+        }
         
         const loadingBox = document.getElementById('loadingBox');
         const successBox = document.getElementById('successBox');
