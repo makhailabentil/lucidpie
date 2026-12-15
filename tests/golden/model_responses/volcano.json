@@ -1,0 +1,74 @@
+{
+ "match": [
+  "volcano"
+ ],
+ "prompt": "Explain how a volcano erupts with a cross-section",
+ "expect": "sketch",
+ "structured": {
+  "steps": [
+   {
+    "narration": "Here's a slice through the crust where one plate dives under another. Watch where the magma comes from.",
+    "say": "A cross-section of a subduction volcano",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "heading",
+      "text": "How a volcano erupts",
+      "color": "ink",
+      "mark": "none",
+      "note": "",
+      "note_color": "orange"
+     }
+    ],
+    "visual": {
+     "type": "sketch",
+     "subject": "subduction zone volcano cross section notebook sketch",
+     "parts": [
+      {
+       "label": "Magma chamber",
+       "note": "melt collects"
+      },
+      {
+       "label": "Vent",
+       "note": "the way out"
+      },
+      {
+       "label": "Oceanic plate",
+       "note": "sinks"
+      },
+      {
+       "label": "Ash cloud",
+       "note": ""
+      }
+     ]
+    },
+    "check_in": null
+   },
+   {
+    "narration": "The sinking plate releases water, the mantle melts, and the buoyant magma rises until pressure blows it out the vent.",
+    "say": "Melt rises, pressure builds, eruption",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "water -> melting -> magma rises",
+      "color": "blue",
+      "mark": "none",
+      "note": "",
+      "note_color": "orange"
+     },
+     {
+      "kind": "text",
+      "text": "pressure > rock strength",
+      "color": "red",
+      "mark": "circle",
+      "note": "eruption!",
+      "note_color": "orange"
+     }
+    ],
+    "visual": null,
+    "check_in": null
+   }
+  ]
+ }
+}

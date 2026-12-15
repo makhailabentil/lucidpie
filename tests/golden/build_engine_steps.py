@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
+import tempfile
 from pathlib import Path
+
+# Sketch pipeline cache goes to a temp dir (never into the repo's data/sketch_cache).
+os.environ.setdefault("LUCIDPIE_SKETCH_CACHE_DIR", tempfile.mkdtemp(prefix="lp_sketch_"))
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[2]))

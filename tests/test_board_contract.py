@@ -17,6 +17,10 @@ from pathlib import Path
 
 import pytest
 
+import tempfile
+
+os.environ.setdefault("LUCIDPIE_SKETCH_CACHE_DIR", tempfile.mkdtemp(prefix="lp_sketch_"))
+
 from lucidpie import board_contract as bc
 from lucidpie import live_tutor
 
@@ -26,7 +30,7 @@ REPLAYS = {p.stem: json.loads(p.read_text()) for p in sorted(GOLDEN.glob("*.json
 ENGINE_TYPE = {"fraction_bars": "fraction_bars", "area_model": "area", "number_line": "number_line",
                "graph": "graph", "cycle": "cycle", "steps": "flow", "table": "table",
                "timeline": "timeline", "labeled_diagram": "labeled_diagram", "molecule": "molecule",
-               **{t: t for t in ("network", "tree", "geometry", "forces", "circuit", "lewis", "illustration")}}
+               **{t: t for t in ("network", "tree", "geometry", "forces", "circuit", "lewis", "illustration", "sketch")}}
 
 
 def steps_for(name):
@@ -466,3 +470,55 @@ def test_contract_steps_get_no_legacy_sketch_layer():
     for f in frames:
         if f["type"] == "step":
             assert not f["step"].get("notebook_sketch") and f["step"]["draw"] == "draw_vector"
+
+
+
+# ---------------------------------------------------------------- picture selection (incl. the image pipeline)
+
+@pytest.mark.parametrize("q,primary", [
+    ("Label the parts of the human heart", "illustration"),          # hand-drawn library first
+    ("Explain how a volcano erupts with a cross-section", "sketch"),  # generated notebook sketch
+    ("What happened at the Boston Tea Party?", "sketch"),
+    ("Graph y = x^2", "graph"),                                       # exact vector when content is precise
+    ("Explain a series circuit with a 9 V battery and two resistors", "circuit"),
+])
+def test_selection_order(q, primary):
+    assert bc.lesson_plan(q)["primary"] == primary
+
+
+def test_sketch_uses_the_demo_pipeline_and_labels_by_located_points():
+    from lucidpie import board_figures as F
+
+    calls = []
+
+    def locate(payload, labels):
+        calls.append(labels)
+        assert F.rasterize_sketch(payload)[:4] == b"\x89PNG"
+        return {"magma chamber": (50, 80), "vent": (52, 20)}
+
+    f = F.compile_sketch({"subject": "subduction zone volcano cross section", "parts": [{"label": "Magma chamber", "note": ""}, {"label": "Vent", "note": "out"}]}, locate=locate)
+    assert calls and f["kind"] == "sketch"
+    assert f["items"][0]["t"] == "sketch" and len(f["items"][0]["payload"]["strokes"]) >= 5
+    assert sum(1 for it in f["items"] if it["t"] == "line") == 2  # one leader line per located part
+
+
+def test_sketch_without_positions_uses_a_legend_not_guessed_leaders():
+    from lucidpie import board_figures as F
+
+    f = F.compile_sketch({"subject": "subduction zone volcano cross section", "parts": [{"label": "Magma chamber", "note": ""}]})
+    assert not any(it["t"] == "line" for it in f["items"]) and any(it["t"] == "label" for it in f["items"])
+
+
+def test_no_fake_picture_when_no_sketch_exists():
+    st = bc.to_engine_step({"narration": "n", "say": "s", "new_page": False, "lines": [], "check_in": None,
+                            "visual": {"type": "sketch", "subject": "the boston tea party",
+                                       "parts": [{"label": "Ships", "note": ""}, {"label": "Tea chests", "note": ""}]}},
+                           0, question="What happened at the Boston Tea Party?")
+    assert st["diagram"]["type"] == "labeled_diagram"  # generic placeholder never drawn
+
+
+def test_library_beats_generation_for_known_subjects():
+    st = bc.to_engine_step({"narration": "n", "say": "s", "new_page": False, "lines": [], "check_in": None,
+                            "visual": {"type": "sketch", "subject": "human heart", "parts": [{"label": "Aorta", "note": ""}, {"label": "Left ventricle", "note": ""}]}},
+                           0, question="Label the heart")
+    assert st["diagram"]["kind"] == "illustration"

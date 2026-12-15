@@ -771,6 +771,11 @@ def compile_illustration(v: Dict[str, Any]) -> Dict[str, Any]:
             parts.append((lab, anchor, _clean(p.get("note"), 20) if isinstance(p, dict) else ""))
     if not parts:
         raise FigureError("illustration parts do not match the drawing")
+    return _label_around(drawing, parts, dw, dh, "illustration", subject=subj)
+
+
+def _label_around(drawing, parts, dw, dh, kind, **extra):
+    """Drawing in the middle, its part labels around it with leader lines (rules, not freehand)."""
     wide = dw > 1.6 * dh
     items = []
     if wide:
@@ -829,10 +834,104 @@ def compile_illustration(v: Dict[str, Any]) -> Dict[str, Any]:
             it["x"] += drawing_off[0]
             it["y"] += drawing_off[1]
         items.insert(0, it)
-    return figure("illustration", W, H, items, subject=subj)
+    return figure(kind, W, H, items, **extra)
+
 
 
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# sketch: the demo image pipeline (cache -> generate -> trace -> notebook strokes)
+# ---------------------------------------------------------------------------
+
+
+def _sketch_service():
+    try:
+        from lucidpie import sketch_service as ss  # type: ignore
+    except Exception:  # noqa: BLE001
+        import sketch_service as ss  # type: ignore
+    return ss
+
+
+def resolve_sketch(subject: str, allow_generate: bool = True) -> Optional[Dict[str, Any]]:
+    """A real notebook sketch for the subject, or None (never a generic placeholder)."""
+    ss = _sketch_service()
+    subject = str(subject or "").strip()[:120]
+    if not subject:
+        return None
+    try:
+        payload = ss.resolve_notebook_sketch(subject, allow_generate=allow_generate)
+    except Exception:  # noqa: BLE001
+        return None
+    strokes = payload.get("strokes") if isinstance(payload, dict) else None
+    if not strokes or len(strokes) < 5:
+        return None
+    source = str(payload.get("source") or "")
+    if source == "procedural" and ss._match_procedural(ss.normalize_sketch_subject(subject)) is ss._proc_generic:
+        return None  # the generic placeholder: better a clean labeled diagram than a fake picture
+    keep = ("width", "height", "coord_space", "strokes", "style_version", "subject", "source", "provider")
+    return {k: payload.get(k) for k in keep if payload.get(k) is not None}
+
+
+def rasterize_sketch(payload: Dict[str, Any], size: int = 512) -> Optional[bytes]:
+    """PNG of the traced strokes, so a vision model can point at the parts."""
+    try:
+        from io import BytesIO
+
+        from PIL import Image, ImageDraw
+    except Exception:  # noqa: BLE001
+        return None
+    w = float(payload.get("width") or 100)
+    h = float(payload.get("height") or 100)
+    norm = str(payload.get("coord_space") or "").startswith("normalized") or (w <= 100 and h <= 100)
+    img = Image.new("RGB", (size, size), "white")
+    d = ImageDraw.Draw(img)
+    for st in payload.get("strokes") or []:
+        pts = st.get("pts") or st.get("points") or []
+        xy = [((p[0] / (100 if norm else w)) * size, (p[1] / (100 if norm else h)) * size) for p in pts if len(p) >= 2]
+        if len(xy) >= 2:
+            d.line(xy, fill="black", width=3)
+    buf = BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def compile_sketch(v: Dict[str, Any], locate=None) -> Dict[str, Any]:
+    subject = str(v.get("subject") or "").strip()
+    payload = resolve_sketch(subject)
+    if not payload:
+        raise FigureError(f"no sketch available for {subject!r}")
+    dw, dh = 560.0, 400.0
+    drawing = [{"t": "sketch", "box": [0, 0, dw, dh], "payload": payload}]
+    labels = []
+    for p in (v.get("parts") or [])[:6]:
+        lab = _clean(p.get("label") if isinstance(p, dict) else p, 18)
+        if lab:
+            labels.append((lab, _clean(p.get("note"), 20) if isinstance(p, dict) else ""))
+    points: Dict[str, Tuple[float, float]] = {}
+    if labels and locate is not None:
+        try:
+            points = locate(payload, [l for l, _ in labels]) or {}
+        except Exception:  # noqa: BLE001
+            points = {}
+    parts = []
+    for lab, note in labels:
+        pt = points.get(lab.lower())
+        if pt and 0 <= pt[0] <= 100 and 0 <= pt[1] <= 100:
+            parts.append((lab, (pt[0] / 100 * dw, pt[1] / 100 * dh), note))
+    if parts:
+        return _label_around(drawing, parts, dw, dh, "sketch", subject=subject)
+    # Positions unknown: the sketch plus a clean legend beside it (never guessed leader lines).
+    items = list(drawing)
+    y = 50
+    for lab, note in labels:
+        items.append(L(lab, dw + 40, y, 4.4, "left", 380, "purple"))
+        if note:
+            items.append(L(note, dw + 40, y + NOTE_DY, 4.3, "left", 380))
+            y += NOTE_DY
+        y += 70
+    return figure("sketch", dw + (440 if labels else 20), max(dh, y) + 20, items, subject=subject)
+
 
 COMPILERS = {
     "network": compile_network,
@@ -842,4 +941,5 @@ COMPILERS = {
     "circuit": compile_circuit,
     "lewis": compile_lewis,
     "illustration": compile_illustration,
+    "sketch": compile_sketch,
 }

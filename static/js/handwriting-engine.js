@@ -2177,7 +2177,10 @@ function buildFromTutorSteps(steps, styleId, options) {
     (items || []).forEach((it) => {
       if (!it || !it.t) return;
       const m = mk(it.color);
-      if (it.t === "line") {
+      if (it.t === "sketch") {
+        // The demo image pipeline's traced strokes: ink first, then coloured pencil, in a fixed box.
+        if (it.payload) playNotebookSketch([X(it.box[0]), Y(it.box[1]), it.box[2] * T.sc, it.box[3] * T.sc], it.payload);
+      } else if (it.t === "line") {
         poly([[X(it.a[0]), Y(it.a[1])], [X(it.b[0]), Y(it.b[1])]], Object.assign({ kind: 0, w: it.w || 2.4, wob: 0.5, pre: 0.05, v: 600 }, m));
       } else if (it.t === "arrow") {
         arrow(X(it.a[0]), Y(it.a[1]), X(it.b[0]), Y(it.b[1]), it.bend || 0, Object.assign({ kind: 0, head: (it.head || 12) * Math.max(0.7, T.sc), w: 2.4 }, m));

@@ -36,6 +36,7 @@ GOLDEN_PROMPTS = [
     ("circuit", "Explain a series circuit with a 9 V battery and two resistors"),
     ("area", "Find the area under y = x^2 from 0 to 2"),
     ("neuron", "Label the parts of a neuron"),
+    ("volcano", "Explain how a volcano erupts with a cross-section"),
 ]
 
 FIXTURES = ["notebook", "quickcheck", "onboarding"]

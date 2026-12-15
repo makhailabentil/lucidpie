@@ -2367,6 +2367,7 @@ async def _stream_structured_lesson(
     )
     regenerate, regenerate_for_type = bc.make_regenerator(client, model, question)
     guard = bc.LessonGuard(question, regenerate_for_type=regenerate_for_type)
+    guard.state["locate"] = bc.make_locator(client, model)  # label positions on generated sketches
     extractor = bc.StepArrayExtractor()
     cancel = threading.Event()
     loop = asyncio.get_event_loop()

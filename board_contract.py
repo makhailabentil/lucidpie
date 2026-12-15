@@ -49,8 +49,9 @@ VISUAL_TYPES = [
     "circuit",
     "lewis",
     "illustration",
+    "sketch",
 ]
-FIGURE_TYPES = {"network", "tree", "geometry", "forces", "circuit", "lewis", "illustration"}
+FIGURE_TYPES = {"network", "tree", "geometry", "forces", "circuit", "lewis", "illustration", "sketch"}
 
 MAX_LINES = 4
 MAX_LINE_CHARS = 60
@@ -177,6 +178,7 @@ VISUAL_SCHEMAS: Dict[str, Dict[str, Any]] = {
         }
     ),
     "illustration": _obj({"type": _const("illustration"), "subject": _S, "parts": _arr(_obj({"label": _S, "note": _S}))}),
+    "sketch": _obj({"type": _const("sketch"), "subject": _S, "parts": _arr(_obj({"label": _S, "note": _S}))}),
 }
 
 NOTE_COLORS = ["orange", "teal", "green", "red", "purple", "blue"]
@@ -264,6 +266,9 @@ Return ONE JSON object {"steps":[...]} that matches the schema. Each step:
     circuit {source_label, series:[{kind, label}], parallel:[{kind, label}], current_label} — DC circuits.
     illustration {subject, parts:[{label, note}]} — a drawn structure to label: neuron, animal cell, plant cell,
         heart, atom (Bohr model), DNA. Use the usual part names (e.g. "Myelin sheath", "Left ventricle").
+    sketch {subject, parts:[{label, note}]} — a notebook sketch for anything organic or scene-like outside that list
+        (kidney, eye, volcano cross-section, a historical scene, a lab setup). subject = a short description of the
+        picture; parts = what to label. The board draws and labels it; never describe it in words instead.
   graph also takes more_equations (up to 2 extra curves), shade_from/shade_to (shade the area under the first
   curve, else null) and points [{x, y, label}] (marked points such as a vertex or intercept).
   Labels are short (under 24 characters). Never describe a picture in text that you did not put in "visual".
@@ -275,6 +280,7 @@ Visual rules (non-negotiable):
   "compare"/"table" → table; history / dates → timeline; molecules → molecule; Lewis → lewis; trees → tree;
   layered anatomy / pathways → network (built up step by step); triangles / circles / angles → geometry;
   forces / inclines → forces; circuits → circuit; cells / organs / neurons / atoms / DNA → illustration;
+  other organs, systems, landscapes, historical or story scenes, experiment setups → sketch;
   clinical vignette → steps (reasoning map) or table.
 - Build a lesson of 5–12 steps. Text-only steps are fine for the hook and the recap only.
 """
@@ -799,6 +805,8 @@ def expected_visual_types(question: str) -> List[str]:
         return ["molecule"]
     if _figures().illustration_subject(q) and re.search(r"label|parts?|draw|structure|diagram|anatomy|what does|explain|show", q):
         return ["illustration", "labeled_diagram"]
+    if re.search(dict(CONCEPTS)["scene"], q):
+        return ["sketch", "labeled_diagram"]
     return []
 
 
@@ -1076,9 +1084,23 @@ def compile_figure(v: Dict[str, Any], question: str = "", state: Optional[Dict[s
             return full
         if t == "circuit":
             v = dict(v, source={"label": v.get("source_label") or ""})
+        if t == "sketch":
+            # Library drawing first (instant, exact anchors), then the generated notebook sketch.
+            if F.illustration_subject(v.get("subject")):
+                try:
+                    return F.compile_illustration(v)
+                except F.FigureError:
+                    pass
+            return F.compile_sketch(v, locate=(state or {}).get("locate"))
         return F.COMPILERS[t](v)
     except F.FigureError as err:
-        if t == "illustration":
+        if t == "illustration" and F.illustration_subject(v.get("subject")) is None:
+            # Not in the hand-drawn library: try the generated notebook sketch next.
+            try:
+                return F.compile_sketch(v, locate=(state or {}).get("locate"))
+            except F.FigureError:
+                pass
+        if t in ("illustration", "sketch"):
             # No drawing for this subject: a clean labeled diagram of the same parts.
             parts = [p for p in (v.get("parts") or []) if isinstance(p, dict) and str(p.get("label") or "").strip()]
             return repair_visual({"type": "labeled_diagram", "center": v.get("subject") or "", "parts": parts}, question)
@@ -1137,6 +1159,12 @@ def deterministic_visual_for(question: str, vtype: str) -> Optional[Dict[str, An
                 {"label": "mg", "angle_deg": -90, "size": 1.2},
                 {"label": "N", "angle_deg": 90 + ang, "size": 1.0},
                 {"label": "f", "angle_deg": ang, "size": 0.7}]})
+    if vtype == "sketch":
+        subject = re.sub(r"^(label|draw|sketch|show|explain|describe)( me)?( the)?( parts of)?( a| an| the)?\s+", "", q.strip(" ?.!"), flags=re.I)
+        try:
+            return F.compile_sketch({"subject": subject, "parts": []})
+        except F.FigureError:
+            return None
     if vtype in ("illustration", "labeled_diagram"):
         subj = F.illustration_subject(q)
         if subj:
@@ -1302,6 +1330,7 @@ CONCEPTS = [
     ("clinical", None),  # uses _is_clinical
     ("comparison", r"\b(compare|comparison|difference|differ|vs\.?|versus|similarit|pros and cons|advantages)"),
     ("spatial", r"\b(triangle|angle|circle|geometry|polygon|forces?|incline|vector|free[- ]body|circuit|tree\b|lewis|bond)"),
+    ("scene", r"\b(scene|battle of|signing of|assassination|tea party|landing|surrender|landscape|setup|apparatus|experiment set ?up|cross[- ]section|what did .* look like)"),
     ("structure", r"\b(parts? of|label|anatomy|structure of|organelle|organ|cell\b|neuron|heart|atom|dna|plexus|layers? of|components? of|made of|what does .* look like|shape of|draw (a|the)|diagram of)"),
     ("process", r"\b(how does|how do|process|cycle|steps? (of|in|to)|stages?|phases?|pathway|mechanism|works?\b|happens when|krebs|mitosis|meiosis|photosynthesis|respiration)"),
     ("relationship", r"\b(graph|plot|y\s*=|f\(x\)|function|slope|rate of change|derivative|integral|area under|proportional|supply and demand|depends on|vs\.? time)"),
@@ -1313,6 +1342,7 @@ CONCEPTS = [
 PLAN_GUIDE = {
     "clinical": ("steps", "Open with the vignette; the main picture is a reasoning map (steps: findings -> diagnosis -> next step), then a do/avoid table."),
     "structure": ("illustration", "This is a STRUCTURE question: lead with a labeled drawing (illustration if the subject is a neuron, cell, plant cell, heart, atom or DNA; otherwise labeled_diagram or network), then zoom into parts with short lines + margin notes."),
+    "scene": ("sketch", "This is a SCENE / PICTURE question: lead with a sketch of it (subject + the parts to label), then the story or reasoning in short lines with margin notes."),
     "process": ("steps", "This is a PROCESS question: lead with the whole process as a cycle (if it repeats) or steps (if it ends), then one step per stage with short lines."),
     "relationship": ("graph", "This is a RELATIONSHIP question: lead with a graph (mark key points / shade areas), then the algebra as equation lines with the result circled."),
     "comparison": ("table", "This is a COMPARISON question: lead with a table, then one line per key difference with margin notes."),
@@ -1342,6 +1372,8 @@ def lesson_plan(question: str) -> Dict[str, Any]:
         primary = specific[0]
     if concept == "structure" and _figures().illustration_subject(question):
         primary = "illustration"
+    elif concept == "structure" and not specific:
+        primary = "sketch"  # organs / systems outside the library: the generated notebook sketch
     if concept == "process" and not specific and re.search(r"cycle|krebs|loop|recycl", normalize_board_text(question), re.I):
         primary = "cycle"
     return {"concept": concept, "primary": primary, "guide": guide}
@@ -1509,6 +1541,43 @@ def make_regenerator(client: Any, model: str, question: str, timeout: float = 12
         return _call(vtype, "This is the main picture the student asked for.")
 
     return regenerate, regenerate_for_type
+
+
+def make_locator(client: Any, model: str, timeout: float = 15.0):
+    """Ask a vision model where each label's part is in a traced sketch (strict JSON, 0-100 coords)."""
+    if client is None:
+        return None
+    schema = _obj({"parts": _arr(_obj({"label": _S, "found": {"type": "boolean"}, "x": _N, "y": _N}))})
+
+    def locate(payload: Dict[str, Any], labels: List[str]) -> Dict[str, Tuple[float, float]]:
+        import base64
+
+        png = _figures().rasterize_sketch(payload)
+        if not png:
+            return {}
+        url = "data:image/png;base64," + base64.b64encode(png).decode()
+        resp = client.chat.completions.create(
+            model=model,
+            messages=[
+                {"role": "system", "content": "You point at parts of a simple line sketch. Coordinates are percent of the image width/height (0-100) from the top-left. If a part is not visible, found=false."},
+                {"role": "user", "content": [
+                    {"type": "text", "text": f"Sketch of: {payload.get('subject') or ''}. Where is each part? Parts: " + "; ".join(labels)},
+                    {"type": "image_url", "image_url": {"url": url}},
+                ]},
+            ],
+            response_format={"type": "json_schema", "json_schema": {"name": "sketch_parts", "strict": True, "schema": schema}},
+            temperature=0,
+            max_tokens=400,
+            timeout=timeout,
+        )
+        data = json.loads(resp.choices[0].message.content or "{}")
+        out = {}
+        for p in data.get("parts") or []:
+            if p.get("found") and str(p.get("label") or "").strip():
+                out[str(p["label"]).strip().lower()] = (float(p.get("x") or 0), float(p.get("y") or 0))
+        return out
+
+    return locate
 
 
 def structured_steps_from_text(text: str, question: str = "") -> List[Dict[str, Any]]:
