@@ -628,6 +628,34 @@ def upgrade_diagram_for_question(diagram: Optional[Dict[str, Any]], question: st
         nodes = [str(b) for b in (diagram.get("boxes") or []) if str(b).strip()]
         if len(nodes) >= 3:
             return {"type": "cycle", "color": diagram.get("color") or "blue", "nodes": nodes[:8]}
+    dtype = diagram.get("type") if isinstance(diagram, dict) else None
+    items = diagram.get("items") if isinstance(diagram, dict) else None
+    curated_lewis = isinstance(items, list) and any(isinstance(it, dict) and it.get("t") == "dot" for it in items)
+    replaceable = diagram is None or dtype in ("flow", "tree", "process", "sketch", "axes_curve")
+    if index <= 3 and replaceable and not curated_lewis and re.search(
+        r"\b(molecule|lewis|chemistry structure|h2o|water molecule)\b", q, re.I
+    ):
+        return {
+            "type": "molecule",
+            "atoms": [
+                {"el": "O", "x": 0, "y": 0},
+                {"el": "H", "x": -1.05, "y": 0.75},
+                {"el": "H", "x": 1.05, "y": 0.75},
+            ],
+            "bonds": [[0, 1], [0, 2]],
+        }
+    if (
+        index <= 3
+        and replaceable
+        and re.search(r"\b(graph|plot|parabola|sketch the curve)\b", q, re.I)
+        and re.search(r"x\s*(\^|²)\s*2|x\s*²|parabola|quadratic", q, re.I)
+    ):
+        return {
+            "type": "graph",
+            "label_x": "x",
+            "label_y": "y",
+            "series": [{"points": [[-2, 4], [-1, 1], [0, 0], [1, 1], [2, 4]], "label": "y = x^2"}],
+        }
     return diagram
 
 

@@ -401,6 +401,46 @@ def test_wrong_equation_is_corrected_before_draw():
     assert step["diagram"]["boxes"][0] == "3/4 ÷ 1/2 = 3/2"
 
 
+def test_molecule_sketch_becomes_a_structure():
+    from live_tutor import normalize_step
+
+    step = normalize_step(
+        {
+            "say": "Water is bent",
+            "lines": ["H2O"],
+            "diagram": {
+                "type": "sketch",
+                "box": [80, 40, 1000, 480],
+                "items": [{"t": "ellipse", "cx": 400, "cy": 200, "rx": 160, "ry": 70}, {"t": "label", "text": "H", "x": 300, "y": 200}],
+            },
+        },
+        index=1,
+        question="Draw the chemistry structure of a water molecule.",
+    )
+    assert step is not None
+    assert step["diagram"]["type"] == "molecule"
+    elements = [a["el"] for a in step["diagram"]["atoms"]]
+    assert elements.count("H") == 2 and "O" in elements
+
+
+def test_parabola_sketch_includes_both_branches():
+    from live_tutor import normalize_step
+
+    step = normalize_step(
+        {
+            "say": "Plot the curve",
+            "diagram": {"type": "sketch", "items": [{"t": "label", "text": "curve", "x": 120, "y": 80}]},
+        },
+        index=0,
+        question="Graph y = x^2 and label the axes",
+    )
+    assert step is not None
+    assert step["diagram"]["type"] == "graph"
+    xs = [p[0] for p in step["diagram"]["series"][0]["points"]]
+    assert min(xs) < 0 < max(xs)
+    assert [0, 0] in step["diagram"]["series"][0]["points"]
+
+
 def test_fraction_question_upgrades_flow_to_bars():
     from live_tutor import fallback_check_in_step, normalize_step
 

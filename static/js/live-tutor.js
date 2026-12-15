@@ -1444,6 +1444,35 @@
     const q = question || "";
     const dtype = step.diagram && step.diagram.type;
     const weak = !step.diagram || dtype === "flow" || dtype === "tree" || dtype === "process";
+    const sketchItems = step.diagram && Array.isArray(step.diagram.items) ? step.diagram.items : [];
+    const curatedLewis = sketchItems.some(function (it) { return it && it.t === "dot"; });
+    const replaceable = weak || ((dtype === "sketch" || dtype === "axes_curve") && !curatedLewis);
+    if (replaceable && index <= 3 && /\b(molecule|lewis|chemistry structure|h2o|water molecule)\b/i.test(q)) {
+      step.diagram = {
+        type: "molecule",
+        atoms: [{ el: "O", x: 0, y: 0 }, { el: "H", x: -1.05, y: 0.75 }, { el: "H", x: 1.05, y: 0.75 }],
+        bonds: [[0, 1], [0, 2]],
+      };
+      // Drop the generated ellipse sketch so it cannot draw over the structure.
+      step.draw = "draw_vector";
+      step.draw_mode = "draw_vector";
+      step.notebook_sketch = null;
+      step.sketch_subject = "";
+      return correctStepMath(step);
+    }
+    if (replaceable && index <= 3 && /\b(graph|plot|parabola|sketch the curve)\b/i.test(q) && /x\s*(\^|²)\s*2|x\s*²|parabola|quadratic/i.test(q)) {
+      step.diagram = {
+        type: "graph",
+        label_x: "x",
+        label_y: "y",
+        series: [{ points: [[-2, 4], [-1, 1], [0, 0], [1, 1], [2, 4]], label: "y = x^2" }],
+      };
+      step.draw = "draw_vector";
+      step.draw_mode = "draw_vector";
+      step.notebook_sketch = null;
+      step.sketch_subject = "";
+      return correctStepMath(step);
+    }
     if (index > 1 && !(dtype === "flow" && /\bcycle\b/i.test(q))) {
       return correctStepMath(step);
     }

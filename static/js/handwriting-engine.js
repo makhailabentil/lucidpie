@@ -2413,35 +2413,49 @@ function buildFromTutorSteps(steps, styleId, options) {
       return y0 + h + 28;
     }
     if (diagram.type === "graph") {
-      const ox = marginX + 48;
-      const oy = topY + 230;
-      const gw = Math.min(520, maxX - marginX - 80);
+      const left = marginX + 36;
+      const bottom = topY + 230;
+      const gw = Math.min(520, maxX - marginX - 70);
       const gh = 180;
-      arrow(ox, oy, ox + gw, oy, 0, Object.assign({ kind: 0, head: 12, w: 2.3, wob: 0.5 }, mo));
-      arrow(ox, oy, ox, oy - gh, 0, Object.assign({ kind: 0, head: 12, w: 2.3, wob: 0.5 }, mo));
-      placeLabel(diagram.label_x || "x", ox + gw + 8, oy + 8, 3.4, { x0: ox + gw - 10, y0: oy - 8, x1: ox + gw + 36, y1: oy + 24 }, Object.assign({ align: "left" }, mo));
-      placeLabel(diagram.label_y || "y", ox, oy - gh - 8, 3.4, { x0: ox - 28, y0: oy - gh - 24, x1: ox + 28, y1: oy - gh + 8 }, mo);
+      const plotL = left + 18;
+      const plotR = left + gw - 18;
+      const plotT = bottom - gh + 18;
+      const plotB = bottom - 14;
       const series = Array.isArray(diagram.series) ? diagram.series : (diagram.points ? [{ points: diagram.points, label: diagram.label }] : []);
-      series.slice(0, 3).forEach((s, si) => {
+      const prepared = series.slice(0, 3).map((s) => {
         const pts = (s.points || []).map((p) => (Array.isArray(p) ? [Number(p[0]), Number(p[1])] : null)).filter((p) => p && isFinite(p[0]) && isFinite(p[1]));
-        if (pts.length < 2) return;
-        let minX = Infinity, maxXp = -Infinity, minY = Infinity, maxY = -Infinity;
-        pts.forEach((p) => { minX = Math.min(minX, p[0]); maxXp = Math.max(maxXp, p[0]); minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]); });
-        if (diagram.xmin != null) minX = Number(diagram.xmin);
-        if (diagram.xmax != null) maxXp = Number(diagram.xmax);
-        if (diagram.ymin != null) minY = Number(diagram.ymin);
-        if (diagram.ymax != null) maxY = Number(diagram.ymax);
-        const dx = (maxXp - minX) || 1;
-        const dy = (maxY - minY) || 1;
-        const mapped = pts.map((p) => [ox + 12 + ((p[0] - minX) / dx) * (gw - 28), oy - 8 - ((p[1] - minY) / dy) * (gh - 24)]);
+        return { label: s.label, pts: pts };
+      }).filter((s) => s.pts.length >= 2);
+      let minX = Infinity, maxXp = -Infinity, minY = Infinity, maxY = -Infinity;
+      prepared.forEach((s) => s.pts.forEach((p) => {
+        minX = Math.min(minX, p[0]); maxXp = Math.max(maxXp, p[0]);
+        minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]);
+      }));
+      if (!isFinite(minX)) { minX = 0; maxXp = 1; minY = 0; maxY = 1; }
+      if (diagram.xmin != null) minX = Number(diagram.xmin);
+      if (diagram.xmax != null) maxXp = Number(diagram.xmax);
+      if (diagram.ymin != null) minY = Number(diagram.ymin);
+      if (diagram.ymax != null) maxY = Number(diagram.ymax);
+      const dx = (maxXp - minX) || 1;
+      const dy = (maxY - minY) || 1;
+      const xAt = (x) => plotL + ((x - minX) / dx) * (plotR - plotL);
+      const yAt = (y) => plotB - ((y - minY) / dy) * (plotB - plotT);
+      const axisX = (minX < 0 && maxXp > 0) ? xAt(0) : left;
+      const axisY = (minY < 0 && maxY > 0) ? yAt(0) : bottom;
+      arrow(left, axisY, left + gw, axisY, 0, Object.assign({ kind: 0, head: 12, w: 2.3, wob: 0.5 }, mo));
+      arrow(axisX, bottom + 6, axisX, bottom - gh, 0, Object.assign({ kind: 0, head: 12, w: 2.3, wob: 0.5 }, mo));
+      placeLabel(diagram.label_x || "x", left + gw + 8, axisY + 8, 3.4, { x0: left + gw - 8, y0: axisY - 8, x1: left + gw + 36, y1: axisY + 24 }, Object.assign({ align: "left" }, mo));
+      placeLabel(diagram.label_y || "y", axisX, bottom - gh - 8, 3.4, { x0: axisX - 28, y0: bottom - gh - 24, x1: axisX + 28, y1: bottom - gh + 8 }, mo);
+      prepared.forEach((s, si) => {
+        const mapped = s.pts.map((p) => [xAt(p[0]), yAt(p[1])]);
         poly(mapped, Object.assign({ kind: si === 0 ? 0 : 1, w: 2.8, wob: 0.7, pre: 0.08, v: 420 }, mo));
         if (s.label) {
           const last = mapped[mapped.length - 1];
-          placeLabel(String(s.label), last[0] - 10, last[1] - 14, 3.3, { x0: last[0] - 80, y0: last[1] - 32, x1: last[0] + 40, y1: last[1] + 4 }, mo);
+          placeLabel(String(s.label), last[0] - 8, last[1] - 16, 3.2, { x0: last[0] - 70, y0: last[1] - 34, x1: last[0] + 36, y1: last[1] - 2 }, mo);
         }
       });
-      recordBox(ox, oy - gh, ox + gw, oy, diagram.label_y || "graph");
-      return oy + 36;
+      recordBox(left, bottom - gh, left + gw, bottom, diagram.label_y || "graph");
+      return bottom + 36;
     }
     if (diagram.type === "molecule") {
       const atoms = (diagram.atoms || []).slice(0, 12).map((a, i) => ({

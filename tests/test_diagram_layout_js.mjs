@@ -117,7 +117,7 @@ const samples = {
   table: { type: "table", headers: ["", "Part", "Whole"], rows: [["A", "3", "4"], ["B", "1", "2"]] },
   timeline: { type: "timeline", events: [{ t: "1", label: "Ask" }, { t: "2", label: "Model" }, { t: "3", label: "Check" }] },
   geometry: { type: "geometry", shape: "triangle", labels: { A: "A", B: "B", C: "C" } },
-  graph: { type: "graph", label_x: "x", label_y: "y", series: [{ points: [[0, 0], [1, 1], [2, 4]], label: "y=x^2" }] },
+  graph: { type: "graph", label_x: "x", label_y: "y", series: [{ points: [[-2, 4], [-1, 1], [0, 0], [1, 1], [2, 4]], label: "y=x^2" }] },
   molecule: { type: "molecule", atoms: [{ el: "O", x: 0, y: 0 }, { el: "H", x: -1, y: 0.6 }, { el: "H", x: 1, y: 0.6 }], bonds: [[0, 1], [0, 2]] },
 };
 rich.forEach((name) => {
