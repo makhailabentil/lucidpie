@@ -25,8 +25,20 @@
       body.lt-boot .lt-shell, body.lt-boot .lt-page-footer { visibility: hidden !important; }
     </style>
     <link rel="stylesheet" href="/static/css/navbar.css">
+    <link rel="stylesheet" href="/static/css/app-sidebar.css">
+    <link rel="stylesheet" href="/static/css/app-chat.css">
 </head>
 <body class="lt-live-tutor lt-boot">
+    <script>
+      /* App pages: reserve the sidebar space before anything lays out (no jump, board sized once). */
+      (function () {
+        try {
+          if (!localStorage.getItem("token")) return;
+          document.body.classList.add("lp-app");
+          if (localStorage.getItem("lucidpie-side-collapsed") === "1") document.body.classList.add("lp-side-collapsed");
+        } catch (e) { /* ignore */ }
+      })();
+    </script>
     <script>
       (function () {
         var v = localStorage.getItem("lucidpie-dark-mode");
@@ -200,6 +212,8 @@
             <h1>Live Tutor</h1>
             <p>Attach your slides, homework photos, or syllabus, then watch your tutor work it out stroke by stroke in your class's own notation.</p>
             <div class="lt-badge" id="ltContextBadge" hidden>Study material loaded</div>
+            <div class="lp-crumb" id="lpCrumb" hidden></div>
+            <div class="lp-app-tr"></div>
         </header>
 
         <div class="lt-layout" id="ltLayout">
@@ -494,6 +508,7 @@
         }
       })();
     </script>
+    <script src="/static/js/app-sidebar.js"></script>
     <script src="/static/js/navbar.js"></script>
 </body>
 </html>

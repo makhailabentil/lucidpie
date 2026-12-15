@@ -321,3 +321,12 @@ html body nav.navbar.lp-nav #hamburgerMenu.lp-nav-ham:focus { box-shadow: none !
 html body nav.navbar.lp-nav #hamburgerMenu.lp-nav-ham:hover { background: var(--nav-hover) !important; }
 html body nav.navbar.lp-nav.is-open { background: #fff !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
 html body.dark-mode nav.navbar.lp-nav.is-open { background: #050402 !important; }
+
+/* App pages on phones: [☰] [pie LucidPie] ............ [points] [✎] (like the ChatGPT app) */
+html body nav.navbar.lp-nav.is-app .lp-nav-ham { order: -1 !important; margin-left: -6px; }
+html body nav.navbar.lp-nav .lp-nav-newbtn { display: none; appearance: none; width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent !important; color: var(--nav-ink) !important; cursor: pointer; place-items: center; }
+html body nav.navbar.lp-nav .lp-nav-newbtn svg { width: 22px; height: 22px; }
+html body nav.navbar.lp-nav .lp-nav-newbtn:hover { background: var(--nav-hover) !important; }
+@media (max-width: 959px) {
+  html body nav.navbar.lp-nav.is-app .lp-nav-newbtn { display: grid; }
+}

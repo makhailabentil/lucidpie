@@ -112,6 +112,20 @@
       .replace(/"/g, "&quot;");
   }
 
+  const ICO = {
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+    cards: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="14" height="13" rx="2.5"/><path d="M7 4h11.5A2.5 2.5 0 0 1 21 6.5V16"/></svg>',
+    more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
+    back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>',
+    pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+    doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h5"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+    paste: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></svg>',
+    upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17.5A4.5 4.5 0 0 1 6.6 8.6 6 6 0 0 1 18.2 9.3 4.1 4.1 0 0 1 17.5 17.5"/><path d="M12 20.5v-9M8.7 14.6 12 11.3l3.3 3.3"/></svg>',
+    chapter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/></svg>',
+  };
+  const PIE = '<img class="ln-pie" src="/static/images/lp-logo.png" alt="" width="18" height="18" decoding="async">';
+
   function params() {
     return new URLSearchParams(window.location.search);
   }
@@ -356,25 +370,32 @@
           '<a class="ln-btn ln-btn-primary" href="/lucidnotes?new=1">New note</a> <a class="ln-btn" href="/lucidnotes?example=1">See an example note</a>'
         );
     } else {
-      body = '<div class="ln-grid">' + state.notes.map(cardHtml).join("") + "</div>";
+      body = '<div class="ln-grid">' +
+        '<a class="ln-card ln-card-new" href="/lucidnotes?new=1"><span class="ln-card-new-ico">' + ICO.plus + "</span><b>New note</b><small>Paste, upload, or name a chapter</small></a>" +
+        state.notes.map(cardHtml).join("") + "</div>";
     }
 
+    const newHref = signedIn ? "/lucidnotes?new=1" : "/login?return=" + encodeURIComponent("/lucidnotes?new=1");
     app.innerHTML =
-      '<header class="ln-hero">' +
-        '<p class="ln-kicker">Study library</p>' +
-        "<h1>LucidNotes</h1>" +
-        '<p class="ln-lead">Bring a lecture, a PDF, or a chapter. Leave with notes you can search, revisit, and quiz yourself on before an exam.</p>' +
-        '<p class="ln-distinction">LucidNotes keeps the material you bring (lectures, PDFs, chapters) as notes you can search and review. Your <a href="/live-tutor">Live Tutor</a> lessons are kept separately, under Lessons in the tutor. From any section, one tap has Graham explain just that part.</p>' +
+      '<header class="ln-hero ln-libhead">' +
+        '<div class="ln-libhead-text">' +
+          '<p class="ln-kicker">Study library</p>' +
+          "<h1>LucidNotes</h1>" +
+          '<p class="ln-lead">Bring a lecture, a PDF, or a chapter. Leave with notes you can search, revisit, and quiz yourself on before an exam.</p>' +
+        "</div>" +
+        '<div class="ln-libhead-actions">' +
+          '<a class="ln-btn ln-btn-quiet" href="/lucidnotes/classic">Classic editor</a>' +
+          '<a class="ln-btn ln-btn-primary" href="' + newHref + '">' + ICO.plus + "<span>New note</span></a>" +
+        "</div>" +
       "</header>" +
+      '<p class="ln-distinction">' + PIE + '<span>LucidNotes keeps the material you bring (lectures, PDFs, chapters) as notes you can search and review. Your <a href="/live-tutor">Live Tutor</a> lessons are kept separately, under Lessons in the tutor. From any section, one tap has Graham explain just that part.</span></p>' +
       '<div class="ln-toolbar">' +
         '<form class="ln-search" id="searchForm" action="/lucidnotes" method="get">' +
           (kind && kind !== "all" ? '<input type="hidden" name="kind" value="' + esc(kind) + '">' : "") +
           '<input type="search" name="q" value="' + esc(q) + '" placeholder="Search your notes" aria-label="Search your notes">' +
         "</form>" +
-        '<a class="ln-btn ln-btn-primary" href="' + (signedIn ? "/lucidnotes?new=1" : "/login?return=" + encodeURIComponent("/lucidnotes?new=1")) + '">New note</a>' +
-        '<a class="ln-btn ln-btn-quiet" href="/lucidnotes/classic">Classic editor</a>' +
+        '<div class="ln-chips" role="tablist">' + chips + "</div>" +
       "</div>" +
-      '<div class="ln-chips" role="tablist">' + chips + "</div>" +
       body;
   }
 
@@ -397,10 +418,14 @@
     if (when) bits.push(when);
     return (
       '<a class="ln-card" href="' + href + '">' +
-        '<span class="ln-pill">' + esc(card.source_label || kindLabel(card.source_kind)) + "</span>" +
-        "<h2>" + esc(card.title) + "</h2>" +
-        "<p>" + esc(card.summary || "") + "</p>" +
-        '<div class="ln-meta">' + bits.map((bit) => "<span>" + esc(bit) + "</span>").join("") + "</div>" +
+        '<div class="ln-page" aria-hidden="true"><span class="ln-page-title">' + esc(card.title) + "</span>" +
+          '<span class="ln-page-text">' + esc(String(card.summary || "").replace(/^\s*[^.]{0,60}\.\s*/, "").slice(0, 140)) + "</span></div>" +
+        '<div class="ln-card-body">' +
+          '<span class="ln-pill">' + esc(card.source_label || kindLabel(card.source_kind)) + "</span>" +
+          "<h2>" + esc(card.title) + "</h2>" +
+          "<p>" + esc(card.summary || "") + "</p>" +
+          '<div class="ln-meta">' + bits.map((bit) => "<span>" + esc(bit) + "</span>").join("") + "</div>" +
+        "</div>" +
       "</a>"
     );
   }
@@ -425,8 +450,8 @@
             '<label class="ln-field"><span>Lecture, transcript, or notes</span><textarea id="noteText" name="text" placeholder="Paste the lecture or the passage you want to keep." required>' + esc(state.draftText) + "</textarea></label>";
 
     app.innerHTML =
-      '<a class="ln-back" href="/lucidnotes">← Library</a>' +
-      '<section class="ln-panel">' +
+      '<a class="ln-back" href="/lucidnotes">' + ICO.back + "<span>Library</span></a>" +
+      '<section class="ln-panel ln-compose">' +
         "<h2>Add to your library</h2>" +
         '<p class="ln-help">This saves a note you can come back to. It does not start a tutor conversation. Organizing a note uses one credit, the same as other note generation.</p>' +
         '<div class="ln-kinds" role="group" aria-label="What are you adding?">' +
@@ -446,7 +471,7 @@
   }
 
   function kindButton(id, label) {
-    return '<button type="button" class="ln-chip' + (state.composeKind === id ? " is-on" : "") + '" data-action="kind" data-kind="' + id + '">' + label + "</button>";
+    return '<button type="button" class="ln-kind' + (state.composeKind === id ? " is-on" : "") + '" data-action="kind" data-kind="' + id + '">' + (ICO[id] || "") + "<span>" + label + "</span></button>";
   }
 
   function formatError(message) {
@@ -464,10 +489,17 @@
     const actions = classic
       ? '<a class="ln-btn ln-btn-primary" href="/lucidnotes/classic?session=' + encodeURIComponent(sessionId) + '">Open in classic editor</a>' +
         '<button type="button" class="ln-btn" data-action="organize-classic">Organize into a study note</button>'
-      : '<a class="ln-btn ln-btn-primary" href="/lucidnotes?note=' + encodeURIComponent(sessionId) + '&review=1">Review before the exam</a>' +
-        (example ? "" : '<button type="button" class="ln-btn" data-action="rename">Rename</button>') +
-        (example ? "" : '<a class="ln-btn" href="/lucidnotes/classic?session=' + encodeURIComponent(sessionId) + '">Classic editor</a>') +
-        (example ? "" : '<button type="button" class="ln-btn" data-action="delete">' + (state.confirmDelete ? "Delete forever" : "Delete") + "</button>");
+      : '<a class="ln-btn ln-btn-primary" href="/lucidnotes?note=' + encodeURIComponent(sessionId) + '&review=1">' + ICO.cards + "<span>Review before the exam</span></a>" +
+        (example ? "" :
+          '<div class="ln-more"><button type="button" class="ln-btn ln-btn-icon" data-action="more" aria-haspopup="menu" aria-expanded="' + (state.moreOpen ? "true" : "false") + '" aria-label="More options">' + ICO.more + "</button>" +
+          (state.moreOpen
+            ? '<div class="ln-menu" role="menu">' +
+              '<button type="button" role="menuitem" data-action="rename">' + ICO.pen + "<span>Rename</span></button>" +
+              '<a role="menuitem" href="/lucidnotes/classic?session=' + encodeURIComponent(sessionId) + '">' + ICO.doc + "<span>Classic editor</span></a>" +
+              '<div class="ln-menu-div"></div>' +
+              '<button type="button" role="menuitem" class="is-danger" data-action="delete">' + ICO.trash + "<span>Delete</span></button></div>"
+            : "") +
+          "</div>");
 
     const titleBlock = state.renaming
       ? '<form id="renameForm" class="ln-field" style="flex:1 1 220px"><span>Title</span><input class="ln-title-input" id="renameTitle" value="' + esc(note.title) + '" maxlength="80"></form>'
@@ -489,7 +521,11 @@
             (remember
               ? '<div class="ln-remember"><div class="ln-script">remember</div><ul>' + remember + "</ul></div>"
               : "") +
-            '<a class="ln-btn ln-btn-primary" href="/lucidnotes?note=' + encodeURIComponent(sessionId) + '&review=1">Review before the exam</a>' +
+            ((note.sections || []).length > 1
+              ? '<nav class="ln-toc" aria-label="Sections"><div class="ln-block-title">In this note</div>' +
+                (note.sections || []).map((sec, i) => '<a href="#' + esc(sec.id) + '"><span>' + (i + 1) + "</span>" + esc(sec.heading) + "</a>").join("") + "</nav>"
+              : "") +
+            '<a class="ln-btn ln-btn-primary" href="/lucidnotes?note=' + encodeURIComponent(sessionId) + '&review=1">' + ICO.cards + "<span>Review before the exam</span></a>" +
           "</aside>" +
           (terms
             ? '<section class="ln-terms ln-sheet"><div class="ln-block-title">Key terms</div><ul class="ln-term-list">' + terms + "</ul></section>"
@@ -498,16 +534,21 @@
         "</div>";
     }
 
+    const confirm = state.confirmDelete
+      ? '<div class="ln-confirm" role="alertdialog" aria-label="Delete this note?"><span><b>Delete this note?</b> It will be removed from your library.</span>' +
+        '<button type="button" class="ln-btn" data-action="delete-cancel">Cancel</button><button type="button" class="ln-btn ln-btn-danger" data-action="delete">Delete forever</button></div>'
+      : "";
     app.innerHTML =
-      '<a class="ln-back" href="' + libraryHref() + '">← Library</a>' +
-      (state.error ? '<p class="ln-error">' + formatError(state.error) + "</p>" : "") +
+      '<a class="ln-back" href="' + libraryHref() + '">' + ICO.back + "<span>Library</span></a>" +
+      (state.error ? '<p class="ln-error">' + formatError(state.error) + "</p>" : "") + confirm +
       '<header class="ln-top">' +
         '<div class="ln-title-row">' + titleBlock +
           '<div class="ln-actions">' + actions + "</div>" +
         "</div>" +
         '<p class="ln-source">' + esc(note.source_label || kindLabel(note.source_kind)) +
+          ((note.sections || []).length ? " · " + note.sections.length + (note.sections.length === 1 ? " section" : " sections") : "") +
+          ((note.key_terms || []).length ? " · " + note.key_terms.length + (note.key_terms.length === 1 ? " key term" : " key terms") : "") +
           (example ? " · This example is not saved" : "") +
-          (state.confirmDelete ? " · This removes the note from your library." : "") +
         "</p>" +
       "</header>" +
       main;
@@ -517,13 +558,13 @@
     const points = (section.points || []).map((point) => "<li>" + esc(point) + "</li>").join("");
     return (
       '<article class="ln-section" id="' + esc(section.id) + '">' +
-        '<p class="ln-sec-kicker">' + (index + 1) + "</p>" +
-        "<h3>" + esc(section.heading) + "</h3>" +
+        '<div class="ln-sec-head"><span class="ln-sec-kicker">' + (index + 1) + "</span>" +
+        "<h3>" + esc(section.heading) + "</h3></div>" +
         (section.summary ? '<p class="ln-summary-line">' + esc(section.summary) + "</p>" : "") +
         (points ? '<ul class="ln-points">' + points + "</ul>" : "") +
         (section.detail ? "<p>" + esc(section.detail) + "</p>" : "") +
         '<div class="ln-ask">' +
-          '<a class="ln-btn" href="' + esc(tutorHref(sessionId, section)) + '">Ask the tutor about this</a>' +
+          '<a class="ln-btn" href="' + esc(tutorHref(sessionId, section)) + '">' + PIE + "<span>Ask the tutor about this</span></a>" +
           "<small>Opens the Live Tutor on this section only. Your note stays in the library.</small>" +
         "</div>" +
       "</article>"
@@ -573,7 +614,7 @@
     else panel = cardsHtml(sessionId, cards, known);
 
     app.innerHTML =
-      '<a class="ln-back" href="/lucidnotes?note=' + encodeURIComponent(sessionId) + '">← ' + esc(note.title || "Note") + "</a>" +
+      '<a class="ln-back" href="/lucidnotes?note=' + encodeURIComponent(sessionId) + '">' + ICO.back + "<span>" + esc(note.title || "Note") + "</span></a>" +
       '<header class="ln-top"><p class="ln-kicker">Review</p><h1>' + esc(note.title || "Note") + "</h1>" +
         '<p class="ln-lead">Cards and questions come from this note, so you are reviewing what you saved, not starting a new conversation.</p>' +
       "</header>" +
@@ -816,6 +857,17 @@
       render();
       return;
     }
+    if (action === "more") {
+      state.moreOpen = !state.moreOpen;
+      render();
+      return;
+    }
+    if (action === "delete-cancel") {
+      state.confirmDelete = false;
+      render();
+      return;
+    }
+    state.moreOpen = false;
     if (action === "rename") {
       state.renaming = true;
       state.confirmDelete = false;
@@ -830,6 +882,20 @@
     }
     if (action === "organize-classic" && sessionId) {
       organizeClassic(sessionId);
+    }
+  });
+
+  document.addEventListener("click", (event) => {
+    if (state.moreOpen && !event.target.closest(".ln-more")) {
+      state.moreOpen = false;
+      render();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && (state.moreOpen || state.confirmDelete)) {
+      state.moreOpen = false;
+      state.confirmDelete = false;
+      render();
     }
   });
 
