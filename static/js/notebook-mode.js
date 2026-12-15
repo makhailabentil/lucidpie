@@ -49,6 +49,12 @@
     let label = null;
     const bar = $("ltBottomBar");
     if (bar && !mobile) { label = el("span", "lt-nb-label"); bar.insertBefore(label, bar.firstChild); }
+    // Visible title row on the board itself (the bottom bar stays hidden: no scrub/play).
+    let titlebar = stage.querySelector(".lt-nb-titlebar");
+    if (!titlebar) {
+      titlebar = el("div", "lt-nb-titlebar");
+      stage.insertBefore(titlebar, stage.firstChild);
+    }
 
     function script() { return (engine.getScript && engine.getScript()) || { steps: [], strokes: [], pages: 1 }; }
     function k() { return canvas.clientWidth / BW; }
@@ -126,7 +132,9 @@
       rail.classList.toggle("is-single", np < 2);
       const txt = "Page " + (cur + 1) + " of " + np;
       const sp = $("ltNbSheetPg"); if (sp) sp.textContent = txt;
-      if (label) label.innerHTML = '<span class="nb">' + ((typeof o.title === "function" ? o.title() : o.title) || "Notebook") + '</span> · ' + txt;
+      const titleText = ((typeof o.title === "function" ? o.title() : o.title) || "Notebook");
+      if (label) label.innerHTML = '<span class="nb">' + titleText + '</span> · ' + txt;
+      if (titlebar) titlebar.innerHTML = '<span class="nb">' + titleText + '</span><span class="sub">' + txt + "</span>";
       if (cur !== lastPage) { lastPage = cur; if (hooks.onPage) hooks.onPage(cur); }
     }
     wrap.addEventListener("scroll", () => requestAnimationFrame(renderDots), { passive: true });

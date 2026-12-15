@@ -166,10 +166,24 @@
     }
   }
 
+  function showGuestGate() {
+    const gate = $("ltGuestGate");
+    const form = $("ltAskForm");
+    if (gate) {
+      gate.hidden = false;
+      const ret = encodeURIComponent(window.location.pathname + window.location.search);
+      const login = $("ltGuestLogin");
+      const signup = $("ltGuestSignup");
+      if (login) login.href = "/login?return=" + ret;
+      if (signup) signup.href = "/signup?return=" + ret;
+    }
+    if (form) form.hidden = true;
+    document.body.classList.add("lt-guest");
+  }
+
   function requireAuth() {
     if (!getToken()) {
-      const returnUrl = encodeURIComponent(window.location.pathname + window.location.search);
-      window.location.href = `/login?return=${returnUrl}`;
+      showGuestGate();
       return false;
     }
     return true;
@@ -445,6 +459,7 @@
         seekPriorEnd: !!opts.seekPriorEnd,
         priorCount: opts.priorCount || 0,
         seekAtLeast: typeof opts.seekAtLeast === "number" ? opts.seekAtLeast : null,
+        askGen: opts.askGen != null ? opts.askGen : state.askGen,
       };
     } else {
       _rebuildPending.preserveTime = _rebuildPending.preserveTime || !!opts.preserveTime;
@@ -457,13 +472,16 @@
             ? opts.seekAtLeast
             : Math.max(_rebuildPending.seekAtLeast, opts.seekAtLeast);
       }
+      if (opts.askGen != null) _rebuildPending.askGen = opts.askGen;
     }
     if (_rebuildRaf) return;
     const kick = () => {
       _rebuildRaf = 0;
       const o = _rebuildPending;
       _rebuildPending = null;
-      if (o) rebuildScript(o);
+      if (!o) return;
+      if (o.askGen != null && o.askGen !== state.askGen) return;
+      rebuildScript(o);
     };
     if (typeof requestAnimationFrame === "function") {
       _rebuildRaf = requestAnimationFrame(kick);
@@ -970,6 +988,20 @@
   function appendChatTutorTurn(text, stepsInTurn) {
     const cites = collectCitationsFromSteps(stepsInTurn);
     let inner = formatChatMathHtml(text || "(See the board.)");
+    const linkSteps = (stepsInTurn || []).filter((s) => s && s.id && s.id !== "greet" && (s.say || s.cap));
+    if (linkSteps.length && document.body.classList.contains("lt-live-product")) {
+      inner += '<div class="lt-cite-row">';
+      linkSteps.slice(0, 3).forEach((s) => {
+        const label = String(s.say || s.cap || "this step").slice(0, 42);
+        inner +=
+          '<button type="button" class="lt-nb-link" data-step-index="' +
+          (state.steps || []).indexOf(s) +
+          '">' +
+          escapeHtml(label) +
+          "</button>";
+      });
+      inner += "</div>";
+    }
     if (cites.length) {
       inner += '<div class="lt-cite-row">';
       cites.forEach((item) => {
@@ -987,9 +1019,10 @@
     );
     if (state.fullscreen && !state.fsChatOpen) setChatBadge(true);
     if (row) {
-      row.querySelectorAll(".lt-cite").forEach((btn) => {
+      row.querySelectorAll(".lt-cite, .lt-nb-link").forEach((btn) => {
         btn.addEventListener("click", () => {
-          const idx = parseInt(btn.getAttribute("data-step"), 10);
+          const raw = btn.getAttribute("data-step-index") || btn.getAttribute("data-step");
+          const idx = parseInt(raw, 10);
           if (!Number.isNaN(idx)) jumpToLessonStep(idx);
         });
       });
@@ -1268,15 +1301,26 @@
     const hasAttach = state.materials.length > 0;
     if (!question && hasAttach) question = "Walk me through my attached class materials.";
     if (!question) return;
-    // Mid-stream follow-ups must not hang: abort the in-flight lesson and take the new ask.
-    if (state.streaming) {
-      try {
-        if (state.abort) state.abort.abort();
-      } catch (_) { /* ignore */ }
-      state.streaming = false;
-      state.abort = null;
-      if (state.engine) state.engine.setAwaitingMore(false);
+    // A new question always wins: stop the pen, the voice, and the in-flight stream
+    // before any of the old answer can append another step.
+    state.askGen = (state.askGen || 0) + 1;
+    const askGen = state.askGen;
+    try {
+      if (state.abort) state.abort.abort();
+    } catch (_) { /* ignore */ }
+    state.abort = null;
+    if (_rebuildRaf) {
+      if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(_rebuildRaf);
+      else clearTimeout(_rebuildRaf);
+      _rebuildRaf = 0;
+      _rebuildPending = null;
     }
+    if (state.engine) {
+      if (typeof state.engine.cancelHold === "function") state.engine.cancelHold();
+      if (typeof state.engine.pause === "function") state.engine.pause();
+      state.engine.setAwaitingMore(false);
+    }
+    state.streaming = false;
     if (!state.tutorSessionId) state.tutorSessionId = "lt_" + Date.now().toString(36);
 
     // Explicit user action: cancel any in-flight / queued narration before the new lesson.
@@ -1317,6 +1361,8 @@
       state.engine.dismissCheckInsBefore(state.steps.length);
     }
     const priorCount = keepPriorBoard ? state.steps.length : 0;
+    // Follow-ups open a fresh notebook page. Earlier pages stay reviewable.
+    state.pendingFreshPage = priorCount > 0;
 
     if (
       document.body.classList.contains("lt-live-product") &&
@@ -1404,8 +1450,10 @@
       let buf = "";
 
       while (true) {
+        if (askGen !== state.askGen) break;
         const { done, value } = await reader.read();
         if (done) break;
+        if (askGen !== state.askGen) break;
         buf += decoder.decode(value, { stream: true });
         let sep;
         while ((sep = buf.indexOf("\n\n")) >= 0) {
@@ -1422,7 +1470,12 @@
           if (payload.type === "status") {
             setStatus(payload.message || "");
           } else if (payload.type === "step" && payload.step) {
+            if (askGen !== state.askGen) break;
             ensureStepCheckIn(payload.step);
+            if (state.pendingFreshPage && !received.length) {
+              payload.step.new_page = true;
+              state.pendingFreshPage = false;
+            }
             received.push(payload.step);
             state.steps.push(payload.step);
             // Follow-ups must preserve time so we never rewind and re-fire old Quick Checks / redraw old ink.
@@ -1436,58 +1489,14 @@
             };
             const spoken = chatTextForStep(payload.step);
             const product = document.body.classList.contains("lt-live-product");
-            // First ink of this ask: warm TTS, start Graham, THEN autoplay the pen.
-            // Waiting only ~2s then writing while TTS is still generating left a silent pen lead-in.
-            const leadStep = received.length === 1;
-            if (spoken && state.narrator && state.voice && leadStep) {
-              const voiceGen = askVoiceGen;
-              const stepKey = "step-" + (payload.index != null ? payload.index : 0);
-              let warmed = null;
+            // Start the pen on the first token batch. Voice is prefetched in parallel
+            // and begins when the engine reaches this step — don't wait out TTS first.
+            rebuildOpts.askGen = askGen;
+            scheduleRebuildScript(rebuildOpts);
+            if (spoken && state.narrator && state.voice) {
               try {
-                warmed = state.narrator.prefetch(spoken);
+                state.narrator.prefetch(spoken);
               } catch (_) { /* ignore */ }
-              Promise.race([
-                Promise.resolve(warmed)
-                  .then((buf) => !!buf && buf !== "browser")
-                  .catch(() => false),
-                // Neural TTS can take several seconds; don't start ink on a short timeout.
-                new Promise((resolve) => setTimeout(() => resolve(false), 8000)),
-              ])
-                .then((ready) => {
-                  if (state.askVoiceGen !== voiceGen) return null;
-                  // Kick voice first (from primed buffer when ready) so audio leads the pen.
-                  const spokenP = speakNarration(spoken, stepKey);
-                  if (
-                    ready &&
-                    state.narrator &&
-                    typeof state.narrator.waitUntilPlaying === "function"
-                  ) {
-                    return Promise.race([
-                      state.narrator.waitUntilPlaying(700),
-                      new Promise((r) => setTimeout(r, 700)),
-                    ]).then(() => spokenP);
-                  }
-                  // Buffer not ready in time — still start speak; brief beat so unlock/play can fire.
-                  return Promise.race([
-                    Promise.resolve(spokenP).then(() => true).catch(() => false),
-                    new Promise((r) => setTimeout(r, 180)),
-                  ]);
-                })
-                .then(() => {
-                  if (state.askVoiceGen !== voiceGen) return;
-                  scheduleRebuildScript(rebuildOpts);
-                })
-                .catch(() => {
-                  if (state.askVoiceGen !== voiceGen) return;
-                  scheduleRebuildScript(rebuildOpts);
-                });
-            } else {
-              scheduleRebuildScript(rebuildOpts);
-              if (spoken && state.narrator && state.voice) {
-                try {
-                  state.narrator.prefetch(spoken);
-                } catch (_) { /* ignore */ }
-              }
             }
             if (spoken && !product) {
               // Legacy / fixture: append on stream. Product path appends in sync with the pen (engine "step").
@@ -1552,9 +1561,13 @@
         }
       }
     } finally {
-      state.streaming = false;
-      state.abort = null;
-      if (state.engine) state.engine.setAwaitingMore(false);
+      // The aborted request must not clear the replacement ask's controller.
+      if (askGen === state.askGen) {
+        state.streaming = false;
+        state.abort = null;
+        if (state.engine) state.engine.setAwaitingMore(false);
+        syncSendEnabled();
+      }
     }
   }
 
@@ -1738,13 +1751,11 @@
       }
     });
     state.engine.on("step", (info) => {
-      // Default product: no Graham caption card — chat is the only place spoken text appears.
+      // Caption bar, chat, and voice all key off this same step event.
       const product = document.body.classList.contains("lt-live-product");
-      if (!product) {
-        setCaption(info.cap || info.say || stepNarrationText(info) || "");
-      } else {
-        setCaption("");
-      }
+      const cap = info.cap || info.say || "";
+      if (cap) setCaption(cap);
+      else if (!product) setCaption(stepNarrationText(info) || "");
       if (typeof info.page === "number") syncPageNav({ page: info.page, pages: state.engine.getPage().pages });
       const narr = stepNarrationText(info);
       const stepIdx = typeof info.index === "number" ? info.index : null;
@@ -2108,7 +2119,10 @@
   }
 
   function toggleFullscreen() {
-    if (state.narrator) state.narrator.unlock();
+    if (state.narrator) {
+      state.narrator.noteGesture();
+      state.narrator.unlock();
+    }
     if (state.fullscreen) exitFullscreen();
     else enterFullscreen();
   }
@@ -2367,7 +2381,10 @@
     const chatToggle = $("ltChatToggle");
     if (chatToggle) {
       chatToggle.addEventListener("click", () => {
-        if (state.narrator) state.narrator.unlock();
+        if (state.narrator) {
+      state.narrator.noteGesture();
+      state.narrator.unlock();
+    }
         toggleDesktopChat();
       });
     }
@@ -2404,7 +2421,10 @@
     const playBtn = $("ltPlay");
     if (playBtn) {
       playBtn.addEventListener("click", () => {
-        if (state.narrator) state.narrator.unlock();
+        if (state.narrator) {
+      state.narrator.noteGesture();
+      state.narrator.unlock();
+    }
         const playing = state.engine && state.engine.getState && state.engine.getState().playing;
         if (playing) {
           state.voicePausedByUser = true;
@@ -2420,7 +2440,10 @@
     const stepBtn = $("ltStep");
     if (stepBtn) {
       stepBtn.addEventListener("click", () => {
-        if (state.narrator) state.narrator.unlock();
+        if (state.narrator) {
+      state.narrator.noteGesture();
+      state.narrator.unlock();
+    }
         stopVoice();
         state.engine && state.engine.step();
       });
@@ -2524,10 +2547,16 @@
         } else if (group === "speed") {
           setSpeed(value);
         } else if (group === "tutor") {
-          if (state.narrator) state.narrator.unlock();
+          if (state.narrator) {
+      state.narrator.noteGesture();
+      state.narrator.unlock();
+    }
           setTutor(value);
         } else if (group === "voice") {
-          if (state.narrator) state.narrator.unlock();
+          if (state.narrator) {
+      state.narrator.noteGesture();
+      state.narrator.unlock();
+    }
           setVoiceEnabled(value === "on");
         }
       });
@@ -2590,7 +2619,10 @@
     }
 
     const unlockOnce = () => {
-      if (state.narrator) state.narrator.unlock();
+      if (state.narrator) {
+        state.narrator.noteGesture();
+        state.narrator.unlock();
+      }
     };
     ["pointerdown", "touchstart", "keydown"].forEach((evt) => {
       document.addEventListener(evt, unlockOnce, { once: true, passive: true });
@@ -2708,6 +2740,8 @@
     initMascot();
     initNarrator();
     initEngine();
+    document.body.classList.remove("lt-boot");
+    if (!getToken() && !isFixturePage()) showGuestGate();
     wireControls();
     wireFullscreen();
     // Leave / background: stop or pause so Graham never keeps talking into another tab.

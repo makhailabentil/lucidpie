@@ -370,3 +370,25 @@ def test_detect_and_load_sketch_demos():
 
     offline = fallback_steps_for_question("Explain the neuron axon and myelin")
     assert offline[0].get("diagram", {}).get("type") == "sketch"
+
+
+def test_fraction_question_upgrades_flow_to_bars():
+    from live_tutor import fallback_check_in_step, normalize_step
+
+    step = normalize_step(
+        {
+            "say": "Fraction is part over whole",
+            "lines": ["part / whole"],
+            "diagram": {"type": "flow", "boxes": ["Fraction", "Part", "Whole"]},
+        },
+        index=0,
+        question="Show 3/4 ÷ 1/2 with a visual model",
+    )
+    assert step is not None
+    assert step["diagram"]["type"] == "fraction_bars"
+    wholes = [b["whole"] for b in step["diagram"]["bars"]]
+    assert 4 in wholes and 2 in wholes
+
+    qc = fallback_check_in_step("Show 3/4 ÷ 1/2 with a visual model", 3)
+    assert qc["check_in"]["answer"] in ("3/2", "1.5")
+    assert qc["check_in"]["answer"] in qc["check_in"]["choices"]

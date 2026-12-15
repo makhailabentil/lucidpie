@@ -144,6 +144,12 @@ if (!api || typeof api.create !== "function") {
 
 const narrator = api.create({ enabled: true, rateKey: "natural", tutor: "graham" });
 narrator.unlock();
+if (narrator.getState().unlocked) {
+  console.error("unlock without a user gesture must not start AudioContext");
+  process.exit(1);
+}
+narrator.noteGesture();
+narrator.unlock();
 const st1 = narrator.getState();
 if (!st1.unlocked) {
   console.error("unlock failed", st1);

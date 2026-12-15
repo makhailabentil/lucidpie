@@ -1088,12 +1088,27 @@ const drawPaper = (ctx, paper, pitch, pageH, opts) => {
     ctx.lineWidth = 1.2;
     // Rule each page from its own top so fresh-page text (cursor = page*PAGE_H + 100)
     // sits on the ruled lines instead of drifting off by a fraction of a pitch.
-    for (let base = 0; base < HH; base += PAGE_H) {
-      for (let y = base + 100; y < Math.min(HH - 6, base + PAGE_H - 24); y += pitch) {
+    // A single-page lesson stretched to fill a tall stage must keep ONE phase.
+    // Restarting every PAGE_H painted a blank unruled seam about 70% down the board.
+    const sheetPages = (opts && opts.pages) || 1;
+    const tallSingle = sheetPages <= 1 && HH > PAGE_H + 8;
+    if (tallSingle) {
+      let y = 100;
+      while (y < HH - 6) {
         ctx.beginPath();
         ctx.moveTo(30, y);
         ctx.lineTo(W - 30, y);
         ctx.stroke();
+        y += pitch;
+      }
+    } else {
+      for (let base = 0; base < HH; base += PAGE_H) {
+        for (let y = base + 100; y < Math.min(HH - 6, base + PAGE_H - 24); y += pitch) {
+          ctx.beginPath();
+          ctx.moveTo(30, y);
+          ctx.lineTo(W - 30, y);
+          ctx.stroke();
+        }
       }
     }
     ctx.strokeStyle = "rgba(200,110,110,0.22)";
@@ -1139,11 +1154,14 @@ const drawPaper = (ctx, paper, pitch, pageH, opts) => {
     ctx.lineWidth = 3;
     ctx.strokeRect(8, 8, W - 16, HH - 16);
   }
-  // Hairline only between real pages — never a shaded band. Pages flip as whole
-  // viewports; a heavy seam must not read as two half-pages in view.
-  for (let p = PAGE_H; p < contentH - 2; p += PAGE_H) {
-    ctx.fillStyle = "rgba(120,100,70,0.10)";
-    ctx.fillRect(0, p, W, 1);
+  // Hairline only between real pages — never a shaded band. A one-page sheet
+  // (including a tall hero fill) must not draw a rule restart or a seam.
+  const ruledPages = (opts && opts.pages) || 1;
+  if (ruledPages > 1) {
+    for (let p = PAGE_H; p < contentH - 2; p += PAGE_H) {
+      ctx.fillStyle = "rgba(120,100,70,0.10)";
+      ctx.fillRect(0, p, W, 1);
+    }
   }
 };
 
@@ -1581,6 +1599,8 @@ function buildFromTutorSteps(steps, styleId, options) {
   let contentBottom = Hlocal;
   let lastWrittenNorm = "";
   let lastWasEquation = false;
+  let lastDiagramKey = "";
+  const layout = [];
 
   const normalizeBoardLine = (s) =>
     String(s || "")
@@ -1680,12 +1700,32 @@ function buildFromTutorSteps(steps, styleId, options) {
   const text = (str, x, baseY, s0, o) => {
     o = o || {};
     const atoms = toAtoms(parseCues(str));
-    const avail = (o.maxX != null ? o.maxX : maxX) - x;
-    let s = s0;
-    if (!o.wrap && o.align !== "center" && o.align !== "right") {
-      const w0 = lineWidth(atoms, s, cfg.track);
-      if (w0 > avail) s = (s0 * avail) / w0;
+    // Center/right anchors used to measure width as (maxX - x), which is only
+    // half a box when x is the center — labels spilled out and collided.
+    let avail;
+    if (o.maxW != null && o.maxW > 8) {
+      avail = o.maxW;
+    } else if (o.align === "center") {
+      const leftBound = o.minX != null ? o.minX : marginX;
+      const rightBound = o.maxX != null ? o.maxX : maxX;
+      avail = Math.max(8, Math.min(x - leftBound, rightBound - x) * 2);
+    } else if (o.align === "right") {
+      const leftBound = o.minX != null ? o.minX : marginX;
+      avail = Math.max(8, x - leftBound);
+    } else {
+      avail = (o.maxX != null ? o.maxX : maxX) - x;
     }
+    // A negative pen scale mirrors every glyph and flips it upside down
+    // (greeting labels whose anchor sits past a tiny sketch-box maxX).
+    let s = s0 > 0.4 ? s0 : 4;
+    const w0 = lineWidth(atoms, s, cfg.track);
+    if (!(avail > 8)) avail = Math.max(8, w0);
+    const shrink = !o.wrap || o.fit || o.align === "center" || o.align === "right";
+    if (shrink && avail > 8 && w0 > avail) {
+      const fitted = (s * avail) / Math.max(1, w0);
+      if (fitted > 0.5) s = Math.max(o.minSize || 2.35, fitted);
+    }
+    if (!(s > 0.4)) s = 4;
     let lines = breakLines(atoms, s, cfg.track, avail, !!o.wrap);
     if (o.maxLines !== undefined) lines = lines.slice(0, Math.max(0, o.maxLines));
     const spansAll = [];
@@ -1956,10 +1996,17 @@ function buildFromTutorSteps(steps, styleId, options) {
         const labelMarker =
           marker ||
           (defaultMarker === "blue" || defaultMarker === "teal" ? null : defaultMarker);
-        const res = text(rawText, lx, ly, s, {
+        // Greeting / margin callouts pass absolute board pixels through a
+        // 100-unit box (X(n) = n). Clamping maxX to that box puts the anchor
+        // past the fit window and the old shrink math produced a negative
+        // scale — the line was mirrored and upside down, mid-stroke and after.
+        const boxRight = bx + bw - 8;
+        const absoluteCallout = lx > boxRight + 4 || lx < bx - 4;
+        const res = text(rawText, lx, ly, s > 0 ? s : 4.2, {
           align: it.align || "left",
           marker: sketchColorToMarker(it.c, it.color) || labelMarker,
-          maxX: Math.min(W - 10, bx + bw - 8),
+          maxX: absoluteCallout ? W - 16 : Math.min(W - 10, boxRight),
+          fit: !absoluteCallout,
         });
         seenLabelText[textKey] = true;
         labelSlots.push({ x: lx, y: ly });
@@ -1980,6 +2027,45 @@ function buildFromTutorSteps(steps, styleId, options) {
     });
   };
 
+  const labelWidthOf = (str, size) => lineWidth(toAtoms(parseCues(String(str || ""))), size, cfg.track);
+
+  /** Handwritten label centered in a box. Shrinks until the ink stays inside. */
+  const placeLabel = (str, cx, baseY, size, box, mo) => {
+    const maxW = Math.max(12, (box.x1 - box.x0) - 14);
+    const res = text(String(str), cx, baseY, size, Object.assign({
+      align: "center",
+      maxW: maxW,
+      minX: box.x0 + 4,
+      maxX: box.x1 - 4,
+      fit: true,
+      minSize: 2.3,
+    }, mo || {}));
+    const s = res.s || size;
+    const y0 = baseY - 8.1 * s;
+    const y1 = baseY + 3.6 * s;
+    layout.push({
+      kind: "label",
+      text: String(str),
+      x0: res.x0,
+      y0: y0,
+      x1: res.x1,
+      y1: y1,
+      boxX0: box.x0,
+      boxY0: box.y0,
+      boxX1: box.x1,
+      boxY1: box.y1,
+    });
+    return res;
+  };
+
+  const recordBox = (x0, y0, x1, y1, textLabel) => {
+    layout.push({ kind: "box", text: textLabel || "", x0: x0, y0: y0, x1: x1, y1: y1 });
+  };
+
+  const rectPoly = (x0, y0, x1, y1) => [
+    [x0, y0], [x1, y0], [x1, y0], [x1, y1], [x1, y1], [x0, y1], [x0, y1], [x0, y0],
+  ];
+
   const drawDiagram = (diagram, topY, defaultMarker) => {
     if (!diagram || !diagram.type) return topY;
     const marker = diagram.color && MARKERS[diagram.color] ? diagram.color : (defaultMarker || null);
@@ -1996,9 +2082,17 @@ function buildFromTutorSteps(steps, styleId, options) {
       levels.forEach((level, li) => {
         const y = startY + li * levelGap, n = level.length, span = Math.min(900, 180 * n), left = 600 - span / 2;
         level.forEach((label, i) => {
-          const x = left + (span * (i + 0.5)) / n, r = 28 + Math.min(10, String(label).length);
-          ellipse(x, y, r, r * 0.94, Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo));
-          text(String(label), x, y + 18, 4.6, Object.assign({ align: "center", maxX: x + 80 }, mo));
+          const raw = String(label);
+          const slot = Math.max(72, span / n - 18);
+          let size = 4.0;
+          let wLab = labelWidthOf(raw, size);
+          if (wLab > slot - 18) size = Math.max(2.35, size * (slot - 18) / Math.max(1, wLab));
+          wLab = labelWidthOf(raw, size);
+          const r = Math.max(24, Math.min(slot / 2 - 2, wLab / 2 + 16));
+          const x = left + (span * (i + 0.5)) / n;
+          ellipse(x, y, r, r * 0.86, Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo));
+          recordBox(x - r, y - r * 0.86, x + r, y + r * 0.86, raw);
+          placeLabel(raw, x, y + size * 1.6, size, { x0: x - r + 6, y0: y - r, x1: x + r - 6, y1: y + r }, mo);
           nodes.push({ x: x, y: y, r: r, level: li, i: i });
         });
       });
@@ -2012,17 +2106,388 @@ function buildFromTutorSteps(steps, styleId, options) {
       });
       return startY + levels.length * levelGap + 20;
     }
-    if (diagram.type === "flow") {
-      const boxes = diagram.boxes || ["A", "B", "C"], y = topY + 50, boxW = 140, gap = 70;
-      const total = boxes.length * boxW + (boxes.length - 1) * gap;
-      let x = Math.max(marginX, (Wlocal - total) / 2);
-      boxes.forEach((label, i) => {
-        poly([[x, y - 28], [x + boxW, y - 28], [x + boxW, y - 28], [x + boxW, y + 28], [x + boxW, y + 28], [x, y + 28], [x, y + 28], [x, y - 28]], Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo));
-        text(String(label), x + boxW / 2, y + 8, 4.4, Object.assign({ align: "center", maxX: x + boxW }, mo));
-        if (i < boxes.length - 1) arrow(x + boxW + 8, y, x + boxW + gap - 8, y, 0, Object.assign({ kind: 1, head: 14, w: 2.6 }, mo));
-        x += boxW + gap;
+    if (diagram.type === "flow" || diagram.type === "process") {
+      // Measure each label, size the box around it, wrap rows so nothing
+      // leaves the page or collides with the next box.
+      const labels = (diagram.boxes || ["A", "B", "C"]).map((b) => String(b == null ? "" : b)).filter((b) => b.trim());
+      if (!labels.length) return topY;
+      const rowMax = Math.max(180, maxX - marginX);
+      const gapX = 34;
+      const gapY = 26;
+      const size0 = 4.1;
+      const widths = labels.map((lab) => {
+        const natural = labelWidthOf(lab, size0) + 28;
+        return Math.max(78, Math.min(rowMax, natural));
+      });
+      const rows = [];
+      let row = [];
+      let used = 0;
+      widths.forEach((w, i) => {
+        const add = (row.length ? gapX : 0) + w;
+        if (row.length && used + add > rowMax) {
+          rows.push(row);
+          row = [];
+          used = 0;
+        }
+        row.push(i);
+        used += (row.length > 1 ? gapX : 0) + w;
+      });
+      if (row.length) rows.push(row);
+      const centers = [];
+      let y = topY + 46;
+      rows.forEach((idxs) => {
+        const tw = idxs.reduce((s, i, k) => s + widths[i] + (k ? gapX : 0), 0);
+        let x = marginX + Math.max(0, (rowMax - tw) / 2);
+        const bh = 54;
+        idxs.forEach((i) => {
+          const bw = widths[i];
+          const x0 = x;
+          const y0 = y - bh / 2;
+          const x1 = x + bw;
+          const y1 = y + bh / 2;
+          poly(rectPoly(x0, y0, x1, y1), Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo));
+          recordBox(x0, y0, x1, y1, labels[i]);
+          placeLabel(labels[i], x + bw / 2, y + 6, size0, { x0: x0, y0: y0, x1: x1, y1: y1 }, mo);
+          centers.push({ x: x + bw / 2, y: y, x0: x0, x1: x1, y0: y0, y1: y1 });
+          x += bw + gapX;
+        });
+        y += bh + gapY;
+      });
+      for (let i = 0; i < centers.length - 1; i++) {
+        const a = centers[i];
+        const b = centers[i + 1];
+        if (Math.abs(a.y - b.y) < 8) {
+          arrow(a.x1 + 6, a.y, b.x0 - 6, b.y, 0, Object.assign({ kind: 1, head: 13, w: 2.4 }, mo));
+        } else {
+          arrow(a.x, a.y1 + 4, b.x, b.y0 - 4, 0.15, Object.assign({ kind: 1, head: 13, w: 2.4 }, mo));
+        }
+      }
+      return y + 8;
+    }
+    if (diagram.type === "fraction_bars" || diagram.type === "fraction_bar" || diagram.type === "bars") {
+      const bars = (Array.isArray(diagram.bars) && diagram.bars.length ? diagram.bars : [{ whole: 4, shaded: 3, label: "3/4" }]).slice(0, 4);
+      const n = bars.length;
+      const gap = 26;
+      const rowMax = Math.max(200, maxX - marginX);
+      const bw = Math.max(120, Math.min(380, (rowMax - gap * (n - 1)) / n));
+      const total = bw * n + gap * (n - 1);
+      let x = marginX + Math.max(0, (rowMax - total) / 2);
+      const y = topY + 28;
+      const bh = 48;
+      bars.forEach((bar) => {
+        const whole = Math.max(1, Math.min(16, (bar.whole | 0) || (bar.parts | 0) || 4));
+        const shaded = Math.max(0, Math.min(whole, (bar.shaded | 0) || (bar.filled | 0) || 0));
+        const x0 = x;
+        const y0 = y;
+        const x1 = x + bw;
+        const y1 = y + bh;
+        poly(rectPoly(x0, y0, x1, y1), Object.assign({ kind: 0, w: 2.4, wob: 0.7, pre: 0.08 }, mo));
+        recordBox(x0, y0, x1, y1, bar.label || "");
+        const slot = bw / whole;
+        for (let p = 0; p < whole; p++) {
+          const px0 = x0 + p * slot;
+          const px1 = p === whole - 1 ? x1 : x0 + (p + 1) * slot;
+          if (p < shaded) {
+            fill([[px0 + 2, y0 + 2], [px1 - 2, y0 + 2], [px1 - 2, y1 - 2], [px0 + 2, y1 - 2]], bar.tint || "blue");
+          }
+          if (p > 0) {
+            poly([[px0, y0], [px0, y1]], Object.assign({ kind: 0, w: 1.8, wob: 0.3, pre: 0.02 }, mo));
+          }
+        }
+        const lab = bar.label || (shaded + "/" + whole);
+        placeLabel(lab, x + bw / 2, y1 + 26, 4.0, { x0: x0, y0: y1 + 4, x1: x1, y1: y1 + 40 }, mo);
+        x += bw + gap;
+      });
+      let bottom = y + bh + 48;
+      if (diagram.caption) {
+        const cap = String(diagram.caption).slice(0, 48);
+        placeLabel(cap, marginX + rowMax / 2, bottom + 8, 3.8, { x0: marginX, y0: bottom - 8, x1: marginX + rowMax, y1: bottom + 28 }, mo);
+        bottom += 36;
+      }
+      return bottom + 8;
+    }
+    if (diagram.type === "area") {
+      const rows = Math.max(1, Math.min(8, (diagram.rows | 0) || 2));
+      const cols = Math.max(1, Math.min(12, (diagram.cols | 0) || 4));
+      const rowMax = Math.max(200, maxX - marginX);
+      const cell = Math.max(28, Math.min(64, Math.floor(Math.min(rowMax / cols, 280 / rows))));
+      const gw = cell * cols;
+      const gh = cell * rows;
+      const x0 = marginX + Math.max(0, (rowMax - gw) / 2);
+      const y0 = topY + 24;
+      const shaded = new Set();
+      const rawSh = diagram.shaded || diagram.cells || [];
+      if (Array.isArray(rawSh)) {
+        rawSh.forEach((c) => {
+          if (Array.isArray(c) && c.length >= 2) shaded.add((c[0] | 0) + "," + (c[1] | 0));
+          else if (typeof c === "number") shaded.add((Math.floor(c / cols)) + "," + (c % cols));
+        });
+      }
+      const count = diagram.shaded_count != null ? (diagram.shaded_count | 0) : (diagram.filled | 0);
+      if (!shaded.size && count > 0) {
+        for (let i = 0; i < Math.min(rows * cols, count); i++) shaded.add(Math.floor(i / cols) + "," + (i % cols));
+      }
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const cx0 = x0 + c * cell;
+          const cy0 = y0 + r * cell;
+          if (shaded.has(r + "," + c)) {
+            fill([[cx0 + 1, cy0 + 1], [cx0 + cell - 1, cy0 + 1], [cx0 + cell - 1, cy0 + cell - 1], [cx0 + 1, cy0 + cell - 1]], diagram.tint || "orange");
+          }
+        }
+      }
+      poly(rectPoly(x0, y0, x0 + gw, y0 + gh), Object.assign({ kind: 0, w: 2.4, wob: 0.6, pre: 0.08 }, mo));
+      for (let c = 1; c < cols; c++) poly([[x0 + c * cell, y0], [x0 + c * cell, y0 + gh]], Object.assign({ kind: 0, w: 1.6, wob: 0.25, pre: 0.02 }, mo));
+      for (let r = 1; r < rows; r++) poly([[x0, y0 + r * cell], [x0 + gw, y0 + r * cell]], Object.assign({ kind: 0, w: 1.6, wob: 0.25, pre: 0.02 }, mo));
+      recordBox(x0, y0, x0 + gw, y0 + gh, diagram.label || "area");
+      const lab = diagram.label || (rows + "×" + cols);
+      placeLabel(lab, x0 + gw / 2, y0 + gh + 26, 4.0, { x0: x0, y0: y0 + gh + 4, x1: x0 + gw, y1: y0 + gh + 42 }, mo);
+      return y0 + gh + 52;
+    }
+    if (diagram.type === "number_line") {
+      const rowMax = Math.max(220, maxX - marginX);
+      const x0 = marginX + 10;
+      const x1 = marginX + rowMax - 10;
+      const y = topY + 78;
+      const minV = Number(diagram.min != null ? diagram.min : 0);
+      const maxV = Number(diagram.max != null ? diagram.max : 1);
+      const spanV = (maxV - minV) || 1;
+      const mapX = (v) => x0 + ((Number(v) - minV) / spanV) * (x1 - x0);
+      arrow(x0 - 8, y, x1 + 16, y, 0, Object.assign({ kind: 0, head: 12, w: 2.3, wob: 0.5 }, mo));
+      let ticks = Array.isArray(diagram.ticks) ? diagram.ticks.map(Number).filter((v) => isFinite(v)) : [];
+      if (ticks.length < 2) {
+        ticks = [];
+        const steps = Math.max(2, Math.min(8, (diagram.divisions | 0) || 4));
+        for (let i = 0; i <= steps; i++) ticks.push(minV + (spanV * i) / steps);
+      }
+      ticks.forEach((v) => {
+        const tx = mapX(v);
+        poly([[tx, y - 10], [tx, y + 10]], Object.assign({ kind: 0, w: 1.8, wob: 0.2, pre: 0.02 }, mo));
+        const lab = String(diagram.tick_labels && diagram.tick_labels[ticks.indexOf(v)] != null ? diagram.tick_labels[ticks.indexOf(v)] : (Math.abs(v - Math.round(v)) < 1e-6 ? String(Math.round(v)) : String(Math.round(v * 100) / 100)));
+        placeLabel(lab, tx, y + 32, 3.2, { x0: tx - 36, y0: y + 12, x1: tx + 36, y1: y + 48 }, mo);
+      });
+      const marks = Array.isArray(diagram.marks) ? diagram.marks : [];
+      marks.slice(0, 6).forEach((m) => {
+        if (!m || m.at == null) return;
+        const mx = mapX(m.at);
+        ellipse(mx, y, 7, 7, Object.assign({ kind: 1, w: 2.4, wob: 0.3, pre: 0.04 }, mo));
+        if (m.label) placeLabel(String(m.label), mx, y - 28, 3.6, { x0: mx - 50, y0: y - 52, x1: mx + 50, y1: y - 8 }, mo);
+      });
+      if (diagram.label) placeLabel(String(diagram.label), (x0 + x1) / 2, y - 58, 3.6, { x0: x0, y0: y - 80, x1: x1, y1: y - 40 }, mo);
+      return y + 64;
+    }
+    if (diagram.type === "cycle") {
+      const nodes = (diagram.nodes || diagram.boxes || ["A", "B", "C", "D"]).map((n) => String(n)).filter(Boolean).slice(0, 8);
+      if (nodes.length < 2) return topY;
+      const rowMax = Math.max(220, maxX - marginX);
+      const cx = marginX + rowMax / 2;
+      const cy = topY + 150;
+      const rx = Math.min(250, rowMax / 2 - 70);
+      const ry = Math.min(110, 90);
+      nodes.forEach((lab, i) => {
+        const ang = -Math.PI / 2 + (i / nodes.length) * Math.PI * 2;
+        const nx = cx + Math.cos(ang) * rx;
+        const ny = cy + Math.sin(ang) * ry;
+        let size = 3.6;
+        let wLab = labelWidthOf(lab, size);
+        const maxW = 108;
+        if (wLab > maxW) size = Math.max(2.3, size * maxW / wLab);
+        wLab = labelWidthOf(lab, size);
+        const rr = Math.max(28, Math.min(62, wLab / 2 + 14));
+        ellipse(nx, ny, rr, rr * 0.72, Object.assign({ kind: 0, w: 2.4, wob: 0.8, pre: 0.08 }, mo));
+        recordBox(nx - rr, ny - rr * 0.72, nx + rr, ny + rr * 0.72, lab);
+        placeLabel(lab, nx, ny + size * 1.4, size, { x0: nx - rr + 6, y0: ny - rr, x1: nx + rr - 6, y1: ny + rr }, mo);
+        const ang2 = -Math.PI / 2 + ((i + 1) / nodes.length) * Math.PI * 2;
+        const nx2 = cx + Math.cos(ang2) * rx;
+        const ny2 = cy + Math.sin(ang2) * ry;
+        const dx = nx2 - nx;
+        const dy = ny2 - ny;
+        const len = Math.hypot(dx, dy) || 1;
+        arrow(nx + (dx / len) * (rr + 4), ny + (dy / len) * (rr * 0.72 + 4), nx2 - (dx / len) * (rr + 4), ny2 - (dy / len) * (rr * 0.72 + 4), 0.12, Object.assign({ kind: 1, head: 12, w: 2.2 }, mo));
+      });
+      return cy + ry + 80;
+    }
+    if (diagram.type === "table") {
+      const headers = (diagram.headers || diagram.cols || []).map((h) => String(h)).slice(0, 6);
+      const body = (Array.isArray(diagram.rows) ? diagram.rows : []).slice(0, 6).map((r) => (Array.isArray(r) ? r : [r]).map((c) => String(c == null ? "" : c)).slice(0, 6));
+      const cols = Math.max(headers.length, body.reduce((m, r) => Math.max(m, r.length), 0), 1);
+      const rowMax = Math.max(200, maxX - marginX);
+      const all = [headers.length ? headers : []].concat(body);
+      let size = 3.5;
+      const colW = [];
+      for (let c = 0; c < cols; c++) {
+        let w = 48;
+        all.forEach((r) => {
+          if (r[c]) w = Math.max(w, labelWidthOf(r[c], size) + 18);
+        });
+        colW.push(w);
+      }
+      let sum = colW.reduce((s, w) => s + w, 0);
+      if (sum > rowMax) {
+        const scale = rowMax / sum;
+        for (let c = 0; c < cols; c++) colW[c] = Math.max(36, colW[c] * scale);
+        size = Math.max(2.4, size * scale);
+        sum = colW.reduce((s, w) => s + w, 0);
+      }
+      const x0 = marginX + Math.max(0, (rowMax - sum) / 2);
+      const rh = Math.max(32, size * 9);
+      let y = topY + 16;
+      const paintRow = (cells, head) => {
+        let x = x0;
+        for (let c = 0; c < cols; c++) {
+          const cw = colW[c];
+          poly(rectPoly(x, y, x + cw, y + rh), Object.assign({ kind: 0, w: head ? 2.3 : 1.7, wob: 0.4, pre: 0.04 }, mo));
+          const cell = cells[c] || "";
+          if (cell) placeLabel(cell, x + cw / 2, y + rh * 0.62, size, { x0: x + 2, y0: y + 2, x1: x + cw - 2, y1: y + rh - 2 }, mo);
+          recordBox(x, y, x + cw, y + rh, cell);
+          x += cw;
+        }
+        y += rh;
+      };
+      if (headers.length) paintRow(headers, true);
+      body.forEach((r) => paintRow(r, false));
+      return y + 16;
+    }
+    if (diagram.type === "timeline") {
+      const events = (diagram.events || []).slice(0, 6);
+      if (!events.length) return topY;
+      const rowMax = Math.max(220, maxX - marginX);
+      const x0 = marginX + 16;
+      const x1 = marginX + rowMax - 16;
+      const y = topY + 86;
+      arrow(x0, y, x1, y, 0, Object.assign({ kind: 0, head: 12, w: 2.3, wob: 0.4 }, mo));
+      events.forEach((ev, i) => {
+        const t = x0 + ((i + 0.5) / events.length) * (x1 - x0 - 20);
+        const above = i % 2 === 0;
+        ellipse(t, y, 6, 6, Object.assign({ kind: 1, w: 2.2, wob: 0.2, pre: 0.03 }, mo));
+        const lab = String((ev && (ev.label || ev.text)) || "");
+        const when = ev && ev.t != null ? String(ev.t) : "";
+        const line = when && lab ? when + " " + lab : (lab || when);
+        const ly = above ? y - 28 : y + 36;
+        placeLabel(line, t, ly, 3.3, { x0: t - 70, y0: ly - 22, x1: t + 70, y1: ly + 16 }, mo);
+        poly([[t, y + (above ? -8 : 8)], [t, ly + (above ? 10 : -12)]], Object.assign({ kind: 0, w: 1.5, wob: 0.3, pre: 0.02 }, mo));
       });
       return y + 70;
+    }
+    if (diagram.type === "geometry") {
+      const shape = String(diagram.shape || "triangle").toLowerCase();
+      const rowMax = Math.max(220, maxX - marginX);
+      const x0 = marginX + 30;
+      const y0 = topY + 20;
+      const w = Math.min(360, rowMax - 40);
+      const h = 200;
+      const labels = diagram.labels || {};
+      if (shape === "circle") {
+        const cx = x0 + w / 2;
+        const cy = y0 + h / 2;
+        const r = Math.min(w, h) * 0.38;
+        ellipse(cx, cy, r, r, Object.assign({ kind: 0, w: 2.6, wob: 0.8, pre: 0.1 }, mo));
+        recordBox(cx - r, cy - r, cx + r, cy + r, "circle");
+        if (labels.r || diagram.label) placeLabel(String(labels.r || diagram.label), cx, cy - r - 16, 3.6, { x0: cx - 60, y0: cy - r - 36, x1: cx + 60, y1: cy - r + 4 }, mo);
+        if (labels.center) placeLabel(String(labels.center), cx, cy + 6, 3.4, { x0: cx - r + 8, y0: cy - 16, x1: cx + r - 8, y1: cy + 20 }, mo);
+      } else if (shape === "rect" || shape === "rectangle" || shape === "square") {
+        poly(rectPoly(x0 + 20, y0 + 20, x0 + w - 20, y0 + h - 20), Object.assign({ kind: 0, w: 2.6, wob: 0.7, pre: 0.08 }, mo));
+        recordBox(x0 + 20, y0 + 20, x0 + w - 20, y0 + h - 20, shape);
+        const pairs = [
+          ["top", (x0 + w) / 2, y0 + 8],
+          ["bottom", (x0 + w) / 2, y0 + h - 6],
+          ["left", x0 + 8, y0 + h / 2],
+          ["right", x0 + w - 8, y0 + h / 2],
+        ];
+        pairs.forEach(([key, lx, ly]) => {
+          if (labels[key]) placeLabel(String(labels[key]), lx, ly, 3.4, { x0: lx - 40, y0: ly - 16, x1: lx + 40, y1: ly + 16 }, mo);
+        });
+      } else {
+        const A = [x0 + 16, y0 + h - 10];
+        const B = [x0 + w - 16, y0 + h - 10];
+        const C = [x0 + w * 0.42, y0 + 16];
+        poly([A, B, B, C, C, A], Object.assign({ kind: 0, w: 2.6, wob: 0.8, pre: 0.1 }, mo));
+        recordBox(x0, y0, x0 + w, y0 + h, "triangle");
+        const verts = { A: A, B: B, C: C, a: A, b: B, c: C };
+        Object.keys(verts).forEach((key) => {
+          if (!labels[key]) return;
+          const p = verts[key];
+          const ox = key === "A" || key === "a" ? -28 : key === "B" || key === "b" ? 28 : 0;
+          const oy = key === "C" || key === "c" ? -16 : 22;
+          placeLabel(String(labels[key]), p[0] + ox, p[1] + oy, 3.6, { x0: p[0] + ox - 36, y0: p[1] + oy - 18, x1: p[0] + ox + 36, y1: p[1] + oy + 14 }, mo);
+        });
+      }
+      return y0 + h + 28;
+    }
+    if (diagram.type === "graph") {
+      const ox = marginX + 48;
+      const oy = topY + 230;
+      const gw = Math.min(520, maxX - marginX - 80);
+      const gh = 180;
+      arrow(ox, oy, ox + gw, oy, 0, Object.assign({ kind: 0, head: 12, w: 2.3, wob: 0.5 }, mo));
+      arrow(ox, oy, ox, oy - gh, 0, Object.assign({ kind: 0, head: 12, w: 2.3, wob: 0.5 }, mo));
+      placeLabel(diagram.label_x || "x", ox + gw + 8, oy + 8, 3.4, { x0: ox + gw - 10, y0: oy - 8, x1: ox + gw + 36, y1: oy + 24 }, Object.assign({ align: "left" }, mo));
+      placeLabel(diagram.label_y || "y", ox, oy - gh - 8, 3.4, { x0: ox - 28, y0: oy - gh - 24, x1: ox + 28, y1: oy - gh + 8 }, mo);
+      const series = Array.isArray(diagram.series) ? diagram.series : (diagram.points ? [{ points: diagram.points, label: diagram.label }] : []);
+      series.slice(0, 3).forEach((s, si) => {
+        const pts = (s.points || []).map((p) => (Array.isArray(p) ? [Number(p[0]), Number(p[1])] : null)).filter((p) => p && isFinite(p[0]) && isFinite(p[1]));
+        if (pts.length < 2) return;
+        let minX = Infinity, maxXp = -Infinity, minY = Infinity, maxY = -Infinity;
+        pts.forEach((p) => { minX = Math.min(minX, p[0]); maxXp = Math.max(maxXp, p[0]); minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]); });
+        if (diagram.xmin != null) minX = Number(diagram.xmin);
+        if (diagram.xmax != null) maxXp = Number(diagram.xmax);
+        if (diagram.ymin != null) minY = Number(diagram.ymin);
+        if (diagram.ymax != null) maxY = Number(diagram.ymax);
+        const dx = (maxXp - minX) || 1;
+        const dy = (maxY - minY) || 1;
+        const mapped = pts.map((p) => [ox + 12 + ((p[0] - minX) / dx) * (gw - 28), oy - 8 - ((p[1] - minY) / dy) * (gh - 24)]);
+        poly(mapped, Object.assign({ kind: si === 0 ? 0 : 1, w: 2.8, wob: 0.7, pre: 0.08, v: 420 }, mo));
+        if (s.label) {
+          const last = mapped[mapped.length - 1];
+          placeLabel(String(s.label), last[0] - 10, last[1] - 14, 3.3, { x0: last[0] - 80, y0: last[1] - 32, x1: last[0] + 40, y1: last[1] + 4 }, mo);
+        }
+      });
+      recordBox(ox, oy - gh, ox + gw, oy, diagram.label_y || "graph");
+      return oy + 36;
+    }
+    if (diagram.type === "molecule") {
+      const atoms = (diagram.atoms || []).slice(0, 12).map((a, i) => ({
+        el: String((a && (a.el || a.element || a.label)) || "C"),
+        x: Number(a && a.x != null ? a.x : Math.cos((i / 6) * 6.28)),
+        y: Number(a && a.y != null ? a.y : Math.sin((i / 6) * 6.28)),
+      }));
+      if (!atoms.length) return topY;
+      let minX = Infinity, maxXp = -Infinity, minY = Infinity, maxY = -Infinity;
+      atoms.forEach((a) => { minX = Math.min(minX, a.x); maxXp = Math.max(maxXp, a.x); minY = Math.min(minY, a.y); maxY = Math.max(maxY, a.y); });
+      const dx = Math.max(0.6, maxXp - minX);
+      const dy = Math.max(0.6, maxY - minY);
+      const rowMax = Math.max(220, maxX - marginX);
+      const bw = Math.min(460, rowMax - 20);
+      const bh = Math.min(240, bw * (dy / dx));
+      const x0 = marginX + Math.max(0, (rowMax - bw) / 2);
+      const y0 = topY + 20;
+      const P = (a) => [x0 + 36 + ((a.x - minX) / dx) * (bw - 72), y0 + 28 + ((a.y - minY) / dy) * (bh - 56)];
+      const bonds = Array.isArray(diagram.bonds) ? diagram.bonds : [];
+      bonds.slice(0, 16).forEach((b) => {
+        const i = Array.isArray(b) ? b[0] : b.from;
+        const j = Array.isArray(b) ? b[1] : b.to;
+        if (atoms[i] == null || atoms[j] == null) return;
+        const A = P(atoms[i]);
+        const B = P(atoms[j]);
+        const order = Array.isArray(b) ? (b[2] | 0) : (b.order | 0);
+        poly([A, B], Object.assign({ kind: 0, w: 2.4, wob: 0.4, pre: 0.04 }, mo));
+        if (order >= 2) {
+          const dxb = B[0] - A[0];
+          const dyb = B[1] - A[1];
+          const len = Math.hypot(dxb, dyb) || 1;
+          const ox = (-dyb / len) * 5;
+          const oy = (dxb / len) * 5;
+          poly([[A[0] + ox, A[1] + oy], [B[0] + ox, B[1] + oy]], Object.assign({ kind: 0, w: 1.8, wob: 0.3, pre: 0.02 }, mo));
+        }
+      });
+      atoms.forEach((a) => {
+        const p = P(a);
+        const rr = Math.max(16, 10 + a.el.length * 6);
+        ellipse(p[0], p[1], rr, rr * 0.86, Object.assign({ kind: 0, w: 2.2, wob: 0.5, pre: 0.05 }, mo));
+        recordBox(p[0] - rr, p[1] - rr, p[0] + rr, p[1] + rr, a.el);
+        placeLabel(a.el, p[0], p[1] + 5, 3.6, { x0: p[0] - rr + 3, y0: p[1] - rr, x1: p[0] + rr - 3, y1: p[1] + rr }, mo);
+      });
+      return y0 + bh + 24;
     }
     if (diagram.type === "axes_curve") {
       const ox = marginX + 40, oy = topY + 220;
@@ -2075,19 +2540,43 @@ function buildFromTutorSteps(steps, styleId, options) {
   const pageStarts = [0]; // time markers when a fresh page begins
   const pageOffsets = [0]; // y offsets for each page
 
+  const openFreshPage = () => {
+    // True Promethean page break: leave Page N intact, scroll onto a blank fresh page.
+    const pageBottom = Math.max(contentBottom + 60, (pageIndex + 1) * PAGE_H);
+    contentBottom = pageBottom;
+    pageIndex += 1;
+    pageOffsets.push(pageIndex * PAGE_H);
+    cursorY = pageIndex * PAGE_H + topY0;
+    sketchAnchor = null; // fresh page → allow a new shared sketch region
+    pageStarts.push(cur + 0.15);
+    lastWrittenNorm = "";
+    lastWasEquation = false;
+    lastDiagramKey = "";
+  };
+  const pageFloor = () => (pageIndex + 1) * PAGE_H - 36;
+  const atPageTop = () => cursorY <= pageIndex * PAGE_H + topY0 + pitch * 0.35;
+  // Flip before ink would run off the bottom of the current page.
+  const ensureRoom = (need) => {
+    if (atPageTop()) return;
+    if (cursorY + Math.max(pitch, need || 0) <= pageFloor()) return;
+    openFreshPage();
+  };
+  const diagramNeed = (d) => {
+    if (!d || !d.type || d.keep_cursor) return 0;
+    const t = d.type;
+    if (t === "sketch") return Math.min(520, (d.box && d.box[3]) || 420);
+    if (t === "flow" || t === "process") return 90 + Math.ceil(((d.boxes || []).length || 3) / 3) * 84;
+    if (t === "tree") return 70 + ((d.levels || []).length || 2) * 95;
+    if (t === "fraction_bars" || t === "fraction_bar" || t === "bars" || t === "number_line" || t === "timeline") return 180;
+    if (t === "area" || t === "table") return 250;
+    if (t === "cycle" || t === "geometry" || t === "graph" || t === "molecule" || t === "axes_curve") return 300;
+    return 180;
+  };
+
   (steps || []).forEach((st, idx) => {
-    if (st && st.new_page) {
-      // True Promethean page break: leave Page N intact, scroll onto a blank fresh page.
-      const pageBottom = Math.max(contentBottom + 60, (pageIndex + 1) * PAGE_H);
-      contentBottom = pageBottom;
-      pageIndex += 1;
-      pageOffsets.push(pageIndex * PAGE_H);
-      cursorY = pageIndex * PAGE_H + topY0;
-      sketchAnchor = null; // fresh page → allow a new shared sketch region
-      pageStarts.push(cur + 0.15);
-      lastWrittenNorm = "";
-      lastWasEquation = false;
-      // Never pre-stamp a duplicate title on the fresh page — only what this step writes.
+    if (st && st.new_page && !(idx === 0 && atPageTop() && pageIndex === 0 && !lastWrittenNorm)) {
+      // A new answer / explicit break flips. Don't insert a blank page before the first stroke.
+      if (!(pageIndex === 0 && atPageTop() && idx === 0)) openFreshPage();
     }
     // Breath between tutor steps so definitions / worked examples don't pack into a brick.
     if (idx > 0 && !(st && st.new_page)) {
@@ -2142,6 +2631,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       const eq = looksLikeEquation(textStr);
       // Extra air when switching from prose/defs into a worked equation block.
       if (eq && !lastWasEquation && lastWrittenNorm) cursorY += pitch * 0.45;
+      ensureRoom(eq ? pitch * 1.35 : pitch * 1.2);
       const res = text(textStr, marginX, cursorY, pitch / 11.4, {
         wrap: !eq,
         step: pitch,
@@ -2162,10 +2652,17 @@ function buildFromTutorSteps(steps, styleId, options) {
         const overlays = diagram.items.filter((it) => it && overlayTypes[it.t]);
         diagram = Object.assign({}, diagram, { items: overlays.length ? overlays : diagram.items });
       }
-      const afterDiagram = drawDiagram(diagram, cursorY, stepMarker) + Math.round(pitch * 0.55);
-      // keep_cursor: margin notes / callouts placed at absolute board coords
-      // must not push the next written line off the ruling.
-      if (!diagram.keep_cursor) cursorY = afterDiagram;
+      const dKey = JSON.stringify(diagram);
+      if (dKey && dKey === lastDiagramKey) {
+        // Same diagram already inked on this page (interrupted rebuilds used to write it twice).
+      } else {
+        lastDiagramKey = dKey;
+        if (!diagram.keep_cursor) ensureRoom(diagramNeed(diagram));
+        const afterDiagram = drawDiagram(diagram, cursorY, stepMarker) + Math.round(pitch * 0.55);
+        // keep_cursor: margin notes / callouts placed at absolute board coords
+        // must not push the next written line off the ruling.
+        if (!diagram.keep_cursor) cursorY = afterDiagram;
+      }
       lastWasEquation = false;
     }
     if (st && Array.isArray(st.arrows)) {
@@ -2199,6 +2696,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     pages: pages,
     pageStarts: pageStarts,
     pageOffsets: pageOffsets,
+    layout: layout,
   };
 }
 
@@ -2329,10 +2827,12 @@ function createEngine(canvas, wrap) {
     }
     // Hero / collapsed-phone fill when the wrap is a fixed-height stage taller than natural content.
     const wantFill =
-      (wrap.getAttribute("data-hero") === "1" || collapsedPhone) &&
+      wrap.getAttribute("data-hero") === "1" &&
       wrap.clientHeight > 40 &&
       naturalH <= wrap.clientHeight + 1;
-    const heroFill = !phonePage && wantFill;
+    // Collapsed phone used to stretch one bitmap across a page boundary (the seam).
+    // Keep the bitmap at natural page height and let the product extend ruling below.
+    const heroFill = !phonePage && !collapsedPhone && wantFill;
     // Tall collapsed/hero stage: fill wrap with matching bitmap (continuous cream ruling).
     // Otherwise keep naturalH so multi-page ink can scroll inside the wrap.
     const cssH = phonePage ? naturalH : heroFill ? wrap.clientHeight : naturalH;
