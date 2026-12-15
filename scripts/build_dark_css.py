@@ -335,6 +335,11 @@ html body.dark-mode:not(#q#q#q#q) textarea::placeholder { color: #8f8478 !import
 html body.dark-mode:not(#q#q#q#q) input, html body.dark-mode:not(#q#q#q#q) textarea, html body.dark-mode:not(#q#q#q#q) select { color: #f3ede6 !important; }
 html body.dark-mode:not(#q#q#q#q) ::selection { background: rgba(228, 139, 61, 0.45); }
 
+/* Lesson bar and board panel use the same warm dark as the chat box (they were a cool black with a light edge). */
+html body.dark-mode:not(#q#q#q#q) #ltTbar { background: #26221e !important; border-color: #52483e !important; color: #f3ede6 !important; }
+html body.dark-mode:not(#q#q#q#q) #ltTbar .lt-tb.lt-tb-play { background: #f3ede6 !important; color: #26221e !important; }
+html body.dark-mode:not(#q#q#q#q) #ltFsRoot { background: #1f1c19 !important; border-color: #3a332c !important; }
+
 /* Subtitles: white bubble in light mode, dark bubble in dark mode. */
 html body.dark-mode:not(#q#q#q#q) #ltCc .lt-cc-text { background: #24201c !important; color: #f3ede6 !important; border-color: #3d362f !important; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35) !important; }
 html body.dark-mode:not(#q#q#q#q) #ltCc .lt-cc-text .lt-cc-word { background: #5a4518 !important; box-shadow: 0 0 0 2px #5a4518 !important; color: #ffe7a8 !important; }
