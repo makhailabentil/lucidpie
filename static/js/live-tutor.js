@@ -1120,6 +1120,21 @@
     });
   }
 
+  // Narrow phones show just the number next to the brownie (the pill also carries the streak flame);
+  // every writer of the count text keeps working because the number is mirrored into data-n.
+  let bpCountWatched = false;
+  function watchBpCount() {
+    const el = $("ltBpCount");
+    if (!el || bpCountWatched) return;
+    bpCountWatched = true;
+    const sync = () => {
+      const m = /-?\d[\d,]*/.exec(el.textContent || "");
+      el.setAttribute("data-n", m ? m[0] : "0");
+    };
+    sync();
+    try { new MutationObserver(sync).observe(el, { childList: true, characterData: true, subtree: true }); } catch (_) { /* ignore */ }
+  }
+
   function persistBrownie() {
     try {
       localStorage.setItem(
@@ -1215,7 +1230,21 @@
       bar.setAttribute("aria-valuemax", "100");
     }
     if (fill) fill.style.width = pct + "%";
-    if (streak) streak.textContent = (state.brownie.streak || 0) + "-day streak";
+    const days = state.brownie.streak || 0;
+    if (streak) streak.textContent = days + "-day streak";
+    // Streak flame (Brownie art style): lit when there is a streak, grey at 0.
+    const fire = $("ltBpFire");
+    const fireN = $("ltBpFireN");
+    const streakWrap = $("ltBpStreakWrap");
+    if (fireN) fireN.textContent = String(days);
+    if (fire) {
+      fire.classList.toggle("is-cold", !days);
+      fire.title = days ? days + "-day streak" : "Start a streak: study today";
+    }
+    if (streakWrap) streakWrap.classList.toggle("is-cold", !days);
+    const pill = $("ltBpPill");
+    if (pill) pill.setAttribute("aria-label", score + " Brownie Points, " + days + "-day streak");
+    watchBpCount();
     if (logEl) {
       logEl.innerHTML = "";
       (state.brownie.log || []).slice(0, 8).forEach((entry) => {
@@ -2178,7 +2207,11 @@
           appendChatTutorTurn(narr, [stepObj]);
         }
       }
-      if (narr) {
+      // The greeting is said at most once per fresh page (re-centering the board redraws it), and never
+      // while a saved lesson is being reopened.
+      // The greeting is voiced by the product once per fresh page (sayGreeting), never from board
+      // redraws, and never while a saved lesson is being reopened.
+      if (narr && !isGreet) {
         const key = "step-" + (stepIdx != null ? stepIdx : narr.slice(0, 24));
         const spoken = speakNarration(narr, key);
         // Pace board strokes to the narration queue: finish this step's ink, then hold until TTS completes.
@@ -3496,6 +3529,12 @@
     _demo: {
       state: state,
       setCaption: setCaption,
+      sayGreeting: function (text) {
+        if (!text || state.noGreetVoice) return;
+        if (state.greetVoiceLast && state.greetVoiceLast.text === text && Date.now() - state.greetVoiceLast.at < 15000) return;
+        state.greetVoiceLast = { text: text, at: Date.now() };
+        speakNarration(text, "greet");
+      },
       rebuildScript: rebuildScript,
       renderBrownieUi: renderBrownieUi,
       persistBrownie: persistBrownie,

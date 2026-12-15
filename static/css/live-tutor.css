@@ -2143,3 +2143,21 @@ body.lt-desk-lock #ltStatus { display: none; }
 .lt-guest-primary { background: #1c1917; color: #fff; }
 .lt-guest-secondary { background: #fff; color: #1c1917; border: 1px solid #eadfce; }
 
+
+/* Streak flame next to the Brownie Points (same art style as the brownie, no face) */
+.lt-bp-sep { width: 1px; height: 16px; background: #e8cfae; flex: none; }
+.lt-bp-fire { display: inline-flex; align-items: center; gap: 3px; flex: none; }
+.lt-bp-pill .lt-bp-fire img, .lt-bp-streak img { width: 18px; height: 18px; display: block; flex: none; }
+.lt-bp-streak img { width: 16px; height: 16px; }
+.lt-bp-fire b { font-weight: 800; }
+.lt-bp-fire.is-cold img, .lt-bp-streak.is-cold img { filter: grayscale(1); opacity: 0.5; }
+.lt-bp-fire.is-cold b { color: #a3978a; }
+@media (max-width: 420px) {
+  .lt-bp-pill { gap: 5px; }
+  .lt-bp-pill .lt-bp-fire img { width: 16px; height: 16px; }
+}
+@media (max-width: 480px) {
+  .lt-bp-pill .lt-bp-count[data-n] { font-size: 0; }
+  .lt-bp-pill .lt-bp-count[data-n]::before { content: attr(data-n); font-size: 0.82rem; }
+  .lt-bp-pill { padding: 0 10px 0 6px; }
+}
