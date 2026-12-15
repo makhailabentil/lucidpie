@@ -2166,7 +2166,9 @@
       const narr = stepNarrationText(info);
       const stepIdx = typeof info.index === "number" ? info.index : null;
       // Product path: append the chat bubble when the pen reaches this step (in sync with writing + TTS).
-      if (product && narr && stepIdx != null) {
+      const isGreet = !!((info.step && info.step.id === "greet") || (state.steps && state.steps[stepIdx] && state.steps[stepIdx].id === "greet"));
+      // The greeting is already the chat's welcome line: never repeat it as a tutor bubble.
+      if (product && narr && stepIdx != null && !isGreet) {
         if (!state.chatShownSteps) state.chatShownSteps = Object.create(null);
         if (!state.chatShownSteps[stepIdx]) {
           state.chatShownSteps[stepIdx] = true;
