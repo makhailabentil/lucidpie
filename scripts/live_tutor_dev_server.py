@@ -1,0 +1,320 @@
+#!/usr/bin/env python3
+"""
+Stdlib-only dev server for the /live-tutor page (no FastAPI needed).
+
+Serves the real static page and the real live-tutor backend code paths
+(live_tutor.stream_live_tutor_events, board_contract, live_tutor_store) so the
+board can be exercised and screenshotted in a headless browser.
+
+Model output:
+  * OPENAI_API_KEY set and `openai` importable -> the REAL model is used
+    (same processor wiring as web_app: OPENAI_MODEL, default gpt-4o-mini).
+  * otherwise -> a replay client streams recorded model responses from
+    tests/golden/model_responses/*.json (chosen by matching the question).
+    Replays go through exactly the same server validation / repair / render.
+
+Usage:
+  python scripts/live_tutor_dev_server.py --port 8765
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import mimetypes
+import os
+import sys
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT.parent))
+STATIC = ROOT / "static"
+GOLDEN = ROOT / "tests" / "golden" / "model_responses"
+
+from lucidpie import live_tutor  # noqa: E402
+from lucidpie import live_tutor_store as store  # noqa: E402
+
+# Keep dev data out of the real store file.
+store.DB_PATH = Path(os.environ.get("LT_DEV_DB", "/tmp/lucidpie_dev_live_tutor.json"))
+
+USER_ID = "dev-user"
+
+
+# ---------------------------------------------------------------------------
+# Replay "model" (used only when no real API key is available)
+# ---------------------------------------------------------------------------
+class _Delta:
+    def __init__(self, text):
+        self.content = text
+
+
+class _Choice:
+    def __init__(self, text):
+        self.delta = _Delta(text)
+
+
+class _Chunk:
+    def __init__(self, text):
+        self.choices = [_Choice(text)]
+
+
+class _ReplayStream:
+    def __init__(self, text, delay):
+        self._text = text
+        self._delay = delay
+        self.closed = False
+
+    def __iter__(self):
+        step = 24
+        for i in range(0, len(self._text), step):
+            if self.closed:
+                return
+            time.sleep(self._delay)
+            yield _Chunk(self._text[i : i + step])
+
+    def close(self):
+        self.closed = True
+
+
+def _load_replays():
+    out = []
+    if GOLDEN.exists():
+        for p in sorted(GOLDEN.glob("*.json")):
+            try:
+                out.append(json.loads(p.read_text()))
+            except Exception:
+                pass
+    return out
+
+
+class ReplayCompletions:
+    def __init__(self, delay):
+        self.delay = delay
+        self.replays = _load_replays()
+
+    def _pick(self, messages):
+        q = ""
+        for m in reversed(messages):
+            if m.get("role") == "user":
+                q = m.get("content", "")
+                break
+        ql = q.lower()
+        best, score = None, 0
+        for r in self.replays:
+            keys = [k.lower() for k in r.get("match", [])]
+            s = sum(1 for k in keys if k in ql)
+            if s > score:
+                best, score = r, s
+        return best
+
+    def create(self, **kw):
+        r = self._pick(kw.get("messages") or [])
+        structured = bool(kw.get("response_format"))
+        if r is None:
+            text = json.dumps({"steps": []}) if structured else ""
+        elif structured:
+            text = json.dumps(r["structured"], ensure_ascii=False)
+        else:
+            text = r.get("legacy_ndjson", "")
+        if kw.get("stream"):
+            return _ReplayStream(text, self.delay)
+
+        class _Msg:
+            content = text
+
+        class _C:
+            message = _Msg()
+
+        class _R:
+            choices = [_C()]
+
+        return _R()
+
+
+class ReplayClient:
+    def __init__(self, delay=0.01):
+        class _Chat:
+            pass
+
+        self.chat = _Chat()
+        self.chat.completions = ReplayCompletions(delay)
+
+
+class Processor:
+    def __init__(self):
+        self.client = None
+        self.model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
+        self.mode = "replay"
+        key = os.environ.get("OPENAI_API_KEY")
+        if key:
+            try:
+                from openai import OpenAI  # type: ignore
+
+                self.client = OpenAI(api_key=key)
+                self.mode = "real"
+            except Exception:
+                self.client = None
+        if self.client is None:
+            self.client = ReplayClient(float(os.environ.get("LT_REPLAY_DELAY", "0.01")))
+
+
+PROCESSOR = Processor()
+
+
+# ---------------------------------------------------------------------------
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):  # quiet
+        if os.environ.get("LT_DEV_LOG"):
+            super().log_message(fmt, *args)
+
+    def _json(self, obj, code=200):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _file(self, path: Path):
+        if not path.is_file():
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        data = path.read_bytes()
+        ctype = mimetypes.guess_type(str(path))[0] or "application/octet-stream"
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(n) if n else b""
+        try:
+            return json.loads(raw or b"{}")
+        except Exception:
+            return {}
+
+    def do_GET(self):
+        path = urlparse(self.path).path
+        if path in ("/live-tutor", "/live-tutor/"):
+            return self._file(STATIC / "live-tutor.html")
+        if path.startswith("/static/"):
+            rel = path[len("/static/"):]
+            from urllib.parse import unquote
+
+            return self._file(STATIC / unquote(rel))
+        if path == "/api/live-tutor/state":
+            return self._json(store.get_state(USER_ID))
+        if path == "/api/live-tutor/sessions":
+            return self._json({"sessions": store.list_sessions(USER_ID)})
+        if path.startswith("/api/live-tutor/sessions/"):
+            sid = path.rsplit("/", 1)[-1]
+            s = store.get_session(USER_ID, sid)
+            return self._json({"session": s} if s else {"detail": "not found"}, 200 if s else 404)
+        if path == "/api/live-tutor/tts/status":
+            return self._json({"backend": "browser", "available": False})
+        if path == "/api/live-tutor/drive/status":
+            return self._json({"configured": False, "connected": False, "missing": [], "redirect_uri": ""})
+        if path == "/api/user/me":
+            return self._json({"id": USER_ID, "name": "MaKhaila", "email": "dev@example.com", "credits": 99})
+        if path.startswith("/api/editor/"):
+            return self._json({"sessions": []} if path.endswith("sessions") else {"detail": "not found"}, 200 if path.endswith("sessions") else 404)
+        if path == "/__reset":
+            try:
+                store.DB_PATH.unlink()
+            except FileNotFoundError:
+                pass
+            return self._json({"ok": True})
+        if path == "/__mode":
+            return self._json({"mode": PROCESSOR.mode})
+        self.send_response(404)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_PUT(self):
+        path = urlparse(self.path).path
+        body = self._body()
+        if path == "/api/live-tutor/profile":
+            return self._json(
+                store.save_profile(
+                    USER_ID,
+                    courses=body.get("courses"),
+                    styles=body.get("styles"),
+                    active_course_id=body.get("active_course_id", body.get("activeCourseId")),
+                )
+            )
+        if path == "/api/live-tutor/sessions":
+            saved = store.save_session(USER_ID, body)
+            return self._json({"session": store._session_summary(saved), "id": saved.get("id")})
+        self._json({"ok": True})
+
+    def do_POST(self):
+        path = urlparse(self.path).path
+        body = self._body()
+        if path == "/api/live-tutor/brownie":
+            b = store.award_brownie(USER_ID, body.get("amount") or 0, str(body.get("label") or "Brownie Points"))
+            return self._json({"brownie": b})
+        if path == "/api/live-tutor/tts":
+            self.send_response(503)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if path == "/api/live-tutor/stream":
+            return self._stream(body)
+        if path == "/api/live-tutor/sketch":
+            return self._json({"strokes": []})
+        self._json({"ok": True})
+
+    def _stream(self, body):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+
+        async def run():
+            agen = live_tutor.stream_live_tutor_events(
+                question=body.get("question") or "",
+                history=body.get("conversation_history") or [],
+                context=body.get("context") or "",
+                processor=PROCESSOR,
+                learning_style=body.get("learning_style"),
+                course_label=body.get("course_label") or "",
+            )
+            try:
+                async for frame in agen:
+                    try:
+                        self.wfile.write(frame.encode())
+                        self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError):
+                        return  # client aborted -> generator is closed below
+            finally:
+                await agen.aclose()
+
+        try:
+            asyncio.run(run())
+        except Exception as exc:  # noqa: BLE001
+            print("[dev-server] stream error:", exc, file=sys.stderr)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8765)
+    args = ap.parse_args()
+    srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    print(f"live tutor dev server on http://127.0.0.1:{args.port}/live-tutor  (model: {PROCESSOR.mode})", flush=True)
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

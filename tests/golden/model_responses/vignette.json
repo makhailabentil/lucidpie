@@ -1,0 +1,85 @@
+{
+ "match": [
+  "chest pain",
+  "st elevation",
+  "year-old"
+ ],
+ "prompt": "A 58-year-old man has crushing chest pain, ST elevation in II, III, aVF and BP 84/50. Next step?",
+ "expect": "steps",
+ "structured": {
+  "steps": [
+   {
+    "narration": "Picture this in the ED: a 58-year-old man, crushing chest pain, ST elevation in two, three and aVF, and a pressure of 84 over 50. That's an inferior STEMI with hypotension, so think right ventricle.",
+    "say": "Inferior STEMI + hypotension → think RV",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "heading",
+      "text": "Inferior STEMI + low BP",
+      "color": "ink"
+     },
+     {
+      "kind": "text",
+      "text": "II, III, aVF -> RCA territory",
+      "color": "ink"
+     }
+    ],
+    "visual": {
+     "type": "steps",
+     "items": [
+      "Inferior STEMI",
+      "Hypotension",
+      "Suspect RV infarct",
+      "Right-sided leads (V4R)",
+      "Fluids, cath lab"
+     ]
+    },
+    "check_in": null
+   },
+   {
+    "narration": "Get right-sided leads; ST elevation in V4R confirms RV involvement. The RV is preload dependent, so nitrates can crash the pressure.",
+    "say": "V4R confirms; avoid nitrates",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "NO nitroglycerin",
+      "color": "red"
+     }
+    ],
+    "visual": {
+     "type": "table",
+     "headers": [
+      "Do",
+      "Avoid"
+     ],
+     "rows": [
+      [
+       "V4R ECG",
+       "Nitroglycerin"
+      ],
+      [
+       "IV fluids",
+       "Morphine excess"
+      ],
+      [
+       "Aspirin, cath lab",
+       "Diuretics"
+      ]
+     ]
+    },
+    "check_in": {
+     "prompt": "Which drug is contraindicated here?",
+     "choices": [
+      "Nitroglycerin",
+      "Aspirin",
+      "Normal saline",
+      "Heparin"
+     ],
+     "answer": "Nitroglycerin",
+     "hint": "The RV depends on preload; nitrates drop it."
+    }
+   }
+  ]
+ }
+}

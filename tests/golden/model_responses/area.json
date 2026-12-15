@@ -1,0 +1,70 @@
+{
+ "match": [
+  "area under"
+ ],
+ "prompt": "Find the area under y = x^2 from 0 to 2",
+ "expect": "graph",
+ "structured": {
+  "steps": [
+   {
+    "narration": "The area under the curve from zero to two is the integral of x squared over that interval.",
+    "say": "Shade the area",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "heading",
+      "text": "Area under y = x²",
+      "color": "ink",
+      "mark": "none",
+      "note": "",
+      "note_color": "orange"
+     }
+    ],
+    "visual": {
+     "type": "graph",
+     "equation": "y = x²",
+     "more_equations": [],
+     "x_min": -1,
+     "x_max": 3,
+     "label_x": "x",
+     "label_y": "y",
+     "shade_from": 0,
+     "shade_to": 2,
+     "points": [
+      {
+       "x": 2,
+       "y": 4,
+       "label": "(2, 4)"
+      }
+     ]
+    },
+    "check_in": null
+   },
+   {
+    "narration": "The antiderivative is x cubed over three, so it's eight thirds.",
+    "say": "8/3",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "equation",
+      "text": "∫ x^2 dx = x^3/3",
+      "color": "blue",
+      "mark": "none",
+      "note": "",
+      "note_color": "orange"
+     },
+     {
+      "kind": "equation",
+      "text": "8/3 - 0 = 8/3",
+      "color": "red",
+      "mark": "circle",
+      "note": "",
+      "note_color": "orange"
+     }
+    ],
+    "visual": null,
+    "check_in": null
+   }
+  ]
+ }
+}

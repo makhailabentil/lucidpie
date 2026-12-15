@@ -184,6 +184,25 @@ const GLYPHS = {
   "×": [4.8, "0.9,3.4 3.9,6.4 | 3.9,3.4 0.9,6.4"],
   "÷": [4.8, "0.7,4.8 4.1,4.8 | 2.4,2.7 2.45,3 | 2.4,6.6 2.45,6.9"],
   "∞": [5, "2.5,4.8 1.6,3.6 0.8,4.8 1.6,6 2.5,4.8 3.4,3.6 4.2,4.8 3.4,6 2.5,4.8"],
+  // Symbols real answers use that used to vanish (no glyph = blank gap on the board).
+  "·": [2.4, "1.1,5.4 1.3,5.8 1.0,5.9"],
+  "°": [3.2, "1.6,0.6 0.8,1.1 0.8,2.1 1.6,2.6 2.4,2.1 2.4,1.1 1.6,0.6"],
+  "±": [5, "2.5,2 2.5,6 | 0.6,4 4.4,4 | 0.6,7.6 4.4,7.6"],
+  "θ": [4.6, "2.3,0.6 1,1.8 0.6,4.3 1,6.8 2.3,8 3.6,6.8 4,4.3 3.6,1.8 2.3,0.6 | 0.7,4.3 3.9,4.3"],
+  "Δ": [5.6, "2.8,0.6 0.4,8 5.2,8 2.8,0.6"],
+  "α": [5.4, "4.6,3.6 3.4,7 2.2,8 1,7.3 0.7,5.6 1.3,4 2.4,3.5 3.4,4.4 4.2,7.2 5,8"],
+  "β": [5, "1,11.5 1,2.4 1.6,0.9 2.8,0.6 3.8,1.4 3.6,3 2.2,4 | 2.2,4 3.8,4.8 4.2,6.4 3.4,7.7 2,8 1,7.3"],
+  "γ": [4.8, "0.4,3.6 2.4,8 | 4.4,3.6 2.4,8 1.8,10.6 2.4,11.4"],
+  "λ": [4.8, "0.8,0.6 1.8,1.2 4.4,8 | 2.6,3.8 0.4,8"],
+  "μ": [5, "1,3.6 1,11.5 | 1,6.6 1.8,7.8 3,7.8 4,6.4 | 4,3.6 4,7.2 4.6,8"],
+  "σ": [5.2, "5,3.6 2.6,3.6 1.2,4.3 0.7,5.8 1.2,7.4 2.5,8 3.8,7.4 4.2,5.8 3.6,4.1"],
+  "ω": [6.4, "1.2,3.6 0.6,5.6 1.2,7.6 2.2,8 3.2,6.8 3.2,5.2 | 3.2,6.8 4.2,8 5.2,7.6 5.8,5.6 5.2,3.6"],
+  "&": [5.4, "4.8,8 1.4,3.4 1.4,1.6 2.4,0.6 3.4,1.4 3.2,2.8 0.8,5.2 0.8,7 2,8 3.4,7.6 4.8,5.6"],
+  "#": [5.4, "1.8,1.5 1.2,7.5 | 4,1.5 3.4,7.5 | 0.6,3.4 5,3.4 | 0.4,5.6 4.8,5.6"],
+  "∫": [3.6, "3.2,0.8 2.6,0.4 2,0.9 1.8,4 1.6,10.9 1,11.4 0.4,11"],
+  "∑": [5.2, "4.6,0.6 0.6,0.6 2.8,4.3 0.6,8 4.6,8"],
+  "✓": [5.2, "0.5,4.8 1.9,7.8 4.9,0.8"],
+  "Ω": [5.6, "0.6,8 2.0,8 2.0,7.2 0.9,5.6 0.8,3.4 1.6,1.4 2.8,0.6 4.0,1.4 4.8,3.4 4.7,5.6 3.6,7.2 3.6,8 5.0,8"],
 };
 
 
@@ -418,7 +437,29 @@ const CUE_MARKS = [
   { m: "~", cue: "strike" },
 ];
 
+/**
+ * Rewrite characters the pen has no glyph for into ones it can write:
+ * unicode super/subscripts -> ^{..} / _{..} (so x² keeps its raised 2), ½ -> 1/2,
+ * dashes/quotes -> ASCII. Without this "y = x²" was written as "y = x".
+ */
+const SUP_MAP = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9", "⁺": "+", "⁻": "-", "⁼": "=", "⁽": "(", "⁾": ")", "ⁿ": "n", "ⁱ": "i", "ˣ": "x" };
+const SUB_MAP = { "₀": "0", "₁": "1", "₂": "2", "₃": "3", "₄": "4", "₅": "5", "₆": "6", "₇": "7", "₈": "8", "₉": "9", "₊": "+", "₋": "-", "ₐ": "a", "ₑ": "e", "ₓ": "x", "ᵢ": "i", "ₙ": "n" };
+const VULGAR_MAP = { "½": "1/2", "⅓": "1/3", "⅔": "2/3", "¼": "1/4", "¾": "3/4", "⅕": "1/5", "⅛": "1/8" };
+const PLAIN_MAP = { "–": "-", "—": "-", "−": "-", "“": '"', "”": '"', "‘": "'", "’": "'", "…": "...", "\u00a0": " ", "⋅": "·", "∙": "·", "⟶": "->", "➝": "->" };
+const normalizeBoardText = (str) => {
+  let s = String(str == null ? "" : str);
+  if (!/[^\x00-\x7F]/.test(s)) return s;
+  s = s.replace(/(\d)([½⅓⅔¼¾⅕⅛])/g, (m, d, v) => d + " " + VULGAR_MAP[v]);
+  s = s.replace(/[½⅓⅔¼¾⅕⅛]/g, (v) => VULGAR_MAP[v]);
+  s = s.replace(/[–—−“”‘’…\u00a0⋅∙⟶➝]/g, (c) => PLAIN_MAP[c]);
+  const grp = (run, mark) => (run.length === 1 || /^\d+$/.test(run) ? mark + run : mark + "{" + run + "}");
+  s = s.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱˣ]+/g, (run) => grp(run.split("").map((c) => SUP_MAP[c]).join(""), "^"));
+  s = s.replace(/[₀₁₂₃₄₅₆₇₈₉₊₋ₐₑₓᵢₙ]+/g, (run) => grp(run.split("").map((c) => SUB_MAP[c]).join(""), "_"));
+  return s;
+};
+
 const parseCues = (line) => {
+  line = normalizeBoardText(line);
   const out = [];
   let i = 0;
   let spanId = 0;
@@ -518,13 +559,17 @@ const toAtoms = (chs) => {
         while (e < chs.length && /[0-9]/.test(chs[e].ch)) e++;
         grp = chs.slice(i + 1, e);
         j = e;
+      } else if (up && /[+\-]/.test(at(1)) && !/[0-9A-Za-z(]/.test(at(2))) {
+        grp = [chs[i + 1]]; // e^-, Na^+ (ion charges)
+        j = i + 2;
       } else if (up && isL(at(1)) && !isL(at(2))) {
         grp = [chs[i + 1]];
         j = i + 2;
       } else if (!up && isL(at(-1)) && /[0-9]/.test(at(1))) {
         let e = i + 1;
         while (e < chs.length && /[0-9]/.test(chs[e].ch)) e++;
-        if (!isL(e < chs.length ? chs[e].ch : "")) {
+        // Chemical formulas (H_2O, CO_2) are followed by another element letter.
+        if (!isL(e < chs.length ? chs[e].ch : "") || /[A-Z]/.test(at(-1))) {
           grp = chs.slice(i + 1, e);
           j = e;
         }
@@ -1090,20 +1135,22 @@ const drawPaper = (ctx, paper, pitch, pageH, opts) => {
     // sits on the ruled lines instead of drifting off by a fraction of a pitch.
     // A single-page lesson stretched to fill a tall stage must keep ONE phase.
     // Restarting every PAGE_H painted a blank unruled seam about 70% down the board.
-    const sheetPages = (opts && opts.pages) || 1;
-    const tallSingle = sheetPages <= 1 && HH > PAGE_H + 8;
-    if (tallSingle) {
-      let y = 100;
-      while (y < HH - 6) {
+    // ONE continuous ruling phase for the whole sheet: rows at 100 + k*pitch.
+    // Every page top (p*PAGE_H + 100) lands on a row because the pitch divides PAGE_H,
+    // so fresh-page text sits on the lines and there is never an unruled seam.
+    const phaseOk = pitch > 0 && PAGE_H % pitch === 0;
+    if (phaseOk) {
+      for (let y = 100; y < HH - 6; y += pitch) {
         ctx.beginPath();
         ctx.moveTo(30, y);
         ctx.lineTo(W - 30, y);
         ctx.stroke();
-        y += pitch;
       }
+      // Rows above the first baseline (top margin of the very first page stays clear).
     } else {
       for (let base = 0; base < HH; base += PAGE_H) {
-        for (let y = base + 100; y < Math.min(HH - 6, base + PAGE_H - 24); y += pitch) {
+        for (let y = base + 100; y < Math.min(HH - 6, base + PAGE_H + 100); y += pitch) {
+          if (y >= base + PAGE_H && base + PAGE_H < HH) break;
           ctx.beginPath();
           ctx.moveTo(30, y);
           ctx.lineTo(W - 30, y);
@@ -1154,15 +1201,7 @@ const drawPaper = (ctx, paper, pitch, pageH, opts) => {
     ctx.lineWidth = 3;
     ctx.strokeRect(8, 8, W - 16, HH - 16);
   }
-  // Hairline only between real pages — never a shaded band. A one-page sheet
-  // (including a tall hero fill) must not draw a rule restart or a seam.
-  const ruledPages = (opts && opts.pages) || 1;
-  if (ruledPages > 1) {
-    for (let p = PAGE_H; p < contentH - 2; p += PAGE_H) {
-      ctx.fillStyle = "rgba(120,100,70,0.10)";
-      ctx.fillRect(0, p, W, 1);
-    }
-  }
+  // No page hairlines: the paper is continuous; page dots / the label show the page.
 };
 
 /** Hex / named tint → [r,g,b] for Balanced Field path fills (no ImageData). */
@@ -1591,12 +1630,22 @@ function buildFromTutorSteps(steps, styleId, options) {
   const Hlocal = options.height || H;
   const marginX = options.marginX || 140;
   const maxX = options.maxX || (Wlocal - 40);
-  let pitch = options.pitch || 64;
-  const topY0 = options.topY != null ? options.topY : 100;
+  let pitch = options.pitch || 80;
+  // The ruling is one continuous phase (rows at 100 + k*pitch), so the pitch must divide
+  // the page height; otherwise page 2's first baseline would float between two rules.
+  if (PAGE_H % pitch !== 0) {
+    pitch = [60, 72, 80, 90].reduce((best, p) => (Math.abs(p - pitch) < Math.abs(best - pitch) ? p : best), 80);
+  }
+  const topRaw = options.topY != null ? options.topY : 100;
+  const topY0 = 100 + Math.max(0, Math.round((topRaw - 100) / pitch)) * pitch;
   const stepGapMul = options.stepGap != null ? options.stepGap : 0.55;
+  // Diagram text scale: a phone shows the 1200-unit board ~3x smaller, so labels go up.
+  const LS0 = Math.max(1, Math.min(1.6, Number(options.labelScale) || 1));
+  let LS = LS0;
   let cursorY = topY0;
   let lineCounter = 0;
   let contentBottom = Hlocal;
+  let inkBottom = 0; // lowest real ink so far (contentBottom starts at one page tall)
   let lastWrittenNorm = "";
   let lastWasEquation = false;
   let lastDiagramKey = "";
@@ -1623,7 +1672,10 @@ function buildFromTutorSteps(steps, styleId, options) {
     penY = st.y[n - 1];
     strokes.push(st);
     if (outSteps.length > 0) outSteps[outSteps.length - 1].end = cur;
-    for (let i = 0; i < st.y.length; i++) if (st.y[i] > contentBottom) contentBottom = st.y[i];
+    for (let i = 0; i < st.y.length; i++) {
+      if (st.y[i] > contentBottom) contentBottom = st.y[i];
+      if (st.y[i] > inkBottom) inkBottom = st.y[i];
+    }
   };
 
   const poly = (pts, o) => {
@@ -1685,7 +1737,9 @@ function buildFromTutorSteps(steps, styleId, options) {
     const mo = { marker: marker || null };
     if (cue === "circle") ellipse(cx, cy, (sp.x1 - sp.x0) / 2 + 16 + sp.s * 0.5, (sp.bot - sp.top) / 2 + 8, Object.assign({ kind: 1, w: wA, wob: 1.4, pre: 0.25, v: 620 }, mo));
     else if (cue === "underline") {
-      const yb = sp.bot + 5, len = sp.x1 - sp.x0 + 12, n = Math.max(3, Math.round(len / 50) + 1), ph = rand() * 6, pts = [];
+      // Underline just under the baseline (crossing descenders, like a real pen) so it never
+      // drops onto the next ruled line's ascenders.
+      const yb = sp.base != null ? sp.base + 0.5 * sp.s + 6 : sp.bot + 5, len = sp.x1 - sp.x0 + 12, n = Math.max(3, Math.round(len / 50) + 1), ph = rand() * 6, pts = [];
       for (let i = 0; i < n; i++) { const u = i / (n - 1); pts.push([sp.x0 - 6 + u * len, yb + (u - 0.5) * 3 + Math.sin(u * 7 + ph) * 2.2]); }
       poly(pts, Object.assign({ kind: 1, w: wA, wob: 1.0, pre: 0.2, v: 640 }, mo));
     } else if (cue === "strike") poly([[sp.x0 - 8, cy + 6], [cx, cy - 1], [sp.x1 + 8, cy - 7]], Object.assign({ kind: 1, w: wA + 0.4, wob: 1.2, pre: 0.2, v: 700 }, mo));
@@ -1770,7 +1824,7 @@ function buildFromTutorSteps(steps, styleId, options) {
         }
         pxc += aw; wordStart = false; first = false;
       });
-      const made = sp.map((r) => ({ x0: r.x0, x1: r.x1, top: by - (r.tall ? 7.7 : 4.7) * s, bot: by + (r.desc ? 3.2 : 0.5) * s, cue: r.cue, s: s }));
+      const made = sp.map((r) => ({ x0: r.x0, x1: r.x1, top: by - (r.tall ? 7.7 : 4.7) * s, bot: by + (r.desc ? 3.2 : 0.5) * s, base: by, cue: r.cue, s: s }));
       made.forEach((m) => spansAll.push(m));
       if (!o.defer) made.forEach((m) => mark(m, null, marker));
     });
@@ -1779,9 +1833,23 @@ function buildFromTutorSteps(steps, styleId, options) {
 
 
   const washes = [];
+  const densify = (pts) => {
+    // The wash path is smoothed through edge midpoints; a bare 4-corner rectangle turned
+    // into an oval (fraction cells looked like blobs). Extra points along each edge keep
+    // the shape a rectangle with softly rounded watercolor corners.
+    if (pts.length > 8) return pts;
+    const out = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      const n = Math.max(2, Math.min(12, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10)));
+      for (let k = 0; k < n; k++) out.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]);
+    }
+    return out;
+  };
   const fill = (pts, tint) => {
     // Balanced Field: translucent vector wash (2 glazes via diagonal swipes) — never hatch ImageData.
     if (!pts || pts.length < 3) return;
+    pts = densify(pts);
     counter++;
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
     pts.forEach((p) => {
@@ -2027,6 +2095,9 @@ function buildFromTutorSteps(steps, styleId, options) {
     });
   };
 
+  // Readable floor for any label (board units, times the phone label scale). Shapes grow or text
+  // wraps to stay at/above it; text is never squeezed below it to fit a circle or box.
+  const minLabel = () => 2.9 * LS;
   const labelWidthOf = (str, size) => lineWidth(toAtoms(parseCues(String(str || ""))), size, cfg.track);
 
   /** Handwritten label centered in a box. Shrinks until the ink stays inside. */
@@ -2038,13 +2109,14 @@ function buildFromTutorSteps(steps, styleId, options) {
       minX: box.x0 + 4,
       maxX: box.x1 - 4,
       fit: true,
-      minSize: 2.3,
+      minSize: minLabel(),
     }, mo || {}));
     const s = res.s || size;
     const y0 = baseY - 8.1 * s;
     const y1 = baseY + 3.6 * s;
     layout.push({
       kind: "label",
+      s: s,
       text: String(str),
       x0: res.x0,
       y0: y0,
@@ -2058,6 +2130,33 @@ function buildFromTutorSteps(steps, styleId, options) {
     return res;
   };
 
+  /**
+   * Label that may take two lines before it shrinks: measure at the preferred size,
+   * break at a word boundary, then shrink each line to the box. Never leaves the box.
+   */
+  const LABEL_H = 11.8; // a label's ink spans 8.1*s above and 3.6*s below its baseline
+  const placeLabelWrapped = (str, cx, baseY, size, box, mo) => {
+    const raw = String(str || "").trim();
+    if (!raw) return null;
+    const avail = Math.max(12, box.x1 - box.x0 - 12);
+    // Equations and single words never wrap — they shrink to fit instead.
+    if (labelWidthOf(raw, size) <= avail || raw.indexOf(" ") < 0 || /[=^]/.test(raw)) return [placeLabel(raw, cx, baseY, size, box, mo)];
+    const words = raw.split(/\s+/);
+    let best = null;
+    for (let k = 1; k < words.length; k++) {
+      const a = words.slice(0, k).join(" "), b = words.slice(k).join(" ");
+      const w = Math.max(labelWidthOf(a, size), labelWidthOf(b, size));
+      if (!best || w < best.w) best = { a: a, b: b, w: w };
+    }
+    // Two stacked lines must fit the box height without their ink touching.
+    const s = Math.max(minLabel(), Math.min(size, (box.y1 - box.y0 - 4) / (2 * LABEL_H)));
+    const cy = (box.y0 + box.y1) / 2;
+    const b1 = cy - 3.7 * s, b2 = b1 + LABEL_H * s;
+    const top = { x0: box.x0, y0: box.y0, x1: box.x1, y1: cy };
+    const bot = { x0: box.x0, y0: cy, x1: box.x1, y1: box.y1 };
+    return [placeLabel(best.a, cx, b1, s, top, mo), placeLabel(best.b, cx, b2, s, bot, mo)];
+  };
+
   const recordBox = (x0, y0, x1, y1, textLabel) => {
     layout.push({ kind: "box", text: textLabel || "", x0: x0, y0: y0, x1: x1, y1: y1 });
   };
@@ -2065,6 +2164,76 @@ function buildFromTutorSteps(steps, styleId, options) {
   const rectPoly = (x0, y0, x1, y1) => [
     [x0, y0], [x1, y0], [x1, y0], [x1, y1], [x1, y1], [x0, y1], [x0, y1], [x0, y0],
   ];
+
+  /**
+   * Server-compiled figure (tree, circuit, free-body, geometry, Lewis, network, illustration):
+   * items in figure-local units, centred and scaled to the margins. Returns the transform so
+   * later steps can add to the same drawing (progressive build, traces).
+   */
+  const figAnchors = Object.create(null);
+  const drawFigureItems = (items, T, mo) => {
+    const X = (x) => T.x0 + x * T.sc, Y = (y) => T.y0 + y * T.sc;
+    const mk = (c) => ({ marker: c && MARKERS[c] ? c : (mo && mo.marker) || null });
+    (items || []).forEach((it) => {
+      if (!it || !it.t) return;
+      const m = mk(it.color);
+      if (it.t === "sketch") {
+        // The demo image pipeline's traced strokes: ink first, then coloured pencil, in a fixed box.
+        if (it.payload) playNotebookSketch([X(it.box[0]), Y(it.box[1]), it.box[2] * T.sc, it.box[3] * T.sc], it.payload);
+      } else if (it.t === "line") {
+        poly([[X(it.a[0]), Y(it.a[1])], [X(it.b[0]), Y(it.b[1])]], Object.assign({ kind: 0, w: it.w || 2.4, wob: 0.5, pre: 0.05, v: 600 }, m));
+      } else if (it.t === "arrow") {
+        arrow(X(it.a[0]), Y(it.a[1]), X(it.b[0]), Y(it.b[1]), it.bend || 0, Object.assign({ kind: 0, head: (it.head || 12) * Math.max(0.7, T.sc), w: 2.4 }, m));
+      } else if (it.t === "poly") {
+        const pts = (it.pts || []).map((p) => [X(p[0]), Y(p[1])]);
+        if (pts.length < 2) return;
+        if (it.tint && pts.length >= 3) fill(pts, it.tint);
+        if (it.stroke === false) return; // wash only (edges are drawn as separate sharp lines)
+        poly(it.closed ? pts.concat([pts[0]]) : pts, Object.assign({ kind: 0, w: 2.5, wob: 0.7, pre: 0.08 }, m));
+      } else if (it.t === "ellipse") {
+        const cx = X(it.x), cy = Y(it.y), rx = it.rx * T.sc, ry = (it.ry || it.rx) * T.sc;
+        if (it.tint) {
+          const w0 = [];
+          for (let k = 0; k < 36; k++) w0.push([cx + Math.cos((k / 36) * 6.2832) * (rx - 2), cy + Math.sin((k / 36) * 6.2832) * (ry - 2)]);
+          fill(w0, it.tint);
+        }
+        ellipse(cx, cy, rx, ry, Object.assign({ kind: 0, w: 2.5, wob: 0.6, pre: 0.08 }, m));
+      } else if (it.t === "dot") {
+        const r = (it.r || 4) * Math.max(0.75, T.sc);
+        ellipse(X(it.x), Y(it.y), r * 0.5, r * 0.5, Object.assign({ kind: 0, w: r * 1.3, wob: 0, pre: 0.03, v: 260 }, m));
+      } else if (it.t === "label") {
+        // Figure labels keep the compiler's size: spacing between a label and its note is
+        // laid out for it (the phone label scale would push them into each other).
+        const s0 = Math.max((it.size || 4) * T.sc, Math.min(it.size || 4, 2.9 * LS));
+        // A label lifted to the readable floor gets a box widened by the same factor.
+        const w = (it.maxW || 120) * T.sc * (s0 / Math.max(0.01, (it.size || 4) * T.sc));
+        const x = X(it.x), y = Y(it.y);
+        const align = it.align || "center";
+        const box = align === "left" ? { x0: x - 2, x1: x + w } : align === "right" ? { x0: x - w, x1: x + 2 } : { x0: x - w / 2, x1: x + w / 2 };
+        box.y0 = y - 8.1 * s0; box.y1 = y + 3.6 * s0;
+        const ax = align === "center" ? x : align === "left" ? box.x0 + 4 : box.x1 - 4;
+        if (align === "center") placeLabel(String(it.text), ax, y, s0, box, m);
+        else {
+          const res = text(String(it.text), ax, y, s0, Object.assign({ align: align, maxX: box.x1 - 2, minX: box.x0 + 2, fit: true, minSize: minLabel() }, m));
+          layout.push({ kind: "label", s: res.s || s0, text: String(it.text), x0: res.x0, y0: y - 8.1 * (res.s || s0), x1: res.x1, y1: y + 3.6 * (res.s || s0), boxX0: box.x0, boxX1: box.x1, boxY0: box.y0, boxY1: box.y1 });
+        }
+      }
+    });
+  };
+  const drawFigure = (diagram, topY, mo) => {
+    const avail = Math.max(200, maxX - marginX);
+    const w = Math.max(40, Number(diagram.w) || 600);
+    const h = Math.max(40, Number(diagram.h) || 300);
+    // Never taller than a page body; never wider than the margins.
+    let sc = Math.min(1, avail / w, (PAGE_H - topY0 - 70) / h);
+    // Shrink a little (down to 70%) to use the room left on this page instead of flipping.
+    const room = pageFloor() - (topY + 12) - 8;
+    if (h * sc > room && h * sc * 0.7 <= room) sc = room / h;
+    const T = { x0: marginX + (avail - w * sc) / 2, y0: topY + 12, sc: sc, page: pageIndex };
+    drawFigureItems(diagram.items, T, mo);
+    if (diagram.id) figAnchors[diagram.id] = T;
+    return { bottom: T.y0 + h * sc + 8, T: T };
+  };
 
   const drawDiagram = (diagram, topY, defaultMarker) => {
     if (!diagram || !diagram.type) return topY;
@@ -2084,7 +2253,7 @@ function buildFromTutorSteps(steps, styleId, options) {
         level.forEach((label, i) => {
           const raw = String(label);
           const slot = Math.max(72, span / n - 18);
-          let size = 4.0;
+          let size = 4.0 * LS;
           let wLab = labelWidthOf(raw, size);
           if (wLab > slot - 18) size = Math.max(2.35, size * (slot - 18) / Math.max(1, wLab));
           wLab = labelWidthOf(raw, size);
@@ -2114,55 +2283,45 @@ function buildFromTutorSteps(steps, styleId, options) {
       const rowMax = Math.max(180, maxX - marginX);
       const gapX = 34;
       const gapY = 26;
-      const size0 = 4.1;
+      const size0 = 4.1 * LS;
       const widths = labels.map((lab) => {
         const natural = labelWidthOf(lab, size0) + 28;
         return Math.max(78, Math.min(rowMax, natural));
       });
-      const rows = [];
-      let row = [];
-      let used = 0;
-      widths.forEach((w, i) => {
-        const add = (row.length ? gapX : 0) + w;
-        if (row.length && used + add > rowMax) {
-          rows.push(row);
-          row = [];
-          used = 0;
-        }
-        row.push(i);
-        used += (row.length > 1 ? gapX : 0) + w;
-      });
-      if (row.length) rows.push(row);
-      const centers = [];
-      let y = topY + 46;
-      rows.forEach((idxs) => {
-        const tw = idxs.reduce((s, i, k) => s + widths[i] + (k ? gapX : 0), 0);
+      // One row when everything fits with room for the arrows; otherwise a clean vertical
+      // column with down-arrows (wrapped rows made arrows cut through neighbouring boxes).
+      const arrowGap = 46;
+      const oneRow = widths.reduce((t, w) => t + w, 0) + arrowGap * (labels.length - 1) <= rowMax;
+      const bh = Math.max(54, Math.ceil(LABEL_H * size0 + 14));
+      const am = Object.assign({ kind: 1, head: 12, w: 2.3 }, mo);
+      if (oneRow) {
+        const tw = widths.reduce((t, w) => t + w, 0) + arrowGap * (labels.length - 1);
         let x = marginX + Math.max(0, (rowMax - tw) / 2);
-        const bh = 54;
-        idxs.forEach((i) => {
-          const bw = widths[i];
-          const x0 = x;
-          const y0 = y - bh / 2;
-          const x1 = x + bw;
-          const y1 = y + bh / 2;
-          poly(rectPoly(x0, y0, x1, y1), Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo));
-          recordBox(x0, y0, x1, y1, labels[i]);
-          placeLabel(labels[i], x + bw / 2, y + 6, size0, { x0: x0, y0: y0, x1: x1, y1: y1 }, mo);
-          centers.push({ x: x + bw / 2, y: y, x0: x0, x1: x1, y0: y0, y1: y1 });
-          x += bw + gapX;
+        const y = topY + 22 + bh / 2;
+        const boxes = [];
+        labels.forEach((lab, i) => {
+          const x0 = x, x1 = x + widths[i];
+          poly(rectPoly(x0, y - bh / 2, x1, y + bh / 2), Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo));
+          recordBox(x0, y - bh / 2, x1, y + bh / 2, lab);
+          placeLabel(lab, (x0 + x1) / 2, y + size0 * 1.6, size0, { x0: x0, y0: y - bh / 2, x1: x1, y1: y + bh / 2 }, mo);
+          boxes.push({ x0: x0, x1: x1 });
+          x = x1 + arrowGap;
         });
-        y += bh + gapY;
-      });
-      for (let i = 0; i < centers.length - 1; i++) {
-        const a = centers[i];
-        const b = centers[i + 1];
-        if (Math.abs(a.y - b.y) < 8) {
-          arrow(a.x1 + 6, a.y, b.x0 - 6, b.y, 0, Object.assign({ kind: 1, head: 13, w: 2.4 }, mo));
-        } else {
-          arrow(a.x, a.y1 + 4, b.x, b.y0 - 4, 0.15, Object.assign({ kind: 1, head: 13, w: 2.4 }, mo));
-        }
+        for (let i = 0; i < boxes.length - 1; i++) arrow(boxes[i].x1 + 7, y, boxes[i + 1].x0 - 7, y, 0, am);
+        return y + bh / 2 + 10;
       }
-      return y + 8;
+      const colW = Math.min(rowMax, Math.max.apply(null, widths) + 10);
+      const x0 = marginX + (rowMax - colW) / 2;
+      const gapV = 30;
+      let y = topY + 20;
+      labels.forEach((lab, i) => {
+        poly(rectPoly(x0, y, x0 + colW, y + bh), Object.assign({ kind: 0, w: 2.6, wob: 1.0, pre: 0.1 }, mo));
+        recordBox(x0, y, x0 + colW, y + bh, lab);
+        placeLabel(lab, x0 + colW / 2, y + bh / 2 + size0 * 1.6, size0, { x0: x0, y0: y, x1: x0 + colW, y1: y + bh }, mo);
+        if (i < labels.length - 1) arrow(x0 + colW / 2, y + bh + 6, x0 + colW / 2, y + bh + gapV - 6, 0, am);
+        y += bh + gapV;
+      });
+      return y - gapV + 10;
     }
     if (diagram.type === "fraction_bars" || diagram.type === "fraction_bar" || diagram.type === "bars") {
       const bars = (Array.isArray(diagram.bars) && diagram.bars.length ? diagram.bars : [{ whole: 4, shaded: 3, label: "3/4" }]).slice(0, 4);
@@ -2176,7 +2335,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       const bh = 48;
       if (diagram.caption) {
         const cap = String(diagram.caption).slice(0, 48);
-        placeLabel(cap, marginX + rowMax / 2, topY + 22, 4.2, { x0: marginX, y0: topY, x1: marginX + rowMax, y1: topY + 40 }, mo);
+        placeLabel(cap, marginX + rowMax / 2, topY + 22, 4.2 * LS, { x0: marginX, y0: topY, x1: marginX + rowMax, y1: topY + 40 }, mo);
       }
       bars.forEach((bar) => {
         const whole = Math.max(1, Math.min(16, (bar.whole | 0) || (bar.parts | 0) || 4));
@@ -2199,10 +2358,11 @@ function buildFromTutorSteps(steps, styleId, options) {
           }
         }
         const lab = bar.label || (shaded + "/" + whole);
-        placeLabel(lab, x + bw / 2, y1 + 28, 4.0, { x0: x0, y0: y1 + 6, x1: x1, y1: y1 + 46 }, mo);
+        const ls = 4.0 * LS;
+        placeLabel(lab, x + bw / 2, y1 + 8.1 * ls + 8, ls, { x0: x0, y0: y1 + 6, x1: x1, y1: y1 + LABEL_H * ls + 10 }, mo);
         x += bw + gap;
       });
-      return y + bh + 64;
+      return y + bh + LABEL_H * 4.0 * LS + 16;
     }
     if (diagram.type === "area") {
       const rows = Math.max(1, Math.min(8, (diagram.rows | 0) || 2));
@@ -2239,8 +2399,9 @@ function buildFromTutorSteps(steps, styleId, options) {
       for (let r = 1; r < rows; r++) poly([[x0, y0 + r * cell], [x0 + gw, y0 + r * cell]], Object.assign({ kind: 0, w: 1.6, wob: 0.25, pre: 0.02 }, mo));
       recordBox(x0, y0, x0 + gw, y0 + gh, diagram.label || "area");
       const lab = diagram.label || (rows + "×" + cols);
-      placeLabel(lab, x0 + gw / 2, y0 + gh + 26, 4.0, { x0: x0, y0: y0 + gh + 4, x1: x0 + gw, y1: y0 + gh + 42 }, mo);
-      return y0 + gh + 52;
+      const als = 4.0 * LS;
+      placeLabel(lab, x0 + gw / 2, y0 + gh + 8.1 * als + 8, als, { x0: x0, y0: y0 + gh + 4, x1: x0 + gw, y1: y0 + gh + LABEL_H * als + 10 }, mo);
+      return y0 + gh + LABEL_H * als + 16;
     }
     if (diagram.type === "number_line") {
       const rowMax = Math.max(220, maxX - marginX);
@@ -2262,63 +2423,77 @@ function buildFromTutorSteps(steps, styleId, options) {
         const tx = mapX(v);
         poly([[tx, y - 10], [tx, y + 10]], Object.assign({ kind: 0, w: 1.8, wob: 0.2, pre: 0.02 }, mo));
         const lab = String(diagram.tick_labels && diagram.tick_labels[ticks.indexOf(v)] != null ? diagram.tick_labels[ticks.indexOf(v)] : (Math.abs(v - Math.round(v)) < 1e-6 ? String(Math.round(v)) : String(Math.round(v * 100) / 100)));
-        placeLabel(lab, tx, y + 32, 3.2, { x0: tx - 36, y0: y + 12, x1: tx + 36, y1: y + 48 }, mo);
+        placeLabel(lab, tx, y + 32, 3.2 * LS, { x0: tx - 36, y0: y + 12, x1: tx + 36, y1: y + 48 }, mo);
       });
       const marks = Array.isArray(diagram.marks) ? diagram.marks : [];
       marks.slice(0, 6).forEach((m) => {
         if (!m || m.at == null) return;
         const mx = mapX(m.at);
         ellipse(mx, y, 7, 7, Object.assign({ kind: 1, w: 2.4, wob: 0.3, pre: 0.04 }, mo));
-        if (m.label) placeLabel(String(m.label), mx, y - 28, 3.6, { x0: mx - 50, y0: y - 52, x1: mx + 50, y1: y - 8 }, mo);
+        if (m.label) placeLabel(String(m.label), mx, y - 28, 3.6 * LS, { x0: mx - 50, y0: y - 52, x1: mx + 50, y1: y - 8 }, mo);
       });
-      if (diagram.label) placeLabel(String(diagram.label), (x0 + x1) / 2, y - 58, 3.6, { x0: x0, y0: y - 80, x1: x1, y1: y - 40 }, mo);
+      if (diagram.label) placeLabel(String(diagram.label), (x0 + x1) / 2, y - 58, 3.6 * LS, { x0: x0, y0: y - 80, x1: x1, y1: y - 40 }, mo);
       return y + 64;
     }
     if (diagram.type === "cycle") {
       const nodes = (diagram.nodes || diagram.boxes || ["A", "B", "C", "D"]).map((n) => String(n)).filter(Boolean).slice(0, 8);
       if (nodes.length < 2) return topY;
       const rowMax = Math.max(220, maxX - marginX);
-      const cx = marginX + rowMax / 2;
-      const cy = topY + 170;
-      const rx = Math.min(280, rowMax / 2 - 90);
-      const ry = Math.min(120, 100);
-      nodes.forEach((lab, i) => {
-        const ang = -Math.PI / 2 + (i / nodes.length) * Math.PI * 2;
-        const nx = cx + Math.cos(ang) * rx;
-        const ny = cy + Math.sin(ang) * ry;
-        const maxRr = 86;
-        let size = 3.5;
-        let wLab = labelWidthOf(lab, size);
-        while (wLab > maxRr * 1.55 && size > 2.15) {
-          size *= 0.92;
-          wLab = labelWidthOf(lab, size);
-        }
-        const rr = Math.max(32, Math.min(maxRr, wLab / 2 + 16));
-        ellipse(nx, ny, rr, rr * 0.72, Object.assign({ kind: 0, w: 2.4, wob: 0.8, pre: 0.08 }, mo));
-        recordBox(nx - rr, ny - rr * 0.72, nx + rr, ny + rr * 0.72, lab);
-        placeLabel(lab, nx, ny + size * 1.4, size, { x0: nx - rr + 6, y0: ny - rr, x1: nx + rr - 6, y1: ny + rr }, mo);
-        const ang2 = -Math.PI / 2 + ((i + 1) / nodes.length) * Math.PI * 2;
-        const nx2 = cx + Math.cos(ang2) * rx;
-        const ny2 = cy + Math.sin(ang2) * ry;
-        const dx = nx2 - nx;
-        const dy = ny2 - ny;
-        const len = Math.hypot(dx, dy) || 1;
-        arrow(nx + (dx / len) * (rr + 4), ny + (dy / len) * (rr * 0.72 + 4), nx2 - (dx / len) * (rr + 4), ny2 - (dy / len) * (rr * 0.72 + 4), 0.12, Object.assign({ kind: 1, head: 12, w: 2.2 }, mo));
+      const size = Math.max(minLabel(), 3.6 * LS);
+      // Each node is sized to its words at a readable size; long names take two lines.
+      const sizes = nodes.map((lab) => {
+        const one = labelWidthOf(lab, size);
+        const words = lab.split(/\s+/);
+        if (one <= 230 * LS || words.length < 2) return { rx: one / 2 + 26, ry: size * 7 + 8, two: false };
+        let best = one;
+        for (let k = 1; k < words.length; k++) best = Math.min(best, Math.max(labelWidthOf(words.slice(0, k).join(" "), size), labelWidthOf(words.slice(k).join(" "), size)));
+        return { rx: best / 2 + 26, ry: size * 12 + 10, two: true };
       });
-      return cy + ry + 80;
+      const maxRx = Math.max.apply(null, sizes.map((z) => z.rx));
+      const maxRy = Math.max.apply(null, sizes.map((z) => z.ry));
+      const cx = marginX + rowMax / 2;
+      const rx = Math.max(140, rowMax / 2 - maxRx - 8);
+      const ry = Math.max(maxRy * 1.6, 70 + nodes.length * 10);
+      const cy = topY + ry + maxRy + 10;
+      const P = nodes.map((_, i) => {
+        const ang = -Math.PI / 2 + (i / nodes.length) * Math.PI * 2;
+        return [cx + Math.cos(ang) * rx, cy + Math.sin(ang) * ry];
+      });
+      nodes.forEach((lab, i) => {
+        const z = sizes[i], nx = P[i][0], ny = P[i][1];
+        ellipse(nx, ny, z.rx, z.ry, Object.assign({ kind: 0, w: 2.4, wob: 0.8, pre: 0.08 }, mo));
+        recordBox(nx - z.rx, ny - z.ry, nx + z.rx, ny + z.ry, lab);
+        const box = { x0: nx - z.rx + 8, y0: ny - z.ry + 2, x1: nx + z.rx - 8, y1: ny + z.ry - 2 };
+        if (z.two) placeLabelWrapped(lab, nx, ny, size, box, mo);
+        else placeLabel(lab, nx, ny + size * 2.2, size, box, mo);
+      });
+      nodes.forEach((_, i) => {
+        const j = (i + 1) % nodes.length;
+        const a0 = P[i], b0 = P[j], za = sizes[i], zb = sizes[j];
+        const dx = b0[0] - a0[0], dy = b0[1] - a0[1], len = Math.hypot(dx, dy) || 1;
+        const ux = dx / len, uy = dy / len;
+        // leave each ellipse along the direction to the next one
+        const ta = 1 / Math.sqrt((ux * ux) / (za.rx * za.rx) + (uy * uy) / (za.ry * za.ry));
+        const tb = 1 / Math.sqrt((ux * ux) / (zb.rx * zb.rx) + (uy * uy) / (zb.ry * zb.ry));
+        if (len > ta + tb + 24) arrow(a0[0] + ux * (ta + 6), a0[1] + uy * (ta + 6), b0[0] - ux * (tb + 6), b0[1] - uy * (tb + 6), 0.12, Object.assign({ kind: 1, head: 12, w: 2.2 }, mo));
+      });
+      return cy + ry + maxRy + 16;
     }
     if (diagram.type === "table") {
       const headers = (diagram.headers || diagram.cols || []).map((h) => String(h)).slice(0, 6);
+      const LSt = Math.min(LS, 1.2);
       const body = (Array.isArray(diagram.rows) ? diagram.rows : []).slice(0, 6).map((r) => (Array.isArray(r) ? r : [r]).map((c) => String(c == null ? "" : c)).slice(0, 6));
       const cols = Math.max(headers.length, body.reduce((m, r) => Math.max(m, r.length), 0), 1);
       const rowMax = Math.max(200, maxX - marginX);
       const all = [headers.length ? headers : []].concat(body);
-      let size = 3.5;
+      let size = Math.max(minLabel(), 3.5 * LSt);
       const colW = [];
       for (let c = 0; c < cols; c++) {
         let w = 48;
         all.forEach((r) => {
-          if (r[c]) w = Math.max(w, labelWidthOf(r[c], size) + 18);
+          // Wrappable cells may take two lines; equations and single words need their full width.
+          const wrappable = r[c].indexOf(" ") > 0 && !/[=^]/.test(r[c]);
+          if (r[c]) w = Math.max(w, Math.min(labelWidthOf(r[c], size) + 18, (wrappable ? labelWidthOf(r[c], size) * 0.58 : 1e9) + 24));
         });
         colW.push(w);
       }
@@ -2326,11 +2501,12 @@ function buildFromTutorSteps(steps, styleId, options) {
       if (sum > rowMax) {
         const scale = rowMax / sum;
         for (let c = 0; c < cols; c++) colW[c] = Math.max(36, colW[c] * scale);
-        size = Math.max(2.4, size * scale);
+        size = Math.max(minLabel(), size * scale);
         sum = colW.reduce((s, w) => s + w, 0);
       }
       const x0 = marginX + Math.max(0, (rowMax - sum) / 2);
-      const rh = Math.max(32, size * 9);
+      const needsTwo = all.some((r) => r.some((c, ci) => c && c.indexOf(" ") > 0 && !/[=^]/.test(c) && labelWidthOf(c, size) > (colW[ci] || 48) - 12));
+      const rh = needsTwo ? Math.ceil(2 * LABEL_H * size + 10) : Math.max(40, Math.ceil(size * LABEL_H + 8));
       let y = topY + 16;
       const paintRow = (cells, head) => {
         let x = x0;
@@ -2338,7 +2514,7 @@ function buildFromTutorSteps(steps, styleId, options) {
           const cw = colW[c];
           poly(rectPoly(x, y, x + cw, y + rh), Object.assign({ kind: 0, w: head ? 2.3 : 1.7, wob: 0.4, pre: 0.04 }, mo));
           const cell = cells[c] || "";
-          if (cell) placeLabel(cell, x + cw / 2, y + rh * 0.62, size, { x0: x + 2, y0: y + 2, x1: x + cw - 2, y1: y + rh - 2 }, mo);
+          if (cell) placeLabelWrapped(cell, x + cw / 2, y + rh * 0.62, size, { x0: x + 2, y0: y + 2, x1: x + cw - 2, y1: y + rh - 2 }, mo);
           recordBox(x, y, x + cw, y + rh, cell);
           x += cw;
         }
@@ -2354,18 +2530,31 @@ function buildFromTutorSteps(steps, styleId, options) {
       const rowMax = Math.max(220, maxX - marginX);
       const x0 = marginX + 16;
       const x1 = marginX + rowMax - 16;
-      const y = topY + 86;
+      const ls = Math.max(minLabel(), 3.3 * LS);
+      const ds = Math.max(minLabel(), 3.6 * LS);
+      const slot = (x1 - x0 - 20) / Math.max(1, events.length);
+      // Alternate labels below / above the line so each label can use two slots of width.
+      const alt = events.length > 3;
+      const span = alt ? slot * 2 - 12 : slot - 8;
+      const labH = 2 * LABEL_H * ls + 8;
+      const dateH = 8.1 * ds + 3.6 * ds;
+      const y = topY + (alt ? labH + 16 : 0) + dateH + 24;
       arrow(x0, y, x1, y, 0, Object.assign({ kind: 0, head: 12, w: 2.3, wob: 0.4 }, mo));
-      const slot = (x1 - x0) / Math.max(1, events.length);
       events.forEach((ev, i) => {
         const t = x0 + slot * (i + 0.5);
+        const up = alt && i % 2 === 1;
         ellipse(t, y, 6, 6, Object.assign({ kind: 1, w: 2.2, wob: 0.2, pre: 0.03 }, mo));
+        recordBox(t - 6, y - 6, t + 6, y + 6, "tick");
         const lab = String((ev && (ev.label || ev.text)) || "");
-        const ly = y + 40;
-        placeLabel(lab, t, ly, 3.2, { x0: t - slot / 2 + 6, y0: y + 18, x1: t + slot / 2 - 6, y1: y + 58 }, mo);
-        poly([[t, y + 8], [t, ly - 16]], Object.assign({ kind: 0, w: 1.5, wob: 0.3, pre: 0.02 }, mo));
+        // Dates in one row just above the line; labels alternate above the dates / below the line.
+        const dateY = y - 14 - 3.6 * ds;
+        if (ev && ev.t) placeLabel(String(ev.t), t, dateY, ds, { x0: t - slot / 2 + 2, y0: dateY - 8.1 * ds, x1: t + slot / 2 - 2, y1: dateY + 3.6 * ds }, Object.assign({}, mo, { marker: "red" }));
+        const by0 = up ? y - 14 - dateH - 10 - labH : y + 18;
+        poly([[t, y + 8], [t, y + 16]], Object.assign({ kind: 0, w: 1.5, wob: 0.3, pre: 0.02 }, mo));
+        const lx0 = Math.max(marginX, t - span / 2), lx1 = Math.min(maxX, t + span / 2);
+        placeLabelWrapped(lab, (lx0 + lx1) / 2, by0 + labH / 2, ls, { x0: lx0, y0: by0, x1: lx1, y1: by0 + labH }, mo);
       });
-      return y + 70;
+      return y + 18 + labH + 8;
     }
     if (diagram.type === "geometry") {
       const shape = String(diagram.shape || "triangle").toLowerCase();
@@ -2381,8 +2570,8 @@ function buildFromTutorSteps(steps, styleId, options) {
         const r = Math.min(w, h) * 0.38;
         ellipse(cx, cy, r, r, Object.assign({ kind: 0, w: 2.6, wob: 0.8, pre: 0.1 }, mo));
         recordBox(cx - r, cy - r, cx + r, cy + r, "circle");
-        if (labels.r || diagram.label) placeLabel(String(labels.r || diagram.label), cx, cy - r - 16, 3.6, { x0: cx - 60, y0: cy - r - 36, x1: cx + 60, y1: cy - r + 4 }, mo);
-        if (labels.center) placeLabel(String(labels.center), cx, cy + 6, 3.4, { x0: cx - r + 8, y0: cy - 16, x1: cx + r - 8, y1: cy + 20 }, mo);
+        if (labels.r || diagram.label) placeLabel(String(labels.r || diagram.label), cx, cy - r - 16, 3.6 * LS, { x0: cx - 60, y0: cy - r - 36, x1: cx + 60, y1: cy - r + 4 }, mo);
+        if (labels.center) placeLabel(String(labels.center), cx, cy + 6, 3.4 * LS, { x0: cx - r + 8, y0: cy - 16, x1: cx + r - 8, y1: cy + 20 }, mo);
       } else if (shape === "rect" || shape === "rectangle" || shape === "square") {
         poly(rectPoly(x0 + 20, y0 + 20, x0 + w - 20, y0 + h - 20), Object.assign({ kind: 0, w: 2.6, wob: 0.7, pre: 0.08 }, mo));
         recordBox(x0 + 20, y0 + 20, x0 + w - 20, y0 + h - 20, shape);
@@ -2393,7 +2582,7 @@ function buildFromTutorSteps(steps, styleId, options) {
           ["right", x0 + w - 8, y0 + h / 2],
         ];
         pairs.forEach(([key, lx, ly]) => {
-          if (labels[key]) placeLabel(String(labels[key]), lx, ly, 3.4, { x0: lx - 40, y0: ly - 16, x1: lx + 40, y1: ly + 16 }, mo);
+          if (labels[key]) placeLabel(String(labels[key]), lx, ly, 3.4 * LS, { x0: lx - 40, y0: ly - 16, x1: lx + 40, y1: ly + 16 }, mo);
         });
       } else {
         const A = [x0 + 16, y0 + h - 10];
@@ -2407,31 +2596,32 @@ function buildFromTutorSteps(steps, styleId, options) {
           const p = verts[key];
           const ox = key === "A" || key === "a" ? -28 : key === "B" || key === "b" ? 28 : 0;
           const oy = key === "C" || key === "c" ? -16 : 22;
-          placeLabel(String(labels[key]), p[0] + ox, p[1] + oy, 3.6, { x0: p[0] + ox - 36, y0: p[1] + oy - 18, x1: p[0] + ox + 36, y1: p[1] + oy + 14 }, mo);
+          placeLabel(String(labels[key]), p[0] + ox, p[1] + oy, 3.6 * LS, { x0: p[0] + ox - 36, y0: p[1] + oy - 18, x1: p[0] + ox + 36, y1: p[1] + oy + 14 }, mo);
         });
       }
       return y0 + h + 28;
     }
     if (diagram.type === "graph") {
-      const left = marginX + 36;
-      const bottom = topY + 230;
-      const gw = Math.min(520, maxX - marginX - 70);
-      const gh = 180;
-      const plotL = left + 18;
-      const plotR = left + gw - 18;
-      const plotT = bottom - gh + 18;
-      const plotB = bottom - 14;
+      // Axes through the origin when 0 is in range, both branches of the curve, the
+      // equation written with its superscript, a few integer ticks. Data comes from the
+      // server (sampled from the equation), never from a freehand model sketch.
+      const rowMax = Math.max(240, maxX - marginX);
+      const gw = Math.min(560, rowMax - 160);
+      const gh = 250;
+      const left = marginX + Math.max(20, (rowMax - gw) / 2 - 60);
+      const top = topY + 34;
+      const plotL = left, plotR = left + gw, plotT = top, plotB = top + gh;
       const series = Array.isArray(diagram.series) ? diagram.series : (diagram.points ? [{ points: diagram.points, label: diagram.label }] : []);
-      const prepared = series.slice(0, 3).map((s) => {
-        const pts = (s.points || []).map((p) => (Array.isArray(p) ? [Number(p[0]), Number(p[1])] : null)).filter((p) => p && isFinite(p[0]) && isFinite(p[1]));
-        return { label: s.label, pts: pts };
-      }).filter((s) => s.pts.length >= 2);
+      const prepared = series.slice(0, 3).map((ser) => {
+        const pts = (ser.points || []).map((p) => (Array.isArray(p) ? [Number(p[0]), Number(p[1])] : null)).filter((p) => p && isFinite(p[0]) && isFinite(p[1]));
+        return { label: ser.label, pts: pts };
+      }).filter((ser) => ser.pts.length >= 2);
       let minX = Infinity, maxXp = -Infinity, minY = Infinity, maxY = -Infinity;
-      prepared.forEach((s) => s.pts.forEach((p) => {
+      prepared.forEach((ser) => ser.pts.forEach((p) => {
         minX = Math.min(minX, p[0]); maxXp = Math.max(maxXp, p[0]);
         minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]);
       }));
-      if (!isFinite(minX)) { minX = 0; maxXp = 1; minY = 0; maxY = 1; }
+      if (!isFinite(minX)) { minX = -3; maxXp = 3; minY = -1; maxY = 9; }
       if (diagram.xmin != null) minX = Number(diagram.xmin);
       if (diagram.xmax != null) maxXp = Number(diagram.xmax);
       if (diagram.ymin != null) minY = Number(diagram.ymin);
@@ -2440,22 +2630,103 @@ function buildFromTutorSteps(steps, styleId, options) {
       const dy = (maxY - minY) || 1;
       const xAt = (x) => plotL + ((x - minX) / dx) * (plotR - plotL);
       const yAt = (y) => plotB - ((y - minY) / dy) * (plotB - plotT);
-      const axisX = (minX < 0 && maxXp > 0) ? xAt(0) : left;
-      const axisY = (minY < 0 && maxY > 0) ? yAt(0) : bottom;
-      arrow(left, axisY, left + gw, axisY, 0, Object.assign({ kind: 0, head: 12, w: 2.3, wob: 0.5 }, mo));
-      arrow(axisX, bottom + 6, axisX, bottom - gh, 0, Object.assign({ kind: 0, head: 12, w: 2.3, wob: 0.5 }, mo));
-      placeLabel(diagram.label_x || "x", left + gw + 8, axisY + 8, 3.4, { x0: left + gw - 8, y0: axisY - 8, x1: left + gw + 36, y1: axisY + 24 }, Object.assign({ align: "left" }, mo));
-      placeLabel(diagram.label_y || "y", axisX, bottom - gh - 8, 3.4, { x0: axisX - 28, y0: bottom - gh - 24, x1: axisX + 28, y1: bottom - gh + 8 }, mo);
-      prepared.forEach((s, si) => {
-        const mapped = s.pts.map((p) => [xAt(p[0]), yAt(p[1])]);
-        poly(mapped, Object.assign({ kind: si === 0 ? 0 : 1, w: 2.8, wob: 0.7, pre: 0.08, v: 420 }, mo));
-        if (s.label) {
-          const last = mapped[mapped.length - 1];
-          placeLabel(String(s.label), last[0] - 8, last[1] - 16, 3.2, { x0: last[0] - 70, y0: last[1] - 34, x1: last[0] + 36, y1: last[1] - 2 }, mo);
-        }
+      const axisY = minY <= 0 && maxY >= 0 ? yAt(0) : plotB;
+      const axisX = minX <= 0 && maxXp >= 0 ? xAt(0) : plotL;
+      const am = Object.assign({ kind: 0, head: 12, w: 2.2, wob: 0.4 }, mo);
+      arrow(plotL - 14, axisY, plotR + 18, axisY, 0, am);
+      arrow(axisX, plotB + 14, axisX, plotT - 18, 0, am);
+      recordBox(plotL - 14, plotT - 18, plotR + 18, plotB + 14, "plot");
+      placeLabel(String(diagram.label_x || "x"), plotR + 50, axisY + 10, 3.4 * LS, { x0: plotR + 22, y0: axisY - 30, x1: plotR + 120, y1: axisY + 24 }, mo);
+      placeLabel(String(diagram.label_y || "y"), axisX + 40, plotT - 14, 3.4 * LS, { x0: axisX + 8, y0: plotT - 48, x1: axisX + 110, y1: plotT + 4 }, mo);
+      // Integer ticks on the x-axis (at most 7), labelled under the axis.
+      const stepX = Math.max(1, Math.ceil(dx / 6));
+      for (let v = Math.ceil(minX / stepX) * stepX; v <= maxXp + 1e-9; v += stepX) {
+        if (Math.abs(v) < 1e-9) continue;
+        const tx = xAt(v);
+        poly([[tx, axisY - 6], [tx, axisY + 6]], Object.assign({ kind: 0, w: 1.6, wob: 0.15, pre: 0.02 }, mo));
+        const ts = Math.max(minLabel(), 3.0 * LS);
+        placeLabel(String(v), tx, axisY + 10 + 8.1 * ts, ts, { x0: tx - Math.min(dx > 0 ? (plotR - plotL) / dx * stepX / 2 : 30, 60), y0: axisY + 8, x1: tx + Math.min(dx > 0 ? (plotR - plotL) / dx * stepX / 2 : 30, 60), y1: axisY + 12 + 11.7 * ts }, mo);
+      }
+      prepared.forEach((ser, si) => {
+        // Split into on-screen runs so a curve never draws a vertical jump across an asymptote.
+        const runs = [];
+        let run = [];
+        ser.pts.forEach((p) => {
+          const inY = p[1] >= minY - 1e-9 && p[1] <= maxY + 1e-9;
+          if (inY) run.push([xAt(p[0]), yAt(p[1])]);
+          else if (run.length) { runs.push(run); run = []; }
+        });
+        if (run.length) runs.push(run);
+        runs.forEach((r) => { if (r.length >= 2) poly(r, Object.assign({ kind: si === 0 ? 0 : 1, w: 2.9, wob: 0.5, pre: 0.08, v: 420 }, si === 0 ? { marker: "blue" } : mo)); });
       });
-      recordBox(left, bottom - gh, left + gw, bottom, diagram.label_y || "graph");
-      return bottom + 36;
+      // Shaded region under the first curve between two x values (area / integral lessons).
+      if (diagram.shade && prepared[0] && isFinite(diagram.shade.x0) && isFinite(diagram.shade.x1)) {
+        const s0 = Math.max(minX, Math.min(diagram.shade.x0, diagram.shade.x1));
+        const s1 = Math.min(maxXp, Math.max(diagram.shade.x0, diagram.shade.x1));
+        const under = prepared[0].pts.filter((p) => p[0] >= s0 - 1e-9 && p[0] <= s1 + 1e-9 && p[1] >= minY && p[1] <= maxY);
+        if (under.length >= 2) {
+          const base = Math.max(minY, Math.min(maxY, 0));
+          const pts = under.map((p) => [xAt(p[0]), yAt(p[1])]);
+          pts.push([xAt(under[under.length - 1][0]), yAt(base)], [xAt(under[0][0]), yAt(base)]);
+          fill(pts, "orange");
+        }
+      }
+      (Array.isArray(diagram.points) ? diagram.points : []).slice(0, 4).forEach((pt) => {
+        if (!pt || !isFinite(pt.x) || !isFinite(pt.y) || pt.y < minY || pt.y > maxY) return;
+        const px = xAt(pt.x), py = yAt(pt.y);
+        ellipse(px, py, 6, 6, Object.assign({ kind: 0, w: 3, wob: 0.1, pre: 0.04 }, { marker: "red" }));
+        if (pt.label) placeLabel(String(pt.label), px + 80, py - 14, 3.2 * LS, { x0: px + 10, y0: py - 14 - 8.1 * 3.2 * LS, x1: px + 170, y1: py - 14 + 3.6 * 3.2 * LS }, { marker: "red" });
+      });
+      const eq = diagram.equation || (prepared[0] && prepared[0].label) || "";
+      if (eq) {
+        const es = 4.0 * LS;
+        const ex0 = Math.max(plotL + gw * 0.4, plotR - 260);
+        placeLabel(String(eq), (ex0 + maxX) / 2, plotT + 26, es, { x0: ex0, y0: plotT + 26 - 8.1 * es, x1: maxX, y1: plotT + 26 + 3.6 * es }, Object.assign({}, mo, { marker: "blue" }));
+      }
+      return plotB + 44;
+    }
+    if (diagram.type === "labeled_diagram") {
+      // A named structure: the whole in the middle, its parts around it with leader lines.
+      const parts = (diagram.parts || []).slice(0, 6).filter((p) => p && p.label);
+      const center = String(diagram.center || "");
+      if (!center || parts.length < 2) return topY;
+      const rowMax = Math.max(260, maxX - marginX);
+      const cx = marginX + rowMax / 2;
+      const cy = topY + 150;
+      let size = 4.4 * LS;
+      let cw = labelWidthOf(center, size);
+      while (cw > 260 && size > 2.6) { size *= 0.92; cw = labelWidthOf(center, size); }
+      const rx = Math.max(90, cw / 2 + 30), ry = 46;
+      const wash = [];
+      for (let a = 0; a < 36; a++) wash.push([cx + Math.cos((a / 36) * 6.2832) * (rx - 3), cy + Math.sin((a / 36) * 6.2832) * (ry - 3)]);
+      fill(wash, "blue");
+      ellipse(cx, cy, rx, ry, Object.assign({ kind: 0, w: 2.7, wob: 0.8, pre: 0.1 }, mo));
+      recordBox(cx - rx, cy - ry, cx + rx, cy + ry, center);
+      placeLabel(center, cx, cy + size * 1.5, size, { x0: cx - rx + 10, y0: cy - ry, x1: cx + rx - 10, y1: cy + ry }, mo);
+      const slotsL = Math.ceil(parts.length / 2), slotsR = Math.floor(parts.length / 2);
+      const sL = 3.7 * LS, sN = 2.9 * LS;
+      const rowStep = Math.max(96, LABEL_H * (sL + sN) + 18);
+      const colW = Math.min(300, (rowMax - rx * 2) / 2 - 26);
+      parts.forEach((p, i) => {
+        const right = i % 2 === 1;
+        const k = Math.floor(i / 2);
+        const n = right ? slotsR : slotsL;
+        const ly = cy - ((n - 1) * rowStep) / 2 + k * rowStep;
+        const bx0 = right ? cx + rx + 40 : cx - rx - 40 - colW;
+        const bx1 = bx0 + colW;
+        const tx = (bx0 + bx1) / 2;
+        const lab = placeLabel(String(p.label), tx, ly - 4, sL, { x0: bx0, y0: ly - 4 - 8.1 * sL, x1: bx1, y1: ly - 4 + 3.6 * sL }, Object.assign({}, mo, { marker: "purple" }));
+        const nb = ly - 4 + 3.6 * sL + 8.1 * sN + 4;
+        if (p.note) placeLabel(String(p.note), tx, nb, sN, { x0: bx0, y0: nb - 8.1 * sN, x1: bx1, y1: nb + 3.6 * sN }, mo);
+        // Leader line from the label edge to the ellipse rim.
+        const ex = right ? lab.x0 - 8 : lab.x1 + 8;
+        const ang = Math.atan2(ly - 14 - cy, (right ? bx0 : bx1) - cx);
+        const rimX = cx + Math.cos(ang) * rx, rimY = cy + Math.sin(ang) * ry;
+        poly([[ex, ly - 14], [rimX, rimY]], Object.assign({ kind: 0, w: 1.9, wob: 0.4, pre: 0.08 }, mo));
+        ellipse(rimX, rimY, 3, 3, Object.assign({ kind: 0, w: 2, wob: 0.1, pre: 0.02 }, mo));
+      });
+      const half = Math.max(slotsL, slotsR);
+      return Math.max(cy + ry + 30, cy + ((half - 1) * rowStep) / 2 + LABEL_H * (sL + sN));
     }
     if (diagram.type === "molecule") {
       const atoms = (diagram.atoms || []).slice(0, 12).map((a, i) => ({
@@ -2470,35 +2741,41 @@ function buildFromTutorSteps(steps, styleId, options) {
       const dy = Math.max(0.6, maxY - minY);
       const rowMax = Math.max(220, maxX - marginX);
       const bw = Math.min(460, rowMax - 20);
-      const bh = Math.min(240, bw * (dy / dx));
+      const bh = Math.max(2 * (34 * Math.min(1.3, LS) + 8) + 50, Math.min(260, bw * (dy / dx)));
       const x0 = marginX + Math.max(0, (rowMax - bw) / 2);
       const y0 = topY + 20;
-      const P = (a) => [x0 + 36 + ((a.x - minX) / dx) * (bw - 72), y0 + 28 + ((a.y - minY) / dy) * (bh - 56)];
+      // Keep every atom circle (radius up to ~42) fully inside the molecule box.
+      const pad = 34 * Math.min(1.3, LS) + 8;
+      const P = (a) => [x0 + pad + ((a.x - minX) / dx) * (bw - 2 * pad), y0 + pad + ((a.y - minY) / dy) * Math.max(0, bh - 2 * pad)];
+      const atomR = (a) => (a.el.length > 1 ? 32 : 27) * Math.min(1.3, LS);
       const bonds = Array.isArray(diagram.bonds) ? diagram.bonds : [];
       bonds.slice(0, 16).forEach((b) => {
         const i = Array.isArray(b) ? b[0] : b.from;
         const j = Array.isArray(b) ? b[1] : b.to;
         if (atoms[i] == null || atoms[j] == null) return;
-        const A = P(atoms[i]);
-        const B = P(atoms[j]);
+        const Ac = P(atoms[i]);
+        const Bc = P(atoms[j]);
         const order = Array.isArray(b) ? (b[2] | 0) : (b.order | 0);
-        poly([A, B], Object.assign({ kind: 0, w: 2.4, wob: 0.4, pre: 0.04 }, mo));
-        if (order >= 2) {
-          const dxb = B[0] - A[0];
-          const dyb = B[1] - A[1];
-          const len = Math.hypot(dxb, dyb) || 1;
-          const ox = (-dyb / len) * 5;
-          const oy = (dxb / len) * 5;
-          poly([[A[0] + ox, A[1] + oy], [B[0] + ox, B[1] + oy]], Object.assign({ kind: 0, w: 1.8, wob: 0.3, pre: 0.02 }, mo));
-        }
+        // Bonds stop at the atom circles so they never cross the element letters.
+        const ddx = Bc[0] - Ac[0], ddy = Bc[1] - Ac[1], dl = Math.hypot(ddx, ddy) || 1;
+        const rA = atomR(atoms[i]) + 4, rB = atomR(atoms[j]) + 4;
+        const A = [Ac[0] + (ddx / dl) * rA, Ac[1] + (ddy / dl) * rA * 0.86];
+        const B = [Bc[0] - (ddx / dl) * rB, Bc[1] - (ddy / dl) * rB * 0.86];
+        const nx = -ddy / dl, ny = ddx / dl;
+        const offs = order >= 3 ? [-7, 0, 7] : order === 2 ? [-4.5, 4.5] : [0];
+        offs.forEach((o) => poly([[A[0] + nx * o, A[1] + ny * o], [B[0] + nx * o, B[1] + ny * o]], Object.assign({ kind: 0, w: 2.3, wob: 0.35, pre: 0.04 }, mo)));
       });
       atoms.forEach((a) => {
         const p = P(a);
-        const rr = Math.max(16, 10 + a.el.length * 6);
+        const rr = atomR(a);
         ellipse(p[0], p[1], rr, rr * 0.86, Object.assign({ kind: 0, w: 2.2, wob: 0.5, pre: 0.05 }, mo));
         recordBox(p[0] - rr, p[1] - rr, p[0] + rr, p[1] + rr, a.el);
-        placeLabel(a.el, p[0], p[1] + 5, 3.6, { x0: p[0] - rr + 3, y0: p[1] - rr, x1: p[0] + rr - 3, y1: p[1] + rr }, mo);
+        placeLabel(a.el, p[0], p[1] + 2.4 * 4.8 * LS, 4.8 * LS, { x0: p[0] - rr + 3, y0: p[1] - rr, x1: p[0] + rr - 3, y1: p[1] + rr }, mo);
       });
+      if (diagram.caption) {
+        placeLabel(String(diagram.caption), x0 + bw / 2, y0 + bh + 34, 3.6 * LS, { x0: x0, y0: y0 + bh + 8, x1: x0 + bw, y1: y0 + bh + 48 }, Object.assign({}, mo, { marker: "red" }));
+        return y0 + bh + 58;
+      }
       return y0 + bh + 24;
     }
     if (diagram.type === "axes_curve") {
@@ -2516,6 +2793,9 @@ function buildFromTutorSteps(steps, styleId, options) {
         ellipse(px, py, 6, 6, Object.assign({ kind: 1, w: 2.6, wob: 0.4, pre: 0.1 }, mo));
       }
       return oy + 40;
+    }
+    if (diagram.type === "figure") {
+      return drawFigure(diagram, topY, mo).bottom;
     }
     return topY;
   };
@@ -2554,10 +2834,14 @@ function buildFromTutorSteps(steps, styleId, options) {
 
   const openFreshPage = () => {
     // True Promethean page break: leave Page N intact, scroll onto a blank fresh page.
-    const pageBottom = Math.max(contentBottom + 60, (pageIndex + 1) * PAGE_H);
-    contentBottom = pageBottom;
-    pageIndex += 1;
-    pageOffsets.push(pageIndex * PAGE_H);
+    // The new page must start below ALL existing ink. A diagram that ran past the page
+    // floor used to put the "fresh" page on top of it, so new text wrote over old text.
+    const next = Math.max(pageIndex + 1, Math.floor(Math.max(0, inkBottom - 1) / PAGE_H) + 1);
+    while (pageIndex < next) {
+      pageIndex += 1;
+      pageOffsets.push(pageIndex * PAGE_H);
+    }
+    contentBottom = Math.max(contentBottom, pageIndex * PAGE_H);
     cursorY = pageIndex * PAGE_H + topY0;
     sketchAnchor = null; // fresh page → allow a new shared sketch region
     pageStarts.push(cur + 0.15);
@@ -2573,6 +2857,57 @@ function buildFromTutorSteps(steps, styleId, options) {
     if (cursorY + Math.max(pitch, need || 0) <= pageFloor()) return;
     openFreshPage();
   };
+  // Baselines always sit on a ruled line (rows at 100 + k*pitch).
+  const onRule = (y) => 100 + Math.max(0, Math.ceil((y - 100 - 0.5) / pitch)) * pitch;
+  // Measure-then-place: draw, look at the real ink, and roll back if it does not fit.
+  const snapshot = () => ({
+    n: strokes.length, w: washes.length, l: layout.length, cur: cur, pend: pend, penX: penX, penY: penY,
+    counter: counter, lineCounter: lineCounter, contentBottom: contentBottom, inkBottom: inkBottom,
+    sketchAnchor: sketchAnchor, stepEnd: outSteps.length ? outSteps[outSteps.length - 1].end : null,
+  });
+  const rollback = (sn) => {
+    strokes.length = sn.n; washes.length = sn.w; layout.length = sn.l;
+    cur = sn.cur; pend = sn.pend; penX = sn.penX; penY = sn.penY; counter = sn.counter; lineCounter = sn.lineCounter;
+    contentBottom = sn.contentBottom; inkBottom = sn.inkBottom; sketchAnchor = sn.sketchAnchor;
+    if (outSteps.length && sn.stepEnd != null) outSteps[outSteps.length - 1].end = sn.stepEnd;
+  };
+  const inkBoxSince = (sn) => {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (let i = sn.n; i < strokes.length; i++) {
+      const st = strokes[i];
+      for (let j = 0; j < st.y.length; j++) {
+        if (st.x[j] < x0) x0 = st.x[j]; if (st.x[j] > x1) x1 = st.x[j];
+        if (st.y[j] < y0) y0 = st.y[j]; if (st.y[j] > y1) y1 = st.y[j];
+      }
+    }
+    for (let i = sn.w; i < washes.length; i++) {
+      const b = washes[i].box;
+      if (b) { x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[0] + b[2]); y1 = Math.max(y1, b[1] + b[3]); }
+    }
+    return x1 < x0 ? null : { x0: x0, y0: y0, x1: x1, y1: y1 };
+  };
+  // Every block of ink (a line, a diagram) is recorded so tests can prove nothing overlaps.
+  const blocks = [];
+  const recordBlock = (kind, box, stepIdx, label) => {
+    if (!box) return;
+    blocks.push({ kind: kind, step: stepIdx, page: pageIndex, x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1, text: label || "" });
+  };
+  const placeBlock = (draw) => {
+    // draw(top) -> declared bottom. Returns { bottom, box } after flipping the page if needed.
+    let sn = snapshot();
+    let declared = draw();
+    let box = inkBoxSince(sn);
+    let bottom = Math.max(declared || 0, box ? box.y1 : 0);
+    if (bottom > pageFloor() && !atPageTop()) {
+      rollback(sn);
+      openFreshPage();
+      sn = snapshot();
+      declared = draw();
+      box = inkBoxSince(sn);
+      bottom = Math.max(declared || 0, box ? box.y1 : 0);
+    }
+    return { bottom: bottom, box: box, sn: sn };
+  };
   const diagramNeed = (d) => {
     if (!d || !d.type || d.keep_cursor) return 0;
     const t = d.type;
@@ -2581,7 +2916,9 @@ function buildFromTutorSteps(steps, styleId, options) {
     if (t === "tree") return 70 + ((d.levels || []).length || 2) * 95;
     if (t === "fraction_bars" || t === "fraction_bar" || t === "bars" || t === "number_line" || t === "timeline") return 180;
     if (t === "area" || t === "table") return 250;
-    if (t === "cycle" || t === "geometry" || t === "graph" || t === "molecule" || t === "axes_curve") return 300;
+    if (t === "graph") return 360;
+    if (t === "labeled_diagram") return 320;
+    if (t === "cycle" || t === "geometry" || t === "molecule" || t === "axes_curve") return 300;
     return 180;
   };
 
@@ -2590,14 +2927,16 @@ function buildFromTutorSteps(steps, styleId, options) {
       // A new answer / explicit break flips. Don't insert a blank page before the first stroke.
       if (!(pageIndex === 0 && atPageTop() && idx === 0)) openFreshPage();
     }
-    // Breath between tutor steps so definitions / worked examples don't pack into a brick.
+    // Steps continue on the next ruled line (like the notebook demos). An optional
+    // stepGap >= 1 skips whole rules; fractional gaps would push baselines off the lines.
     if (idx > 0 && !(st && st.new_page)) {
       const hasInk =
         (Array.isArray(st && st.lines) && st.lines.length) ||
         (st && st.diagram) ||
         (st && st.notebook_sketch);
-      if (hasInk) cursorY += pitch * stepGapMul;
+      if (hasInk && stepGapMul >= 1) cursorY += pitch * Math.floor(stepGapMul);
     }
+    cursorY = onRule(cursorY);
     const stepStart = cur;
     stepCap((st && (st.say || st.cap)) || "", idx === 0 ? 0.35 : 0.75);
     const stepMarker = normalizeMarker(st && st.color);
@@ -2626,11 +2965,15 @@ function buildFromTutorSteps(steps, styleId, options) {
     ((st && st.lines) || []).forEach((line) => {
       let textStr = "";
       let lineMarker = stepMarker;
+      let note = "", noteMarker = "orange", check = false;
       if (typeof line === "string") {
         textStr = line;
       } else if (line && typeof line === "object") {
         textStr = String(line.text || line.line || line.content || "");
         lineMarker = normalizeMarker(line.color) || stepMarker;
+        note = String(line.note || "").trim();
+        noteMarker = normalizeMarker(line.note_color) || "orange";
+        check = !!line.check;
       } else {
         textStr = String(line);
       }
@@ -2641,16 +2984,38 @@ function buildFromTutorSteps(steps, styleId, options) {
       if (norm && norm === lastWrittenNorm) return;
       // Equations: shrink to fit one line inside the margins — never wrap mid-expression.
       const eq = looksLikeEquation(textStr);
-      // Extra air when switching from prose/defs into a worked equation block.
-      if (eq && !lastWasEquation && lastWrittenNorm) cursorY += pitch * 0.45;
-      ensureRoom(eq ? pitch * 1.35 : pitch * 1.2);
-      const res = text(textStr, marginX, cursorY, pitch / 11.4, {
-        wrap: !eq,
-        step: pitch,
-        maxX: maxX,
-        marker: lineMarker,
-        maxLines: eq ? 1 : undefined,
+      // A heading mid-page gets one empty rule above it.
+      const heading = /^_[^_].*_$/.test(textStr);
+      if (heading && lastWrittenNorm && !atPageTop()) cursorY += pitch;
+      cursorY = onRule(cursorY);
+      ensureRoom(pitch);
+      let res = null;
+      const placed = placeBlock(() => {
+        // Leave room on the right for a margin note (like the demos' "outside = sin").
+        const noteS = (pitch / 11.4) * 0.66;
+        const noteW = note ? Math.min((maxX - marginX) * 0.42, labelWidthOf(note, noteS) + 10) : 0;
+        res = text(textStr, marginX, cursorY, pitch / 11.4, {
+          wrap: !eq,
+          step: pitch,
+          maxX: (note ? maxX - noteW - 40 : maxX) - (check ? 64 : 0),
+          marker: lineMarker,
+          maxLines: eq ? 1 : 3,
+        });
+        const lastBase = cursorY + (res.lines - 1) * pitch;
+        let endX = res.x1;
+        if (check) {
+          const cx = res.x1 + 26, cy = lastBase - 0.25 * pitch;
+          poly([[cx, cy], [cx + 12, cy + 14], [cx + 34, cy - 20]], { kind: 0, w: 3, wob: 0.3, pre: 0.15, v: 520, marker: "green" });
+          endX = cx + 34;
+        }
+        if (note) {
+          const nx = Math.max(endX + 36, maxX - noteW);
+          text(note, nx, cursorY - 6, noteS, { align: "left", maxX: maxX, fit: true, minSize: 2.4, marker: noteMarker });
+        }
+        return lastBase;
       });
+      recordBlock("line", placed.box, idx, textStr);
+      layout.push(Object.assign({ kind: "line", text: textStr }, placed.box || {}));
       cursorY += Math.max(pitch, res.lines * pitch);
       lastWrittenNorm = norm;
       lastWasEquation = eq;
@@ -2669,11 +3034,44 @@ function buildFromTutorSteps(steps, styleId, options) {
         // Same diagram already inked on this page (interrupted rebuilds used to write it twice).
       } else {
         lastDiagramKey = dKey;
-        if (!diagram.keep_cursor) ensureRoom(diagramNeed(diagram));
-        const afterDiagram = drawDiagram(diagram, cursorY, stepMarker) + Math.round(pitch * 0.55);
-        // keep_cursor: margin notes / callouts placed at absolute board coords
-        // must not push the next written line off the ruling.
-        if (!diagram.keep_cursor) cursorY = afterDiagram;
+        if (diagram.type === "figure" && diagram.anchor && Array.isArray(diagram.full) &&
+            !(figAnchors[diagram.anchor] && figAnchors[diagram.anchor].page === pageIndex)) {
+          // The first part of this drawing is on an earlier page: redraw it whole here.
+          diagram = Object.assign({}, diagram, { items: diagram.full, id: diagram.anchor, anchor: null, delta: null });
+        }
+        const anchorT = diagram.type === "figure" && diagram.anchor ? figAnchors[diagram.anchor] : null;
+        if (anchorT && anchorT.page === pageIndex && Array.isArray(diagram.delta)) {
+          // Progressive build: add the new parts onto the drawing already on this page.
+          const sn = snapshot();
+          drawFigureItems(diagram.delta, anchorT, { marker: stepMarker });
+          const box = inkBoxSince(sn);
+          const parent = blocks.find((bk) => bk.kind === "diagram" && bk.anchor === diagram.anchor && bk.page === pageIndex);
+          if (parent && box) {
+            parent.x0 = Math.min(parent.x0, box.x0); parent.y0 = Math.min(parent.y0, box.y0);
+            parent.x1 = Math.max(parent.x1, box.x1); parent.y1 = Math.max(parent.y1, box.y1);
+          }
+        } else if (diagram.keep_cursor) {
+          // keep_cursor: margin notes / callouts placed at absolute board coords
+          // must not push the next written line off the ruling.
+          drawDiagram(diagram, cursorY, stepMarker);
+        } else {
+          ensureRoom(Math.min(diagramNeed(diagram), PAGE_H - topY0 - 60));
+          // The diagram starts just under the previous line's descenders, not a full rule lower.
+          const top = () => Math.max(pageIndex * PAGE_H + 70, cursorY - pitch * 0.45);
+          let placed = placeBlock(() => drawDiagram(diagram, top(), stepMarker));
+          // Still taller than a whole page (big table on a phone): redraw it smaller.
+          for (const f of [0.85, 0.72, 0.6, 0.5]) {
+            if (placed.bottom <= pageFloor()) break;
+            rollback(placed.sn);
+            LS = Math.max(0.5, LS0 * f);
+            placed = placeBlock(() => drawDiagram(diagram, top(), stepMarker));
+          }
+          LS = LS0;
+          recordBlock("diagram", placed.box, idx, diagram.type === "figure" ? (diagram.kind || "figure") : diagram.type);
+          if (diagram.type === "figure" && diagram.id) blocks[blocks.length - 1].anchor = diagram.id;
+          // Next baseline clears the real ink (labels can sit below the template's own bottom).
+          cursorY = onRule(placed.bottom + pitch * 0.8);
+        }
       }
       lastWasEquation = false;
     }
@@ -2709,6 +3107,8 @@ function buildFromTutorSteps(steps, styleId, options) {
     pageStarts: pageStarts,
     pageOffsets: pageOffsets,
     layout: layout,
+    blocks: blocks,
+    labelScale: LS0,
   };
 }
 
@@ -2844,10 +3244,12 @@ function createEngine(canvas, wrap) {
       naturalH <= wrap.clientHeight + 1;
     // Collapsed phone used to stretch one bitmap across a page boundary (the seam).
     // Keep the bitmap at natural page height and let the product extend ruling below.
-    const heroFill = !phonePage && !collapsedPhone && wantFill;
-    // Tall collapsed/hero stage: fill wrap with matching bitmap (continuous cream ruling).
-    // Otherwise keep naturalH so multi-page ink can scroll inside the wrap.
-    const cssH = phonePage ? naturalH : heroFill ? wrap.clientHeight : naturalH;
+    // When the product gives the wrap a fixed height taller than the lesson, the bitmap
+    // fills it: the paper ruling is one continuous phase (see drawPaper) so a tall sheet
+    // has no seam. Auto-height wraps keep naturalH (no resize feedback loop).
+    const fixedH = !!(wrap.style && (wrap.style.height || wrap.style.maxHeight));
+    const fill = !phonePage && (wantFill || (fixedH && wrap.clientHeight > naturalH + 1));
+    const cssH = fill ? Math.max(naturalH, wrap.clientHeight) : naturalH;
     canvas.width = Math.round(cssW * dpr);
     canvas.height = Math.round(cssH * dpr);
     canvas.style.width = cssW + "px";
@@ -3157,6 +3559,10 @@ global.LucidHandwriting = {
   resolveStrokeColor: resolveStrokeColor,
   buildScript: buildScript, buildFromTutorSteps: buildFromTutorSteps,
   createEngine: createEngine, EMPTY_SCRIPT: EMPTY_SCRIPT,
+  normalizeBoardText: normalizeBoardText,
+  // Text internals for tests: which atoms a line becomes and whether each has a glyph.
+  _text: { toAtoms: toAtoms, parseCues: parseCues, getGlyph: getGlyph },
+  _drawPaper: drawPaper,
 };
 
 })(typeof window !== "undefined" ? window : globalThis);

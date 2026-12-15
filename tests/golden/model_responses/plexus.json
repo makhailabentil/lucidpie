@@ -1,0 +1,636 @@
+{
+ "match": [
+  "plexus",
+  "radial"
+ ],
+ "prompt": "Trace the brachial plexus to the radial nerve",
+ "expect": "network",
+ "structured": {
+  "steps": [
+   {
+    "narration": "The brachial plexus starts as five roots, C5 through T1, coming off the spinal cord.",
+    "say": "Five roots: C5 to T1",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "heading",
+      "text": "Brachial plexus",
+      "color": "ink",
+      "mark": "none",
+      "note": "",
+      "note_color": "orange"
+     }
+    ],
+    "visual": {
+     "type": "network",
+     "id": "plexus",
+     "columns": [
+      {
+       "label": "Roots",
+       "nodes": [
+        "C5",
+        "C6",
+        "C7",
+        "C8",
+        "T1"
+       ]
+      },
+      {
+       "label": "Trunks",
+       "nodes": [
+        "Upper",
+        "Middle",
+        "Lower"
+       ]
+      },
+      {
+       "label": "Cords",
+       "nodes": [
+        "Lateral",
+        "Posterior",
+        "Medial"
+       ]
+      },
+      {
+       "label": "Branches",
+       "nodes": [
+        "Musculocutaneous",
+        "Axillary",
+        "Radial",
+        "Median",
+        "Ulnar"
+       ]
+      }
+     ],
+     "edges": [
+      {
+       "from": "C5",
+       "to": "Upper"
+      },
+      {
+       "from": "C6",
+       "to": "Upper"
+      },
+      {
+       "from": "C7",
+       "to": "Middle"
+      },
+      {
+       "from": "C8",
+       "to": "Lower"
+      },
+      {
+       "from": "T1",
+       "to": "Lower"
+      },
+      {
+       "from": "Upper",
+       "to": "Lateral"
+      },
+      {
+       "from": "Upper",
+       "to": "Posterior"
+      },
+      {
+       "from": "Middle",
+       "to": "Posterior"
+      },
+      {
+       "from": "Lower",
+       "to": "Posterior"
+      },
+      {
+       "from": "Lower",
+       "to": "Medial"
+      },
+      {
+       "from": "Lateral",
+       "to": "Musculocutaneous"
+      },
+      {
+       "from": "Lateral",
+       "to": "Median"
+      },
+      {
+       "from": "Posterior",
+       "to": "Axillary"
+      },
+      {
+       "from": "Posterior",
+       "to": "Radial"
+      },
+      {
+       "from": "Medial",
+       "to": "Ulnar"
+      }
+     ],
+     "show_columns": 1,
+     "trace": []
+    },
+    "check_in": null
+   },
+   {
+    "narration": "The roots merge into three trunks: upper, middle and lower.",
+    "say": "Roots merge into 3 trunks",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "5 roots -> 3 trunks",
+      "color": "blue",
+      "mark": "none",
+      "note": "",
+      "note_color": "orange"
+     }
+    ],
+    "visual": {
+     "type": "network",
+     "id": "plexus",
+     "columns": [
+      {
+       "label": "Roots",
+       "nodes": [
+        "C5",
+        "C6",
+        "C7",
+        "C8",
+        "T1"
+       ]
+      },
+      {
+       "label": "Trunks",
+       "nodes": [
+        "Upper",
+        "Middle",
+        "Lower"
+       ]
+      },
+      {
+       "label": "Cords",
+       "nodes": [
+        "Lateral",
+        "Posterior",
+        "Medial"
+       ]
+      },
+      {
+       "label": "Branches",
+       "nodes": [
+        "Musculocutaneous",
+        "Axillary",
+        "Radial",
+        "Median",
+        "Ulnar"
+       ]
+      }
+     ],
+     "edges": [
+      {
+       "from": "C5",
+       "to": "Upper"
+      },
+      {
+       "from": "C6",
+       "to": "Upper"
+      },
+      {
+       "from": "C7",
+       "to": "Middle"
+      },
+      {
+       "from": "C8",
+       "to": "Lower"
+      },
+      {
+       "from": "T1",
+       "to": "Lower"
+      },
+      {
+       "from": "Upper",
+       "to": "Lateral"
+      },
+      {
+       "from": "Upper",
+       "to": "Posterior"
+      },
+      {
+       "from": "Middle",
+       "to": "Posterior"
+      },
+      {
+       "from": "Lower",
+       "to": "Posterior"
+      },
+      {
+       "from": "Lower",
+       "to": "Medial"
+      },
+      {
+       "from": "Lateral",
+       "to": "Musculocutaneous"
+      },
+      {
+       "from": "Lateral",
+       "to": "Median"
+      },
+      {
+       "from": "Posterior",
+       "to": "Axillary"
+      },
+      {
+       "from": "Posterior",
+       "to": "Radial"
+      },
+      {
+       "from": "Medial",
+       "to": "Ulnar"
+      }
+     ],
+     "show_columns": 2,
+     "trace": []
+    },
+    "check_in": null
+   },
+   {
+    "narration": "Divisions regroup into three cords named for their position around the axillary artery.",
+    "say": "Three cords",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "cords: lateral, posterior, medial",
+      "color": "blue",
+      "mark": "none",
+      "note": "",
+      "note_color": "orange"
+     }
+    ],
+    "visual": {
+     "type": "network",
+     "id": "plexus",
+     "columns": [
+      {
+       "label": "Roots",
+       "nodes": [
+        "C5",
+        "C6",
+        "C7",
+        "C8",
+        "T1"
+       ]
+      },
+      {
+       "label": "Trunks",
+       "nodes": [
+        "Upper",
+        "Middle",
+        "Lower"
+       ]
+      },
+      {
+       "label": "Cords",
+       "nodes": [
+        "Lateral",
+        "Posterior",
+        "Medial"
+       ]
+      },
+      {
+       "label": "Branches",
+       "nodes": [
+        "Musculocutaneous",
+        "Axillary",
+        "Radial",
+        "Median",
+        "Ulnar"
+       ]
+      }
+     ],
+     "edges": [
+      {
+       "from": "C5",
+       "to": "Upper"
+      },
+      {
+       "from": "C6",
+       "to": "Upper"
+      },
+      {
+       "from": "C7",
+       "to": "Middle"
+      },
+      {
+       "from": "C8",
+       "to": "Lower"
+      },
+      {
+       "from": "T1",
+       "to": "Lower"
+      },
+      {
+       "from": "Upper",
+       "to": "Lateral"
+      },
+      {
+       "from": "Upper",
+       "to": "Posterior"
+      },
+      {
+       "from": "Middle",
+       "to": "Posterior"
+      },
+      {
+       "from": "Lower",
+       "to": "Posterior"
+      },
+      {
+       "from": "Lower",
+       "to": "Medial"
+      },
+      {
+       "from": "Lateral",
+       "to": "Musculocutaneous"
+      },
+      {
+       "from": "Lateral",
+       "to": "Median"
+      },
+      {
+       "from": "Posterior",
+       "to": "Axillary"
+      },
+      {
+       "from": "Posterior",
+       "to": "Radial"
+      },
+      {
+       "from": "Medial",
+       "to": "Ulnar"
+      }
+     ],
+     "show_columns": 3,
+     "trace": []
+    },
+    "check_in": null
+   },
+   {
+    "narration": "Finally the cords give the terminal branches. The radial nerve comes off the posterior cord.",
+    "say": "Cords give the branches",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "posterior cord -> radial",
+      "color": "red",
+      "mark": "underline",
+      "note": "wrist drop!",
+      "note_color": "orange"
+     }
+    ],
+    "visual": {
+     "type": "network",
+     "id": "plexus",
+     "columns": [
+      {
+       "label": "Roots",
+       "nodes": [
+        "C5",
+        "C6",
+        "C7",
+        "C8",
+        "T1"
+       ]
+      },
+      {
+       "label": "Trunks",
+       "nodes": [
+        "Upper",
+        "Middle",
+        "Lower"
+       ]
+      },
+      {
+       "label": "Cords",
+       "nodes": [
+        "Lateral",
+        "Posterior",
+        "Medial"
+       ]
+      },
+      {
+       "label": "Branches",
+       "nodes": [
+        "Musculocutaneous",
+        "Axillary",
+        "Radial",
+        "Median",
+        "Ulnar"
+       ]
+      }
+     ],
+     "edges": [
+      {
+       "from": "C5",
+       "to": "Upper"
+      },
+      {
+       "from": "C6",
+       "to": "Upper"
+      },
+      {
+       "from": "C7",
+       "to": "Middle"
+      },
+      {
+       "from": "C8",
+       "to": "Lower"
+      },
+      {
+       "from": "T1",
+       "to": "Lower"
+      },
+      {
+       "from": "Upper",
+       "to": "Lateral"
+      },
+      {
+       "from": "Upper",
+       "to": "Posterior"
+      },
+      {
+       "from": "Middle",
+       "to": "Posterior"
+      },
+      {
+       "from": "Lower",
+       "to": "Posterior"
+      },
+      {
+       "from": "Lower",
+       "to": "Medial"
+      },
+      {
+       "from": "Lateral",
+       "to": "Musculocutaneous"
+      },
+      {
+       "from": "Lateral",
+       "to": "Median"
+      },
+      {
+       "from": "Posterior",
+       "to": "Axillary"
+      },
+      {
+       "from": "Posterior",
+       "to": "Radial"
+      },
+      {
+       "from": "Medial",
+       "to": "Ulnar"
+      }
+     ],
+     "show_columns": 4,
+     "trace": []
+    },
+    "check_in": null
+   },
+   {
+    "narration": "Let's trace the radial nerve: C7 into the middle trunk, then the posterior cord, then the radial nerve.",
+    "say": "Trace: C7 to radial",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "equation",
+      "text": "C7 -> middle -> posterior -> radial",
+      "color": "ink",
+      "mark": "check",
+      "note": "",
+      "note_color": "orange"
+     }
+    ],
+    "visual": {
+     "type": "network",
+     "id": "plexus",
+     "columns": [
+      {
+       "label": "Roots",
+       "nodes": [
+        "C5",
+        "C6",
+        "C7",
+        "C8",
+        "T1"
+       ]
+      },
+      {
+       "label": "Trunks",
+       "nodes": [
+        "Upper",
+        "Middle",
+        "Lower"
+       ]
+      },
+      {
+       "label": "Cords",
+       "nodes": [
+        "Lateral",
+        "Posterior",
+        "Medial"
+       ]
+      },
+      {
+       "label": "Branches",
+       "nodes": [
+        "Musculocutaneous",
+        "Axillary",
+        "Radial",
+        "Median",
+        "Ulnar"
+       ]
+      }
+     ],
+     "edges": [
+      {
+       "from": "C5",
+       "to": "Upper"
+      },
+      {
+       "from": "C6",
+       "to": "Upper"
+      },
+      {
+       "from": "C7",
+       "to": "Middle"
+      },
+      {
+       "from": "C8",
+       "to": "Lower"
+      },
+      {
+       "from": "T1",
+       "to": "Lower"
+      },
+      {
+       "from": "Upper",
+       "to": "Lateral"
+      },
+      {
+       "from": "Upper",
+       "to": "Posterior"
+      },
+      {
+       "from": "Middle",
+       "to": "Posterior"
+      },
+      {
+       "from": "Lower",
+       "to": "Posterior"
+      },
+      {
+       "from": "Lower",
+       "to": "Medial"
+      },
+      {
+       "from": "Lateral",
+       "to": "Musculocutaneous"
+      },
+      {
+       "from": "Lateral",
+       "to": "Median"
+      },
+      {
+       "from": "Posterior",
+       "to": "Axillary"
+      },
+      {
+       "from": "Posterior",
+       "to": "Radial"
+      },
+      {
+       "from": "Medial",
+       "to": "Ulnar"
+      }
+     ],
+     "show_columns": 4,
+     "trace": [
+      "C7",
+      "Middle",
+      "Posterior",
+      "Radial"
+     ]
+    },
+    "check_in": {
+     "prompt": "Which cord gives the radial nerve?",
+     "choices": [
+      "Posterior",
+      "Lateral",
+      "Medial"
+     ],
+     "answer": "Posterior",
+     "hint": "All three posterior divisions form the posterior cord."
+    }
+   }
+  ]
+ }
+}

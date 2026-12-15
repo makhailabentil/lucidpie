@@ -9,7 +9,7 @@
 
   const PAGE = 720;
   // Keep in sync with live-tutor refreshBoardOptions() phone pitch.
-  const PITCH = 88;
+  const PITCH = 80; // must match live-tutor boardOptions + the notebook demos
   const LOGO = "/static/images/lp-logo.png";
   const BROWNIE = "/static/images/brownie-final.svg";
   const LS_COURSES = "lucidpie-lt-courses";
@@ -224,7 +224,12 @@
 
   function snapshotActiveLesson() {
     if (!S || !getToken()) return;
-    if (!S.steps || !S.steps.length) return;
+    // The intro greeting is not a lesson: saving it made a reload "restore" a bare greeting
+    // with no Graham, no caption and an empty chat.
+    if (!S.steps || !S.steps.some((st) => st && st.id !== "greet")) {
+      clearActiveLessonSnapshot();
+      return;
+    }
     try {
       const st = S.engine && S.engine.getState ? S.engine.getState() : null;
       sessionStorage.setItem(
@@ -249,6 +254,37 @@
     } catch (_) { /* ignore */ }
   }
 
+  function repaintChatFromLesson(data) {
+    const chat = $("ltChat");
+    if (!chat || !api || typeof api.appendChatUser !== "function") return;
+    chat.querySelectorAll(".lt-msg-tutor, .lt-msg-user").forEach((m) => m.remove());
+    const hist = Array.isArray(data.history) ? data.history : [];
+    const shown = data.chatShownSteps || {};
+    const steps = S.steps || [];
+    let si = 0;
+    hist.forEach((turn) => {
+      if (!turn || !turn.content) return;
+      if (turn.role === "user") {
+        api.appendChatUser(turn.content);
+        return;
+      }
+      // Assistant turn: one bubble per step that had been shown, else the summary.
+      let any = false;
+      while (si < steps.length) {
+        const st = steps[si];
+        if (st && st.id === "greet") { si++; continue; }
+        const text = api.chatTextForStep ? api.chatTextForStep(st) : "";
+        if (shown[si] && text) {
+          api.appendChatTutorTurn(text, [st]);
+          any = true;
+        }
+        si++;
+        if (si < steps.length && steps[si] && steps[si].new_page) break;
+      }
+      if (!any) api.appendChatTutorTurn(String(turn.content).slice(0, 600), []);
+    });
+  }
+
   function restoreActiveLessonSnapshot() {
     if (!S || !getToken() || !api) return false;
     let raw = null;
@@ -264,7 +300,9 @@
     } catch (_) {
       return false;
     }
-    if (!data || !Array.isArray(data.steps) || !data.steps.length) return false;
+    if (!data || !Array.isArray(data.steps)) return false;
+    data.steps = data.steps.filter((st) => st && st.id !== "greet");
+    if (!data.steps.length) return false;
     // Ignore stale snapshots older than 6 hours.
     if (data.savedAt && Date.now() - data.savedAt > 6 * 60 * 60 * 1000) {
       clearActiveLessonSnapshot();
@@ -282,6 +320,12 @@
           localStorage.setItem(LS_ACTIVE, activeCourseId || "");
         } catch (_) { /* ignore */ }
       }
+      // endWelcome() wipes the board when the intro hero is up — drop the hero FIRST,
+      // otherwise the restored lesson was cleared and the page sat empty after a reload.
+      heroOn = false;
+      const steps = S.steps;
+      endWelcome();
+      S.steps = steps;
       if (typeof api.rebuildScript === "function") {
         api.rebuildScript({
           preserveTime: true,
@@ -289,12 +333,8 @@
           seekAtLeast: typeof data.t === "number" ? data.t : null,
         });
       }
-      // Re-paint chat bubbles for restored steps (product path normally waits for pen).
-      const chat = $("ltChat");
-      if (chat && typeof api.appendChatTutorTurn !== "function") {
-        /* keep greeting; engine step events will fill if play resumes */
-      }
-      endWelcome();
+      // Re-paint the conversation right away (it used to wait for the pen, 35 s+).
+      repaintChatFromLesson(data);
       if (S.engine && typeof S.engine.resume === "function") S.engine.resume();
       else if (S.engine && typeof S.engine.play === "function") S.engine.play();
       if (api.setStatus) api.setStatus("Picking up where you left off");
@@ -580,11 +620,9 @@
     if ($("ltFsRoot")) $("ltFsRoot").style.setProperty("height", "auto", "important");
     if (heroOn) wrap.setAttribute("data-hero", "1");
     else wrap.removeAttribute("data-hero");
-    // One page in the viewport. The rest of the tall stage is continued ruling
-    // (paintStageFill), never a second rule phase inside the same canvas.
-    const pageH = Math.max(120, Math.round((wrap.clientWidth * PAGE) / 1200));
-    wrap.style.setProperty("height", pageH + "px", "important");
-    wrap.style.setProperty("max-height", pageH + "px", "important");
+    // The board fills the whole stage: one continuous ruled sheet, pages scroll inside it.
+    wrap.style.setProperty("height", h + "px", "important");
+    wrap.style.setProperty("max-height", h + "px", "important");
     wrap.style.overflowX = "hidden";
     wrap.style.overflowY = "auto";
     sizeChat();
@@ -890,11 +928,10 @@
     const stage = $("ltBoardStage");
     const cv = $("ltCanvas");
     if (!wrap || !stage || !cv) return;
-    const pageH = Math.max(120, Math.round((wrap.clientWidth * PAGE) / 1200));
-    // One page tall. Later pages scroll inside the wrap; ruled paper below the
-    // page is an extension with the same pitch, not a second page in view.
-    wrap.style.setProperty("height", pageH + "px", "important");
-    wrap.style.setProperty("max-height", pageH + "px", "important");
+    const fullH = Math.max(120, Math.round(stage.clientHeight || (wrap.clientWidth * PAGE) / 1200));
+    // Fill the stage; later pages scroll inside the wrap on the same continuous paper.
+    wrap.style.setProperty("height", fullH + "px", "important");
+    wrap.style.setProperty("max-height", fullH + "px", "important");
     wrap.style.overflowX = "hidden";
     wrap.style.overflowY = "auto";
     wrap.classList.add("lt-page-snap");
@@ -926,20 +963,7 @@
 
   function recenterGreetingSoon() {
     if (!heroOn) return;
-    // Recompute from a clean origin so collapse/restore cannot stack leftover shifts.
-    greetPasses = 0;
-    greetShift.dx = 0;
-    greetShift.dy = 0;
-    if (hero) {
-      hero.style.transition = "none";
-      hero.style.transform = "";
-    }
-    if (S && api) {
-      S.steps = greetSteps();
-      api.rebuildScript({ preserveTime: false, autoplay: false });
-      if (S.engine) S.engine.scrub(1);
-    }
-    [80, 320, 750].forEach((ms) =>
+    [60, 300].forEach((ms) =>
       setTimeout(() => {
         if (!heroOn) return;
         fit();
@@ -949,16 +973,9 @@
   }
 
   function paintStageFill() {
-    // Always continue cream ruling + margin below the one-page wrap whenever the stage is taller.
-    const wrap = $("ltCanvasWrap");
-    const stage = $("ltBoardStage");
-    const cv = $("ltCanvas");
-    if (!wrap || !stage || !cv) return;
-    const top = wrap.offsetTop + wrap.offsetHeight - 1;
-    const wpx = cv.clientWidth || wrap.clientWidth;
-    const hpx = Math.max(0, stage.clientHeight - top);
-    if (hpx > 2) paintPaperExt(stage, wrap, cv, top, wpx, hpx);
-    else clearPaperExt();
+    // The canvas itself fills the stage now (one continuous ruled sheet), so there is no
+    // second painted strip under it — that strip was the seam and the mismatched rules.
+    clearPaperExt();
   }
 
   function syncRulePitch() {
@@ -992,14 +1009,11 @@
     if (desk) {
       const stageW = Math.max(1, stage.clientWidth || 800);
       const stageH = Math.max(1, stage.clientHeight || 600);
-      // Exactly one notebook page in view. A taller stage continues ruling
-      // below the page (paper-ext) instead of stretching a second rule phase
-      // into the same bitmap — that stretch was the blank seam.
-      const sz = onePageSize(stageW, stageH);
-      wrap.style.width = Math.round(sz.w) + "px";
+      // The board fills the stage: one continuous ruled sheet (no painted strip below).
+      wrap.style.width = Math.round(stageW) + "px";
       wrap.style.maxWidth = "100%";
-      wrap.style.height = Math.max(120, Math.round(sz.h)) + "px";
-      wrap.style.maxHeight = Math.max(120, Math.round(sz.h)) + "px";
+      wrap.style.height = Math.max(120, Math.round(stageH)) + "px";
+      wrap.style.maxHeight = Math.max(120, Math.round(stageH)) + "px";
       wrap.style.margin = "0 auto";
       wrap.style.overflowX = "hidden";
       wrap.style.overflowY = "auto";
@@ -1019,9 +1033,9 @@
       paintStageFill();
     } else if (chatCollapsed && heroOn) {
       wrap.setAttribute("data-hero", "1");
-      const pageH = Math.max(120, Math.round((wrap.clientWidth * PAGE) / 1200));
-      wrap.style.setProperty("height", pageH + "px", "important");
-      wrap.style.setProperty("max-height", pageH + "px", "important");
+      const fullH = Math.max(120, Math.round(stage.clientHeight || (wrap.clientWidth * PAGE) / 1200));
+      wrap.style.setProperty("height", fullH + "px", "important");
+      wrap.style.setProperty("max-height", fullH + "px", "important");
       wrap.style.overflowX = "hidden";
       wrap.style.overflowY = "hidden";
       if (S && S.engine && typeof S.engine.resize === "function") {
@@ -1703,14 +1717,34 @@
       localStorage.setItem(LS_ACTIVE, id || "");
     } catch (_) { /* ignore */ }
     if (cur) setCourseLabel(cur.label, false);
-    // Switching courses must cut Graham immediately — no leftover lesson audio.
-    if (prev && id && prev !== id && api && typeof api.stopVoice === "function") {
-      try {
-        api.stopVoice();
-      } catch (_) { /* ignore */ }
-    }
+    // Switching courses cuts Graham, the pen and the stream, and opens a clean board for
+    // the new course (it used to stay on the old course's page).
+    if (prev && id && prev !== id && !hydrating) resetBoardForCourse(cur ? cur.label : "");
     if (!hydrating) scheduleSync();
     writeBootCache();
+  }
+
+  function resetBoardForCourse(label) {
+    try {
+      if (api && typeof api.cancelLesson === "function") api.cancelLesson();
+      else if (api && typeof api.stopVoice === "function") api.stopVoice();
+    } catch (_) { /* ignore */ }
+    clearActiveLessonSnapshot();
+    if (!S) return;
+    S.steps = [];
+    S.history = [];
+    S.chatShownSteps = Object.create(null);
+    if (S.engine && typeof S.engine.clear === "function") S.engine.clear();
+    const wrap = $("ltCanvasWrap");
+    if (wrap) wrap.scrollTop = 0;
+    const chat = $("ltChat");
+    if (chat) chat.querySelectorAll(".lt-msg-tutor, .lt-msg-user").forEach((m) => m.remove());
+    if (typeof hidePinnedCheckIn === "function") hidePinnedCheckIn();
+    welcome(greetingLine(true), chipsFromSessions(serverSessions || [], label || ""));
+    greetWords = ["Switched to", label ? String(label).slice(0, 18) : "this course", "Ask away!"];
+    heroOn = true;
+    document.body.classList.add("lt-ob-chat-empty");
+    startBoardGreeting().catch(() => {});
   }
 
   function startNewSubject() {
@@ -1744,6 +1778,7 @@
       welcome(greetingLine(false), chipsFromSessions([], "New subject"));
       document.body.classList.add("lt-ob-chat-empty", "lt-ob-first");
       heroOn = true;
+      greetWords = ["Hi! I'm Graham.", "What do you want", "to learn?"];
       startBoardGreeting().catch(() => {});
     } catch (_) { /* ignore */ }
     maybeStyleCheck(id, true);
@@ -1857,43 +1892,76 @@
     };
   }
   const HINT = "type it or upload it";
-  const HINT_W4 = 361;
-  function greetSteps() {
-    const dx = greetShift.dx;
-    const dy = greetShift.dy;
-    const hx = 600 + dx;
-    const hy = 520 + dy;
-    let size = 4.0;
-    let w = HINT_W4;
-    const gap = 34;
-    const right = 1176;
-    const items = [
-      lab("Hi! I'm Graham.", 600 + dx, 260 + dy, 6.6, null),
-      lab("What do you want", 600 + dx, 340 + dy, 6.6, null),
-      lab("to learn?", 600 + dx, 420 + dy, 6.6, null),
-    ];
-    if (desk) {
-      const len = 60;
-      if (hx + w + gap + len > right) {
-        size = Math.max(3.0, (4.0 * (right - gap - len - hx)) / w);
-        w = (HINT_W4 * size) / 4.0;
-      }
-      const ax = hx + w + gap;
-      items.push(lab(HINT, hx, hy, size, "orange"), {
-        t: "arrow",
-        from: [ax, hy - 15],
-        to: [ax + len, hy - 15],
-        color: "orange",
-      });
-    } else {
-      items.push(lab(HINT, hx, hy, size, "orange"), {
-        t: "arrow",
-        from: [Math.min(1120, hx + w + gap + 120), hy + 28],
-        to: [Math.min(1120, hx + w + gap + 120), hy + 120],
-        color: "orange",
-      });
+
+  /**
+   * Visible board in board units (1200 wide). The greeting is laid out from this once —
+   * no pixel scanning, no iterative shifting (that shifting pushed the text off the
+   * one-page phone canvas: a blank board) and no negative sizes (mirrored text).
+   */
+  function viewUnits() {
+    const wrap = $("ltCanvasWrap");
+    const w = wrap && wrap.clientWidth ? wrap.clientWidth : 800;
+    const h = wrap && wrap.clientHeight ? wrap.clientHeight : (w * PAGE) / 1200;
+    return { u: w / 1200, h: Math.max(PAGE * 0.6, (h * 1200) / w) };
+  }
+
+  let greetWords = ["Hi! I'm Graham.", "What do you want", "to learn?"];
+
+  function greetLayout() {
+    const v = viewUnits();
+    const [w1, w2, w3] = greetWords;
+    const stacked = v.h >= 1100; // tall phone board: Graham on top, words underneath
+    if (stacked) {
+      const heroW = 560;
+      const heroTop = Math.max(40, v.h * 0.06);
+      const heroH = heroW * 0.72;
+      const size = 8.2;
+      const y0 = heroTop + heroH + 150;
+      return {
+        stacked: true,
+        hero: { x: 600 - heroW / 2, y: heroTop, w: heroW },
+        lines: [
+          { text: w1, x: 600, y: y0, size: size, align: "center" },
+          { text: w2, x: 600, y: y0 + 120, size: size, align: "center" },
+          { text: w3, x: 600, y: y0 + 240, size: size, align: "center" },
+        ],
+        hint: { text: HINT, x: 600, y: y0 + 370, size: 5.6, align: "center" },
+        arrow: { from: [600, y0 + 410], to: [600, Math.min(v.h - 40, y0 + 520)] },
+      };
     }
-    return [{ say: "Hi! I'm Graham. What do you want to learn?", diagram: marks(0, items), id: "greet", tap: false }];
+    const mid = Math.max(300, Math.min(v.h, PAGE * 1.2) / 2);
+    const heroW = 528;
+    return {
+      stacked: false,
+      hero: { x: 30, y: mid - heroW * 0.42, w: heroW },
+      lines: [
+        { text: w1, x: 600, y: mid - 90, size: 6.6, align: "left" },
+        { text: w2, x: 600, y: mid - 10, size: 6.6, align: "left" },
+        { text: w3, x: 600, y: mid + 70, size: 6.6, align: "left" },
+      ],
+      hint: { text: HINT, x: 600, y: mid + 170, size: 4.0, align: "left" },
+      arrow: { from: [985, mid + 155], to: [1060, mid + 155] },
+    };
+  }
+
+  function greetSteps() {
+    const g = greetLayout();
+    const items = g.lines.map((l) => lab(l.text, l.x, l.y, Math.max(3, l.size), null, { align: l.align }));
+    items.push(lab(g.hint.text, g.hint.x, g.hint.y, Math.max(3, g.hint.size), "orange", { align: g.hint.align }));
+    items.push({ t: "arrow", from: g.arrow.from, to: g.arrow.to, color: "orange" });
+    placeHero(g);
+    return [{ say: greetWords.join(" ").replace("want to", "want to"), diagram: marks(0, items), id: "greet", tap: false }];
+  }
+
+  function placeHero(g) {
+    const el = hero || $("ltObHero");
+    if (!el || !g) return;
+    const u = viewUnits().u;
+    el.style.transition = "none";
+    el.style.transform = "";
+    el.style.left = g.hero.x * u + "px";
+    el.style.top = g.hero.y * u + "px";
+    el.style.width = g.hero.w * u + "px";
   }
 
   function mountHero() {
@@ -1951,110 +2019,24 @@
   }
 
   function centerGreeting() {
+    // Deterministic: re-run the layout for the current board size (resize / collapse).
     if (!heroOn) return;
-    const stage = $("ltBoardStage");
-    const wrap = $("ltCanvasWrap");
-    const cv = $("ltCanvas");
-    const heroEl = $("ltObHero");
-    if (!stage || !wrap || !cv || !heroEl) return;
-    const sr = stage.getBoundingClientRect();
-    const wr = wrap.getBoundingClientRect();
-    const scale = wr.width / Math.max(1, wrap.offsetWidth || wr.width);
-    const u = cv.getBoundingClientRect().width / 1200;
-    let gb = null;
-    const img =
-      Array.from(heroEl.querySelectorAll("img")).find((i) => i.offsetWidth && getComputedStyle(i).opacity !== "0") ||
-      heroEl.querySelector("img");
-    try {
-      const c = document.createElement("canvas");
-      c.width = img.naturalWidth;
-      c.height = img.naturalHeight;
-      const g = c.getContext("2d");
-      g.drawImage(img, 0, 0);
-      const d = g.getImageData(0, 0, c.width, c.height).data;
-      let x0 = 1e9;
-      let y0 = 1e9;
-      let x1 = -1;
-      let y1 = -1;
-      for (let y = 0; y < c.height; y++)
-        for (let x = 0; x < c.width; x++)
-          if (d[(y * c.width + x) * 4 + 3] > 24) {
-            if (x < x0) x0 = x;
-            if (x > x1) x1 = x;
-            if (y < y0) y0 = y;
-            if (y > y1) y1 = y;
-          }
-      const ir = img.getBoundingClientRect();
-      gb = {
-        l: ir.left + (x0 / c.width) * ir.width,
-        r: ir.left + ((x1 + 1) / c.width) * ir.width,
-        t: ir.top + (y0 / c.height) * ir.height,
-        b: ir.top + ((y1 + 1) / c.height) * ir.height,
-      };
-    } catch (_) {
-      const hr = heroEl.getBoundingClientRect();
-      gb = { l: hr.left, r: hr.right, t: hr.top, b: hr.bottom };
-    }
-    let tb = null;
-    try {
-      const d = cv.getContext("2d").getImageData(0, 0, cv.width, Math.min(cv.height, Math.round((cv.width * 800) / 1200))).data;
-      let x0 = 1e9;
-      let y0 = 1e9;
-      let x1 = -1;
-      let y1 = -1;
-      for (let y = 0; y < Math.min(cv.height, Math.round((cv.width * 800) / 1200)); y++)
-        for (let x = 0; x < cv.width; x++) {
-          const i = (y * cv.width + x) * 4;
-          if (d[i + 3] > 20 && (d[i] + d[i + 1] + d[i + 2] < 600 || d[i] - d[i + 2] > 70)) {
-            if (x < x0) x0 = x;
-            if (x > x1) x1 = x;
-            if (y < y0) y0 = y;
-            if (y > y1) y1 = y;
-          }
-        }
-      const cr = cv.getBoundingClientRect();
-      if (x1 >= 0)
-        tb = {
-          l: cr.left + (x0 / cv.width) * cr.width,
-          r: cr.left + ((x1 + 1) / cv.width) * cr.width,
-          t: cr.top + (y0 / cv.width) * cr.width,
-          b: cr.top + ((y1 + 1) / cv.width) * cr.width,
-        };
-    } catch (_) { /* ignore */ }
-    if (!tb) return;
-    const gl = Math.min(gb.l, tb.l);
-    const gr = Math.max(gb.r, tb.r);
-    const gt = Math.min(gb.t, tb.t);
-    const gbm = Math.max(gb.b, tb.b);
-    const bl = sr.left + scale;
-    const brr = sr.right - scale;
-    const bt = sr.top + scale;
-    const bb = sr.bottom - scale;
-    const sx = ((bl + brr) / 2 - (gl + gr) / 2) / u;
-    const sy = ((bt + bb) / 2 - (gt + gbm) / 2) / u;
-    if (Math.abs(sx) < 0.6 && Math.abs(sy) < 0.6) return;
-    greetShift.dx += sx;
-    greetShift.dy += sy;
-    heroEl.style.transition = "none";
-    heroEl.style.transform =
-      "translate(" + (greetShift.dx * u) / scale + "px," + (greetShift.dy * u) / scale + "px)";
-    redrawGreeting();
-  }
-
-  function redrawGreeting() {
-    if (++greetPasses > 4) return;
     S.steps = greetSteps();
     api.rebuildScript({ preserveTime: false, autoplay: false });
     if (S.engine) S.engine.scrub(1);
-    requestAnimationFrame(() => requestAnimationFrame(centerGreeting));
+  }
+
+  function redrawGreeting() {
+    centerGreeting();
   }
 
   async function startBoardGreeting() {
     mountHero();
     const wrap = $("ltCanvasWrap");
     if (wrap) wrap.dataset.hero = "1";
-    // Keep board captions empty during the intro — handwriting carries the greeting.
-    if (api.setCaption) api.setCaption("");
+    fit();
+    // The caption bar greets too (it used to stay empty until the pen finished).
+    if (api.setCaption) api.setCaption(greetWords.join(" "));
     S.steps = [];
     if (S.engine) {
       S.engine.on("ended", () => {
@@ -2063,17 +2045,9 @@
         if (r) r();
       });
     }
-    await writeSteps(greetSteps(), { fresh: true, rate: 2.8 });
-    fit();
-    await sleep(250);
-    greetPasses = 0;
-    centerGreeting();
-    [400, 900, 1600].forEach((ms) =>
-      setTimeout(() => {
-        fit();
-        centerGreeting();
-      }, ms)
-    );
+    // Do not hold the page on the pen: the shell is revealed right away and the
+    // greeting writes itself while the student can already type.
+    writeSteps(greetSteps(), { fresh: true, rate: 3.2 }).catch(() => {});
   }
 
   // ---------- pinned Quick Check from real check_in ----------
@@ -2295,7 +2269,11 @@
     const kick = () => {
       caps.forEach((c) => c.classList.remove("is-faded"));
       clearTimeout(t);
-      t = setTimeout(() => caps.forEach((c) => c.classList.add("is-faded")), 1400);
+      // The greeting caption stays up until the first question (it used to fade to blank).
+      t = setTimeout(() => {
+        if (document.body.classList.contains("lt-ob-chat-empty") || heroOn) return;
+        caps.forEach((c) => c.classList.add("is-faded"));
+      }, 1400);
     };
     const mo = new MutationObserver(kick);
     caps.forEach((c) => mo.observe(c, { childList: true, subtree: true, characterData: true }));
@@ -2409,22 +2387,14 @@
     const labEl = $("ltCourseLabel");
     const courseLabel = labEl ? (labEl.textContent || "").trim() : "";
     if (returning) {
+      // Returning students get the same written greeting + caption (the board used to sit blank).
       document.body.classList.add("lt-ob-returning");
-      document.body.classList.remove("lt-ob-first");
-      heroOn = false;
       welcome(greetingLine(true), chipsFromSessions(sessions, courseLabel));
-      if (wrap) wrap.removeAttribute("data-hero");
-      fit();
-      if (S && S.engine) {
-        try { S.engine.setPaper(S.paper || "lined"); } catch (_) { /* ignore */ }
-        try { S.engine.scrub(0); } catch (_) { /* ignore */ }
-      }
-      // Hide empty Graham card on returning
-      const caps = [$("ltCaption"), $("ltCaptionMobile")];
-      caps.forEach((c) => {
-        if (c) c.textContent = "";
-      });
+      greetWords = ["Welcome back!", "What should we", "dig into next?"];
+      heroOn = true;
+      await startBoardGreeting();
     } else {
+      greetWords = ["Hi! I'm Graham.", "What do you want", "to learn?"];
       welcome(greetingLine(false), chipsFromSessions([], courseLabel));
       await startBoardGreeting();
     }

@@ -1,0 +1,154 @@
+{
+ "match": [
+  "water cycle"
+ ],
+ "prompt": "Explain the water cycle",
+ "expect": "cycle",
+ "structured": {
+  "steps": [
+   {
+    "narration": "The water cycle is the planet's recycling loop: the same water keeps moving between oceans, air and land, powered by the sun.",
+    "say": "Water keeps looping, powered by the sun",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "heading",
+      "text": "The water cycle",
+      "color": "ink"
+     },
+     {
+      "kind": "text",
+      "text": "sun -> energy for the loop",
+      "color": "ink"
+     }
+    ],
+    "visual": {
+     "type": "cycle",
+     "stages": [
+      "Evaporation",
+      "Condensation",
+      "Precipitation",
+      "Collection (runoff, groundwater, lakes and oceans)",
+      "evaporation"
+     ]
+    },
+    "check_in": null
+   },
+   {
+    "narration": "Evaporation: the sun heats surface water and it rises as invisible vapor. Plants add more through transpiration.",
+    "say": "Heat turns water to vapor",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "liquid -> vapor (heat in)",
+      "color": "blue"
+     }
+    ],
+    "visual": {
+     "type": "labeled_diagram",
+     "center": "Evaporation",
+     "parts": [
+      {
+       "label": "Sun",
+       "note": "heat source"
+      },
+      {
+       "label": "Ocean",
+       "note": "most vapor"
+      },
+      {
+       "label": "Plants",
+       "note": "transpiration"
+      }
+     ]
+    },
+    "check_in": null
+   },
+   {
+    "narration": "Condensation: as vapor rises it cools, and it condenses on dust into tiny droplets, which is what clouds are.",
+    "say": "Vapor cools into cloud droplets",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "vapor -> droplets (cools)",
+      "color": "blue"
+     }
+    ],
+    "visual": {
+     "type": "steps",
+     "items": [
+      "Vapor rises",
+      "Air cools",
+      "Droplets form",
+      "Clouds"
+     ]
+    },
+    "check_in": null
+   },
+   {
+    "narration": "Precipitation happens when droplets merge and get too heavy, so they fall as rain, snow or hail.",
+    "say": "Heavy drops fall",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "rain · snow · hail",
+      "color": "ink"
+     }
+    ],
+    "visual": null,
+    "check_in": {
+     "prompt": "What makes droplets fall as rain?",
+     "choices": [
+      "They get too heavy",
+      "The sun pulls them",
+      "Wind pushes them down"
+     ],
+     "answer": "They get too heavy",
+     "hint": "Merging droplets grow until air can't hold them up."
+    }
+   },
+   {
+    "narration": "Collection: water gathers in oceans, lakes and groundwater, and the loop starts again.",
+    "say": "Water collects, loop repeats",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "runoff -> rivers -> ocean",
+      "color": "green"
+     }
+    ],
+    "visual": {
+     "type": "table",
+     "headers": [
+      "Stage",
+      "What changes"
+     ],
+     "rows": [
+      [
+       "Evaporation",
+       "liquid to gas"
+      ],
+      [
+       "Condensation",
+       "gas to liquid"
+      ],
+      [
+       "Precipitation",
+       "falls"
+      ],
+      [
+       "Collection",
+       "gathers",
+       "extra cell"
+      ]
+     ]
+    },
+    "check_in": null
+   }
+  ]
+ }
+}

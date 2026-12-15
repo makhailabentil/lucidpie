@@ -207,9 +207,9 @@ body.lt-live-product #ltNbExport {
 body.lt-live-product #ltNbExport:hover { border-color: #E86A17; color: #E86A17; }
 
 /* returning-visit empty state: hide the blank caption until a lesson starts */
-body.lt-ob-returning.lt-ob-chat-empty #ltCaption, body.lt-ob-returning.lt-ob-chat-empty #ltCaptionMobile { display: none !important; }
+/* (removed: returning students now get Graham's greeting + caption, see live-tutor-product.js) */
 /* returning visit on iPhone: Graham's card stays, but its empty speech bubble is gone */
-body.lt-ob-returning:not(.lt-ob-desk) #ltMobileTutor .lt-tutor-caption { display: none !important; }
+/* (removed: returning students now get Graham's greeting + caption, see live-tutor-product.js) */
 
 /* top nav: match the live site header (lucidpie.onrender.com) container width and side padding */
 @media (min-width: 769px) {
@@ -287,6 +287,6 @@ body.lt-ob-chat-collapsed:not(.lt-ob-desk) #ltObExpandBtn svg { width: 18px; hei
 }
 
 /* returning visit: the tutor has nothing to say, so no empty Graham card / empty speech area */
-body.lt-ob-returning.lt-ob-desk #ltTutorDockSlot { display: none !important; }
-body.lt-ob-returning:not(.lt-ob-desk) #ltMobileTutor { display: none !important; }
+/* (removed: returning students now get Graham's greeting + caption, see live-tutor-product.js) */
+/* (removed: returning students now get Graham's greeting + caption, see live-tutor-product.js) */
 body.lt-ob-demo .lt-ob-margin-bridge { position: absolute; pointer-events: none; z-index: 1; }

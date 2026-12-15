@@ -1,0 +1,69 @@
+{
+ "match": [
+  "circuit",
+  "resistor"
+ ],
+ "prompt": "Explain a series circuit with a 9 V battery and two resistors",
+ "expect": "circuit",
+ "structured": {
+  "steps": [
+   {
+    "narration": "In series there's only one path, so the same current flows through both resistors.",
+    "say": "One path, one current",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "heading",
+      "text": "Series circuit",
+      "color": "ink",
+      "mark": "none",
+      "note": "",
+      "note_color": "orange"
+     }
+    ],
+    "visual": {
+     "type": "circuit",
+     "source_label": "9 V",
+     "series": [
+      {
+       "kind": "resistor",
+       "label": "R1 = 2 Ω"
+      },
+      {
+       "kind": "resistor",
+       "label": "R2 = 4 Ω"
+      }
+     ],
+     "parallel": [],
+     "current_label": "I"
+    },
+    "check_in": null
+   },
+   {
+    "narration": "Resistances add in series, so the total is six ohms and the current is nine over six, one and a half amps.",
+    "say": "R total = 6 Ω, I = 1.5 A",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "equation",
+      "text": "R = 2 + 4 = 6 Ω",
+      "color": "blue",
+      "mark": "none",
+      "note": "",
+      "note_color": "orange"
+     },
+     {
+      "kind": "equation",
+      "text": "I = 9/6 = 1.5 A",
+      "color": "red",
+      "mark": "circle",
+      "note": "",
+      "note_color": "orange"
+     }
+    ],
+    "visual": null,
+    "check_in": null
+   }
+  ]
+ }
+}

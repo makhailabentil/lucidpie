@@ -1,0 +1,146 @@
+{
+ "match": [
+  "3/4",
+  "1/2"
+ ],
+ "prompt": "Show 3/4 ÷ 1/2 with a visual model",
+ "expect": "fraction_bars",
+ "structured": {
+  "steps": [
+   {
+    "narration": "Let's see what dividing three quarters by one half really asks. It's asking how many halves fit inside three quarters.",
+    "say": "How many halves fit in 3/4?",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "heading",
+      "text": "Dividing fractions",
+      "color": "ink"
+     },
+     {
+      "kind": "equation",
+      "text": "3/4 ÷ 1/2 = ?",
+      "color": "ink"
+     }
+    ],
+    "visual": null,
+    "check_in": null
+   },
+   {
+    "narration": "Here's three quarters shaded on one bar, and one half on another bar of the same length. Same whole, so we can compare them fairly.",
+    "say": "Same whole, two fractions",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "3/4 (shaded)",
+      "color": "ink"
+     },
+     {
+      "kind": "text",
+      "text": "1/2 (shaded)",
+      "color": "ink"
+     }
+    ],
+    "visual": {
+     "type": "fraction_bars",
+     "caption": "3/4 ÷ 1/2",
+     "bars": [
+      {
+       "whole": 4,
+       "shaded": 3,
+       "label": "three quarters"
+      },
+      {
+       "whole": 2,
+       "shaded": 1,
+       "label": "1/2"
+      }
+     ]
+    },
+    "check_in": null
+   },
+   {
+    "narration": "One full half fits, and there's a quarter left over, which is half of another half. So one and a half halves fit.",
+    "say": "One half fits, plus half of another",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "equation",
+      "text": "1 + 1/2 = 3/2",
+      "color": "blue"
+     }
+    ],
+    "visual": {
+     "type": "steps",
+     "items": [
+      "Fit one 1/2",
+      "1/4 left over",
+      "1/4 = half of 1/2",
+      "Total: 1½ halves"
+     ]
+    },
+    "check_in": null
+   },
+   {
+    "narration": "The shortcut is keep, change, flip: keep three quarters, change divide to times, flip one half to two over one.",
+    "say": "Keep, change, flip",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "equation",
+      "text": "3/4 × 2/1 = 6/4 = 3/2",
+      "color": "red"
+     }
+    ],
+    "visual": {
+     "type": "area_model",
+     "rows": 1,
+     "cols": 4,
+     "shaded": 3,
+     "label": "3/4"
+    },
+    "check_in": null
+   },
+   {
+    "narration": "Quick check before we move on.",
+    "say": "Quick check",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "Your turn",
+      "color": "ink"
+     }
+    ],
+    "visual": null,
+    "check_in": {
+     "prompt": "What is 2/3 ÷ 1/3?",
+     "choices": [
+      "2",
+      "2/9",
+      "1/2",
+      "6"
+     ],
+     "answer": "2",
+     "hint": "How many thirds fit in two thirds?"
+    }
+   },
+   {
+    "narration": "So three quarters divided by one half is three halves, or one and a half.",
+    "say": "3/4 ÷ 1/2 = 3/2",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "equation",
+      "text": "3/4 ÷ 1/2 = 3/4",
+      "color": "red"
+     }
+    ],
+    "visual": null,
+    "check_in": null
+   }
+  ]
+ },
+ "legacy_ndjson": "{\"narration\": \"Let's divide three quarters by one half.\", \"say\": \"3/4 \\u00f7 1/2\", \"lines\": [\"3/4 \\u00f7 1/2\", \"3/4 (shaded)\", \"1/2 (shaded)\"], \"diagram\": null}\n{\"narration\": \"Keep change flip.\", \"say\": \"Keep change flip\", \"lines\": [\"3/4 \\u00d7 2 = 3/2\"], \"diagram\": {\"type\": \"sketch\", \"box\": [80, 0, 1000, 480], \"items\": [{\"t\": \"rect\", \"x\": 10, \"y\": 10, \"w\": 40, \"h\": 20}, {\"t\": \"label\", \"text\": \"three quarters shaded region\", \"x\": 12, \"y\": 18}, {\"t\": \"label\", \"text\": \"one half of the bar\", \"x\": 14, \"y\": 20}, {\"t\": \"label\", \"text\": \"answer is three halves\", \"x\": 13, \"y\": 22}]}}"
+}

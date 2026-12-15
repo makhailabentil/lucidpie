@@ -251,10 +251,32 @@ def _trim_diagram(diagram: Any) -> Optional[Dict[str, Any]]:
         if isinstance(diagram.get("box"), list):
             out["box"] = diagram.get("box")[:4]
         return out
-    # Unknown but present — keep a shallow copy of safe keys
-    for key in ("levels", "boxes", "items", "box", "label_x", "label_y", "annotate"):
-        if key in diagram:
-            out[key] = diagram.get(key)
+    if dtype == "figure":
+        # Server-compiled figure: keep the drawing (bounded) so saved notebooks redraw it.
+        for key in ("kind", "w", "h", "id", "anchor", "subject"):
+            if diagram.get(key) is not None:
+                out[key] = diagram.get(key)
+        for key in ("items", "delta", "full"):
+            if isinstance(diagram.get(key), list):
+                out[key] = diagram.get(key)[:600]
+        return out
+    if dtype == "graph":
+        series = []
+        for ser in (diagram.get("series") or [])[:3]:
+            if isinstance(ser, dict) and isinstance(ser.get("points"), list):
+                series.append({"points": ser["points"][:80], "label": str(ser.get("label") or "")[:60]})
+        out["series"] = series
+    # Board-contract visuals (fraction bars, tables, timelines, ...): keep the data the
+    # engine template needs, bounded. Saved notebooks used to lose these and reopen blank.
+    for key in (
+        "levels", "boxes", "items", "box", "label_x", "label_y", "annotate",
+        "bars", "caption", "rows", "cols", "shaded_count", "label", "min", "max", "ticks", "marks",
+        "xmin", "xmax", "ymin", "ymax", "equation", "origin_axes", "nodes", "headers", "events",
+        "center", "parts", "atoms", "bonds", "formula", "shade", "points",
+    ):
+        if key in diagram and key not in out:
+            val = diagram.get(key)
+            out[key] = val[:16] if isinstance(val, list) else val
     return out if len(out) > 1 else None
 
 
@@ -278,6 +300,7 @@ def _trim_step(step: Any) -> Optional[Dict[str, Any]]:
         "sketch_subject": (step.get("sketch_subject") or "")[:160] or None,
         "diagram": _trim_diagram(step.get("diagram")),
         "arrows": step.get("arrows") if isinstance(step.get("arrows"), list) else None,
+        "contract": step.get("contract") if isinstance(step.get("contract"), str) else None,
     }
     lines = []
     for line in keep["lines"][:8]:
@@ -298,6 +321,8 @@ def _trim_step(step: Any) -> Optional[Dict[str, Any]]:
         keep["arrows"] = keep["arrows"][:12]
     if not keep["sketch_subject"]:
         keep.pop("sketch_subject", None)
+    if not keep.get("contract"):
+        keep.pop("contract", None)
     if keep.get("draw") not in ("draw_vector", "draw_notebook_sketch"):
         keep.pop("draw", None)
     if keep.get("tier") not in (1, 2):

@@ -1,0 +1,105 @@
+{
+ "match": [
+  "y = x^2",
+  "y = x²",
+  "graph y"
+ ],
+ "prompt": "Graph y = x^2",
+ "expect": "graph",
+ "structured": {
+  "steps": [
+   {
+    "narration": "Let's graph y equals x squared. Every x gets squared, so negatives come out positive too.",
+    "say": "Squaring makes everything non-negative",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "heading",
+      "text": "Graph y = x²",
+      "color": "ink"
+     },
+     {
+      "kind": "equation",
+      "text": "y = x²",
+      "color": "ink"
+     }
+    ],
+    "visual": {
+     "type": "table",
+     "headers": [
+      "x",
+      "y = x²"
+     ],
+     "rows": [
+      [
+       "-2",
+       "4"
+      ],
+      [
+       "-1",
+       "1"
+      ],
+      [
+       "0",
+       "0"
+      ],
+      [
+       "1",
+       "1"
+      ],
+      [
+       "2",
+       "4"
+      ]
+     ]
+    },
+    "check_in": null
+   },
+   {
+    "narration": "Plot those points and join them with a smooth curve. Notice it's a U shape, symmetric about the y-axis, with its lowest point at the origin.",
+    "say": "A U shape, vertex at the origin",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "vertex (0, 0)",
+      "color": "red"
+     }
+    ],
+    "visual": {
+     "type": "graph",
+     "equation": "y = x²",
+     "x_min": 0,
+     "x_max": 3,
+     "label_x": "x",
+     "label_y": "y"
+    },
+    "check_in": null
+   },
+   {
+    "narration": "Because x and negative x give the same y, the left half mirrors the right half.",
+    "say": "Symmetric about the y-axis",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "equation",
+      "text": "(-x)^2 = x^2",
+      "color": "blue"
+     }
+    ],
+    "visual": null,
+    "check_in": {
+     "prompt": "What is y when x = -3?",
+     "choices": [
+      "9",
+      "-9",
+      "6"
+     ],
+     "answer": "9",
+     "hint": "A negative times a negative is positive."
+    }
+   }
+  ]
+ },
+ "legacy_ndjson": "{\"narration\": \"Let's graph y = x squared.\", \"say\": \"Graph y = x\\u00b2\", \"lines\": [\"y = x\\u00b2\"], \"diagram\": {\"type\": \"axes_curve\", \"label_x\": \"x\", \"label_y\": \"y\"}}"
+}
