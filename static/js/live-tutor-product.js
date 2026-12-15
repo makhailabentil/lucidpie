@@ -2165,11 +2165,11 @@
           const n = libLessons(c.id).length;
           const m = libOpenMenu && libOpenMenu.course === c.id ? libOpenMenu.mode : null;
           return '<div class="lt-lib-srow' + (m ? " is-menu" : "") + '" data-course="' + esc(c.id) + '">' +
+            '<button type="button" class="lt-lib-more" data-act="course-menu" aria-label="Options for ' + esc(c.label) + '">' + LIB_ICON.more + "</button>" +
             '<button type="button" class="lt-lib-tile" data-act="course-edit" aria-label="Edit ' + esc(c.label) + '" title="Edit subject">' + libPie(c) + "</button>" +
             '<button type="button" class="lt-lib-subj' + (c.id === activeCourseId ? " is-cur" : "") + '" data-act="subject" data-course="' +
             esc(c.id) + '"><span><b>' + esc(c.label) + "</b><small>" + n + (n === 1 ? " lesson" : " lessons") +
-            "</small></span>" + LIB_ICON.next + "</button>" +
-            '<button type="button" class="lt-lib-more" data-act="course-menu" aria-label="Options for ' + esc(c.label) + '">' + LIB_ICON.more + "</button></div>" +
+            "</small></span>" + LIB_ICON.next + "</button></div>" +
             courseMenuHtml(c, m);
         })
         .join("");
