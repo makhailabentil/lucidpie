@@ -2172,8 +2172,12 @@ function buildFromTutorSteps(steps, styleId, options) {
       const bw = Math.max(120, Math.min(380, (rowMax - gap * (n - 1)) / n));
       const total = bw * n + gap * (n - 1);
       let x = marginX + Math.max(0, (rowMax - total) / 2);
-      const y = topY + 28;
+      const y = topY + (diagram.caption ? 52 : 28);
       const bh = 48;
+      if (diagram.caption) {
+        const cap = String(diagram.caption).slice(0, 48);
+        placeLabel(cap, marginX + rowMax / 2, topY + 22, 4.2, { x0: marginX, y0: topY, x1: marginX + rowMax, y1: topY + 40 }, mo);
+      }
       bars.forEach((bar) => {
         const whole = Math.max(1, Math.min(16, (bar.whole | 0) || (bar.parts | 0) || 4));
         const shaded = Math.max(0, Math.min(whole, (bar.shaded | 0) || (bar.filled | 0) || 0));
@@ -2195,16 +2199,10 @@ function buildFromTutorSteps(steps, styleId, options) {
           }
         }
         const lab = bar.label || (shaded + "/" + whole);
-        placeLabel(lab, x + bw / 2, y1 + 26, 4.0, { x0: x0, y0: y1 + 4, x1: x1, y1: y1 + 40 }, mo);
+        placeLabel(lab, x + bw / 2, y1 + 28, 4.0, { x0: x0, y0: y1 + 6, x1: x1, y1: y1 + 46 }, mo);
         x += bw + gap;
       });
-      let bottom = y + bh + 48;
-      if (diagram.caption) {
-        const cap = String(diagram.caption).slice(0, 48);
-        placeLabel(cap, marginX + rowMax / 2, bottom + 8, 3.8, { x0: marginX, y0: bottom - 8, x1: marginX + rowMax, y1: bottom + 28 }, mo);
-        bottom += 36;
-      }
-      return bottom + 8;
+      return y + bh + 64;
     }
     if (diagram.type === "area") {
       const rows = Math.max(1, Math.min(8, (diagram.rows | 0) || 2));

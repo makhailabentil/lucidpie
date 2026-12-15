@@ -1294,6 +1294,87 @@
     if (chat) chat.querySelectorAll(".lt-qcp-dim").forEach((m) => m.classList.remove("lt-qcp-dim"));
   }
 
+  function fractionsIn(text) {
+    const out = [];
+    const re = /(\d+)\s*\/\s*(\d+)/g;
+    let m;
+    while ((m = re.exec(String(text || ""))) && out.length < 4) {
+      const n = +m[1];
+      const d = +m[2];
+      if (d > 0 && d <= 24 && n <= 48) out.push([n, d]);
+    }
+    return out;
+  }
+
+  function fractionBarsDiagram(question) {
+    const fr = fractionsIn(question);
+    if (!fr.length) return null;
+    const bars = fr.map(function (pair) {
+      return { whole: pair[1], shaded: Math.min(pair[0], pair[1]), label: pair[0] + "/" + pair[1] };
+    });
+    const caption = /÷|divid/i.test(question) ? bars.map(function (b) { return b.label; }).join(" ÷ ") : bars[0].label;
+    return { type: "fraction_bars", color: "blue", bars: bars, caption: caption.slice(0, 48) };
+  }
+
+  function wantsFractionModel(question) {
+    return fractionsIn(question).length > 0 && /visual|model|bar|area|diagram|draw|show|÷|divid|\//i.test(question || "");
+  }
+
+  /** Turn a weak box-and-arrow dump into the visual the question actually asked for. */
+  function upgradeLiveStep(step, question, index) {
+    if (!step || typeof step !== "object") return step;
+    const q = question || "";
+    const dtype = step.diagram && step.diagram.type;
+    const weak = !step.diagram || dtype === "flow" || dtype === "tree" || dtype === "process";
+    if (wantsFractionModel(q) && weak && index <= 2) {
+      const rich = fractionBarsDiagram(q);
+      if (rich) step.diagram = rich;
+    } else if (dtype === "flow" && /\bcycle\b|krebs|photosynthesis|water cycle/i.test(q)) {
+      const nodes = (step.diagram.boxes || []).map(String).filter(Boolean).slice(0, 8);
+      if (nodes.length >= 3) step.diagram = { type: "cycle", color: step.diagram.color || "teal", nodes: nodes };
+    } else if (weak && /\bnumber line\b/i.test(q)) {
+      const fr = fractionsIn(q);
+      step.diagram = {
+        type: "number_line",
+        min: 0,
+        max: 1,
+        ticks: [0, 0.25, 0.5, 0.75, 1],
+        marks: fr.length ? [{ at: fr[0][0] / fr[0][1], label: fr[0][0] + "/" + fr[0][1] }] : [],
+        label: "number line",
+      };
+    } else if (weak && /\b(graph|plot the|sketch the curve)\b/i.test(q)) {
+      step.diagram = { type: "graph", label_x: "x", label_y: "y", series: [{ points: [[0, 0], [1, 1], [2, 4]], label: "curve" }] };
+    } else if (weak && /\b(triangle|geometry figure|circle)\b/i.test(q)) {
+      step.diagram = { type: "geometry", shape: /circle/i.test(q) ? "circle" : "triangle", labels: { A: "A", B: "B", C: "C", r: "r" } };
+    } else if (weak && /\btable\b/i.test(q)) {
+      step.diagram = { type: "table", headers: ["", "A", "B"], rows: [["1", "—", "—"], ["2", "—", "—"]] };
+    } else if (weak && /\btimeline\b/i.test(q)) {
+      const boxes = (step.diagram && step.diagram.boxes) || ["Start", "Middle", "End"];
+      step.diagram = { type: "timeline", events: boxes.slice(0, 6).map(function (b, i) { return { t: String(i + 1), label: String(b) }; }) };
+    } else if (weak && /\b(molecule|lewis|chemistry structure|h2o)\b/i.test(q)) {
+      step.diagram = {
+        type: "molecule",
+        atoms: [{ el: "O", x: 0, y: 0 }, { el: "H", x: -1, y: 0.7 }, { el: "H", x: 1, y: 0.7 }],
+        bonds: [[0, 1], [0, 2]],
+      };
+    }
+    return step;
+  }
+
+  function instantFractionOpener(question) {
+    if (!wantsFractionModel(question)) return null;
+    const diagram = fractionBarsDiagram(question);
+    if (!diagram) return null;
+    return {
+      id: "opener-visual",
+      say: diagram.caption,
+      narration: "",
+      color: "blue",
+      lines: [],
+      diagram: diagram,
+    };
+  }
+
   async function askQuestion(question, opts) {
     opts = opts || {};
     if (!requireAuth()) return;
@@ -1374,6 +1455,14 @@
 
     state.history.push({ role: "user", content: question });
     appendChatUser(question);
+    // Draw a correct fraction model immediately so the board is not blank while the model starts.
+    const opener = priorCount === 0 ? instantFractionOpener(question) : null;
+    if (opener) {
+      state.steps.push(opener);
+      scheduleRebuildScript({ autoplay: true, askGen: askGen, preserveTime: false });
+      if (opener.say) setCaption(opener.say);
+    }
+    const streamPrior = priorCount + (opener ? 1 : 0);
     const ta = $("ltQuestion");
     if (ta) {
       ta.value = "";
@@ -1471,6 +1560,7 @@
             setStatus(payload.message || "");
           } else if (payload.type === "step" && payload.step) {
             if (askGen !== state.askGen) break;
+            upgradeLiveStep(payload.step, question, received.length);
             ensureStepCheckIn(payload.step);
             if (state.pendingFreshPage && !received.length) {
               payload.step.new_page = true;
@@ -1480,12 +1570,12 @@
             state.steps.push(payload.step);
             // Follow-ups must preserve time so we never rewind and re-fire old Quick Checks / redraw old ink.
             // On the first new follow-up step, jump to that content so the answer starts immediately.
-            const preserve = received.length > 1 || priorCount > 0;
+            const preserve = received.length > 1 || streamPrior > 0;
             const rebuildOpts = {
               preserveTime: preserve,
               autoplay: true,
-              seekPriorEnd: received.length === 1 && priorCount > 0,
-              priorCount: priorCount,
+              seekPriorEnd: received.length === 1 && streamPrior > 0,
+              priorCount: streamPrior,
             };
             const spoken = chatTextForStep(payload.step);
             const product = document.body.classList.contains("lt-live-product");
@@ -1498,12 +1588,18 @@
                 state.narrator.prefetch(spoken);
               } catch (_) { /* ignore */ }
             }
-            if (spoken && !product) {
-              // Legacy / fixture: append on stream. Product path appends in sync with the pen (engine "step").
-              appendChatTutorTurn(spoken, [payload.step]);
-              if (received.length === 1) setCaption(spoken);
-            } else if (product) {
-              setCaption("");
+            if (spoken && payload.step.id !== "opener-visual") {
+              const idx = state.steps.length - 1;
+              if (!state.chatShownSteps) state.chatShownSteps = Object.create(null);
+              // First real sentence shows up with the step. Later sentences wait
+              // for the pen so chat, voice, and the board stay in one order.
+              const showNow = received.length === 1 || !product;
+              if (showNow && !state.chatShownSteps[idx]) {
+                state.chatShownSteps[idx] = true;
+                appendChatTutorTurn(spoken, [payload.step]);
+              }
+              if (payload.step.say && received.length === 1) setCaption(payload.step.say);
+              else if (!product) setCaption(spoken);
             }
             if (
               product &&
