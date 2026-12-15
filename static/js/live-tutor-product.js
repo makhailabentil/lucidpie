@@ -840,7 +840,9 @@
     const tbar = $("ltTbar");
     const tbarH = tbar && tbar.offsetParent ? Math.ceil(tbar.getBoundingClientRect().height + 6) : 0;
     const minH = document.body.classList.contains("lt-ob-kb") ? 110 : 180;
-    const h = Math.max(minH, Math.round(viewportH() - Math.max(0, stageTop) - comp - 10 - tbarH));
+    // The chat box keeps the same small gap under it as above it (it used to touch the screen's bottom edge).
+    const BOTTOM_GAP = 8;
+    const h = Math.max(minH, Math.round(viewportH() - Math.max(0, stageTop) - comp - 10 - BOTTOM_GAP - tbarH));
     const sig = [h, tbarH, Math.round(comp), Math.round(viewportH()), vv ? Math.round(vv.offsetTop) : 0,
       heroOn ? 1 : 0, Math.round(stage.clientWidth)].join(",");
     if (sig === lastLayoutSig && wrap.style.height === lastWrapH) {
@@ -865,7 +867,7 @@
     // (With the chat sheet open, the same space stays reserved so the board never jumps.)
     const panel = $("ltChatPanel");
     const lastEl = chatCollapsed && panel ? panel : tbar && tbar.offsetParent ? tbar : stage;
-    const limit = (vv ? vv.offsetTop : 0) + viewportH() - (chatCollapsed ? 1 : comp + 6);
+    const limit = (vv ? vv.offsetTop : 0) + viewportH() - (chatCollapsed ? BOTTOM_GAP : comp + 6);
     const over = Math.ceil(lastEl.getBoundingClientRect().bottom - limit);
     if (over > 0 && h - over >= minH) {
       const h2 = h - over;
