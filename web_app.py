@@ -80,6 +80,15 @@ from lucidpie.payments import get_pricing_plans, create_paypal_order, process_pa
 from lucidpie import usage_meter
 from lucidpie import plans as lp_plans
 
+def _spend_credits(user_id: str, kind: str) -> bool:
+    """Spend the credits for one action (plans.CREDIT_COSTS): weekly credits, then extra, then old-pack credits."""
+    try:
+        return usage_meter.spend(user_id, lp_plans.plan_for_user(user_id), lp_plans.CREDIT_COSTS[kind], kind)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[credits] spend failed for {user_id}: {exc}")
+        return False
+
+
 # Every OpenAI client made from here on records real token usage and cost per user (usage_meter.py).
 try:
     usage_meter.install()
@@ -1344,10 +1353,10 @@ async def generate_cheatsheet(
             selected_book_ids = []
     
     # Check and use credit
-    if not use_credit(user_id):
+    if not _spend_credits(user_id, "classic"):
         raise HTTPException(
-            status_code=402, 
-            detail="Insufficient credits. Please purchase more credits to generate cheatsheets."
+            status_code=402,
+            detail="You're out of credits for this week. See Plans to get more."
         )
     
     # Handle optimal pages option - calculate based on content, not hardcoded 50
@@ -2537,7 +2546,7 @@ async def get_current_user_info(authorization: Optional[str] = Header(None)):
         _lim = usage_meter.check(db_user_id, _plan)
         response_data["plan"] = {"id": _plan["id"], "name": _plan["name"], "expires_at": _plan.get("expires_at"),
                                  "source": _plan.get("source")}
-        response_data["usage"] = {k: _lim[k] for k in ("used", "limit", "remaining", "bonus", "resets_at")}
+        response_data["usage"] = {k: _lim.get(k) for k in ("used", "limit", "remaining", "extra", "percent", "resets_at")}
     except Exception as _e:  # noqa: BLE001
         print(f"[API] /api/user/me plan lookup failed: {_e}")
     print(f"[API] /api/user/me - Returning: {response_data}")
@@ -4111,10 +4120,10 @@ async def start_editor_generation(
     user_id = payload["user_id"]
     
     # Check and use credit
-    if not use_credit(user_id):
+    if not _spend_credits(user_id, "classic"):
         raise HTTPException(
             status_code=402,
-            detail="Insufficient credits. Please purchase more credits."
+            detail="You're out of credits for this week. See Plans to get more."
         )
     
     try:
@@ -7127,10 +7136,10 @@ async def generate_draft(
     db_user_id = user["user_id"]
     
     # Check and use credit
-    if not use_credit(db_user_id):
+    if not _spend_credits(db_user_id, "classic"):
         raise HTTPException(
-            status_code=402, 
-            detail="Insufficient credits. Please purchase more credits to generate drafts."
+            status_code=402,
+            detail="You're out of credits for this week. See Plans to get more."
         )
     
     try:
@@ -9061,12 +9070,13 @@ async def live_tutor_stream(
     if not question:
         raise HTTPException(status_code=400, detail="question is required")
 
-    # Weekly plan limit (Free 10 / Plus 100 / Pro 300 questions; extra-question packs after that).
+    # Credits: 10 per message (+5 per attached file or link); weekly allowance first, then extra credits.
+    _att = body.get("materials") if isinstance(body.get("materials"), list) else []
+    _need = lp_plans.question_cost(len(_att))
     plan = lp_plans.plan_for_user(user_id)
-    limit_state = usage_meter.check(user_id, plan)
-    if not limit_state["allowed"]:
-        return JSONResponse(dict(limit_state, error="limit_reached"), status_code=429)
-    usage_meter.count_question(user_id, limit_state["limit"])
+    limit_state = usage_meter.check(user_id, plan, need=_need)
+    if not limit_state["allowed"] or not usage_meter.spend(user_id, plan, _need, "question"):
+        return JSONResponse(dict(usage_meter.check(user_id, plan, need=_need), error="limit_reached"), status_code=429)
 
     history = body.get("conversation_history") or body.get("history") or []
     context = (body.get("context") or body.get("notes") or "").strip()

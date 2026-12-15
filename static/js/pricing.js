@@ -1,4 +1,4 @@
-/* Plans and pricing: Free / Plus / Pro by month or year, extra-question packs, PayPal checkout. */
+/* Plans and pricing: Free / Plus / Pro by month or year, extra-credit packs, PayPal checkout. */
 (function () {
   "use strict";
 
@@ -6,12 +6,12 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   const FALLBACK = {
-    free: { id: "free", name: "Free", tagline: "Try Graham", weekly_questions: 10, price_month: 0, price_year: 0,
-      features: ["10 questions with Graham a week", "Handwritten lessons, drawings and voice", "Quick Checks and Brownie Points", "LucidNotes study library"] },
-    plus: { id: "plus", name: "Plus", tagline: "For everyday studying", weekly_questions: 100, price_month: 19.99, price_year: 199,
-      features: ["100 questions with Graham a week", "Everything in Free", "Subjects, lesson history and Recap", "Upload slides, PDFs and homework photos"] },
-    pro: { id: "pro", name: "Pro", tagline: "For exam season and heavy courseloads", weekly_questions: 300, price_month: 49.99, price_year: 499,
-      features: ["300 questions with Graham a week (3x Plus)", "Everything in Plus", "Priority for new features"] },
+    free: { id: "free", name: "Free", tagline: "Try Graham", weekly_credits: 100, about_questions: 10, price_month: 0, price_year: 0,
+      features: ["100 credits every week", "Handwritten lessons, drawings and Graham's voice", "Quick Checks and Brownie Points", "LucidNotes study library"] },
+    plus: { id: "plus", name: "Plus", tagline: "For everyday studying", weekly_credits: 1000, about_questions: 100, price_month: 19.99, price_year: 199,
+      features: ["1,000 credits every week", "Everything in Free", "Subjects, lesson history and Recap", "Upload slides, PDFs and homework photos"] },
+    pro: { id: "pro", name: "Pro", tagline: "For exam season and heavy courseloads", weekly_credits: 3000, about_questions: 300, price_month: 49.99, price_year: 499,
+      features: ["3,000 credits every week (3x Plus)", "Everything in Plus", "Priority for new features"] },
   };
 
   let plans = FALLBACK;
@@ -41,8 +41,8 @@
       (mine ? '<span class="pr-mine">Your plan</span>' : "") +
       "<h2>" + esc(p.name) + "</h2><p class=\"pr-tag\">" + esc(p.tagline) + "</p>" +
       '<div class="pr-price"><b>' + per + "</b><small>" + esc(sub) + "</small></div>" +
-      '<div class="pr-q"><b>' + p.weekly_questions + "</b> questions a week" +
-      (p.weekly_questions >= 70 ? '<small>about ' + Math.floor(p.weekly_questions / 7) + " a day</small>" : "") + "</div>" +
+      '<div class="pr-q"><b>' + Number(p.weekly_credits).toLocaleString("en-US") + "</b> credits a week" +
+      "<small>about " + p.about_questions + " questions</small></div>" +
       cta +
       '<ul class="pr-feat">' + (p.features || []).map((f) => "<li>" + CHECK + "<span>" + esc(f) + "</span></li>").join("") + "</ul></article>";
   }

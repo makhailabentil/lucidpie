@@ -118,7 +118,7 @@ def _bucket(user_id: str, now: Optional[datetime] = None) -> Dict[str, Any]:
     wk = week_key(now)
     b = weeks.get(wk)
     if b is None:
-        b = weeks[wk] = {"questions": 0, "cost": 0.0, "llm_in": 0, "llm_out": 0, "images": 0, "tts_chars": 0,
+        b = weeks[wk] = {"credits": 0, "questions": 0, "cost": 0.0, "llm_in": 0, "llm_out": 0, "images": 0, "tts_chars": 0,
                          "tts_minutes": 0.0, "calls": 0, "models": {}}
         for old in sorted(weeks)[:-KEEP_WEEKS]:
             weeks.pop(old, None)
@@ -418,16 +418,48 @@ def bind(fn: Callable) -> Callable:
     return run
 
 
-# ----------------------------------------------------------------------------- limits
+# ----------------------------------------------------------------------------- credits and limits
+LEGACY_CREDIT_VALUE = 10  # one old-pack credit = 10 credits (kept in sync with plans.LEGACY_CREDIT_VALUE)
+
+
+def _legacy_balance(user_id: str) -> int:
+    """Credits left from the old packs (auth's credit store), in old units."""
+    try:
+        try:
+            from lucidpie.auth import get_user_credits
+        except ImportError:  # pragma: no cover
+            from auth import get_user_credits  # type: ignore
+        return max(0, int(get_user_credits(user_id) or 0))
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def _legacy_take(user_id: str, n: int) -> int:
+    """Use up to n old-pack credits; returns how many were used."""
+    try:
+        try:
+            from lucidpie.auth import use_credit
+        except ImportError:  # pragma: no cover
+            from auth import use_credit  # type: ignore
+    except Exception:  # noqa: BLE001
+        return 0
+    took = 0
+    for _ in range(max(0, int(n))):
+        if not use_credit(user_id):
+            break
+        took += 1
+    return took
+
+
 def week_usage(user_id: str, now: Optional[datetime] = None) -> Dict[str, Any]:
     with _lock:
         d = _load()
         b = ((d["users"].get(user_id) or {}).get("weeks") or {}).get(week_key(now)) or {}
-        return {"questions": int(b.get("questions", 0)), "cost": float(b.get("cost", 0.0))}
+        return {"credits": int(b.get("credits", 0)), "questions": int(b.get("questions", 0)), "cost": float(b.get("cost", 0.0))}
 
 
 def _bonus_list(user_id: str, now: Optional[datetime] = None) -> list:
-    """Live (unexpired, unused) extra-question packs, oldest first."""
+    """Live (unexpired, unused) extra-credit packs, oldest first."""
     now = now or datetime.now(timezone.utc)
     u = _load()["users"].setdefault(user_id, {})
     keep = []
@@ -447,66 +479,94 @@ def bonus_left(user_id: str, now: Optional[datetime] = None) -> int:
         return sum(int(b.get("left", 0)) for b in _bonus_list(user_id, now))
 
 
-def add_bonus(user_id: str, questions: int, days: int, order_id: str = "", now: Optional[datetime] = None) -> int:
+def add_bonus(user_id: str, credits: int, days: int, order_id: str = "", now: Optional[datetime] = None) -> int:
+    """Add an extra-credit pack (once per order). Returns the extra credits now available in packs."""
     now = now or datetime.now(timezone.utc)
     with _lock:
         packs = _bonus_list(user_id, now)
-        if order_id and any(b.get("order") == order_id for b in _load()["users"][user_id].get("bonus_orders", [])):
+        orders = _load()["users"][user_id].setdefault("bonus_orders", [])
+        if order_id and any(o.get("order") == order_id for o in orders):
             return sum(int(b.get("left", 0)) for b in packs)
-        packs.append({"left": int(questions), "expires": (now + timedelta(days=days)).isoformat(), "order": order_id})
+        packs.append({"left": int(credits), "expires": (now + timedelta(days=days)).isoformat(), "order": order_id})
         if order_id:
-            _load()["users"][user_id].setdefault("bonus_orders", []).append({"order": order_id, "at": now.isoformat()})
+            orders.append({"order": order_id, "at": now.isoformat()})
         _schedule_save()
         return sum(int(b.get("left", 0)) for b in packs)
 
 
-def check(user_id: str, plan: Dict[str, Any], now: Optional[datetime] = None) -> Dict[str, Any]:
-    """Can this user ask another question this week? Returns allowed + the numbers the UI shows.
+def check(user_id: str, plan: Dict[str, Any], need: int = 10, now: Optional[datetime] = None) -> Dict[str, Any]:
+    """Can this user spend `need` credits now? Returns allowed + the numbers the UI shows.
 
-    The weekly allowance is used first; once it runs out, extra-question packs (top-ups) are used."""
+    Weekly credits are used first, then extra-credit packs (oldest first), then old-pack credits."""
     u = week_usage(user_id, now)
-    limit = int(plan.get("weekly_questions") or 0)
+    limit = int(plan.get("weekly_credits") or 0)
     cap = float(plan.get("weekly_cost_cap") or 0)
-    bonus = bonus_left(user_id, now)
+    week_left = max(0, limit - u["credits"])
+    packs = bonus_left(user_id, now)
+    legacy = _legacy_balance(user_id) * LEGACY_CREDIT_VALUE
+    extra = packs + legacy
+    cap_eff = cap * (1 + extra / max(1, limit)) if cap else 0
     reason = None
-    if limit and u["questions"] >= limit and bonus <= 0:
-        reason = "questions"
-    elif cap and u["cost"] >= cap * (1 + bonus / max(1, limit)):
+    if week_left + extra < need:
+        reason = "credits"
+    elif cap_eff and u["cost"] >= cap_eff:
         reason = "cost"
-    # One honest number for the usage bar: the larger of questions used and the cost safety cap used.
-    cap_eff = cap * (1 + bonus / max(1, limit)) if cap else 0
-    pct_q = (u["questions"] / limit) if limit else 0.0
-    pct_c = (u["cost"] / cap_eff) if cap_eff else 0.0
+    pct_c = (u["credits"] / limit) if limit else 0.0
+    pct_cost = (u["cost"] / cap_eff) if cap_eff else 0.0
     return {
         "allowed": reason is None,
         "reason": reason,
-        "percent": int(round(min(1.0, max(pct_q, pct_c)) * 100)),
-        "heavy": pct_c > pct_q + 0.1,  # long files / very long lessons are using the allowance faster
+        # One honest number for the usage bar: the larger of weekly credits used and the fair-use cap used.
+        "percent": int(round(min(1.0, max(pct_c, pct_cost)) * 100)),
+        "heavy": pct_cost > pct_c + 0.1,
         "plan": plan.get("id"),
         "plan_name": plan.get("name"),
-        "used": u["questions"],
+        "used": u["credits"],
         "limit": limit,
-        "remaining": max(0, limit - u["questions"]) if reason != "cost" else 0,
-        "bonus": bonus,
+        "remaining": week_left if reason != "cost" else 0,
+        "extra": extra,
+        "packs": packs,
+        "legacy": legacy,
+        "need": need,
+        "questions": u["questions"],
         "resets_at": week_resets_at(now).isoformat(),
     }
 
 
-def count_question(user_id: str, limit: int = 0) -> None:
-    """One more question this week. Past the weekly allowance, it comes out of the oldest extra-question pack."""
+def spend(user_id: str, plan: Dict[str, Any], amount: int, kind: str = "question", now: Optional[datetime] = None) -> bool:
+    """Take `amount` credits: weekly allowance first, then packs, then old-pack credits. All or nothing."""
+    amount = max(0, int(amount))
     with _lock:
-        b = _bucket(user_id)
-        if limit and b["questions"] >= limit:
-            packs = _bonus_list(user_id)
-            if packs:
-                packs[0]["left"] = int(packs[0]["left"]) - 1
-                b["bonus_used"] = b.get("bonus_used", 0) + 1
-        b["questions"] += 1
-        day = _day()
-        day["questions"] += 1
+        st = check(user_id, plan, need=amount, now=now)
+        if not st["allowed"]:
+            return False
+        b = _bucket(user_id, now)
+        from_week = min(amount, st["remaining"])
+        b["credits"] = b.get("credits", 0) + from_week
+        rest = amount - from_week
+        for pack in _bonus_list(user_id, now):
+            if rest <= 0:
+                break
+            take = min(rest, int(pack["left"]))
+            pack["left"] = int(pack["left"]) - take
+            rest -= take
+        if rest > 0:
+            need_old = -(-rest // LEGACY_CREDIT_VALUE)  # round up
+            _legacy_take(user_id, need_old)
+            rest = 0
+        b["extra_used"] = b.get("extra_used", 0) + (amount - from_week)
+        kinds = b.setdefault("spent", {})
+        kinds[kind] = kinds.get(kind, 0) + amount
+        if kind == "question":
+            b["questions"] = b.get("questions", 0) + 1
+        day = _day(now)
+        day["credits"] = day.get("credits", 0) + amount
+        if kind == "question":
+            day["questions"] += 1
         if user_id not in day["users"]:
             day["users"].append(user_id)
         _schedule_save()
+        return True
 
 
 def site_summary(days: int = 30) -> Dict[str, Any]:
@@ -514,7 +574,7 @@ def site_summary(days: int = 30) -> Dict[str, Any]:
     with _lock:
         d = _load()
         keys = sorted(d["days"])[-days:]
-        tot = {"questions": 0, "cost": 0.0, "llm_in": 0, "llm_out": 0, "images": 0, "tts_minutes": 0.0}
+        tot = {"questions": 0, "credits": 0, "cost": 0.0, "llm_in": 0, "llm_out": 0, "images": 0, "tts_minutes": 0.0}
         users = set()
         for k in keys:
             b = d["days"][k]

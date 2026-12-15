@@ -48,6 +48,9 @@ from lucidpie import plans as lp_plans  # noqa: E402
 from lucidpie import usage_meter  # noqa: E402
 
 
+usage_meter._legacy_balance = lambda uid: 0  # the dev server has no old-pack credits
+
+
 def _dev_plan():
     pid = os.environ.get("LT_DEV_PLAN", "free")
     return dict(lp_plans.PLANS.get(pid, lp_plans.PLANS["free"]), source="dev")
@@ -270,11 +273,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(lp_plans.public_plans())
         if path.startswith("/api/editor/"):
             return self._json({"sessions": []} if path.endswith("sessions") else {"detail": "not found"}, 200 if path.endswith("sessions") else 404)
-        if path == "/__usage":  # dev only: set this week's question count, e.g. /__usage?n=9
+        if path == "/__usage":  # dev only: set this week's credits used, e.g. /__usage?n=90
             from urllib.parse import parse_qs
             n = int((parse_qs(urlparse(self.path).query).get("n") or ["0"])[0])
             with usage_meter._lock:
-                usage_meter._bucket(USER_ID)["questions"] = n
+                usage_meter._bucket(USER_ID)["credits"] = n
             return self._json(usage_meter.check(USER_ID, _dev_plan()))
         if path == "/__reset":
             try:
@@ -354,10 +357,9 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         if path == "/api/live-tutor/stream":
-            st = usage_meter.check(USER_ID, _dev_plan())
-            if not st["allowed"]:
-                return self._json(dict(st, error="limit_reached"), 429)
-            usage_meter.count_question(USER_ID, st["limit"])
+            need = lp_plans.question_cost(len(body.get("materials") or []))
+            if not usage_meter.spend(USER_ID, _dev_plan(), need, "question"):
+                return self._json(dict(usage_meter.check(USER_ID, _dev_plan(), need=need), error="limit_reached"), 429)
             return self._stream(body)
         if path == "/api/live-tutor/sketch":
             return self._json({"strokes": []})

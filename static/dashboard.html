@@ -448,25 +448,25 @@
                 <b class="lp-usage-pct" id="lpUsagePct">0%</b>
             </div>
             <div class="lp-usage-facts">
-                <div><small>Questions used</small><b id="lpUsageQ">–</b></div>
-                <div><small>Extra questions</small><b id="lpUsageX">0</b></div>
-                <div><small>Resets</small><b id="lpUsageReset">Monday</b></div>
+                <div><small>Weekly credits used</small><b id="lpUsageQ">–</b></div>
+                <div><small>Extra credits</small><b id="lpUsageX">0</b></div>
+                <div><small>Refills</small><b id="lpUsageReset">Monday</b></div>
             </div>
-            <p class="lp-usage-heavy" id="lpUsageHeavy" hidden>Some of this week's requests were very large (big uploads or extra-long lessons), so your bar is ahead of your question count.</p>
+            <p class="lp-usage-heavy" id="lpUsageHeavy" hidden>Some of this week's requests were very large (big uploads or extra-long lessons), so your bar is ahead of your credits count. <a href="/pricing#usage">Why?</a></p>
             <details class="lp-usage-how">
                 <summary>How usage works</summary>
                 <ul>
-                    <li>Each message you send to Graham is one question. Asking for a Recap is one question too.</li>
-                    <li>Replaying the board, opening old lessons, Quick Checks and reading your notes don't count.</li>
-                    <li>Questions reset every week. Extra-question packs are used only after they run out, and they last 30 days.</li>
-                    <li>Very large uploads and very long lessons cost more to run, so they can fill the bar faster. The bar always shows the higher of the two.</li>
+                    <li>Each message to Graham costs 10 credits, with or without files attached. A Recap is a message too.</li>
+                    <li>Organizing a new note in LucidNotes costs 10 credits.</li>
+                    <li>Free: Graham's voice, drawings and pictures, Quick Checks, replays, opening old lessons and reading your notes.</li>
+                    <li>Your weekly credits refill every week and are used first. Extra credits are used after them and last 30 days.</li>
                 </ul>
                 <a href="/pricing#usage">Full details</a>
             </details>
         </div>
         
         <div class="dashboard-grid">
-            <div class="dashboard-card">
+            <div class="dashboard-card" style="display:none" aria-hidden="true">
                 <h3>Note credits</h3>
                 <div class="credit-display">
                     <span class="credit-number" id="remainingCredits">0</span>
@@ -1183,7 +1183,7 @@
     <script>
       (function () {
         const $ = (id) => document.getElementById(id);
-        const NEXT = { free: "Upgrade to Plus", plus: "Upgrade to Pro", pro: "Get more questions" };
+        const NEXT = { free: "Upgrade to Plus", plus: "Upgrade to Pro", pro: "Get more credits" };
         function fmtDate(iso) { const d = new Date(iso || ""); return isNaN(d) ? "" : d.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }); }
         function paint(u) {
           const pct = Math.max(0, Math.min(100, u.percent | 0));
@@ -1191,8 +1191,8 @@
           $("lpUsageBar").className = pct >= 90 ? "is-high" : "";
           $("lpUsageBar").parentNode.setAttribute("aria-valuenow", String(pct));
           $("lpUsagePct").textContent = pct + "%";
-          $("lpUsageQ").textContent = u.used + " of " + u.limit;
-          $("lpUsageX").textContent = String(u.bonus || 0);
+          $("lpUsageQ").textContent = Number(u.used).toLocaleString() + " of " + Number(u.limit).toLocaleString();
+          $("lpUsageX").textContent = Number(u.extra || 0).toLocaleString();
           $("lpUsageReset").textContent = window.LucidUsage.fmtReset(u.resets_at);
           $("lpUsageHeavy").hidden = !u.heavy;
           let plan = (u.plan_name || "Free") + " plan";

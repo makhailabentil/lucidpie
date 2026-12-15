@@ -266,22 +266,17 @@ async def compose_note(
     elif not text:
         raise HTTPException(status_code=400, detail="Paste a lecture, notes, or a chapter first.")
 
-    # Plus and Pro organize notes without credits (fair use: it still counts toward the weekly cost safety cap).
+    # Organizing a note costs credits (plans.CREDIT_COSTS["note"]), from the same weekly credits as the tutor.
     try:
         from lucidpie import plans as lp_plans, usage_meter
 
-        _plan = lp_plans.plan_for_user(user_id)
-        _paid = _plan["id"] != "free"
-        if _paid and usage_meter.check(user_id, _plan).get("reason") == "cost":
-            raise HTTPException(status_code=429, detail="You've reached this week's fair-use limit. It resets with your weekly questions (see Settings).")
-    except HTTPException:
-        raise
+        _ok = usage_meter.spend(user_id, lp_plans.plan_for_user(user_id), lp_plans.CREDIT_COSTS["note"], "note")
     except Exception:  # noqa: BLE001
-        _paid = False
-    if not _paid and not use_credit(user_id):
+        _ok = use_credit(user_id)
+    if not _ok:
         raise HTTPException(
             status_code=402,
-            detail="You're out of note credits. Upgrade to Plus for unlimited note organizing.",
+            detail="You're out of credits for this week. See Plans to get more.",
         )
 
     source_label = _safe_filename(filename) if filename else ""

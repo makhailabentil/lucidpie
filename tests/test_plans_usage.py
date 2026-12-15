@@ -96,31 +96,41 @@ def test_user_follows_bind_into_threads(meter):
     assert week(meter, "_unattributed")["calls"] == 1
 
 
-def test_weekly_limit_and_topups(meter):
+def test_credits_weekly_then_packs_then_old_credits(meter, monkeypatch):
     from lucidpie import plans
 
+    old = {"n": 1}  # one old-pack credit = 10 credits
+
+    def take(uid, n):
+        t = min(n, old["n"])
+        old["n"] -= t
+        return t
+    monkeypatch.setattr(meter, "_legacy_balance", lambda uid: old["n"])
+    monkeypatch.setattr(meter, "_legacy_take", take)
     free = plans.PLANS["free"]
-    for _ in range(10):
-        st = meter.check("u4", free)
-        assert st["allowed"]
-        meter.count_question("u4", st["limit"])
+    assert plans.question_cost() == 10 and plans.question_cost(2) == 10  # files don't cost extra
+    for _ in range(10):  # 100 weekly credits
+        assert meter.spend("u4", free, 10)
     st = meter.check("u4", free)
-    assert not st["allowed"] and st["reason"] == "questions" and st["remaining"] == 0
-    assert meter.add_bonus("u4", 2, 30, order_id="o1") == 2
-    assert meter.add_bonus("u4", 2, 30, order_id="o1") == 2  # same order twice: once
-    for _ in range(2):
-        st = meter.check("u4", free)
-        assert st["allowed"]
-        meter.count_question("u4", st["limit"])
-    assert not meter.check("u4", free)["allowed"]
-    # next week: fresh allowance
+    assert st["allowed"] and st["remaining"] == 0 and st["extra"] == 10 and st["percent"] == 100
+    assert meter.spend("u4", free, 10) and old["n"] == 0  # the old credit pays for it
+    st = meter.check("u4", free)
+    assert not st["allowed"] and st["reason"] == "credits"
+    assert not meter.spend("u4", free, 10)
+    assert meter.add_bonus("u4", 1000, 30, order_id="o1") == 1000
+    assert meter.add_bonus("u4", 1000, 30, order_id="o1") == 1000  # same order twice: once
+    assert meter.spend("u4", free, 15)
+    assert meter.bonus_left("u4") == 985
+    b = week(meter, "u4")
+    assert b["credits"] == 100 and b["questions"] == 12 and b["extra_used"] == 25
     nxt = datetime.now(timezone.utc) + timedelta(days=7)
-    assert meter.check("u4", free, now=nxt)["allowed"]
+    assert meter.check("u4", free, now=nxt)["remaining"] == 100  # next week: fresh allowance
 
 
-def test_cost_safety_cap(meter):
+def test_cost_safety_cap(meter, monkeypatch):
     from lucidpie import plans
 
+    monkeypatch.setattr(meter, "_legacy_balance", lambda uid: 0)
     meter.record("chat", "gpt-4o-mini", cost=0.80, user_id="u5")
     st = meter.check("u5", plans.PLANS["free"])
     assert not st["allowed"] and st["reason"] == "cost"
@@ -174,5 +184,5 @@ def test_apply_plan_order_once(meter, monkeypatch):
     exp = users["a@b.c"]["plan_expires_at"]
     again = payments.apply_plan_order("u6", "o1", order("plus_month"))
     assert again["ok"] and again.get("already") and users["a@b.c"]["plan_expires_at"] == exp
-    top = payments.apply_plan_order("u6", "o2", order("topup_100", amount="9.99"))
-    assert top["ok"] and meter.bonus_left("u6") == 100
+    top = payments.apply_plan_order("u6", "o2", order("topup_1000", amount="9.99"))
+    assert top["ok"] and meter.bonus_left("u6") == 1000

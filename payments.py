@@ -483,7 +483,7 @@ def apply_plan_order(user_id: str, order_id: str, order: Dict) -> Dict:
     if "topup" in p:
         left = usage_meter.add_bonus(user_id, int(p["topup"]), int(p["days"]), order_id=order_id)
         usage_meter.flush()
-        result = {"ok": True, "topup": p["topup"], "bonus_left": left, "message": f"{p['topup']} extra questions added."}
+        result = {"ok": True, "topup": p["topup"], "bonus_left": left, "message": f"{p['topup']:,} extra credits added."}
     else:
         extend_plan(user, purchase_id)
         result = {"ok": True, "plan": p["plan"], "expires_at": user["plan_expires_at"],
@@ -494,7 +494,7 @@ def apply_plan_order(user_id: str, order_id: str, order: Dict) -> Dict:
     save_users(users)
     try:
         from lucidpie.email_service import send_upgrade_confirmation_email
-        label = PLANS[p["plan"]]["name"] if "plan" in p else "Extra questions"
+        label = PLANS[p["plan"]]["name"] if "plan" in p else "Extra credits"
         send_upgrade_confirmation_email(email, user.get("name", "there"), label, float(p["price"]), 0, order_id)
     except Exception as e:  # noqa: BLE001
         print(f"[Payment] Warning: could not send confirmation email: {e}")

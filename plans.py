@@ -1,8 +1,9 @@
 """LucidPie plans (Free / Plus / Pro) and weekly usage limits.
 
-Limits are counted in Live Tutor questions per week (reset Monday 00:00 UTC), like Claude's weekly limits.
-Each plan also has a hidden weekly cost cap (real metered API dollars) so no single account can run up a
-large bill, e.g. by pasting very large files. See usage_meter.py for the metering.
+Everything is paid in credits, one currency across the Live Tutor, LucidNotes and the Classic editor.
+Each plan gets a weekly allowance (reset Monday 00:00 UTC). CREDIT_COSTS is what each action costs; it is
+shown to people word for word on the pricing page. Each plan also keeps a weekly fair-use cost cap (real
+metered API dollars) as a safety net. See usage_meter.py for the metering.
 """
 
 from __future__ import annotations
@@ -10,18 +11,23 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
+# What each action costs, in credits (shown on the pricing page as is).
+CREDIT_COSTS = {"question": 10, "attachment": 0, "note": 10, "classic": 10}
+# Credits bought in the old packs (1 old credit = 1 generation) are worth this many new credits; they never expire.
+LEGACY_CREDIT_VALUE = 10
+
 PLANS: Dict[str, Dict[str, Any]] = {
     "free": {
         "id": "free",
         "name": "Free",
         "tagline": "Try Graham",
-        "weekly_questions": 10,
+        "weekly_credits": 100,
         "weekly_cost_cap": 0.75,
         "price_month": 0.0,
         "price_year": 0.0,
         "features": [
-            "10 questions with Graham a week",
-            "Handwritten lessons, drawings and voice",
+            "100 credits every week",
+            "Handwritten lessons, drawings and Graham's voice",
             "Quick Checks and Brownie Points",
             "LucidNotes study library",
         ],
@@ -30,12 +36,12 @@ PLANS: Dict[str, Dict[str, Any]] = {
         "id": "plus",
         "name": "Plus",
         "tagline": "For everyday studying",
-        "weekly_questions": 100,
+        "weekly_credits": 1000,
         "weekly_cost_cap": 6.0,
         "price_month": 19.99,
         "price_year": 199.0,
         "features": [
-            "100 questions with Graham a week",
+            "1,000 credits every week",
             "Everything in Free",
             "Subjects, lesson history and Recap",
             "Upload slides, PDFs and homework photos",
@@ -45,12 +51,12 @@ PLANS: Dict[str, Dict[str, Any]] = {
         "id": "pro",
         "name": "Pro",
         "tagline": "For exam season and heavy courseloads",
-        "weekly_questions": 300,
+        "weekly_credits": 3000,
         "weekly_cost_cap": 18.0,
         "price_month": 49.99,
         "price_year": 499.0,
         "features": [
-            "300 questions with Graham a week (3x Plus)",
+            "3,000 credits every week (3x Plus)",
             "Everything in Plus",
             "Priority for new features",
         ],
@@ -67,8 +73,8 @@ PURCHASES = {
     "plus_year": {"plan": "plus", "period": "year", "price": PLANS["plus"]["price_year"], "days": 366},
     "pro_month": {"plan": "pro", "period": "month", "price": PLANS["pro"]["price_month"], "days": 31},
     "pro_year": {"plan": "pro", "period": "year", "price": PLANS["pro"]["price_year"], "days": 366},
-    # Extra questions for a busy week: used only after the weekly allowance runs out; they last 30 days.
-    "topup_100": {"topup": 100, "price": 9.99, "days": 30},
+    # Extra credits for a busy week: used only after the weekly credits run out; they last 30 days.
+    "topup_1000": {"topup": 1000, "price": 9.99, "days": 30},
 }
 
 PURCHASE_LABELS = {
@@ -76,7 +82,7 @@ PURCHASE_LABELS = {
     "plus_year": "LucidPie Plus, 1 year",
     "pro_month": "LucidPie Pro, 1 month",
     "pro_year": "LucidPie Pro, 1 year",
-    "topup_100": "LucidPie, 100 extra questions",
+    "topup_1000": "LucidPie, 1,000 extra credits",
 }
 
 
@@ -142,8 +148,15 @@ def extend_plan(user: Dict[str, Any], purchase_id: str, now: Optional[datetime] 
 
 
 def public_plans() -> Dict[str, Any]:
-    keep = ("id", "name", "tagline", "weekly_questions", "price_month", "price_year", "features")
-    out: Dict[str, Any] = {k: {f: v[f] for f in keep} for k, v in PLANS.items()}
-    out["topup"] = {"id": "topup_100", "questions": PURCHASES["topup_100"]["topup"], "price": PURCHASES["topup_100"]["price"],
-                    "days": PURCHASES["topup_100"]["days"]}
+    keep = ("id", "name", "tagline", "weekly_credits", "price_month", "price_year", "features")
+    out: Dict[str, Any] = {k: dict({f: v[f] for f in keep}, about_questions=v["weekly_credits"] // CREDIT_COSTS["question"])
+                           for k, v in PLANS.items()}
+    out["topup"] = {"id": "topup_1000", "credits": PURCHASES["topup_1000"]["topup"], "price": PURCHASES["topup_1000"]["price"],
+                    "days": PURCHASES["topup_1000"]["days"]}
+    out["costs"] = dict(CREDIT_COSTS)
+    out["legacy_credit_value"] = LEGACY_CREDIT_VALUE
     return out
+
+
+def question_cost(attachments: int = 0) -> int:
+    return CREDIT_COSTS["question"] + CREDIT_COSTS["attachment"] * max(0, int(attachments or 0))

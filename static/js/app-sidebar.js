@@ -101,8 +101,8 @@
     const pct = Math.max(0, Math.min(100, u.percent | 0));
     return '<a role="menuitem" class="lp-side-usage" href="/dashboard#usage"><span class="lp-side-usage-top"><b>Usage this week</b><em>' + pct +
       '%</em></span><span class="lp-side-usage-bar"><i style="width:' + pct + '%"' + (pct >= 90 ? ' class="is-high"' : "") + "></i></span>" +
-      "<small>" + esc("Resets " + (window.LucidUsage ? window.LucidUsage.fmtReset(u.resets_at) : "Monday") +
-      (u.bonus ? " · " + u.bonus + " extra questions saved" : "")) + "</small></a>" + '<div class="lp-side-menu-div"></div>';
+      "<small>" + esc("Refills " + (window.LucidUsage ? window.LucidUsage.fmtReset(u.resets_at) : "Monday") +
+      (u.extra ? " · " + Number(u.extra).toLocaleString() + " extra credits" : "")) + "</small></a>" + '<div class="lp-side-menu-div"></div>';
   }
 
   function renderGuest() {

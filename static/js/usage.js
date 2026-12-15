@@ -1,4 +1,4 @@
-/* LucidPie usage: this week's questions, shown openly (Settings, account menu, a low-allowance note by the
+/* LucidPie usage: this week's credits, shown openly (Settings, account menu, a low-allowance note by the
  * chat box, and a clear message when the weekly limit is reached). Data comes from GET /api/usage/me. */
 (function () {
   "use strict";
@@ -22,7 +22,7 @@
 
   function summary(u) {
     if (!u) return "";
-    return u.used + " of " + u.limit + " questions used";
+    return u.used.toLocaleString() + " of " + u.limit.toLocaleString() + " credits used";
   }
 
   async function refresh() {
@@ -49,8 +49,8 @@
     const slot = document.getElementById("lpLimitSlot");
     if (slot && last.allowed) slot.hidden = true;
     let el = document.getElementById("lpUsageNote");
-    const left = (last.remaining || 0) + (last.bonus || 0);
-    const low = last.allowed && (last.percent >= 80 || left <= 3);
+    const left = (last.remaining || 0) + (last.extra || 0);
+    const low = last.allowed && (last.percent >= 80 || left < 30);
     if (!low) { if (el) el.hidden = true; return; }
     if (!el) {
       el = document.createElement("div");
@@ -59,7 +59,7 @@
       comp.insertBefore(el, comp.querySelector(".lt-ask-box"));
     }
     el.hidden = false;
-    el.innerHTML = "<span>You've used " + (last.percent | 0) + "% of this week's questions · resets " + esc(fmtReset(last.resets_at)) +
+    el.innerHTML = "<span>You've used " + (last.percent | 0) + "% of this week's credits · refills " + esc(fmtReset(last.resets_at)) +
       '</span><a href="/dashboard#usage">See usage</a>';
   }
 
@@ -71,14 +71,14 @@
     const cost = info.reason === "cost";
     const title = cost
       ? "You've reached this week's fair-use limit"
-      : "You've used all of this week's " + (NAMES[plan] || "") + " questions";
+      : "You've used this week's " + (NAMES[plan] || "") + " credits";
     const body = cost
-      ? "Very large uploads and extra-long lessons use your allowance faster. It resets " + fmtReset(info.resets_at) + "."
-      : "Your questions reset " + fmtReset(info.resets_at) + ". Your lessons, notes and Brownie Points are all still here.";
+      ? "Very large uploads and extra-long lessons cost more to run. Your credits refill " + fmtReset(info.resets_at) + "."
+      : "Your credits refill " + fmtReset(info.resets_at) + ". Your lessons, notes and Brownie Points are all still here.";
     return '<div class="lt-limit-card" role="status"><button type="button" class="lt-limit-x" aria-label="Close" onclick="var s=document.getElementById(\'lpLimitSlot\');if(s)s.hidden=true;">×</button><img src="/static/images/lp-logo.png" alt="" width="28" height="28">' +
       "<div><b>" + esc(title) + "</b><p>" + esc(body) + '</p><div class="lt-limit-btns">' +
       (next ? '<a class="is-primary" href="/pricing?plan=' + next + '">Upgrade to ' + NAMES[next] + "</a>" : "") +
-      '<a href="/pricing#topup">Get 100 more questions</a>' +
+      '<a href="/pricing#topup">Get 1,000 more credits</a>' +
       '<a class="is-quiet" href="/pricing#usage">How usage works</a></div></div></div>';
   }
 
