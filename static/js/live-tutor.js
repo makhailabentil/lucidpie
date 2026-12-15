@@ -1320,16 +1320,163 @@
     return fractionsIn(question).length > 0 && /visual|model|bar|area|diagram|draw|show|÷|divid|\//i.test(question || "");
   }
 
+  function evalArith(src) {
+    const s = String(src || "").replace(/[×·]/g, "*").replace(/[−—]/g, "-").replace(/\s+/g, "");
+    if (!s || !/^[0-9+\-*/÷().]+$/.test(s)) return null;
+    let i = 0;
+    function peek() { return s[i] || ""; }
+    function expr() {
+      let v = term();
+      while (peek() === "+" || peek() === "-") {
+        const op = peek(); i += 1;
+        const r = term();
+        v = op === "+" ? v + r : v - r;
+      }
+      return v;
+    }
+    function term() {
+      let v = factor();
+      while (peek() === "*" || peek() === "/" || peek() === "÷") {
+        const op = peek(); i += 1;
+        const r = factor();
+        if (op !== "*" && r === 0) throw new Error("div0");
+        v = op === "*" ? v * r : v / r;
+      }
+      return v;
+    }
+    function factor() {
+      if (peek() === "+" || peek() === "-") {
+        const sign = peek() === "+" ? 1 : -1;
+        i += 1;
+        return sign * factor();
+      }
+      if (peek() === "(") {
+        i += 1;
+        const v = expr();
+        if (peek() !== ")") throw new Error("paren");
+        i += 1;
+        return v;
+      }
+      const start = i;
+      while (/[0-9]/.test(peek())) i += 1;
+      if (i === start) throw new Error("num");
+      let whole = Number(s.slice(start, i));
+      // a/b is one fraction. ÷ is the division operator, so 3/4 ÷ 1/2 is (3/4)/(1/2).
+      if (peek() === "/" && /[0-9]/.test(s[i + 1] || "")) {
+        i += 1;
+        const denStart = i;
+        while (/[0-9]/.test(peek())) i += 1;
+        const den = Number(s.slice(denStart, i));
+        if (!den) throw new Error("div0");
+        whole = whole / den;
+      }
+      return whole;
+    }
+    try {
+      const value = expr();
+      if (i !== s.length || !isFinite(value)) return null;
+      return value;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function formatNumber(value) {
+    const n = Math.round(value * 1000000) / 1000000;
+    const sign = n < 0 ? -1 : 1;
+    const abs = Math.abs(n);
+    let bestN = Math.round(abs);
+    let bestD = 1;
+    let bestErr = Math.abs(abs - bestN);
+    for (let d = 1; d <= 64; d++) {
+      const num = Math.round(abs * d);
+      const err = Math.abs(abs - num / d);
+      if (err < bestErr - 1e-9) {
+        bestN = num;
+        bestD = d;
+        bestErr = err;
+      }
+    }
+    const g = (function gcd(a, b) { return b ? gcd(b, a % b) : a; })(bestN, bestD) || 1;
+    const num = (sign * bestN) / g;
+    const den = bestD / g;
+    return den === 1 ? String(num) : num + "/" + den;
+  }
+
+  function correctEquationText(text) {
+    const plain = String(text || "").replace(/[*_~`]/g, "").replace(/\s{2,}/g, " ").trim();
+    const m = plain.match(/^(.+?)\s*=\s*(.+?)\s*$/);
+    if (!m || !/[+\-*/÷×]/.test(m[1])) return text;
+    const left = evalArith(m[1]);
+    const right = evalArith(m[2]);
+    if (left == null || right == null) return text;
+    if (Math.abs(left - right) < 1e-9) return text;
+    return m[1].trim() + " = " + formatNumber(left);
+  }
+
+  function correctStepMath(step) {
+    if (!step) return step;
+    if (Array.isArray(step.lines)) {
+      step.lines = step.lines.map(function (line) {
+        if (typeof line === "string") return correctEquationText(line);
+        if (line && typeof line.text === "string") {
+          const next = Object.assign({}, line);
+          next.text = correctEquationText(line.text);
+          return next;
+        }
+        return line;
+      });
+    }
+    if (typeof step.say === "string") step.say = correctEquationText(step.say);
+    const d = step.diagram;
+    if (d && typeof d === "object") {
+      if (typeof d.caption === "string") d.caption = correctEquationText(d.caption);
+      if (typeof d.label === "string") d.label = correctEquationText(d.label);
+      if (Array.isArray(d.boxes)) d.boxes = d.boxes.map(function (b) { return typeof b === "string" ? correctEquationText(b) : b; });
+      if (Array.isArray(d.bars)) d.bars.forEach(function (b) { if (b && typeof b.label === "string") b.label = correctEquationText(b.label); });
+    }
+    return step;
+  }
+
   /** Turn a weak box-and-arrow dump into the visual the question actually asked for. */
   function upgradeLiveStep(step, question, index) {
     if (!step || typeof step !== "object") return step;
     const q = question || "";
     const dtype = step.diagram && step.diagram.type;
     const weak = !step.diagram || dtype === "flow" || dtype === "tree" || dtype === "process";
+    if (index > 1 && !(dtype === "flow" && /\bcycle\b/i.test(q))) {
+      return correctStepMath(step);
+    }
     if (wantsFractionModel(q) && weak && index <= 2) {
       const rich = fractionBarsDiagram(q);
       if (rich) step.diagram = rich;
-    } else if (dtype === "flow" && /\bcycle\b|krebs|photosynthesis|water cycle/i.test(q)) {
+    } else if (weak && index <= 1 && /\btimeline\b/i.test(q)) {
+      const events = /water|evaporat|condens|precipitat/i.test(q)
+        ? ["Evaporation", "Condensation", "Precipitation", "Collection"]
+        : ["Start", "Middle", "End"];
+      step.diagram = {
+        type: "timeline",
+        events: events.map(function (label, i) { return { t: String(i + 1), label: label }; }),
+      };
+    } else if (weak && index <= 1 && /\btable\b/i.test(q) && /solid|liquid|gas|states of water/i.test(q)) {
+      step.diagram = {
+        type: "table",
+        headers: ["State", "Shape", "Volume"],
+        rows: [
+          ["Solid", "Definite", "Definite"],
+          ["Liquid", "Fits container", "Definite"],
+          ["Gas", "Fills container", "Fills container"],
+        ],
+      };
+    } else if (weak && index <= 1 && /\b(water cycle|cycle diagram|as a (?:labeled )?cycle)\b/i.test(q)) {
+      const fromBoxes = dtype === "flow" ? (step.diagram.boxes || []) : [];
+      const fromLines = (step.lines || []).map(function (line) {
+        return String(typeof line === "string" ? line : (line && line.text) || "").replace(/[*_~=`]/g, "").trim();
+      }).filter(function (t) { return t && t.length <= 28 && !/=/.test(t); });
+      const nodes = (fromBoxes.length >= 3 ? fromBoxes : fromLines).map(String).filter(Boolean).slice(0, 6);
+      const water = ["Evaporation", "Condensation", "Precipitation", "Collection"];
+      step.diagram = { type: "cycle", color: "teal", nodes: nodes.length >= 3 ? nodes : water };
+    } else if (dtype === "flow" && /\bcycle\b|krebs|photosynthesis/i.test(q)) {
       const nodes = (step.diagram.boxes || []).map(String).filter(Boolean).slice(0, 8);
       if (nodes.length >= 3) step.diagram = { type: "cycle", color: step.diagram.color || "teal", nodes: nodes };
     } else if (weak && /\bnumber line\b/i.test(q)) {
@@ -1346,12 +1493,9 @@
       step.diagram = { type: "graph", label_x: "x", label_y: "y", series: [{ points: [[0, 0], [1, 1], [2, 4]], label: "curve" }] };
     } else if (weak && /\b(triangle|geometry figure|circle)\b/i.test(q)) {
       step.diagram = { type: "geometry", shape: /circle/i.test(q) ? "circle" : "triangle", labels: { A: "A", B: "B", C: "C", r: "r" } };
-    } else if (weak && /\btable\b/i.test(q)) {
+    } else if (weak && index <= 1 && /\btable\b/i.test(q)) {
       step.diagram = { type: "table", headers: ["", "A", "B"], rows: [["1", "—", "—"], ["2", "—", "—"]] };
-    } else if (weak && /\btimeline\b/i.test(q)) {
-      const boxes = (step.diagram && step.diagram.boxes) || ["Start", "Middle", "End"];
-      step.diagram = { type: "timeline", events: boxes.slice(0, 6).map(function (b, i) { return { t: String(i + 1), label: String(b) }; }) };
-    } else if (weak && /\b(molecule|lewis|chemistry structure|h2o)\b/i.test(q)) {
+    } else if (weak && index <= 1 && /\b(molecule|lewis|chemistry structure|h2o|water molecule)\b/i.test(q)) {
       step.diagram = {
         type: "molecule",
         atoms: [{ el: "O", x: 0, y: 0 }, { el: "H", x: -1, y: 0.7 }, { el: "H", x: 1, y: 0.7 }],
@@ -1561,6 +1705,7 @@
           } else if (payload.type === "step" && payload.step) {
             if (askGen !== state.askGen) break;
             upgradeLiveStep(payload.step, question, received.length);
+            correctStepMath(payload.step);
             ensureStepCheckIn(payload.step);
             if (state.pendingFreshPage && !received.length) {
               payload.step.new_page = true;
@@ -2799,6 +2944,7 @@
 
   window.LucidLiveTutor = {
     shortName,
+    correctEquationText,
     kindOf,
     formatMaterialsPayload,
     bpApplyAward,

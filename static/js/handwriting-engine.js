@@ -2279,19 +2279,21 @@ function buildFromTutorSteps(steps, styleId, options) {
       if (nodes.length < 2) return topY;
       const rowMax = Math.max(220, maxX - marginX);
       const cx = marginX + rowMax / 2;
-      const cy = topY + 150;
-      const rx = Math.min(250, rowMax / 2 - 70);
-      const ry = Math.min(110, 90);
+      const cy = topY + 170;
+      const rx = Math.min(280, rowMax / 2 - 90);
+      const ry = Math.min(120, 100);
       nodes.forEach((lab, i) => {
         const ang = -Math.PI / 2 + (i / nodes.length) * Math.PI * 2;
         const nx = cx + Math.cos(ang) * rx;
         const ny = cy + Math.sin(ang) * ry;
-        let size = 3.6;
+        const maxRr = 86;
+        let size = 3.5;
         let wLab = labelWidthOf(lab, size);
-        const maxW = 108;
-        if (wLab > maxW) size = Math.max(2.3, size * maxW / wLab);
-        wLab = labelWidthOf(lab, size);
-        const rr = Math.max(28, Math.min(62, wLab / 2 + 14));
+        while (wLab > maxRr * 1.55 && size > 2.15) {
+          size *= 0.92;
+          wLab = labelWidthOf(lab, size);
+        }
+        const rr = Math.max(32, Math.min(maxRr, wLab / 2 + 16));
         ellipse(nx, ny, rr, rr * 0.72, Object.assign({ kind: 0, w: 2.4, wob: 0.8, pre: 0.08 }, mo));
         recordBox(nx - rr, ny - rr * 0.72, nx + rr, ny + rr * 0.72, lab);
         placeLabel(lab, nx, ny + size * 1.4, size, { x0: nx - rr + 6, y0: ny - rr, x1: nx + rr - 6, y1: ny + rr }, mo);
@@ -2354,16 +2356,14 @@ function buildFromTutorSteps(steps, styleId, options) {
       const x1 = marginX + rowMax - 16;
       const y = topY + 86;
       arrow(x0, y, x1, y, 0, Object.assign({ kind: 0, head: 12, w: 2.3, wob: 0.4 }, mo));
+      const slot = (x1 - x0) / Math.max(1, events.length);
       events.forEach((ev, i) => {
-        const t = x0 + ((i + 0.5) / events.length) * (x1 - x0 - 20);
-        const above = i % 2 === 0;
+        const t = x0 + slot * (i + 0.5);
         ellipse(t, y, 6, 6, Object.assign({ kind: 1, w: 2.2, wob: 0.2, pre: 0.03 }, mo));
         const lab = String((ev && (ev.label || ev.text)) || "");
-        const when = ev && ev.t != null ? String(ev.t) : "";
-        const line = when && lab ? when + " " + lab : (lab || when);
-        const ly = above ? y - 28 : y + 36;
-        placeLabel(line, t, ly, 3.3, { x0: t - 70, y0: ly - 22, x1: t + 70, y1: ly + 16 }, mo);
-        poly([[t, y + (above ? -8 : 8)], [t, ly + (above ? 10 : -12)]], Object.assign({ kind: 0, w: 1.5, wob: 0.3, pre: 0.02 }, mo));
+        const ly = y + 40;
+        placeLabel(lab, t, ly, 3.2, { x0: t - slot / 2 + 6, y0: y + 18, x1: t + slot / 2 - 6, y1: y + 58 }, mo);
+        poly([[t, y + 8], [t, ly - 16]], Object.assign({ kind: 0, w: 1.5, wob: 0.3, pre: 0.02 }, mo));
       });
       return y + 70;
     }

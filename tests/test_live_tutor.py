@@ -372,6 +372,35 @@ def test_detect_and_load_sketch_demos():
     assert offline[0].get("diagram", {}).get("type") == "sketch"
 
 
+def test_wrong_equation_is_corrected_before_draw():
+    from live_tutor import correct_equation_text, normalize_step
+
+    assert correct_equation_text("3/4 ÷ 1/2 = 3/4") == "3/4 ÷ 1/2 = 3/2"
+    assert correct_equation_text("1/2 + 1/4 = 1/2") == "1/2 + 1/4 = 3/4"
+    assert correct_equation_text("2 + 2 = 4") == "2 + 2 = 4"
+    assert correct_equation_text("3/4 ÷ 1/2 = 3/2") == "3/4 ÷ 1/2 = 3/2"
+    assert correct_equation_text("Fraction = part/whole") == "Fraction = part/whole"
+    assert correct_equation_text("f(x) = x^2") == "f(x) = x^2"
+
+    step = normalize_step(
+        {
+            "say": "3/4 ÷ 1/2 = 3/4",
+            "narration": "Watch the quotient.",
+            "lines": ["3/4 ÷ 1/2 = 3/4", {"text": "1/2 + 1/2 = 1/4", "color": "red"}],
+            "diagram": {"type": "flow", "caption": "3/4 ÷ 1/2 = 3/4", "boxes": ["3/4 ÷ 1/2 = 3/4", "Check"]},
+        },
+        index=2,
+        question="Check this arithmetic",
+    )
+    assert step is not None
+    assert step["say"] == "3/4 ÷ 1/2 = 3/2"
+    assert step["lines"][0] == "3/4 ÷ 1/2 = 3/2"
+    assert step["lines"][1]["text"] == "1/2 + 1/2 = 1"
+    assert step["lines"][1]["color"] == "red"
+    assert step["diagram"]["caption"] == "3/4 ÷ 1/2 = 3/2"
+    assert step["diagram"]["boxes"][0] == "3/4 ÷ 1/2 = 3/2"
+
+
 def test_fraction_question_upgrades_flow_to_bars():
     from live_tutor import fallback_check_in_step, normalize_step
 

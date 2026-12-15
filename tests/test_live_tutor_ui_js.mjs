@@ -201,6 +201,15 @@ if (!payload.length || payload[0].name !== "a.pdf" || payload[1].text !== "x") {
   process.exit(1);
 }
 
+if (api.correctEquationText("3/4 ÷ 1/2 = 3/4") !== "3/4 ÷ 1/2 = 3/2") {
+  console.error("correctEquationText failed", api.correctEquationText("3/4 ÷ 1/2 = 3/4"));
+  process.exit(1);
+}
+if (api.correctEquationText("2 + 2 = 4") !== "2 + 2 = 4") {
+  console.error("correct equation was rewritten");
+  process.exit(1);
+}
+
 const awarded = api.bpApplyAward(140, [{ label: "Old", amount: 5 }], 25, "Quick check nailed");
 if (awarded.score !== 165 || awarded.log[0].amount !== 25) {
   console.error("bpApplyAward failed", awarded);

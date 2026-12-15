@@ -17,6 +17,7 @@ import json
 import logging
 import math
 import re
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, AsyncIterator, Dict, Iterable, List, Optional
 
@@ -757,6 +758,202 @@ def short_caption_from_narration(narration: str, max_len: int = 110) -> str:
     return (cut or first[: max_len - 1]).rstrip(" ,;:") + "…"
 
 
+class _ArithParser:
+    """Exact arithmetic for board equations. Rejects anything that is not a number expression."""
+
+    def __init__(self, src: str) -> None:
+        self.s = src
+        self.i = 0
+        self.n = len(src)
+
+    def parse(self) -> Fraction:
+        value = self._expr()
+        if self.i != self.n:
+            raise ValueError("trailing")
+        return value
+
+    def _peek(self) -> str:
+        return self.s[self.i] if self.i < self.n else ""
+
+    def _expr(self) -> Fraction:
+        value = self._term()
+        while self._peek() in ("+", "-"):
+            op = self._peek()
+            self.i += 1
+            rhs = self._term()
+            value = value + rhs if op == "+" else value - rhs
+        return value
+
+    def _term(self) -> Fraction:
+        value = self._factor()
+        while self._peek() in ("*", "/", "÷"):
+            op = self._peek()
+            self.i += 1
+            rhs = self._factor()
+            if rhs == 0 and op != "*":
+                raise ValueError("div0")
+            value = value * rhs if op == "*" else value / rhs
+        return value
+
+    def _read_int(self) -> int:
+        start = self.i
+        while self._peek().isdigit():
+            self.i += 1
+        if start == self.i:
+            raise ValueError("num")
+        return int(self.s[start:self.i])
+
+    def _factor(self) -> Fraction:
+        if self._peek() in ("+", "-"):
+            sign = 1 if self._peek() == "+" else -1
+            self.i += 1
+            return sign * self._factor()
+        if self._peek() == "(":
+            self.i += 1
+            value = self._expr()
+            if self._peek() != ")":
+                raise ValueError("paren")
+            self.i += 1
+            return value
+        if self._peek() == ".":
+            raise ValueError("dot")
+        whole = self._read_int()
+        if self._peek() == ".":
+            raise ValueError("dot")
+        # a/b with both sides bare integers is one fraction, not chained division.
+        # ÷ stays an operator so 3/4 ÷ 1/2 is (3/4) / (1/2).
+        if self._peek() == "/" and self.i + 1 < self.n and self.s[self.i + 1].isdigit():
+            self.i += 1
+            den = self._read_int()
+            if den == 0:
+                raise ValueError("div0")
+            return Fraction(whole, den)
+        return Fraction(whole)
+
+
+def _prepare_arith(text: str) -> str:
+    cleaned = (text or "").strip()
+    cleaned = cleaned.replace("×", "*").replace("·", "*").replace("−", "-")
+    cleaned = cleaned.replace("—", "-")
+    cleaned = re.sub(r"\s+", "", cleaned)
+    return cleaned
+
+
+def _eval_arith(text: str) -> Fraction:
+    src = _prepare_arith(text)
+    if not src or not re.fullmatch(r"[0-9+\-*/÷().]+", src):
+        raise ValueError("not arithmetic")
+    return _ArithParser(src).parse()
+
+
+def _format_fraction(value: Fraction) -> str:
+    value = Fraction(value)
+    if value.denominator == 1:
+        return str(value.numerator)
+    return f"{value.numerator}/{value.denominator}"
+
+
+_EQ_SPLIT = re.compile(r"^(?P<lhs>.+?)\s*=\s*(?P<rhs>.+?)\s*$")
+
+
+def correct_equation_text(text: str) -> str:
+    """Rewrite a board equation whose right-hand side does not equal the left.
+
+    Leaves prose, variables, and already-correct arithmetic unchanged.
+    ``3/4 ÷ 1/2 = 3/4`` becomes ``3/4 ÷ 1/2 = 3/2``.
+    """
+    raw = text or ""
+    # Keep "=". The shared markup stripper also deletes equals signs.
+    plain = re.sub(r"[*_~`]+", "", raw)
+    plain = re.sub(r"\s{2,}", " ", plain).strip()
+    match = _EQ_SPLIT.match(plain)
+    if not match:
+        return raw
+    lhs, rhs = match.group("lhs"), match.group("rhs")
+    # A result line, not a definition like "Fraction = part/whole".
+    if not re.search(r"[+\-*/÷×]", lhs):
+        return raw
+    try:
+        left = _eval_arith(lhs)
+        right = _eval_arith(rhs)
+    except (ValueError, ZeroDivisionError, ArithmeticError):
+        return raw
+    if left == right:
+        return raw
+    return f"{lhs.strip()} = {_format_fraction(left)}"
+
+
+def _rewrite_line_text(line: Any, text: str) -> Any:
+    if isinstance(line, dict):
+        out = dict(line)
+        out["text"] = text
+        return out
+    return text
+
+
+def correct_board_lines(lines: List[Any]) -> List[Any]:
+    fixed: List[Any] = []
+    for line in lines or []:
+        current = _plain_line_text(line)
+        corrected = correct_equation_text(current)
+        fixed.append(line if corrected == current else _rewrite_line_text(line, corrected))
+    return fixed
+
+
+def correct_diagram_math(diagram: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Correct arithmetic that would be handwritten on a diagram."""
+    if not isinstance(diagram, dict):
+        return diagram
+    out = dict(diagram)
+    if isinstance(out.get("caption"), str):
+        out["caption"] = correct_equation_text(out["caption"])
+    if isinstance(out.get("label"), str):
+        out["label"] = correct_equation_text(out["label"])
+    bars = out.get("bars")
+    if isinstance(bars, list):
+        next_bars = []
+        for bar in bars:
+            if isinstance(bar, dict) and isinstance(bar.get("label"), str):
+                bar = dict(bar)
+                bar["label"] = correct_equation_text(bar["label"])
+            next_bars.append(bar)
+        out["bars"] = next_bars
+    boxes = out.get("boxes")
+    if isinstance(boxes, list):
+        out["boxes"] = [correct_equation_text(str(b)) if isinstance(b, str) else b for b in boxes]
+    nodes = out.get("nodes")
+    if isinstance(nodes, list):
+        out["nodes"] = [correct_equation_text(str(n)) if isinstance(n, str) else n for n in nodes]
+    rows = out.get("rows")
+    if isinstance(rows, list):
+        new_rows = []
+        for row in rows:
+            if isinstance(row, list):
+                new_rows.append([correct_equation_text(str(cell)) if isinstance(cell, str) else cell for cell in row])
+            else:
+                new_rows.append(row)
+        out["rows"] = new_rows
+    events = out.get("events")
+    if isinstance(events, list):
+        new_events = []
+        for event in events:
+            if isinstance(event, dict) and isinstance(event.get("label"), str):
+                event = dict(event)
+                event["label"] = correct_equation_text(event["label"])
+            new_events.append(event)
+        out["events"] = new_events
+    items = out.get("items")
+    if isinstance(items, list):
+        new_items = []
+        for item in items:
+            if isinstance(item, dict) and str(item.get("t") or "") == "label" and isinstance(item.get("text"), str):
+                item = dict(item)
+                item["text"] = correct_equation_text(item["text"])
+            new_items.append(item)
+        out["items"] = new_items
+    return out
+
+
 def looks_like_equation(text: str) -> bool:
     """True when a board line is math that must stay on one line."""
     plain = _strip_markup(text or "")
@@ -1017,7 +1214,7 @@ def normalize_step(
         lines.append(norm)
     while lines and lines[-1] == "":
         lines.pop()
-    lines = merge_equation_lines(enforce_board_shorthand(narration or say_raw, lines))
+    lines = correct_board_lines(merge_equation_lines(enforce_board_shorthand(narration or say_raw, lines)))
     # Allow sketch-style payloads that put box/items on the step itself
     diagram = raw.get("diagram")
     if diagram is None and (raw.get("items") or raw.get("box")):
@@ -1029,6 +1226,7 @@ def normalize_step(
         }
     diagram = normalize_diagram(diagram) if diagram is not None else None
     diagram = upgrade_diagram_for_question(diagram, question, index)
+    diagram = correct_diagram_math(diagram)
     arrows = raw.get("arrows")
     if arrows is not None and not isinstance(arrows, list):
         arrows = None
@@ -1069,6 +1267,7 @@ def normalize_step(
         say = short_caption_from_narration(narration)
     if not say:
         say = "Continuing on the board."
+    say = correct_equation_text(say)
     # Hybrid draw mode: draw_vector (default) | draw_notebook_sketch
     normalize_draw_mode, choose_draw_mode_for_topic = _import_draw_helpers()
 
