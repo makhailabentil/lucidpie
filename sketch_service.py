@@ -26,30 +26,21 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 logger = logging.getLogger(__name__)
 
 # Locked house style — must match the LucidPie notebook reference aesthetic.
-STYLE_VERSION = "notebook_v2"  # v1 cache files (crude procedural stubs) are ignored
+STYLE_VERSION = "illustration_v3"  # real generated images; older stroke caches are ignored
 PAPER_HEX = "#FCFBF7"
 INK_HEX = "#1E1B18"
 NEAR_BLACK_LUMA = 34
 THIN_LINE_MAX_PX = 5
 
-NOTEBOOK_SKETCH_PROMPT_TEMPLATE = """Hand-drawn educational notebook illustration of: {subject}
-{people}
-LOCKED HOUSE STYLE (non-negotiable):
-- Linework "Original Field": fountain-pen observational ink in near-black {ink} on plain cream paper {paper}.
-  Draw the ink outlines first: confident, varied nib weight (thicker contours, finer interior lines), light
-  hatching only where form needs it. High ink contrast against the cream.
-- Colour "Balanced Field": sparse, translucent artist-watercolor spot fills inside the outlines (earth tones,
-  cobalt / denim blues, honey, ochre, terra, slate; red only where meaning needs it, e.g. oxygen-rich blood).
-  Leave cream paper showing where a teacher would leave it blank. No gradients, no 3D render, no photorealism.
-- Background: plain flat cream paper only. No ruled lines, no page edges, no shadows, no texture, no frame.
-- ABSOLUTELY NO text, letters, numbers, labels, arrows, captions or watermarks anywhere in the image
-  (labels are added later by the tutor).
-- Composition: one single centered subject filling most of the square, clear silhouette, nothing cut off.
-  Prefer 1-2 large faces or iconic objects over many small ones, so likenesses and shapes survive tracing.
-{simpler}"""
+NOTEBOOK_SKETCH_PROMPT_TEMPLATE = (
+    "Detailed educational illustration of {subject}, drawn by a skilled teacher in a notebook: confident black "
+    "fine-liner ink outlines with varied line weight and cross-hatching, rich colored-pencil and watercolor fills "
+    "with visible pencil texture, accurate textbook-level anatomy/structure, warm cream paper background #FCFBF7, "
+    "clean white space around the subject. NO text, NO letters, NO labels, NO arrows, NO captions anywhere in the image."
+    "{people}{simpler}"
+)
 
-SIMPLER_RULES = """- SIMPLER: fewer, bolder, continuous outlines; big clear shapes; at most 6 colour areas; no fine texture,
-  no crowd, no background scenery."""
+SIMPLER_RULES = " Keep the composition simple and uncluttered: one clear subject, bold continuous outlines."
 
 DRAW_MODES = frozenset({"draw_vector", "draw_notebook_sketch"})
 DEFAULT_DRAW_MODE = "draw_vector"
@@ -86,13 +77,11 @@ def subject_cache_key(subject: str, style_version: str = STYLE_VERSION) -> str:
 def locked_notebook_prompt(subject: str, *, people: Sequence[str] = (), simpler: bool = False, reference: bool = False) -> str:
     who = ""
     if people:
-        who = ("Real people / places shown (name them, keep true likeness): " + "; ".join(str(p)[:80] for p in people[:4]) + ".")
+        who = " Real people / places shown (keep their true likeness): " + "; ".join(str(p)[:80] for p in people[:4]) + "."
         if reference:
-            who += " Use the attached reference photo for likeness and proportions only; redraw it in the house style."
+            who += " Use the attached reference photo for likeness and proportions; redraw it in this notebook style."
     return NOTEBOOK_SKETCH_PROMPT_TEMPLATE.format(
         subject=(subject or "educational diagram").strip()[:200],
-        paper=PAPER_HEX,
-        ink=INK_HEX,
         people=who,
         simpler=SIMPLER_RULES if simpler else "",
     )
@@ -292,14 +281,27 @@ def _generate_openai_image(prompt: str, reference: Optional[bytes] = None) -> Op
     return None
 
 
-def save_reference_image(key: str, data: bytes) -> Optional[str]:
-    """Keep the generated reference next to its strokes (re-trace without paying again; side-by-side QA)."""
+_IMG_KEY = re.compile(r"^[a-f0-9]{24}$")
+
+
+def image_path(key: str) -> Optional[Path]:
+    """The cached illustration file for a key (served by /api/live-tutor/sketch-image/<key>.png)."""
+    if not _IMG_KEY.match(str(key or "")):
+        return None
+    path = _ensure_cache_dir() / f"img_{key}.png"
+    return path if path.is_file() else None
+
+
+def save_image(key: str, data: bytes) -> Optional[str]:
+    """Store a generated illustration on the cache disk (persistent on Render: repeats are free)."""
+    if not _IMG_KEY.match(str(key or "")):
+        return None
     try:
-        d = _ensure_cache_dir()
-        path = d / f"ref_{STYLE_VERSION}_{hashlib.sha256(key.encode()).hexdigest()[:24]}.png"
+        path = _ensure_cache_dir() / f"img_{key}.png"
         path.write_bytes(data)
         return str(path)
     except Exception:  # noqa: BLE001
+        logger.warning("could not save illustration %s", key, exc_info=True)
         return None
 
 
@@ -931,21 +933,8 @@ def _pipeline():
 
 
 def procedural_sketch_for_subject(subject: str) -> Optional[Dict[str, Any]]:
-    """
-    The hand-coded starter-set drawing (sketch_library._proc_*) for a subject, matched by meaning
-    (keywords / synonyms, not exact text). None when no drawing fits: never a generic placeholder.
-    """
-    SL = _library()
-    topic = SL.match_topic(subject)
-    if not topic:
-        return None
-    payload = dict(SL.sketch_payload(topic))
-    payload["strokes"] = assign_stroke_timing(_enforce_stroke_order([dict(st) for st in payload["strokes"]]))
-    payload["subject"] = topic
-    payload["stroke_count"] = len(payload["strokes"])
-    payload["ink_count"] = sum(1 for st in payload["strokes"] if st.get("phase") == "ink")
-    payload["color_count"] = sum(1 for st in payload["strokes"] if st.get("phase") == "color")
-    return payload
+    """Retired: illustrations are real generated images now (sketch_pipeline). Never code-drawn."""
+    return None
 
 
 def _ellipse_pts(cx: float, cy: float, rx: float, ry: float, n: int = 24) -> List[List[float]]:
@@ -976,27 +965,14 @@ def resolve_notebook_sketch(
     client: Any = None,
 ) -> Dict[str, Any]:
     """
-    Drawing for a subject: starter set (matched by meaning) -> cache -> AI strokes (quality-gated; needs an
-    OpenAI client) -> generated image traced to strokes -> nothing. Never a generic placeholder: when
-    nothing passes, strokes is empty and the caller uses a structured diagram template.
+    Real illustration for a subject (cache -> image API, see sketch_pipeline). The payload is a "photo":
+    image_url + reveal path + labelled parts. When nothing can be generated: an empty payload, and the caller
+    draws a vector diagram (never a placeholder drawing).
     """
     subject = (subject or "").strip()
-    lib = procedural_sketch_for_subject(subject) or (procedural_sketch_for_subject(question) if question else None)
-    if lib:
-        lib["cache_hit"] = True
-        lib["source"] = "library"
-        return lib
-    if not force_refresh and subject:
-        hit = read_sketch_cache(subject)
-        if hit and hit.get("strokes"):
-            if "t0" not in (hit["strokes"][0] or {}):
-                hit["strokes"] = assign_stroke_timing(hit["strokes"])
-            hit["cache_hit"] = True
-            hit.setdefault("source", "cache")
-            return hit
     report: Dict[str, Any] = {}
     payload = None
-    if allow_generate and subject:
+    if subject and allow_generate:
         if client is None and os.getenv("OPENAI_API_KEY"):
             try:
                 from openai import OpenAI
@@ -1006,28 +982,13 @@ def resolve_notebook_sketch(
                 client = None
         payload = _pipeline().resolve(subject, question or subject, client=client,
                                       model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"), report=report)
-    if payload and payload.get("strokes"):
-        payload = dict(payload)
-        if "t0" not in (payload["strokes"][0] or {}):
-            payload["strokes"] = assign_stroke_timing(payload["strokes"])
-        try:
-            write_sketch_cache(subject, payload)
-        except Exception:  # noqa: BLE001
-            pass
-        payload["cache_hit"] = False
-        payload["cache_key"] = subject_cache_key(subject)
-        payload["route"] = report.get("route")
-        return payload
-    return {
-        "subject": normalize_sketch_subject(subject),
-        "style_version": STYLE_VERSION,
-        "strokes": [],
-        "source": "none",
-        "provider": None,
-        "cache_hit": False,
-        "illustration_status": "no_drawing_use_template",
-        "route": report.get("route") or "template",
-    }
+    if payload:
+        out = dict(payload)
+        out["cache_hit"] = report.get("route") == "cache"
+        out["route"] = report.get("route")
+        return out
+    return {"subject": normalize_sketch_subject(subject), "style_version": STYLE_VERSION, "strokes": [], "source": "none",
+            "provider": None, "cache_hit": False, "illustration_status": "no_image_use_vector", "route": report.get("route") or "vector_fallback"}
 
 
 def enrich_step_with_notebook_sketch(step: Dict[str, Any], question: str = "") -> Dict[str, Any]:
@@ -1051,7 +1012,7 @@ def enrich_step_with_notebook_sketch(step: Dict[str, Any], question: str = "") -
     out["sketch_subject"] = subject
     try:
         sketch = resolve_notebook_sketch(subject, allow_generate=True, question=question)
-        if not sketch.get("strokes"):
+        if not sketch.get("strokes") or sketch.get("kind") == "photo":  # photos ride on the board figure
             out["sketch_status"] = "fallback_vector"
             out["draw"] = "draw_vector"
             return out

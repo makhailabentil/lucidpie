@@ -1126,6 +1126,13 @@ def compile_notebook(v: Dict[str, Any], question: str = "", state: Optional[Dict
     parts = [_short(p, 26) for p in parts if str(p or "").strip()][:6]
     reg = state.setdefault("sketch_payloads", {}) if state is not None else {}
     topic = SL.match_topic(subject) or (SL.match_topic(question) if not reg else None)
+    if topic and topic.startswith("lewis_"):
+        # Lewis structures are a precise vector diagram, not an illustration.
+        F = _figures()
+        try:
+            return F.compile_lewis({"formula": topic.split("_", 1)[1].upper()})
+        except F.FigureError as err:
+            raise VisualError(str(err)) from err
     key = topic or SP.canonical_subject(subject)
     payload = reg.get(key)
     if payload is None and len(reg) == 1 and not topic:
@@ -1133,27 +1140,22 @@ def compile_notebook(v: Dict[str, Any], question: str = "", state: Optional[Dict
         only_key = next(iter(reg))
         if set(key.split()) & set(only_key.split()):
             key, payload = only_key, reg[only_key]
-    first = False
     if payload is None:
         resolver = (state or {}).get("resolver")
         try:
             payload = resolver(subject, question) if resolver else SP.resolve(subject, question, client=None)
         except Exception:  # noqa: BLE001
+            logger.warning("illustration failed for %r", subject, exc_info=True)
             payload = None
         if not payload:
+            # No real image passed: a clean vector diagram of the same parts (never a blank board).
             clean = [{"label": p, "note": ""} for p in parts]
             if len(clean) >= 2:
                 return repair_visual({"type": "labeled_diagram", "center": subject, "parts": clean}, question)
-            raise VisualError(f"no drawing for {subject!r}")
-        if payload.get("coord_space") == "pixel" and not payload.get("parts") and (state or {}).get("locate") and parts:
-            payload = SP.locate_parts(payload, parts, state["locate"])
+            raise VisualError(f"no illustration for {subject!r}")
         reg[key] = payload
-        first = True
-    fig = SP.figure_for(payload, parts=parts, flows=[_short(a, 40) for a in (v.get("arrows") or []) if a],
-                        highlight=[_short(h, 26) for h in (v.get("highlight") or []) if h], state=state, key=key)
-    if first or fig.get("id"):
-        fig["_notebook_sketch"] = payload
-    return fig
+    return SP.figure_for(payload, parts=parts, flows=[_short(a, 40) for a in (v.get("arrows") or []) if a],
+                         highlight=[_short(h, 26) for h in (v.get("highlight") or []) if h], state=state, key=key)
 
 
 def attach_notebook_sketch(step: Dict[str, Any], payload: Dict[str, Any]) -> None:
@@ -1228,6 +1230,8 @@ def make_resolver(client: Any, model: str, question: str, reports: Optional[List
                 data = json.loads(resp.choices[0].message.content or "{}")
             except Exception:  # noqa: BLE001
                 return
+            if data.get("kind") == "diagram":
+                return None  # structural: the lesson's own vector diagram types draw it (Tier 1)
             if data.get("needs_drawing") and str(data.get("subject") or "").strip():
                 hints["kind"] = data.get("kind")
                 hints["real_entities"] = [str(e)[:80] for e in (data.get("real_entities") or [])][:3]
@@ -1239,9 +1243,6 @@ def make_resolver(client: Any, model: str, question: str, reports: Optional[List
         futures["__start__"] = pool.submit(classify)
 
     def resolve(subject: str, q: str):
-        t = SL.match_topic(subject) or SL.match_topic(q)
-        if t and t.startswith("lewis_"):
-            return SL.sketch_payload(t)
         k = SP.canonical_subject(subject)
         fut = futures.get(k) or futures.get(SP.canonical_subject(q))
         if fut is None:

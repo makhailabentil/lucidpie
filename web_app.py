@@ -9498,6 +9498,23 @@ async def live_tutor_tts(
     )
 
 
+@app.get("/api/live-tutor/sketch-image/{name}")
+async def live_tutor_sketch_image(name: str):
+    """A cached generated illustration (PNG on the persistent sketch-cache disk). Same-origin, so the board
+    canvas can paint it without tainting (no data URLs, no getImageData)."""
+    from fastapi.responses import FileResponse
+
+    try:
+        from lucidpie.sketch_service import image_path  # type: ignore
+    except Exception:  # noqa: BLE001
+        from sketch_service import image_path  # type: ignore
+    key = name[:-4] if name.endswith(".png") else name
+    path = image_path(key)
+    if path is None:
+        raise HTTPException(status_code=404, detail="illustration not found")
+    return FileResponse(str(path), media_type="image/png", headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
 @app.post("/api/live-tutor/sketch")
 @app.post("/api/sketch")
 async def live_tutor_sketch(

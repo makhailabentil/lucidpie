@@ -49,3 +49,6 @@ tqdm>=4.64.0
 #   KOKORO_VOICES_PATH=/path/to/voices-v1.0.bin
 # and pip install kokoro-onnx (preferred) or kokoro.
 # kokoro-onnx>=0.4.0
+numpy>=1.26
+opencv-python-headless>=4.9
+scikit-image>=0.22

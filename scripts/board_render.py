@@ -16,11 +16,12 @@ from playwright.sync_api import sync_playwright
 HERE = Path(__file__).resolve().parent
 
 
-def render(steps, stem: str, width: int = 1000, phone: bool = False, paper: str = "") -> int:
+def render(steps, stem: str, width: int = 1000, phone: bool = False, paper: str = "", at=None, dark: bool = False) -> int:
     page_h = int(width * 720 / 1200)
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"))
-        ctx = b.new_context(viewport={"width": width, "height": page_h}, device_scale_factor=2 if phone else 1)
+        ctx = b.new_context(viewport={"width": width, "height": page_h}, device_scale_factor=2 if phone else 1,
+                            color_scheme="dark" if dark else "light")
         pg = ctx.new_page()
         errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
@@ -30,8 +31,10 @@ def render(steps, stem: str, width: int = 1000, phone: bool = False, paper: str 
         opts = {"board": {"labelScale": 1.45}} if phone else {}
         if paper:
             opts["paper"] = paper
+        if at is not None:
+            opts["at"] = at
         info = pg.evaluate("([s,o]) => renderSteps(s,o)", [steps, opts])
-        pg.wait_for_timeout(400)
+        pg.wait_for_timeout(1200)  # images load, then the board repaints
         n = int(info.get("pages") or 1)
         for i in range(n):
             pg.evaluate(f"document.getElementById('ltCanvasWrap').scrollTop = {i} * {page_h}")

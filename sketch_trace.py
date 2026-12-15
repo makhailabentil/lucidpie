@@ -89,9 +89,13 @@ def _masks(img: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndar
     strong = ((gray < min(92, pl * 0.42)) | ((gray < min(118, pl * 0.5)) & (hsv[..., 1] < 50))).astype(np.uint8)
     weak = ((gray < min(185, pl * 0.78)) & (hsv[..., 1] < 95)).astype(np.uint8)
     dark = (strong | (weak & cv2.dilate(strong, np.ones((5, 5), np.uint8)))).astype(np.uint8)
-    # Broad = parts of the dark mask wider than a pen line (5 px at this scale): an opening removes thin lines.
-    k = max(5, int(round(0.0055 * max(h, w))) | 1)
-    broad = cv2.morphologyEx(dark, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+    # Broad = parts of the dark mask wider than a pen line (> 5 px): the distance to the nearest paper
+    # pixel exceeds half that width at their core; grow the core back to the region's own edge.
+    dist = cv2.distanceTransform(dark, cv2.DIST_L2, 5)
+    half = max(3.05, 0.003 * max(h, w))  # a 5 px line peaks at distance 3 from paper
+    core = (dist > half).astype(np.uint8)
+    r = int(math.ceil(half)) + 1
+    broad = (cv2.dilate(core, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))) & dark).astype(np.uint8)
     n, lab, st, _ = cv2.connectedComponentsWithStats(broad, 8)
     keepb = np.zeros(n, bool)
     keepb[1:] = st[1:, cv2.CC_STAT_AREA] >= max(60, h * w // 6000)

@@ -217,6 +217,14 @@ class Handler(BaseHTTPRequestHandler):
             from urllib.parse import unquote
 
             return self._file(STATIC / unquote(rel))
+        if path.startswith("/api/live-tutor/sketch-image/"):
+            import sketch_service as ss
+
+            key = path.rsplit("/", 1)[-1].replace(".png", "")
+            p = ss.image_path(key)
+            if p is None:
+                return self._json({"detail": "not found"}, 404)
+            return self._file(p)
         if path == "/api/live-tutor/state":
             return self._json(store.get_state(USER_ID))
         if path == "/api/live-tutor/sessions":

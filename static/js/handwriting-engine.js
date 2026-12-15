@@ -1346,7 +1346,62 @@ const drawWashes = (ctx, washes, t) => {
   return tip;
 };
 
+/* ---------- Real generated illustrations ("photo" items) ----------
+ * The image's actual pixels are revealed on the board through a canvas pattern: the pen runs along the
+ * image's own ink lines (a band of the picture appears under the nib), then broad diagonal brush swipes
+ * reveal the colour, and a last pass leaves the full-quality image. Same-origin URL, no data URLs, no
+ * getImageData (iOS-safe). */
+const PHOTOS = Object.create(null);
+const ENGINES = [];
+const loadPhoto = (src) => {
+  if (!src || PHOTOS[src] || typeof Image === "undefined") return;
+  const entry = { ok: false, img: new Image() };
+  PHOTOS[src] = entry;
+  entry.img.decoding = "async";
+  entry.img.onload = () => { entry.ok = true; ENGINES.forEach((E) => { E.layerDirty = true; E.dirty = true; }); };
+  entry.img.src = src;
+};
+const drawPhotoStroke = (ctx, st, frac) => {
+  const entry = PHOTOS[st.photo.src];
+  if (!entry || !entry.ok) return;
+  const img = entry.img;
+  const d = st.photo.dest;
+  const c = st.photo.crop && st.photo.crop.length === 4 ? st.photo.crop : [0, 0, img.naturalWidth, img.naturalHeight];
+  const cw = Math.max(1, c[2] - c[0]), ch = Math.max(1, c[3] - c[1]);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(d[0], d[1], d[2], d[3]);
+  ctx.clip();
+  if (st.photo.full) {
+    if (frac >= 0.999) ctx.drawImage(img, c[0], c[1], cw, ch, d[0], d[1], d[2], d[3]);
+    ctx.restore();
+    return;
+  }
+  const pat = ctx.createPattern(img, "no-repeat");
+  if (!pat) { ctx.restore(); return; }
+  const sx = d[2] / cw, sy = d[3] / ch;
+  if (pat.setTransform && typeof DOMMatrix !== "undefined") pat.setTransform(new DOMMatrix([sx, 0, 0, sy, d[0] - c[0] * sx, d[1] - c[1] * sy]));
+  ctx.strokeStyle = pat;
+  ctx.lineWidth = st.photoW || st.w[0];
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  const limit = st.len * frac;
+  ctx.beginPath();
+  ctx.moveTo(st.x[0], st.y[0]);
+  for (let i = 1; i < st.x.length; i++) {
+    if (st.c[i] > limit) {
+      const u = (limit - st.c[i - 1]) / (st.c[i] - st.c[i - 1] || 1);
+      ctx.lineTo(st.x[i - 1] + (st.x[i] - st.x[i - 1]) * u, st.y[i - 1] + (st.y[i] - st.y[i - 1]) * u);
+      break;
+    }
+    ctx.lineTo(st.x[i], st.y[i]);
+  }
+  ctx.stroke();
+  ctx.restore();
+};
+
 const drawStroke = (ctx, st, frac, color, wMul) => {
+  if (st.photo) { drawPhotoStroke(ctx, st, frac); return; }
   const n = st.x.length;
   const limit = st.len * frac;
   ctx.lineCap = "round";
@@ -1691,6 +1746,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     if (o.fixedColor) st.fixedColor = o.fixedColor;
     if (o.tint) st.tint = o.tint;
     if (o.pencil) st.pencil = true;
+    if (o.photo) { st.photo = o.photo; st.photoW = o.w; }
     addStroke(st, o.pre != null ? o.pre : 0.05, o.v != null ? o.v : 520);
   };
 
@@ -2190,7 +2246,54 @@ function buildFromTutorSteps(steps, styleId, options) {
     (items || []).forEach((it) => {
       if (!it || !it.t) return;
       const m = mk(it.color);
-      if (it.t === "sketch") {
+      if (it.t === "photo") {
+        const dest = [X(it.box[0]), Y(it.box[1]), it.box[2] * T.sc, it.box[3] * T.sc];
+        loadPhoto(it.src);
+        const photo = { src: it.src, dest: dest, crop: it.crop };
+        const P = (p) => [dest[0] + (p[0] / 100) * dest[2], dest[1] + (p[1] / 100) * dest[3]];
+        const lines = ((it.reveal && it.reveal.ink) || []).map((l) => l.map(P)).filter((l) => l.length >= 2);
+        const lenOf = (l) => l.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0);
+        // 1) the pen follows the image's ink lines (silhouette first), revealing a band of the real picture
+        const inkLen = lines.reduce((a, l) => a + lenOf(l), 0);
+        const vInk = Math.max(700, inkLen / 7);
+        const band = Math.max(14, dest[2] / 42);
+        lines.forEach((l) => poly(l, { kind: 0, w: band, wob: 0, pre: 0.012, v: vInk, photo: photo }));
+        // 2) colour: two glazes of broad diagonal brush swipes across the illustration (~4 s)
+        const swipes = [];
+        [[40, 8], [-32, 6]].forEach(([deg, n], g) => {
+          const th = (deg * Math.PI) / 180, ux = Math.cos(th), uy = Math.sin(th), nx = -uy, ny = ux;
+          const cx = dest[0] + dest[2] / 2, cy = dest[1] + dest[3] / 2;
+          const half = Math.hypot(dest[2], dest[3]) / 2;
+          const sp = (2 * half) / n;
+          for (let k = 0; k < n; k++) {
+            const off = -half + (k + 0.5) * sp;
+            const dir = (k + g) % 2 ? -1 : 1;
+            // the swipe's centre line, clipped to the illustration box inset by half the brush width
+            // (the layout measures strokes, so nothing may overhang the picture)
+            const w = sp * 1.7, ins = Math.min(w / 2, Math.min(dest[2], dest[3]) / 4);
+            const bx0 = dest[0] + ins, by0 = dest[1] + ins, bx1 = dest[0] + dest[2] - ins, by1 = dest[1] + dest[3] - ins;
+            const p0 = [cx + nx * off - ux * half, cy + ny * off - uy * half];
+            const dx = 2 * half * ux, dy = 2 * half * uy;
+            let t0 = 0, t1 = 1, ok = true;
+            [[-dx, p0[0] - bx0], [dx, bx1 - p0[0]], [-dy, p0[1] - by0], [dy, by1 - p0[1]]].forEach(([pp, q]) => {
+              if (!ok) return;
+              if (Math.abs(pp) < 1e-9) { if (q < 0) ok = false; return; }
+              const r = q / pp;
+              if (pp < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r);
+              if (t0 > t1) ok = false;
+            });
+            if (!ok || t1 - t0 < 0.02) continue;
+            let a = [p0[0] + dx * t0, p0[1] + dy * t0], b = [p0[0] + dx * t1, p0[1] + dy * t1];
+            if (dir < 0) { const tmp = a; a = b; b = tmp; }
+            const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+            swipes.push({ pts: [a, m, b], w: w });
+          }
+        });
+        const swLen = swipes.reduce((a, s) => a + lenOf(s.pts), 0);
+        swipes.forEach((sw) => poly(sw.pts, { kind: 0, w: sw.w, wob: 0, pre: 0.02, v: Math.max(900, swLen / 4), photo: photo }));
+        // 3) the final frame is the full-quality image
+        poly([[dest[0], dest[1]], [dest[0] + 2, dest[1] + 2]], { kind: 0, w: 1, wob: 0, pre: 0, v: 4000, photo: Object.assign({ full: true }, photo) });
+      } else if (it.t === "sketch") {
         // A notebook sketch (starter set, AI strokes or a traced image): ink, then coloured pencil, then a
         // fine re-ink, in a fixed box. ref: the strokes ride on the step (notebook_sketch), once.
         const payload = it.payload || (it.key && sketchPayloads[it.key]) || null;
@@ -3201,6 +3304,7 @@ function createEngine(canvas, wrap) {
     checkInPaused: false, dismissedCheckIns: {},
     pageOverride: null,
   };
+  ENGINES.push(E);
   const emit = (name, payload) => { (E.listeners[name] || []).forEach((fn) => { try { fn(payload); } catch (err) { console.error(err); } }); };
   const isCollapsedPhoneBoard = () => {
     try {
