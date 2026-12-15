@@ -865,7 +865,7 @@ def _start_illustration_prewarm() -> None:
                     from lucidpie import board_contract as bc  # type: ignore
                 except Exception:  # noqa: BLE001
                     import board_contract as bc  # type: ignore
-                q = "How does the water cycle work?"
+                q = "How do bees make honey?"  # not a starter topic: exercises the real drawing classifier
                 r = bc.make_resolver(client, "gpt-4o-mini", q)
                 r.start()
                 t0 = _time.time()
