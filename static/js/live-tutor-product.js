@@ -849,6 +849,10 @@
       "focusin",
       (e) => {
         if (e.target && (e.target.id === "ltQuestion" || (e.target.closest && e.target.closest("#ltComposer")))) {
+          // Keyboard mode only where an on-screen keyboard appears (touch). On a laptop, clicking the
+          // composer must not hide the tutor strip and lesson bar.
+          const touch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+          if (!touch) return;
           document.body.classList.add("lt-ob-kb");
           // The keyboard slides up over ~300ms: settle the layout during and after it.
           [50, 300, 650].forEach((ms) => setTimeout(layoutCollapsedBoard, ms));

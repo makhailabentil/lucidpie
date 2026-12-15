@@ -516,9 +516,11 @@ def test_illustration_led_comparison_gets_its_drawing_even_when_model_writes_a_t
         {"lines": ["hook"], "diagram": None}, {"lines": [], "diagram": dict(table)}, {"lines": ["x"], "diagram": None})]
     assert out == ["notebook_sketch", "table", None]
     g = BC.LessonGuard("Plant vs animal cell")
+    # The picture leads once it is ready: the model's table moves to the next free step.
+    g.state["resolver"] = type("R", (), {"ready": lambda self, *a: True, "subject": lambda self: "Plant vs animal cell"})()
     out = [BC.engine_type_of(g.apply(st).get("diagram")) for st in (
         {"lines": ["a"], "diagram": dict(table)}, {"lines": ["b"], "diagram": None}, {"lines": ["c"], "diagram": None})]
-    assert out == ["table", "notebook_sketch", None]
+    assert out == ["notebook_sketch", "table", None]
     # A plain table question stays a table lesson.
     assert not BC.LessonGuard("Compare mitosis and meiosis in a table").sketch_first
 
