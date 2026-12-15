@@ -3029,15 +3029,19 @@
     const stacked = v.h >= 1100; // tall phone board: Graham on top, words underneath
     if (stacked) {
       const heroW = 560;
-      const heroTop = Math.max(40, v.h * 0.06);
       const heroH = heroW * 0.72;
+      // Center the whole greeting (pie, words, hint, arrow) up and down on the page.
+      const groupH = heroH + 150 + (dir === "down" ? 520 : 400);
+      const heroTop = Math.max(40, (v.h - groupH) / 2);
       const size = 8.2;
       const y0 = heroTop + heroH + 150;
       const hintY = y0 + 370;
       const hw = (HINT.length * 5.6 * 4.6) / 2; // about half the hint's width, in board units
+      // "<-- type it or upload it" is centered as one group (the hint shifts away from its arrow).
+      const hx = dir === "left" ? 660 : dir === "right" ? 540 : 600;
       const arrow =
-        dir === "left" ? { from: [600 - hw - 30, hintY - 14], to: [Math.max(40, 600 - hw - 150), hintY - 14] }
-        : dir === "right" ? { from: [600 + hw + 30, hintY - 14], to: [Math.min(1160, 600 + hw + 150), hintY - 14] }
+        dir === "left" ? { from: [hx - hw - 30, hintY - 14], to: [Math.max(40, hx - hw - 130), hintY - 14] }
+        : dir === "right" ? { from: [hx + hw + 30, hintY - 14], to: [Math.min(1160, hx + hw + 130), hintY - 14] }
         : dir === "up" ? { from: [600, hintY - 50], to: [600, hintY - 50] }
         : { from: [600, y0 + 410], to: [600, Math.min(v.h - 40, y0 + 520)] };
       return {
@@ -3049,7 +3053,7 @@
           { text: w2, x: 600, y: y0 + 120, size: size, align: "center" },
           { text: w3, x: 600, y: y0 + 240, size: size, align: "center" },
         ],
-        hint: { text: HINT, x: 600, y: hintY, size: 5.6, align: "center" },
+        hint: { text: HINT, x: hx, y: hintY, size: 5.6, align: "center" },
         arrow: arrow,
       };
     }
