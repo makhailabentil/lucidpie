@@ -237,6 +237,8 @@ def generate_notebook_sketch_image(subject: str, *, people: Sequence[str] = (), 
     if not provider:
         return None
     prompt = locked_notebook_prompt(subject, people=people, simpler=simpler, reference=bool(reference))
+    global LAST_ERROR
+    LAST_ERROR = ""
     try:
         if provider == "openai":
             return _generate_openai_image(prompt, reference=reference)
@@ -244,29 +246,75 @@ def generate_notebook_sketch_image(subject: str, *, people: Sequence[str] = (), 
             return _generate_gemini_image(prompt)
         if provider == "xai":
             return _generate_xai_image(prompt)
-    except Exception:  # noqa: BLE001
-        logger.exception("notebook sketch image generation failed (%s)", provider)
+    except Exception as exc:  # noqa: BLE001
+        LAST_ERROR = _err_text(exc)
+        logger.error("notebook sketch image generation failed (%s): %s", provider, LAST_ERROR)
     return None
+
+
+# Most recent image API error (shown on /api/live-tutor/illustration-status; never contains a key).
+LAST_ERROR = ""
+# Image models OpenAI refused for this account (e.g. organization not verified), skipped for a while.
+_REFUSED_MODELS: Dict[str, float] = {}
+_REFUSE_TTL = 30 * 60
+
+
+def _err_text(exc: BaseException) -> str:
+    msg = getattr(exc, "message", None) or str(exc)
+    return (type(exc).__name__ + ": " + re.sub(r"\s+", " ", str(msg))).strip()[:400]
+
+
+def openai_image_models() -> List[str]:
+    """Models to try, best first: OPENAI_IMAGE_MODEL (default gpt-image-1), then OPENAI_IMAGE_FALLBACK_MODEL (dall-e-3)."""
+    primary = (os.getenv("OPENAI_IMAGE_MODEL") or "gpt-image-1").strip()
+    fallback = (os.getenv("OPENAI_IMAGE_FALLBACK_MODEL") or "dall-e-3").strip()
+    out = [primary]
+    if fallback and fallback.lower() not in ("none", "off", primary):
+        out.append(fallback)
+    return out
 
 
 def _generate_openai_image(prompt: str, reference: Optional[bytes] = None) -> Optional[bytes]:
     from openai import OpenAI
 
     client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
-    model = os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-1")
     size = os.getenv("OPENAI_IMAGE_SIZE", "1024x1024")
+    now = time.time()
+    models = [m for m in openai_image_models() if _REFUSED_MODELS.get(m, 0) < now] or openai_image_models()[-1:]
+    errors: List[str] = []
     result = None
-    if reference:
-        try:
-            result = client.images.edit(model=model, image=("reference.png", reference, "image/png"), prompt=prompt, size=size, n=1)
-        except Exception:  # noqa: BLE001
-            logger.warning("image edit with reference failed; generating without it", exc_info=True)
-            result = None
+    for model in models:
+        dalle = model.startswith("dall-e")
+        if reference and not dalle:
+            try:
+                result = client.images.edit(model=model, image=("reference.png", reference, "image/png"), prompt=prompt, size=size, n=1)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("image edit with reference failed (%s): %s; generating without it", model, _err_text(exc))
+                result = None
+        if result is None:
+            try:
+                if dalle:
+                    # DALL-E needs an explicit base64 response and its own sizes; prompts are capped at 4000 chars.
+                    result = client.images.generate(model=model, prompt=prompt[:3900], size="1024x1024", n=1,
+                                                    response_format="b64_json")
+                else:
+                    result = client.images.generate(model=model, prompt=prompt, size=size, n=1)
+            except Exception as exc:  # noqa: BLE001
+                text = _err_text(exc)
+                errors.append(model + " -> " + text)
+                logger.error("image model %s refused: %s", model, text)
+                status = getattr(exc, "status_code", None)
+                if status in (400, 401, 403, 404) and len(models) > 1:
+                    # Not available to this account (e.g. needs verification): skip it for a while.
+                    _REFUSED_MODELS[model] = now + _REFUSE_TTL
+                result = None
+                continue
+        if result is not None:
+            if errors:
+                logger.warning("illustration made with fallback image model %s", model)
+            break
     if result is None:
-        try:
-            result = client.images.generate(model=model, prompt=prompt, size=size, n=1)
-        except Exception:
-            result = client.images.generate(prompt=prompt, size="1024x1024", n=1, response_format="b64_json")
+        raise RuntimeError("; ".join(errors) or "no image model available")
     data = (result.data or [None])[0]
     if data is None:
         return None

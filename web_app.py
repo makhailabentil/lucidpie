@@ -9440,6 +9440,9 @@ async def live_tutor_illustration_status():
     return {
         "image_provider": ss.image_gen_provider(),
         "image_model": os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-1") if ss.image_gen_provider() == "openai" else None,
+        "image_models_tried": ss.openai_image_models() if ss.image_gen_provider() == "openai" else [],
+        "image_models_refused": sorted(getattr(ss, "_REFUSED_MODELS", {}).keys()),
+        "last_image_error": getattr(ss, "LAST_ERROR", ""),
         "cache_dir": str(d),
         "cache_dir_from_env": bool(os.getenv("LUCIDPIE_SKETCH_CACHE_DIR")),
         "cache_writable": writable,

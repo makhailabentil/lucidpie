@@ -229,7 +229,10 @@ def image_drawing(subject: str, *, client: Any = None, model: str = "gpt-4o-mini
         img = ss.generate_notebook_sketch_image(subject, people=list(entities), reference=ref, simpler=attempt == 1)
         dt = round(time.time() - t0, 2)
         logger.info("live tutor image API call: provider=%s subject=%r attempt=%d ok=%s seconds=%s", provider, subject[:80], attempt + 1, bool(img), dt)
-        _note({"subject": subject[:80], "attempt": attempt + 1, "generated": bool(img), "seconds": dt, "provider": provider})
+        entry = {"subject": subject[:80], "attempt": attempt + 1, "generated": bool(img), "seconds": dt, "provider": provider}
+        if not img and getattr(ss, "LAST_ERROR", ""):
+            entry["error"] = ss.LAST_ERROR
+        _note(entry)
         rec: Dict[str, Any] = {"attempt": attempt + 1, "seconds": dt, "generated": bool(img)}
         report.setdefault("image_attempts", []).append(rec)
         if not img:
