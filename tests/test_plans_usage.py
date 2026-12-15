@@ -1,0 +1,178 @@
+"""Plans, weekly limits, metering of real model usage, and applying PayPal plan orders."""
+import importlib
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+
+import pytest
+
+
+@pytest.fixture()
+def meter(tmp_path, monkeypatch):
+    monkeypatch.setenv("LUCIDPIE_USAGE_DB", str(tmp_path / "usage.json"))
+    from lucidpie import usage_meter
+
+    um = importlib.reload(usage_meter)
+    yield um
+    um.flush()
+
+
+# ------------------------------------------------------------------ fake OpenAI client
+class _Completions:
+    def __init__(self):
+        self.last = None
+
+    def create(self, **kw):
+        self.last = kw
+        if kw.get("stream"):
+            def gen():
+                for t in ("Hello ", "there"):
+                    yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=t))], usage=None)
+                if (kw.get("stream_options") or {}).get("include_usage"):
+                    yield SimpleNamespace(choices=[], usage=SimpleNamespace(prompt_tokens=4000, completion_tokens=2000))
+            return gen()
+        return SimpleNamespace(model=kw["model"], choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))],
+                               usage=SimpleNamespace(prompt_tokens=1000, completion_tokens=100))
+
+
+class _Images:
+    def generate(self, **kw):
+        return SimpleNamespace(data=[SimpleNamespace(b64_json="x")], usage=SimpleNamespace(input_tokens=200, output_tokens=400))
+
+    def edit(self, **kw):
+        return SimpleNamespace(data=[SimpleNamespace(b64_json="x")], usage=None)
+
+
+class _Speech:
+    def create(self, **kw):
+        return SimpleNamespace(content=b"mp3")
+
+
+def fake_client():
+    return SimpleNamespace(chat=SimpleNamespace(completions=_Completions()), images=_Images(),
+                           audio=SimpleNamespace(speech=_Speech()))
+
+
+def week(um, uid):
+    return um._load()["users"][uid]["weeks"][um.week_key()]
+
+
+def test_meters_stream_chat_images_and_voice(meter):
+    c = meter.instrument(fake_client())
+    meter.set_user("u1")
+    text = "".join(ch.choices[0].delta.content for ch in c.chat.completions.create(model="gpt-4o-mini", messages=[], stream=True))
+    assert text == "Hello there"  # the usage-only chunk is swallowed
+    c.chat.completions.create(model="gpt-4o-mini", messages=[{"role": "user", "content": "hi"}])
+    c.images.generate(model="gpt-image-2.5-sunburst", prompt="neuron")
+    c.images.edit(model="gpt-image-2.5-sunburst", prompt="neuron", image=b"")
+    c.audio.speech.create(model="gpt-4o-mini-tts", voice="ash", input=" ".join(["word"] * 155))
+    b = week(meter, "u1")
+    assert b["llm_in"] == 5000 and b["llm_out"] == 2100
+    assert b["images"] == 2 and abs(b["tts_minutes"] - 1.0) < 1e-6
+    exp = (5000 * 0.15 + 2100 * 0.60) / 1e6 + (200 * 5 + 400 * 30) / 1e6 + 0.013 + 0.015 + (len(" ".join(["word"] * 155)) / 4) * 0.6 / 1e6
+    assert abs(b["cost"] - exp) < 1e-6
+    assert b["models"]["gpt-image-2.5-sunburst"]["estimated"] == 1  # edit had no usage: flat estimate
+
+
+def test_cancelled_stream_is_estimated(meter):
+    c = meter.instrument(fake_client())
+    meter.set_user("u2")
+    s = c.chat.completions.create(model="gpt-4o-mini", messages=[{"role": "user", "content": "x" * 400}], stream=True)
+    for _ in s:
+        break
+    s.close()
+    b = week(meter, "u2")
+    assert b["llm_in"] == 100 and b["models"]["gpt-4o-mini"]["estimated"] == 1
+
+
+def test_user_follows_bind_into_threads(meter):
+    from concurrent.futures import ThreadPoolExecutor
+
+    c = meter.instrument(fake_client())
+    meter.set_user("u3")
+    with ThreadPoolExecutor(1) as pool:
+        pool.submit(meter.bind(lambda: c.chat.completions.create(model="gpt-4o-mini", messages=[]))).result()
+        pool.submit(lambda: c.chat.completions.create(model="gpt-4o-mini", messages=[])).result()  # not bound
+    assert week(meter, "u3")["calls"] == 1
+    assert week(meter, "_unattributed")["calls"] == 1
+
+
+def test_weekly_limit_and_topups(meter):
+    from lucidpie import plans
+
+    free = plans.PLANS["free"]
+    for _ in range(10):
+        st = meter.check("u4", free)
+        assert st["allowed"]
+        meter.count_question("u4", st["limit"])
+    st = meter.check("u4", free)
+    assert not st["allowed"] and st["reason"] == "questions" and st["remaining"] == 0
+    assert meter.add_bonus("u4", 2, 30, order_id="o1") == 2
+    assert meter.add_bonus("u4", 2, 30, order_id="o1") == 2  # same order twice: once
+    for _ in range(2):
+        st = meter.check("u4", free)
+        assert st["allowed"]
+        meter.count_question("u4", st["limit"])
+    assert not meter.check("u4", free)["allowed"]
+    # next week: fresh allowance
+    nxt = datetime.now(timezone.utc) + timedelta(days=7)
+    assert meter.check("u4", free, now=nxt)["allowed"]
+
+
+def test_cost_safety_cap(meter):
+    from lucidpie import plans
+
+    meter.record("chat", "gpt-4o-mini", cost=0.80, user_id="u5")
+    st = meter.check("u5", plans.PLANS["free"])
+    assert not st["allowed"] and st["reason"] == "cost"
+
+
+def test_plan_resolution_and_purchases():
+    from lucidpie import plans
+
+    now = datetime(2026, 12, 15, tzinfo=timezone.utc)
+    assert plans.plan_for_user_record({}, now)["id"] == "free"
+    assert plans.plan_for_user_record({"subscription": "unlimited"}, now)["id"] == "pro"
+    assert plans.plan_for_user_record({"subscription": "pro"}, now)["id"] == "plus"
+    assert plans.plan_for_user_record({"subscription": "single"}, now)["id"] == "free"
+    u = {}
+    plans.extend_plan(u, "plus_month", now)
+    assert plans.plan_for_user_record(u, now)["id"] == "plus"
+    first = u["plan_expires_at"]
+    plans.extend_plan(u, "plus_month", now)  # buying again stacks
+    assert u["plan_expires_at"] > first
+    plans.extend_plan(u, "pro_year", now)  # upgrade starts now
+    assert plans.plan_for_user_record(u, now)["id"] == "pro"
+    assert plans.plan_for_user_record(u, now + timedelta(days=400))["id"] == "free"
+
+
+def test_apply_plan_order_once(meter, monkeypatch):
+    import sys
+    import types
+
+    if "httpx" not in sys.modules:
+        try:
+            import httpx  # noqa: F401
+        except ImportError:
+            monkeypatch.setitem(sys.modules, "httpx", types.ModuleType("httpx"))
+    from lucidpie import auth, payments
+
+    users = {"a@b.c": {"user_id": "u6", "email": "a@b.c", "name": "A"}}
+    monkeypatch.setattr(auth, "load_users", lambda: users)
+    monkeypatch.setattr(auth, "save_users", lambda u: None)
+    import lucidpie.email_service as es
+
+    monkeypatch.setattr(es, "send_upgrade_confirmation_email", lambda *a, **k: True)
+
+    def order(pid, uid="u6", amount="19.99", status="COMPLETED"):
+        return {"status": status, "purchase_units": [{"reference_id": f"lp|{pid}|{uid}",
+                "payments": {"captures": [{"status": "COMPLETED", "amount": {"value": amount}}]}}]}
+
+    assert not payments.apply_plan_order("u6", "o1", order("plus_month", uid="someone"))["ok"]
+    assert not payments.apply_plan_order("u6", "o1", order("plus_month", amount="1.00"))["ok"]
+    out = payments.apply_plan_order("u6", "o1", order("plus_month"))
+    assert out["ok"] and out["plan"] == "plus"
+    exp = users["a@b.c"]["plan_expires_at"]
+    again = payments.apply_plan_order("u6", "o1", order("plus_month"))
+    assert again["ok"] and again.get("already") and users["a@b.c"]["plan_expires_at"] == exp
+    top = payments.apply_plan_order("u6", "o2", order("topup_100", amount="9.99"))
+    assert top["ok"] and meter.bonus_left("u6") == 100

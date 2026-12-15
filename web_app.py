@@ -77,6 +77,14 @@ from lucidpie.database import (
     acquire_stream_lock, release_stream_lock,
 )
 from lucidpie.payments import get_pricing_plans, create_paypal_order, process_payment
+from lucidpie import usage_meter
+from lucidpie import plans as lp_plans
+
+# Every OpenAI client made from here on records real token usage and cost per user (usage_meter.py).
+try:
+    usage_meter.install()
+except Exception as _meter_err:  # noqa: BLE001
+    print(f"[usage] metering not installed: {_meter_err}")
 # Import academic_resources_service - try multiple methods for compatibility
 # If import fails, create a dummy class so the app can still start
 AcademicResourcesService = None
@@ -2522,8 +2530,16 @@ async def get_current_user_info(authorization: Optional[str] = Header(None)):
         "subscription": user.get("subscription", "free"),
         "credits": credits,
         "total_generated": total_generated,
-        "email_verified": user.get("email_verified", False)  # Include verification status
+        "email_verified": user.get("email_verified", False),  # Include verification status
     }
+    try:
+        _plan = lp_plans.plan_for_user_record(user)
+        _lim = usage_meter.check(db_user_id, _plan)
+        response_data["plan"] = {"id": _plan["id"], "name": _plan["name"], "expires_at": _plan.get("expires_at"),
+                                 "source": _plan.get("source")}
+        response_data["usage"] = {k: _lim[k] for k in ("used", "limit", "remaining", "bonus", "resets_at")}
+    except Exception as _e:  # noqa: BLE001
+        print(f"[API] /api/user/me plan lookup failed: {_e}")
     print(f"[API] /api/user/me - Returning: {response_data}")
     return JSONResponse(response_data)
 
@@ -8108,7 +8124,16 @@ async def create_payment_order(
     return_url = f"{base_url}/payment/success"
     cancel_url = f"{base_url}/pricing?cancelled=true"
     
-    # Create PayPal order
+    # New plans (Plus / Pro by month or year) and extra-question packs
+    if plan_id in lp_plans.PURCHASES:
+        from lucidpie.payments import create_plan_order
+
+        order = create_plan_order(plan_id, user_id, return_url, cancel_url)
+        if not order:
+            raise HTTPException(status_code=502, detail="PayPal is not responding right now. Please try again.")
+        return JSONResponse({"order_id": order["order_id"], "approval_url": order["approval_url"]})
+
+    # Create PayPal order (old credit packs)
     order = create_paypal_order(plan_id, user_id, return_url, cancel_url)
     
     if not order:
@@ -8140,7 +8165,19 @@ async def capture_payment(
     from lucidpie.payments import capture_paypal_order, PAYPAL_ORDERS_URL, get_paypal_access_token
     import httpx
     
+    from lucidpie.payments import apply_plan_order, get_paypal_order, parse_plan_reference
+
     capture_result = capture_paypal_order(order_id)
+    if not capture_result:
+        # Already captured (page refreshed, or captured on a previous try): read the order instead.
+        fetched = get_paypal_order(order_id)
+        if fetched and parse_plan_reference(fetched) and fetched.get("status") == "COMPLETED":
+            capture_result = fetched
+    if capture_result and parse_plan_reference(capture_result):
+        out = apply_plan_order(user_id, order_id, capture_result)
+        if not out.get("ok"):
+            raise HTTPException(status_code=400, detail=out.get("message") or "Failed to apply payment")
+        return JSONResponse(dict(out, success=True, order_id=order_id))
     if not capture_result:
         raise HTTPException(status_code=400, detail="Failed to capture order")
     
@@ -9024,6 +9061,13 @@ async def live_tutor_stream(
     if not question:
         raise HTTPException(status_code=400, detail="question is required")
 
+    # Weekly plan limit (Free 10 / Plus 100 / Pro 300 questions; extra-question packs after that).
+    plan = lp_plans.plan_for_user(user_id)
+    limit_state = usage_meter.check(user_id, plan)
+    if not limit_state["allowed"]:
+        return JSONResponse(dict(limit_state, error="limit_reached"), status_code=429)
+    usage_meter.count_question(user_id, limit_state["limit"])
+
     history = body.get("conversation_history") or body.get("history") or []
     context = (body.get("context") or body.get("notes") or "").strip()
     session_id = body.get("session_id")
@@ -9087,6 +9131,7 @@ async def live_tutor_stream(
         from live_tutor import stream_live_tutor_events  # type: ignore
 
     async def event_stream():
+        usage_meter.set_user(user_id)  # every model call in this lesson is metered to this user
         tutor_context = context
         if web_search:
             yield f"data: {json.dumps({'type': 'status', 'message': 'Searching the web…'}, ensure_ascii=False)}\n\n"
@@ -9131,6 +9176,36 @@ def _live_tutor_user_id(authorization: Optional[str]) -> str:
     if not payload:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
     return payload["user_id"]
+
+
+@app.get("/api/plans")
+async def list_plans():
+    """Free / Plus / Pro and the extra-question pack, for the pricing page."""
+    return JSONResponse(lp_plans.public_plans())
+
+
+@app.get("/api/usage/me")
+async def my_usage(authorization: Optional[str] = Header(None)):
+    """This week's Live Tutor questions: used, limit, extra questions left, when it resets."""
+    user_id = _live_tutor_user_id(authorization)
+    plan = lp_plans.plan_for_user(user_id)
+    state = usage_meter.check(user_id, plan)
+    state["expires_at"] = plan.get("expires_at")
+    state["source"] = plan.get("source")
+    return JSONResponse(state)
+
+
+@app.get("/api/admin/usage")
+async def admin_usage(days: int = 30, authorization: Optional[str] = Header(None)):
+    """Owner view of real metered usage: questions, active users, API cost, cost per question (last N days).
+    Allowed for emails listed in the ADMIN_EMAILS environment variable (comma separated)."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    payload = verify_token(authorization.replace("Bearer ", ""))
+    admins = {e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()}
+    if not payload or str(payload.get("email", "")).lower() not in admins:
+        raise HTTPException(status_code=403, detail="Not allowed")
+    return JSONResponse(usage_meter.site_summary(max(1, min(120, int(days)))))
 
 
 @app.get("/api/live-tutor/state")
@@ -9527,6 +9602,12 @@ async def live_tutor_tts(
     payload = verify_token(token)
     if not payload:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    usage_meter.set_user(payload["user_id"])  # voice minutes are metered to this user
+    # Voice is the biggest cost: stop it once the account is past its weekly cost safety cap.
+    _tts_state = usage_meter.check(payload["user_id"], lp_plans.plan_for_user(payload["user_id"]))
+    if _tts_state.get("reason") == "cost":
+        return JSONResponse(dict(_tts_state, error="limit_reached"), status_code=429)
 
     body = await request.json()
     text = (body.get("text") or body.get("narration") or body.get("say") or "").strip()

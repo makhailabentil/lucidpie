@@ -42,6 +42,16 @@ store.DB_PATH = Path(os.environ.get("LT_DEV_DB", "/tmp/lucidpie_dev_live_tutor.j
 
 USER_ID = "dev-user"
 
+# Plans and weekly limits, as in production (dev plan from LT_DEV_PLAN; usage kept in /tmp).
+os.environ.setdefault("LUCIDPIE_USAGE_DB", "/tmp/lucidpie_dev_usage.json")
+from lucidpie import plans as lp_plans  # noqa: E402
+from lucidpie import usage_meter  # noqa: E402
+
+
+def _dev_plan():
+    pid = os.environ.get("LT_DEV_PLAN", "free")
+    return dict(lp_plans.PLANS.get(pid, lp_plans.PLANS["free"]), source="dev")
+
 
 # ---------------------------------------------------------------------------
 # Replay "model" (used only when no real API key is available)
@@ -252,13 +262,30 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"configured": False, "connected": False, "missing": [], "redirect_uri": ""})
         if path == "/api/user/me":
             return self._json({"id": USER_ID, "name": "MaKhaila", "email": "dev@example.com", "credits": 99})
+        if path == "/api/usage/me":
+            st = usage_meter.check(USER_ID, _dev_plan())
+            st.update(expires_at=None, source="dev")
+            return self._json(st)
+        if path == "/api/plans":
+            return self._json(lp_plans.public_plans())
         if path.startswith("/api/editor/"):
             return self._json({"sessions": []} if path.endswith("sessions") else {"detail": "not found"}, 200 if path.endswith("sessions") else 404)
+        if path == "/__usage":  # dev only: set this week's question count, e.g. /__usage?n=9
+            from urllib.parse import parse_qs
+            n = int((parse_qs(urlparse(self.path).query).get("n") or ["0"])[0])
+            with usage_meter._lock:
+                usage_meter._bucket(USER_ID)["questions"] = n
+            return self._json(usage_meter.check(USER_ID, _dev_plan()))
         if path == "/__reset":
             try:
                 store.DB_PATH.unlink()
             except FileNotFoundError:
                 pass
+            try:
+                usage_meter.USAGE_PATH.unlink()
+            except FileNotFoundError:
+                pass
+            usage_meter._data = None
             return self._json({"ok": True})
         if path == "/__mode":
             return self._json({"mode": PROCESSOR.mode})
@@ -327,6 +354,10 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         if path == "/api/live-tutor/stream":
+            st = usage_meter.check(USER_ID, _dev_plan())
+            if not st["allowed"]:
+                return self._json(dict(st, error="limit_reached"), 429)
+            usage_meter.count_question(USER_ID, st["limit"])
             return self._stream(body)
         if path == "/api/live-tutor/sketch":
             return self._json({"strokes": []})

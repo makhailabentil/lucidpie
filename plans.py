@@ -1,0 +1,149 @@
+"""LucidPie plans (Free / Plus / Pro) and weekly usage limits.
+
+Limits are counted in Live Tutor questions per week (reset Monday 00:00 UTC), like Claude's weekly limits.
+Each plan also has a hidden weekly cost cap (real metered API dollars) so no single account can run up a
+large bill, e.g. by pasting very large files. See usage_meter.py for the metering.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Any, Dict, Optional
+
+PLANS: Dict[str, Dict[str, Any]] = {
+    "free": {
+        "id": "free",
+        "name": "Free",
+        "tagline": "Try Graham",
+        "weekly_questions": 10,
+        "weekly_cost_cap": 0.75,
+        "price_month": 0.0,
+        "price_year": 0.0,
+        "features": [
+            "10 questions with Graham a week",
+            "Handwritten lessons, drawings and voice",
+            "Quick Checks and Brownie Points",
+            "LucidNotes study library",
+        ],
+    },
+    "plus": {
+        "id": "plus",
+        "name": "Plus",
+        "tagline": "For everyday studying",
+        "weekly_questions": 100,
+        "weekly_cost_cap": 6.0,
+        "price_month": 19.99,
+        "price_year": 199.0,
+        "features": [
+            "100 questions with Graham a week",
+            "Everything in Free",
+            "Subjects, lesson history and Recap",
+            "Upload slides, PDFs and homework photos",
+        ],
+    },
+    "pro": {
+        "id": "pro",
+        "name": "Pro",
+        "tagline": "For exam season and heavy courseloads",
+        "weekly_questions": 300,
+        "weekly_cost_cap": 18.0,
+        "price_month": 49.99,
+        "price_year": 499.0,
+        "features": [
+            "300 questions with Graham a week (3x Plus)",
+            "Everything in Plus",
+            "Priority for new features",
+        ],
+    },
+}
+
+# What the old credit packs map to. People who bought them keep these Live Tutor limits (no expiry for now);
+# their remaining credits still work for LucidNotes. Change here to adjust the grandfathering.
+LEGACY_PLAN_MAP = {"unlimited": "pro", "pro": "plus", "starter": "free", "single": "free"}
+
+# What can be bought: (plan, period) -> price in USD and days of access added.
+PURCHASES = {
+    "plus_month": {"plan": "plus", "period": "month", "price": PLANS["plus"]["price_month"], "days": 31},
+    "plus_year": {"plan": "plus", "period": "year", "price": PLANS["plus"]["price_year"], "days": 366},
+    "pro_month": {"plan": "pro", "period": "month", "price": PLANS["pro"]["price_month"], "days": 31},
+    "pro_year": {"plan": "pro", "period": "year", "price": PLANS["pro"]["price_year"], "days": 366},
+    # Extra questions for a busy week: used only after the weekly allowance runs out; they last 30 days.
+    "topup_100": {"topup": 100, "price": 9.99, "days": 30},
+}
+
+PURCHASE_LABELS = {
+    "plus_month": "LucidPie Plus, 1 month",
+    "plus_year": "LucidPie Plus, 1 year",
+    "pro_month": "LucidPie Pro, 1 month",
+    "pro_year": "LucidPie Pro, 1 year",
+    "topup_100": "LucidPie, 100 extra questions",
+}
+
+
+def _parse_iso(value: Any) -> Optional[datetime]:
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def plan_for_user_record(user: Optional[Dict[str, Any]], now: Optional[datetime] = None) -> Dict[str, Any]:
+    """The plan a user record is on right now: an active purchased plan, else a grandfathered legacy plan, else Free."""
+    now = now or datetime.now(timezone.utc)
+    user = user or {}
+    plan_id = str(user.get("plan") or "")
+    expires = _parse_iso(user.get("plan_expires_at"))
+    if plan_id in PLANS and plan_id != "free" and expires and expires > now:
+        return dict(PLANS[plan_id], expires_at=expires.isoformat(), source="purchase")
+    legacy = LEGACY_PLAN_MAP.get(str(user.get("subscription") or ""))
+    if legacy and legacy != "free":
+        return dict(PLANS[legacy], expires_at=None, source="legacy")
+    return dict(PLANS["free"], expires_at=None, source="free")
+
+
+def find_user_record(user_id: str) -> Optional[Dict[str, Any]]:
+    try:
+        from lucidpie.auth import load_users
+    except ImportError:  # pragma: no cover
+        from auth import load_users  # type: ignore
+    for _email, user in (load_users() or {}).items():
+        if user.get("user_id") == user_id:
+            return user
+    return None
+
+
+def plan_for_user(user_id: str) -> Dict[str, Any]:
+    return plan_for_user_record(find_user_record(user_id))
+
+
+def extend_plan(user: Dict[str, Any], purchase_id: str, now: Optional[datetime] = None) -> Dict[str, Any]:
+    """Apply a paid purchase to a user record (in place): switch to its plan and add its days.
+
+    Buying the same plan again extends from the current expiry; switching plans starts the new plan now
+    (an upgrade from Plus to Pro takes effect immediately)."""
+    from datetime import timedelta
+
+    now = now or datetime.now(timezone.utc)
+    p = PURCHASES[purchase_id]
+    if "plan" not in p:
+        raise ValueError("not a plan purchase: " + purchase_id)
+    cur = plan_for_user_record(user, now)
+    start = now
+    expires = _parse_iso(user.get("plan_expires_at"))
+    if cur.get("source") == "purchase" and cur["id"] == p["plan"] and expires and expires > now:
+        start = expires
+    user["plan"] = p["plan"]
+    user["plan_expires_at"] = (start + timedelta(days=p["days"])).isoformat()
+    user["plan_period"] = p["period"]
+    return user
+
+
+def public_plans() -> Dict[str, Any]:
+    keep = ("id", "name", "tagline", "weekly_questions", "price_month", "price_year", "features")
+    out: Dict[str, Any] = {k: {f: v[f] for f in keep} for k, v in PLANS.items()}
+    out["topup"] = {"id": "topup_100", "questions": PURCHASES["topup_100"]["topup"], "price": PURCHASES["topup_100"]["price"],
+                    "days": PURCHASES["topup_100"]["days"]}
+    return out

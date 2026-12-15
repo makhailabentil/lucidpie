@@ -189,3 +189,16 @@ body.lp-app .lp-side { display: flex; }
 .lp-side-sub { display: flex; flex-direction: column; margin: 0 0 2px 28px; }
 .lp-side-sub[hidden] { display: none; }
 .lp-side-menu .lp-side-sub a { padding: 7px 10px; font-size: 0.86rem; color: #4b433b; }
+
+/* Plan chip next to the name, and this week's usage at the top of the account menu. */
+.lp-side-plan { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #ece5db; color: #5d534a; font: 800 0.66rem/1.5 "Lato", system-ui, sans-serif; font-style: normal; letter-spacing: 0.02em; vertical-align: 1px; }
+.lp-side-plan.is-plus { background: #fff1e2; color: #a4501a; }
+.lp-side-plan.is-pro { background: #1e1b18; color: #fff; }
+.lp-side-menu a.lp-side-usage { display: block; padding: 10px 10px 9px; }
+.lp-side-usage-top { display: flex; justify-content: space-between; align-items: baseline; }
+.lp-side-usage-top b { font: 800 0.86rem "Lato", system-ui, sans-serif; }
+.lp-side-usage-top em { font: 800 0.86rem "Lato", system-ui, sans-serif; font-style: normal; color: #6b6055; }
+.lp-side-usage-bar { display: block; height: 7px; margin: 7px 0 6px; border-radius: 99px; background: #efe9e0; overflow: hidden; }
+.lp-side-usage-bar i { display: block; height: 100%; border-radius: 99px; background: #e48b3d; }
+.lp-side-usage-bar i.is-high { background: #c2410c; }
+.lp-side-usage small { display: block; font: 600 0.76rem "Lato", system-ui, sans-serif; color: #8c7f70; }

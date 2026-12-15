@@ -7,7 +7,7 @@ import os
 import json
 import base64
 from typing import Optional, Dict
-from datetime import datetime
+from datetime import datetime, timezone
 from urllib.parse import quote
 import httpx
 
@@ -353,3 +353,149 @@ def process_payment(user_id: str, plan_id: str, order_id: str) -> bool:
     
     return True
 
+
+
+# ============================================================================ Plans (Free / Plus / Pro) + top-ups
+# One-time PayPal orders that buy a month or a year of a plan (no auto-renew yet), or a pack of extra questions.
+# reference_id format: "lp|<purchase_id>|<user_id>" (purchase ids contain underscores, so "|" separates).
+
+def create_plan_order(purchase_id: str, user_id: str, return_url: str, cancel_url: str) -> Optional[Dict]:
+    try:
+        from lucidpie.plans import PURCHASES, PURCHASE_LABELS
+    except ImportError:  # pragma: no cover
+        from plans import PURCHASES, PURCHASE_LABELS  # type: ignore
+    if purchase_id not in PURCHASES:
+        return None
+    p = PURCHASES[purchase_id]
+    access_token = get_paypal_access_token()
+    if not access_token:
+        return None
+    order_data = {
+        "intent": "CAPTURE",
+        "purchase_units": [{
+            "reference_id": f"lp|{purchase_id}|{user_id}",
+            "custom_id": f"lp|{purchase_id}|{user_id}",
+            "description": PURCHASE_LABELS.get(purchase_id, "LucidPie"),
+            "amount": {"currency_code": "USD", "value": f"{p['price']:.2f}"},
+        }],
+        "application_context": {
+            "brand_name": "LucidPie",
+            "landing_page": "BILLING",
+            "user_action": "PAY_NOW",
+            "shipping_preference": "NO_SHIPPING",
+            "return_url": return_url,
+            "cancel_url": cancel_url,
+        },
+    }
+    try:
+        response = httpx.post(
+            PAYPAL_ORDERS_URL,
+            headers={"Authorization": f"Bearer {access_token}", "Content-Type": "application/json",
+                     "Prefer": "return=representation"},
+            json=order_data,
+            timeout=10.0,
+        )
+        if response.status_code != 201:
+            print(f"⚠ PayPal order creation failed: {response.status_code} - {response.text}")
+            return None
+        order = response.json()
+        approval_url = next((l.get("href") for l in order.get("links", []) if l.get("rel") in ("approve", "payer-action")), None)
+        return {"order_id": order["id"], "purchase_id": purchase_id, "approval_url": approval_url,
+                "status": order.get("status", "CREATED")}
+    except Exception as e:  # noqa: BLE001
+        print(f"⚠ Error creating PayPal order: {e}")
+        return None
+
+
+def get_paypal_order(order_id: str) -> Optional[Dict]:
+    access_token = get_paypal_access_token()
+    if not access_token:
+        return None
+    try:
+        r = httpx.get(f"{PAYPAL_ORDERS_URL}/{order_id}", headers={"Authorization": f"Bearer {access_token}"}, timeout=10.0)
+        return r.json() if r.status_code == 200 else None
+    except Exception as e:  # noqa: BLE001
+        print(f"⚠ Error reading PayPal order: {e}")
+        return None
+
+
+def parse_plan_reference(order: Dict) -> Optional[tuple]:
+    """(purchase_id, user_id) from a captured / fetched order, or None if it is not a plan order."""
+    units = (order or {}).get("purchase_units") or []
+    if not units:
+        return None
+    ref = units[0].get("reference_id") or units[0].get("custom_id") or ""
+    parts = str(ref).split("|")
+    if len(parts) == 3 and parts[0] == "lp":
+        return parts[1], parts[2]
+    return None
+
+
+def _captured_amount(order: Dict) -> Optional[float]:
+    try:
+        cap = order["purchase_units"][0]["payments"]["captures"][0]
+        if cap.get("status") not in (None, "COMPLETED"):
+            return None
+        return float(cap["amount"]["value"])
+    except Exception:  # noqa: BLE001
+        try:
+            return float(order["purchase_units"][0]["amount"]["value"]) if order.get("status") == "COMPLETED" else None
+        except Exception:  # noqa: BLE001
+            return None
+
+
+def apply_plan_order(user_id: str, order_id: str, order: Dict) -> Dict:
+    """Give the buyer what they paid for, once. `order` is the capture result (or the order fetched after it
+    was captured). Returns {"ok": bool, "message": str, ...}. Safe to call again for the same order."""
+    try:
+        from lucidpie.plans import PURCHASES, PLANS, extend_plan, plan_for_user_record
+        from lucidpie import usage_meter
+        from lucidpie.auth import load_users, save_users
+    except ImportError:  # pragma: no cover
+        from plans import PURCHASES, PLANS, extend_plan, plan_for_user_record  # type: ignore
+        import usage_meter  # type: ignore
+        from auth import load_users, save_users  # type: ignore
+
+    ref = parse_plan_reference(order)
+    if not ref:
+        return {"ok": False, "message": "This order is not a LucidPie plan order."}
+    purchase_id, ref_user = ref
+    if ref_user != user_id:
+        return {"ok": False, "message": "This order belongs to a different account."}
+    if purchase_id not in PURCHASES:
+        return {"ok": False, "message": "Unknown purchase."}
+    if order.get("status") != "COMPLETED":
+        return {"ok": False, "message": "The payment has not completed yet."}
+    p = PURCHASES[purchase_id]
+    paid = _captured_amount(order)
+    if paid is None or abs(paid - float(p["price"])) > 0.01:
+        return {"ok": False, "message": "The amount paid does not match the plan."}
+
+    users = load_users()
+    email, user = next(((e, u) for e, u in users.items() if u.get("user_id") == user_id), (None, None))
+    if user is None:
+        return {"ok": False, "message": "Account not found."}
+    applied = user.setdefault("orders_applied", [])
+    if order_id in applied:
+        plan = plan_for_user_record(user)
+        return {"ok": True, "already": True, "plan": plan["id"], "expires_at": plan.get("expires_at"),
+                "message": "This payment was already applied."}
+    if "topup" in p:
+        left = usage_meter.add_bonus(user_id, int(p["topup"]), int(p["days"]), order_id=order_id)
+        usage_meter.flush()
+        result = {"ok": True, "topup": p["topup"], "bonus_left": left, "message": f"{p['topup']} extra questions added."}
+    else:
+        extend_plan(user, purchase_id)
+        result = {"ok": True, "plan": p["plan"], "expires_at": user["plan_expires_at"],
+                  "message": f"You're on {PLANS[p['plan']]['name']}."}
+    applied.append(order_id)
+    user.setdefault("payments", []).append({"order_id": order_id, "purchase": purchase_id, "amount": paid,
+                                             "at": datetime.now(timezone.utc).isoformat()})
+    save_users(users)
+    try:
+        from lucidpie.email_service import send_upgrade_confirmation_email
+        label = PLANS[p["plan"]]["name"] if "plan" in p else "Extra questions"
+        send_upgrade_confirmation_email(email, user.get("name", "there"), label, float(p["price"]), 0, order_id)
+    except Exception as e:  # noqa: BLE001
+        print(f"[Payment] Warning: could not send confirmation email: {e}")
+    return result

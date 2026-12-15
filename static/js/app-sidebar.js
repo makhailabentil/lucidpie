@@ -89,6 +89,22 @@
       .sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
   }
 
+  /* This week's usage, in the account menu (like Claude's usage bars). */
+  function usageNow() { return window.LucidUsage && window.LucidUsage.get ? window.LucidUsage.get() : null; }
+  function planChip() {
+    const u = usageNow();
+    return u && u.plan_name ? '<i class="lp-side-plan is-' + esc(u.plan) + '">' + esc(u.plan_name) + "</i>" : "";
+  }
+  function usageRow() {
+    const u = usageNow();
+    if (!u) return "";
+    const pct = Math.max(0, Math.min(100, u.percent | 0));
+    return '<a role="menuitem" class="lp-side-usage" href="/dashboard#usage"><span class="lp-side-usage-top"><b>Usage this week</b><em>' + pct +
+      '%</em></span><span class="lp-side-usage-bar"><i style="width:' + pct + '%"' + (pct >= 90 ? ' class="is-high"' : "") + "></i></span>" +
+      "<small>" + esc("Resets " + (window.LucidUsage ? window.LucidUsage.fmtReset(u.resets_at) : "Monday") +
+      (u.bonus ? " · " + u.bonus + " extra questions saved" : "")) + "</small></a>" + '<div class="lp-side-menu-div"></div>';
+  }
+
   function renderGuest() {
     const back = encodeURIComponent(location.pathname + location.search);
     side.innerHTML =
@@ -160,9 +176,9 @@
       '<div class="lp-side-foot">' +
       (onTutor() ? '<button type="button" class="lp-side-item is-quiet" data-act="trash">' + ICON.trash + "<span>Recently deleted</span>" + (tn ? "<small>" + tn + "</small>" : "") + "</button>" : "") +
       '<button type="button" class="lp-side-me" data-act="me" aria-haspopup="menu" aria-expanded="false"><span class="lp-side-av">' + esc(initial(u)) +
-      "</span><span><b>" + esc(u.name || (u.email ? String(u.email).split("@")[0] : "Account")) + "</b>" + (u.email ? "<small>" + esc(u.email) + "</small>" : "") +
+      "</span><span><b>" + esc(u.name || (u.email ? String(u.email).split("@")[0] : "Account")) + planChip() + "</b>" + (u.email ? "<small>" + esc(u.email) + "</small>" : "") +
       "</span></button>" +
-      '<div class="lp-side-menu" role="menu" hidden>' +
+      '<div class="lp-side-menu" role="menu" hidden>' + usageRow() +
       '<a role="menuitem" href="/dashboard"' + (onDash() ? ' aria-current="page"' : "") + ">" + ICON.gear + "<span>Settings</span></a>" +
       '<a role="menuitem" href="/pricing"' + (here("/pricing") ? ' aria-current="page"' : "") + ">" + ICON.spark + "<span>Upgrade plan</span></a>" +
       '<a role="menuitem" href="/dashboard#help">' + ICON.help + "<span>Get help</span></a>" +
@@ -515,6 +531,10 @@
     side.addEventListener("scroll", closePop, true);
     render();
     if (signedIn()) load();
+    if (window.LucidUsage) window.LucidUsage.onChange(() => {
+      const open = side.querySelector(".lp-side-menu:not([hidden])");
+      if (!open) render();
+    });
     // The page just got narrower (sidebar): let the board and the points re-lay out.
     [0, 250, 900].forEach((ms) => setTimeout(() => window.dispatchEvent(new Event("resize")), ms));
     window.LucidSidebar = { open: () => setDrawer(true), close: () => setDrawer(false), refresh: load };

@@ -1696,6 +1696,28 @@
     return !words.some((w) => cur.has(w));
   }
 
+  /** The weekly-limit message in the chat (one at a time); the question stays in the box for later. */
+  function showLimitCard(info, question) {
+    // Shown just above the chat box (like ChatGPT's limit notice), so it never lands inside a lesson's messages.
+    const comp = $("ltComposer");
+    const card = window.LucidUsage ? window.LucidUsage.limitCardHtml(info) : "";
+    if (comp && card) {
+      let slot = $("lpLimitSlot");
+      if (!slot) {
+        slot = document.createElement("div");
+        slot.id = "lpLimitSlot";
+        comp.insertBefore(slot, comp.querySelector(".lt-ask-box"));
+      }
+      slot.innerHTML = card;
+      slot.hidden = false;
+      const note = $("lpUsageNote");
+      if (note) note.hidden = true;
+    }
+    const q = $("ltQuestion");
+    if (q && !q.value && question) { q.value = question; syncSendEnabled(); }
+    setStatus("");
+  }
+
   async function askQuestion(question, opts) {
     opts = opts || {};
     if (!requireAuth()) return;
@@ -1703,6 +1725,12 @@
     const hasAttach = state.materials.length > 0;
     if (!question && hasAttach) question = "Walk me through my attached class materials.";
     if (!question) return;
+    // Out of questions this week (known from the usage meter): say so here, without clearing the lesson.
+    const usageNow = window.LucidUsage && window.LucidUsage.get ? window.LucidUsage.get() : null;
+    if (usageNow && usageNow.allowed === false) {
+      showLimitCard(usageNow, question);
+      return;
+    }
     // A new question always wins: stop the pen, the voice, and the in-flight stream
     // before any of the old answer can append another step.
     state.askGen = (state.askGen || 0) + 1;
@@ -1889,10 +1917,22 @@
         window.location.href = `/login?return=${returnUrl}`;
         return;
       }
+      if (res.status === 429) {
+        // Weekly plan limit reached: say so plainly in the chat (with the reset time and the ways to keep going).
+        const info = await res.json().catch(() => ({}));
+        const last = state.history[state.history.length - 1];
+        if (last && last.role === "user") state.history.pop();
+        updatePlayButton(false);
+        setStatus("");
+        if (window.LucidUsage) window.LucidUsage.update(info);
+        showLimitCard(info, question);
+        return;
+      }
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.detail || `Stream failed (${res.status})`);
       }
+      if (window.LucidUsage) setTimeout(() => window.LucidUsage.refresh(), 600);
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
