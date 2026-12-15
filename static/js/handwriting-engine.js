@@ -3247,7 +3247,22 @@ function buildFromTutorSteps(steps, styleId, options) {
           ensureRoom(Math.min(diagramNeed(diagram), PAGE_H - topY0 - 60));
           // The diagram starts just under the previous line's descenders, not a full rule lower.
           const top = () => Math.max(pageIndex * PAGE_H + 70, cursorY - pitch * 0.45);
-          let placed = placeBlock(() => drawDiagram(diagram, top(), stepMarker));
+          let placed = null;
+          // Only a heading on this page: shrink the picture (down to 72%: desktop text size on a phone) rather than flip and leave
+          // the title alone above a blank page (a phone table missing the room by a few units).
+          if (cursorY - pageIndex * PAGE_H < topY0 + pitch * 2.2 && pageIndex === Math.floor((cursorY - 1) / PAGE_H)) {
+            for (const f of [1, 0.94, 0.88, 0.8, 0.72]) {
+              const sn = snapshot();
+              LS = LS0 * f;
+              const declared = drawDiagram(diagram, top(), stepMarker);
+              const box = inkBoxSince(sn);
+              const bottom = Math.max(declared || 0, box ? box.y1 : 0);
+              if (bottom <= pageFloor()) { placed = { bottom: bottom, box: box, sn: sn }; break; }
+              rollback(sn);
+            }
+            LS = LS0;
+          }
+          if (!placed) placed = placeBlock(() => drawDiagram(diagram, top(), stepMarker));
           // Still taller than a whole page (big table on a phone): redraw it smaller.
           for (const f of [0.85, 0.72, 0.6, 0.5]) {
             if (placed.bottom <= pageFloor()) break;

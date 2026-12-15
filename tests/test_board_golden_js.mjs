@@ -76,9 +76,14 @@ function checkScript(sc, label) {
   // 3b) Readable: no label is shrunk below a minimum size to squeeze into a circle or box
   //     (the shape grows or the text wraps instead). Phone boards are ~3x smaller, so higher there.
   const minS = MIN_LABEL * (sc.labelScale || 1);
+  // A table under the lesson title may be fitted down to desktop text size on a phone (3.6) rather than
+  // flip and leave the title alone above an empty page (~3.5, desktop size). Picture labels keep the full floor.
+  const isTable = /(^|\b)table\//.test(label);
+  const floorFor = (l) => (isTable ? Math.min(minS, 3.45) : minS);
   (sc.layout || [])
     .filter((l) => l.kind === "label" && typeof l.s === "number")
     .forEach((l) => {
+      const minS = floorFor(l);
       if (l.s < minS - 0.01) fail(`${label}: label "${l.text}" shrunk to ${l.s.toFixed(2)} (< ${minS.toFixed(2)}): unreadable`);
     });
   // 4) Labels inside one diagram never sit on top of each other.

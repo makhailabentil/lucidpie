@@ -9421,6 +9421,35 @@ async def live_tutor_tts(
     )
 
 
+@app.get("/api/live-tutor/illustration-status")
+async def live_tutor_illustration_status():
+    """Is the live tutor able to make real illustrations? (provider name only; never a key)."""
+    try:
+        from lucidpie import sketch_service as ss, sketch_pipeline as sp, sketch_trace as st  # type: ignore
+    except Exception:  # noqa: BLE001
+        import sketch_service as ss, sketch_pipeline as sp, sketch_trace as st  # type: ignore
+    d = ss._ensure_cache_dir()
+    writable = False
+    try:
+        probe = d / ".write_probe"
+        probe.write_text("ok")
+        probe.unlink()
+        writable = True
+    except Exception:  # noqa: BLE001
+        pass
+    return {
+        "image_provider": ss.image_gen_provider(),
+        "image_model": os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-1") if ss.image_gen_provider() == "openai" else None,
+        "cache_dir": str(d),
+        "cache_dir_from_env": bool(os.getenv("LUCIDPIE_SKETCH_CACHE_DIR")),
+        "cache_writable": writable,
+        "cached_images": len(list(d.glob("img_*.png"))),
+        "reveal_tracer": st.available(),
+        "style_version": ss.STYLE_VERSION,
+        "recent_attempts": sp.RECENT[:10],
+    }
+
+
 @app.get("/api/live-tutor/sketch-image/{name}")
 async def live_tutor_sketch_image(name: str):
     """A cached generated illustration (PNG on the persistent sketch-cache disk). Same-origin, so the board
