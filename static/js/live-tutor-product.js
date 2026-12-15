@@ -52,6 +52,12 @@
   let hero = null;
   let heroMascot = null;
   let heroOn = true;
+  /** Greeting hero up/down. Phones show one Graham at a time: the board greeting, or the strip during lessons. */
+  function setHero(on) {
+    heroOn = !!on;
+    if (document.body) document.body.classList.toggle("lt-hero-on", heroOn);
+    if (!desk) setTimeout(() => { try { layoutCollapsedBoard(); } catch (_) { /* ignore */ } }, 0);
+  }
   let card = null;
   let chatCollapsed = false;
   let openY = null;
@@ -322,7 +328,7 @@
       }
       // endWelcome() wipes the board when the intro hero is up — drop the hero FIRST,
       // otherwise the restored lesson was cleared and the page sat empty after a reload.
-      heroOn = false;
+      setHero(false);
       const steps = S.steps;
       endWelcome();
       S.steps = steps;
@@ -602,20 +608,32 @@
     return window.innerHeight;
   }
 
+  /** Height of the bottom dock on a phone: the composer, plus a Quick Check card when one is up. */
+  function dockH() {
+    const comp = $("ltComposer") ? $("ltComposer").getBoundingClientRect().height : 64;
+    if (!chatCollapsed) return comp + 2;
+    const qc = $("ltQcx");
+    const qcH = qc && !qc.hidden && qc.offsetParent ? qc.getBoundingClientRect().height + 8 : 0;
+    return comp + qcH + 2;
+  }
+
   function layoutCollapsedBoard() {
-    if (!chatCollapsed || desk) return;
+    if (desk) return;
     const stage = $("ltBoardStage");
     const wrap = $("ltCanvasWrap");
     if (!stage || !wrap) return;
     const intro = document.querySelector(".lt-hero");
     if (intro) intro.style.display = "none";
+    // Phones never scroll the page: nav, tutor strip, board, lesson bar and dock fill one screen.
+    if (window.scrollY !== 0 && !document.body.classList.contains("lt-ob-kb")) window.scrollTo(0, 0);
     const vv = window.visualViewport;
     const stageTop = stage.getBoundingClientRect().top - (vv ? vv.offsetTop : 0);
-    const comp = $("ltComposer") ? $("ltComposer").getBoundingClientRect().height : 64;
+    const comp = dockH();
     // Leave room under the board for the lesson bar (rewind · play/pause · progress · save).
     const tbar = $("ltTbar");
     const tbarH = tbar && tbar.offsetParent ? Math.ceil(tbar.getBoundingClientRect().height + 6) : 0;
-    const h = Math.max(180, Math.round(viewportH() - Math.max(0, stageTop) - comp - 10 - tbarH));
+    const minH = document.body.classList.contains("lt-ob-kb") ? 110 : 180;
+    const h = Math.max(minH, Math.round(viewportH() - Math.max(0, stageTop) - comp - 10 - tbarH));
     stage.style.setProperty("height", h + "px", "important");
     if ($("ltBoardMain")) $("ltBoardMain").style.setProperty("height", h + tbarH + "px", "important");
     const body = document.querySelector(".lt-board-body");
@@ -629,27 +647,53 @@
     wrap.style.overflowX = "hidden";
     wrap.style.overflowY = "auto";
     sizeChat();
+    // Measure once more: panel padding and gaps vary by device, so the dock must end on screen.
+    // (With the chat sheet open, the same space stays reserved so the board never jumps.)
+    const panel = $("ltChatPanel");
+    const lastEl = chatCollapsed && panel ? panel : tbar && tbar.offsetParent ? tbar : stage;
+    const limit = (vv ? vv.offsetTop : 0) + viewportH() - (chatCollapsed ? 1 : comp + 6);
+    const over = Math.ceil(lastEl.getBoundingClientRect().bottom - limit);
+    if (over > 0 && h - over >= minH) {
+      const h2 = h - over;
+      stage.style.setProperty("height", h2 + "px", "important");
+      if ($("ltBoardMain")) $("ltBoardMain").style.setProperty("height", h2 + tbarH + "px", "important");
+      if (body) body.style.setProperty("height", h2 + tbarH + "px", "important");
+      wrap.style.setProperty("height", h2 + "px", "important");
+      wrap.style.setProperty("max-height", h2 + "px", "important");
+    }
     fit();
     if (nb) nb.refresh();
+  }
+
+  function ensureSheetScrim() {
+    let scrim = $("ltSheetScrim");
+    if (scrim) return scrim;
+    scrim = document.createElement("button");
+    scrim.type = "button";
+    scrim.id = "ltSheetScrim";
+    scrim.className = "lt-sheet-scrim";
+    scrim.setAttribute("aria-label", "Close chat");
+    scrim.tabIndex = -1;
+    scrim.addEventListener("click", (e) => {
+      e.preventDefault();
+      setChatCollapsed(true);
+    });
+    document.body.appendChild(scrim);
+    return scrim;
   }
 
   function setChatCollapsed(on) {
     if (desk) return;
     chatCollapsed = !!on;
     const keepScroll = $("ltCanvasWrap") ? $("ltCanvasWrap").scrollTop : 0;
-    if (chatCollapsed) {
-      const nav = document.querySelector(".navbar");
-      const st0 = $("ltBoardStage");
-      if (st0) {
-        openY = Math.max(
-          0,
-          st0.getBoundingClientRect().top + window.scrollY - (nav ? nav.offsetHeight : 64) - 4
-        );
-      }
-    }
-    const keepY = chatCollapsed ? window.scrollY : openY != null ? openY : window.scrollY;
-    if (!chatCollapsed) openY = null;
     document.body.classList.toggle("lt-ob-chat-collapsed", chatCollapsed);
+    // Open chat on a phone = a bottom sheet over the board (the board keeps its size and place).
+    document.body.classList.toggle("lt-m-sheet", !chatCollapsed);
+    ensureSheetScrim();
+    if (!chatCollapsed) {
+      const list = $("ltChat");
+      if (list) setTimeout(() => { list.scrollTop = list.scrollHeight; }, 30);
+    }
     const btn = $("ltChatMinBtn");
     if (btn) {
       btn.setAttribute("aria-label", chatCollapsed ? "Expand" : "Minimize");
@@ -659,49 +703,16 @@
     const stage = $("ltBoardStage");
     const wrap = $("ltCanvasWrap");
     if (!stage || !wrap) return;
-    if (chatCollapsed) {
-      layoutCollapsedBoard();
-    } else {
-      const intro0 = document.querySelector(".lt-hero");
-      if (intro0) intro0.style.removeProperty("display");
-      stage.style.removeProperty("height");
-      if ($("ltBoardMain")) $("ltBoardMain").style.removeProperty("height");
-      const body0 = document.querySelector(".lt-board-body");
-      if (body0) body0.style.removeProperty("height");
-      if ($("ltFsRoot")) $("ltFsRoot").style.removeProperty("height");
-      wrap.style.removeProperty("height");
-      clearPaperExt();
-      sizeChat();
-      fit();
-    }
+    layoutCollapsedBoard();
     const restore = () => {
       const w = $("ltCanvasWrap");
       if (w && Math.abs(w.scrollTop - keepScroll) > 1) w.scrollTop = keepScroll;
     };
-    const restoreY = () => {
-      if (chatCollapsed) {
-        const nav = document.querySelector(".navbar");
-        lockY = Math.max(
-          0,
-          stage.getBoundingClientRect().top + window.scrollY - (nav ? nav.offsetHeight : 64) - 4
-        );
-        if (Math.abs(window.scrollY - lockY) > 1) window.scrollTo(0, lockY);
-        return;
-      }
-      lockY = keepY;
-      if (Math.abs(window.scrollY - keepY) > 1) window.scrollTo(0, keepY);
-    };
     restore();
-    restoreY();
-    [80, 300, 700, 1200].forEach((ms) =>
+    [80, 300, 700].forEach((ms) =>
       setTimeout(() => {
         restore();
-        restoreY();
-        if (chatCollapsed) layoutCollapsedBoard();
-        else {
-          fit();
-          sizeChat();
-        }
+        layoutCollapsedBoard();
       }, ms)
     );
     if (nb) setTimeout(() => { nb.refresh(); restore(); }, 60);
@@ -761,6 +772,8 @@
       e.stopPropagation();
       if (chatCollapsed) setChatCollapsed(false);
     });
+    ex.setAttribute("aria-label", "Open chat");
+    ex.title = "Open chat";
     const stage = $("ltBoardStage");
     if (stage) stage.appendChild(ex);
     btn.addEventListener(
@@ -774,7 +787,23 @@
     );
     // Composer tap/focus must NOT expand — type & send while collapsed; only « expands.
     // iOS keyboard: reflow board to visualViewport so the layout does not jump/break.
-    const onVv = () => { if (chatCollapsed) layoutCollapsedBoard(); };
+    const onVv = () => layoutCollapsedBoard();
+    // Re-fit when the dock changes size (fonts arrive, a multi-line question, Quick Check card).
+    if (typeof ResizeObserver === "function") {
+      let raf = 0;
+      const ro = new ResizeObserver(() => {
+        if (raf) return;
+        raf = requestAnimationFrame(() => {
+          raf = 0;
+          layoutCollapsedBoard();
+        });
+      });
+      ["ltComposer", "ltMobileTutor", "ltTbar"].forEach((id) => { if ($(id)) ro.observe($(id)); });
+      const qcWatch = setInterval(() => {
+        if ($("ltQcx")) { ro.observe($("ltQcx")); clearInterval(qcWatch); }
+      }, 1000);
+    }
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => layoutCollapsedBoard());
     if (window.visualViewport) {
       window.visualViewport.addEventListener("resize", onVv);
       window.visualViewport.addEventListener("scroll", onVv);
@@ -782,7 +811,6 @@
     document.addEventListener(
       "focusin",
       (e) => {
-        if (!chatCollapsed) return;
         if (e.target && (e.target.id === "ltQuestion" || (e.target.closest && e.target.closest("#ltComposer")))) {
           document.body.classList.add("lt-ob-kb");
           setTimeout(layoutCollapsedBoard, 50);
@@ -798,7 +826,7 @@
         setTimeout(() => {
           if (document.activeElement && document.activeElement.id === "ltQuestion") return;
           document.body.classList.remove("lt-ob-kb");
-          if (chatCollapsed) layoutCollapsedBoard();
+          layoutCollapsedBoard();
         }, 80);
       },
       true
@@ -810,16 +838,24 @@
     const chatPanel = $("ltChatPanel");
     if (!chatPanel) return;
     if (chatCollapsed) {
-      const h = $("ltComposer") ? Math.ceil($("ltComposer").getBoundingClientRect().height + 2) : 70;
-      chatPanel.style.setProperty("height", h + "px", "important");
+      // Docked: composer (+ Quick Check card) under the lesson bar; sized by its content so
+      // a late font load or a two-line question can never clip the composer.
+      chatPanel.style.removeProperty("top");
+      chatPanel.style.setProperty("height", "auto", "important");
       chatPanel.style.setProperty("min-height", "0", "important");
       chatPanel.style.removeProperty("max-height");
       return;
     }
-    const t = chatPanel.getBoundingClientRect().top;
-    // Fill from chat top to the bottom of the visual viewport (no dead grey band).
-    const fill = Math.max(240, Math.round(viewportH() - Math.max(0, t) - 4));
-    chatPanel.style.setProperty("height", fill + "px", "important");
+    // Bottom sheet pinned to the visible viewport (keeps the composer above the iOS keyboard / toolbar).
+    const vv = window.visualViewport;
+    const vh = viewportH();
+    const top0 = vv ? vv.offsetTop : 0;
+    const nav = document.querySelector(".navbar");
+    const navH = nav ? nav.getBoundingClientRect().height : 64;
+    const kb = document.body.classList.contains("lt-ob-kb");
+    const sheetH = Math.round(kb ? Math.max(220, vh - 12) : Math.min(vh - navH - 24, Math.max(360, vh * 0.72)));
+    chatPanel.style.setProperty("top", Math.round(top0 + vh - sheetH) + "px", "important");
+    chatPanel.style.setProperty("height", sheetH + "px", "important");
     chatPanel.style.setProperty("min-height", "0", "important");
     chatPanel.style.removeProperty("max-height");
   }
@@ -1034,7 +1070,7 @@
         try { S.engine.scrub(Math.min(1, S.engine.t || 0)); } catch (_) { /* ignore */ }
       }
       paintStageFill();
-    } else if (chatCollapsed && heroOn) {
+    } else if (heroOn) {
       wrap.setAttribute("data-hero", "1");
       const fullH = Math.max(120, Math.round(stage.clientHeight || (wrap.clientWidth * PAGE) / 1200));
       wrap.style.setProperty("height", fullH + "px", "important");
@@ -1045,18 +1081,10 @@
         try { S.engine.resize(); } catch (_) { /* ignore */ }
       }
       paintStageFill();
-    } else if (chatCollapsed) {
-      // Lesson board: one-page wrap + paper-ext continues ruling/margin below (no cream seam).
+    } else {
+      // Phone lesson board fills its stage whether the chat sheet is open or not.
       syncRulePitch();
       fillMobileCollapsed();
-    } else {
-      // Expanded chat: still exactly one page. A taller wrap showed the rule seam.
-      const pageH = Math.max(120, Math.round((wrap.clientWidth * PAGE) / 1200));
-      wrap.style.height = pageH + "px";
-      wrap.style.maxHeight = pageH + "px";
-      wrap.style.maxWidth = "100%";
-      syncRulePitch();
-      clearPaperExt();
     }
     if (nb) nb.refresh();
   }
@@ -1745,7 +1773,7 @@
     if (typeof hidePinnedCheckIn === "function") hidePinnedCheckIn();
     welcome(greetingLine(true), chipsFromSessions(serverSessions || [], label || ""));
     greetWords = ["Switched to", label ? String(label).slice(0, 18) : "this course", "Ask away!"];
-    heroOn = true;
+    setHero(true);
     document.body.classList.add("lt-ob-chat-empty");
     startBoardGreeting().catch(() => {});
   }
@@ -1780,7 +1808,7 @@
       if (typeof hidePinnedCheckIn === "function") hidePinnedCheckIn();
       welcome(greetingLine(false), chipsFromSessions([], "New subject"));
       document.body.classList.add("lt-ob-chat-empty", "lt-ob-first");
-      heroOn = true;
+      setHero(true);
       greetWords = ["Hi! I'm Graham.", "What do you want", "to learn?"];
       startBoardGreeting().catch(() => {});
     } catch (_) { /* ignore */ }
@@ -1983,7 +2011,7 @@
   }
 
   function heroExit() {
-    heroOn = false;
+    setHero(false);
     const wrap = $("ltCanvasWrap");
     if (hero) {
       hero.classList.add("is-out");
@@ -2003,8 +2031,8 @@
       wrap.removeAttribute("data-hero");
     }
     document.body.classList.remove("lt-ob-first");
-    if (chatCollapsed) {
-      // Leave hero-fill; fall back to one-page wrap + paper-ext for the lesson board.
+    if (!desk) {
+      // Phone: the lesson board fills the same fixed stage (chat sheet open or not).
       layoutCollapsedBoard();
     } else {
       fit();
@@ -2083,6 +2111,7 @@
     dimHistory(false);
     document.body.classList.remove("lt-qcp-focus");
     if (S) S.activeCheckIn = null;
+    if (!desk) setTimeout(() => { try { layoutCollapsedBoard(); } catch (_) { /* ignore */ } }, 0);
   }
 
   function showPinnedCheckIn(payload) {
@@ -2124,6 +2153,11 @@
     dimHistory(true);
     document.body.classList.add("lt-qcp-focus");
     S.activeCheckIn = { index: payload.index, check_in: ci };
+    // Phone: the card docks above the composer; the board gives up just that much room.
+    if (!desk) {
+      setTimeout(() => { try { layoutCollapsedBoard(); } catch (_) { /* ignore */ } }, 0);
+      setTimeout(() => { try { layoutCollapsedBoard(); } catch (_) { /* ignore */ } }, 420);
+    }
     // The engine is already paused on this check-in. Do not pause the narration queue —
     // that cuts the sentence that matches the chat text.
     if (nb && typeof nb.setQuestionPage === "function" && payload.step && typeof payload.step.page === "number") {
@@ -2275,7 +2309,11 @@
       // The greeting caption stays up until the first question (it used to fade to blank).
       t = setTimeout(() => {
         if (document.body.classList.contains("lt-ob-chat-empty") || heroOn) return;
-        caps.forEach((c) => c.classList.add("is-faded"));
+        // Phone strip is Graham's subtitle line during lessons: it stays up (no empty strip).
+        caps.forEach((c) => {
+          if (!desk && c.id === "ltCaptionMobile") return;
+          c.classList.add("is-faded");
+        });
       }, 1400);
     };
     const mo = new MutationObserver(kick);
@@ -2322,9 +2360,12 @@
           return S.steps;
         },
         title: () => {
+          // Until the student asks something, this is a new lesson (not the last course's name).
+          const asked = (S && S.history || []).some((m) => m && m.role === "user");
+          if (!asked || heroOn) return "New lesson";
           const courses = loadCourses();
           const cur = courses.find((c) => c.id === activeCourseId);
-          return (cur && cur.label) || "Notebook";
+          return (cur && cur.label) || lessonTitle() || "Notebook";
         },
       });
       S.notebook = nb;
@@ -2358,14 +2399,14 @@
 
     fit();
     sizeChat();
-    if (!desk && chatCollapsed) {
+    if (!desk) {
       try {
         layoutCollapsedBoard();
       } catch (_) { /* ignore */ }
     }
     window.addEventListener("resize", () => {
       desk = isDesktop();
-      if (!desk && chatCollapsed) layoutCollapsedBoard();
+      if (!desk) layoutCollapsedBoard();
       else {
         fit();
         sizeChat();
@@ -2394,7 +2435,7 @@
       document.body.classList.add("lt-ob-returning");
       welcome(greetingLine(true), chipsFromSessions(sessions, courseLabel));
       greetWords = ["Welcome back!", "What should we", "dig into next?"];
-      heroOn = true;
+      setHero(true);
       await startBoardGreeting();
     } else {
       greetWords = ["Hi! I'm Graham.", "What do you want", "to learn?"];
@@ -2404,7 +2445,7 @@
     } else {
       document.body.classList.add("lt-ob-returning");
       document.body.classList.remove("lt-ob-first", "lt-ob-chat-empty");
-      heroOn = false;
+      setHero(false);
       if (wrap) wrap.removeAttribute("data-hero");
     }
 
@@ -2422,18 +2463,11 @@
       true
     );
 
-    // Mobile scroll: board under nav
+    // Phones: one fixed screen (no page scroll); lay it out once the greeting is up.
     if (!desk) {
-      const nav = document.querySelector(".navbar");
-      const navH = nav ? nav.offsetHeight : 64;
-      const target = $("ltBoardStage") || $("ltMobileTutor");
-      if (target) {
-        const top = target.getBoundingClientRect().top + window.scrollY - navH - 4;
-        window.scrollTo(0, Math.max(0, top));
-        lockY = Math.max(0, top);
-      }
-      setTimeout(sizeChat, 50);
-      setTimeout(sizeChat, 400);
+      window.scrollTo(0, 0);
+      setTimeout(layoutCollapsedBoard, 50);
+      setTimeout(layoutCollapsedBoard, 400);
     }
 
     writeBootCache();
