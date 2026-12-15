@@ -9532,11 +9532,12 @@ async def live_tutor_sketch_image(name: str):
     from fastapi.responses import FileResponse
 
     try:
-        from lucidpie.sketch_service import image_path  # type: ignore
+        from lucidpie.sketch_service import image_path, ink_path  # type: ignore
     except Exception:  # noqa: BLE001
-        from sketch_service import image_path  # type: ignore
+        from sketch_service import image_path, ink_path  # type: ignore
     key = name[:-4] if name.endswith(".png") else name
-    path = image_path(key)
+    # <key>-ink.png: the line-art layer the pen draws first (sketch), before the colour is brushed in.
+    path = ink_path(key[:-4]) if key.endswith("-ink") else image_path(key)
     if path is None:
         raise HTTPException(status_code=404, detail="illustration not found")
     return FileResponse(str(path), media_type="image/png", headers={"Cache-Control": "public, max-age=31536000, immutable"})

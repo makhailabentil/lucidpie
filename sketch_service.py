@@ -365,6 +365,55 @@ def image_path(key: str) -> Optional[Path]:
     return path if path.is_file() else None
 
 
+def ink_layer_png(data: bytes) -> Optional[bytes]:
+    """The illustration's black line art alone (marker outlines + hatching) on a transparent background.
+    The board draws this with the pen first ("sketch"), then brushes in the full-colour image."""
+    try:
+        import cv2  # type: ignore
+        import numpy as np  # type: ignore
+    except Exception:  # noqa: BLE001
+        return None
+    try:
+        arr = np.frombuffer(data, np.uint8)
+        img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        if img is None:
+            return None
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        sat = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[:, :, 1].astype(np.float32)
+        # Dark, unsaturated pixels are ink. Soft ramp keeps the anti-aliased edges of the lines.
+        dark = np.clip((150.0 - gray) / 80.0, 0.0, 1.0)
+        neutral = np.clip((140.0 - sat) / 70.0, 0.0, 1.0)
+        alpha = (dark * neutral * 255.0).astype(np.uint8)
+        out = np.zeros((img.shape[0], img.shape[1], 4), np.uint8)
+        out[:, :, 0], out[:, :, 1], out[:, :, 2] = 24, 27, 30  # BGR near-black ink
+        out[:, :, 3] = alpha
+        ok, buf = cv2.imencode(".png", out)
+        return buf.tobytes() if ok else None
+    except Exception:  # noqa: BLE001
+        logger.warning("ink layer extraction failed", exc_info=True)
+        return None
+
+
+def ink_path(key: str) -> Optional[Path]:
+    """Line-art layer for a cached illustration; made on first request from the stored image."""
+    if not _IMG_KEY.match(str(key or "")):
+        return None
+    path = _ensure_cache_dir() / f"img_{key}_ink.png"
+    if path.is_file():
+        return path
+    src = image_path(key)
+    if src is None:
+        return None
+    data = ink_layer_png(src.read_bytes())
+    if not data:
+        return None
+    try:
+        path.write_bytes(data)
+    except Exception:  # noqa: BLE001
+        return None
+    return path
+
+
 def save_image(key: str, data: bytes) -> Optional[str]:
     """Store a generated illustration on the cache disk (persistent on Render: repeats are free)."""
     if not _IMG_KEY.match(str(key or "")):
