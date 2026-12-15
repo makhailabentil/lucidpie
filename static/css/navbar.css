@@ -359,3 +359,25 @@ html body nav.navbar.lp-nav .lp-nav-info-btn {
 }
 html body nav.navbar.lp-nav .lp-nav-info-btn:hover { background: #f5f0e8 !important; }
 html body nav.navbar.lp-nav .lp-nav-info-btn.is-primary { background: #1e1b18 !important; border-color: #1e1b18; color: #fff !important; }
+
+/* Phones / small windows (app pages): the tutor picker replaces the wordmark, like ChatGPT's model name;
+   a ⋯ button opens the lesson menu. */
+html body nav.navbar.lp-nav .lp-nav-morebtn { display: none; appearance: none; width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent !important; color: var(--nav-ink) !important; cursor: pointer; place-items: center; }
+html body nav.navbar.lp-nav .lp-nav-morebtn svg { width: 22px; height: 22px; }
+html body nav.navbar.lp-nav .lp-nav-morebtn:hover { background: var(--nav-hover) !important; }
+@media (max-width: 959px) {
+  html body nav.navbar.lp-nav.is-app .lp-nav-morebtn:not([hidden]) { display: grid; }
+  html body nav.navbar.lp-nav.is-app.has-tutor .nav-logo { display: none !important; }
+  html body nav.navbar.lp-nav.is-app .lp-tutor-pick { margin-right: auto; }
+  html body nav.navbar.lp-nav.is-app .lp-tutor-btn { border-color: transparent !important; background: transparent !important; font-size: 1.02rem !important; height: 40px; padding: 0 8px 0 4px; }
+  html body nav.navbar.lp-nav.is-app .lp-tutor-btn:hover { background: var(--nav-hover) !important; }
+  html body nav.navbar.lp-nav.is-app .lp-tutor-btn img { width: 40px; height: 30px; }
+}
+@media (max-width: 959px) {
+  /* The tutor menu drops down under the picker in the top bar (the top bar is its own layer). */
+  html body nav.navbar.lp-nav.is-app .lp-tutor-pick { position: relative; }
+  html body nav.navbar.lp-nav.is-app .lp-tutor-pick .lt-gear-pop {
+    position: absolute; top: calc(100% + 6px); bottom: auto; left: 0; right: auto;
+    width: min(330px, calc(100vw - 24px)); max-height: calc(100dvh - 90px); overflow-y: auto;
+  }
+}

@@ -16,6 +16,8 @@
   };
   const OLD = { mint: "teal", peach: "orange", butter: "yellow", sky: "blue", lavender: "purple", rose: "pink", sage: "green", sand: "gray" };
   const ICON = {
+    download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>',
+    more: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg>',
     side: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/></svg>',
     edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
     search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>',
@@ -328,6 +330,9 @@
       pop.innerHTML =
         '<button type="button" role="menuitem" data-pop="rename"><span class="lp-pop-ico">' + ICON.pen + "</span><span>Rename</span></button>" +
         '<button type="button" role="menuitem" data-pop="move"><span class="lp-pop-ico">' + ICON.folder + "</span><span>Move to subject</span>" + ICON.right + "</button>" +
+        (onTutor() && P() && P().exportNotes && P().currentLesson && P().currentLesson().id === id
+          ? '<button type="button" role="menuitem" data-pop="export"><span class="lp-pop-ico">' + ICON.download + "</span><span>Export notes (PDF)</span></button>"
+          : "") +
         '<div class="lp-pop-div"></div>' +
         '<button type="button" role="menuitem" class="is-danger" data-pop="delete"><span class="lp-pop-ico">' + ICON.trash + "</span><span>Delete</span></button>";
     }
@@ -342,6 +347,7 @@
       const act = b.getAttribute("data-pop");
       if (act === "move") { lessonPop(id, anchor, "move"); return; }
       closePop();
+      if (act === "export") { try { await P().exportNotes(); } catch (_) { /* ignore */ } return; }
       if (act === "rename") renameDialog(x);
       else if (act === "delete") deleteDialog(x);
       else if (act === "move-to" && P() && P().moveLesson) await P().moveLesson(id, b.getAttribute("data-course") || null);
@@ -413,12 +419,44 @@
     const tp = document.getElementById("lpTutorPick");
     if (toTop && min && min.parentNode === tr) tr.insertBefore(min, tr.firstChild);
     if (toTop && ex && ex.parentNode === tr && min && min.parentNode === tr) tr.insertBefore(ex, min.nextSibling);
-    if (toTop && tp && tp.parentNode === tr) tr.insertBefore(tp, tr.firstChild);
-    const head2 = document.querySelector("#ltChatPanel .lt-chat-head");
-    if (!toTop && tp && head2 && tp.parentNode === head2) head2.insertBefore(tp, head2.firstChild);
+    // The tutor picker sits top-left at every size, like ChatGPT's model picker: on a laptop before the
+    // lesson title, on phones / small windows in the top bar right after the sidebar button.
+    const crumbEl = document.getElementById("lpCrumb");
+    const ham = document.getElementById("hamburgerMenu");
+    const navEl = ham && ham.closest("nav");
+    if (tp && toTop && crumbEl && tp.nextSibling !== crumbEl) crumbEl.parentNode.insertBefore(tp, crumbEl);
+    if (tp && !toTop && ham && document.body.classList.contains("lp-app") && tp.previousSibling !== ham) ham.parentNode.insertBefore(tp, ham.nextSibling);
+    if (navEl) navEl.classList.toggle("has-tutor", !!tp && !toTop && tp.parentNode === ham.parentNode);
+    placeMore(!toTop);
   }
 
   /* ---- Top bar of the Live Tutor: "Subject / Lesson title ⌄" (like ChatGPT's project / chat title) ---- */
+  // Phones / small windows: a ⋯ button in the top bar opens the lesson menu (Rename, Move, Export, Delete).
+  function placeMore(phone) {
+    let b = document.getElementById("lpMoreBtn");
+    const nb = document.querySelector("nav .lp-nav-newbtn");
+    const cur = onTutor() && P() && P().currentLesson ? P().currentLesson() : null;
+    const want = phone && nb && cur && cur.id;
+    if (!want) { if (b) b.hidden = true; return; }
+    if (!b) {
+      b = document.createElement("button");
+      b.type = "button";
+      b.id = "lpMoreBtn";
+      b.className = "lp-nav-morebtn";
+      b.setAttribute("aria-label", "Lesson options");
+      b.title = "Lesson options";
+      b.setAttribute("aria-haspopup", "menu");
+      b.innerHTML = ICON.more;
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const c = P() && P().currentLesson ? P().currentLesson() : null;
+        if (c && c.id) lessonPop(c.id, b);
+      });
+    }
+    if (b.nextSibling !== nb) nb.parentNode.insertBefore(b, nb);
+    b.hidden = false;
+  }
+
   function renderCrumb() {
     const el = document.getElementById("lpCrumb");
     if (!el || !onTutor() || !P() || !P().currentLesson) return;
