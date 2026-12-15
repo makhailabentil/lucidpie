@@ -264,26 +264,88 @@
     function setQuestionPage(p) { qPage = p; renderDots(); }
 
     // ---- Export: real PDF from the board pages ----
-    function exportPdf(title) {
+    // Each page gets a LucidPie header (logo + name, like the top bar), the lesson title and page number,
+    // and a small footer with the date and lucidpie.com.
+    const logo = new Image();
+    logo.src = "/static/images/lp-logo.png";
+    function brandPage(cx, w, top, title, sub, pageNo, np, dateText) {
+      const u = w / 1000; // scale everything to the page width
+      const hh = Math.round(84 * u);
+      cx.fillStyle = "#FFFFFF"; cx.fillRect(0, 0, w, hh);
+      cx.fillStyle = "#E07A2E"; cx.fillRect(0, hh - Math.max(2, Math.round(3 * u)), w, Math.max(2, Math.round(3 * u)));
+      const font = (wt, px) => wt + " " + Math.round(px * u) + "px Lato, 'Helvetica Neue', Helvetica, Arial, sans-serif";
+      const pad = Math.round(32 * u);
+      const ls = Math.round(40 * u);
+      let x = pad;
+      if (logo.complete && logo.naturalWidth) { cx.drawImage(logo, x, Math.round((hh - ls) / 2) - Math.round(2 * u), ls, ls); x += ls + Math.round(10 * u); }
+      cx.textBaseline = "middle";
+      cx.fillStyle = "#1E1B18"; cx.font = font("900", 27);
+      cx.fillText("LucidPie", x, hh / 2 - Math.round(2 * u));
+      const brandEnd = x + cx.measureText("LucidPie").width;
+      // Right side: lesson title over "Subject · Page 2 of 3"
+      cx.textAlign = "right";
+      const maxT = w - pad - brandEnd - Math.round(40 * u);
+      let t = String(title || "Notes");
+      cx.font = font("700", 20);
+      while (t.length > 4 && cx.measureText(t).width > maxT) t = t.slice(0, -2);
+      if (t !== String(title || "Notes")) t = t.replace(/\s*\S?$/, "") + "…";
+      cx.fillText(t, w - pad, hh / 2 - Math.round(12 * u));
+      cx.fillStyle = "#7A6F64"; cx.font = font("400", 15);
+      cx.fillText((sub ? sub + "  ·  " : "") + "Page " + pageNo + " of " + np, w - pad, hh / 2 + Math.round(15 * u));
+      // Footer band
+      const fh = Math.round(40 * u);
+      const fy = top + 0;
+      cx.fillStyle = "#FFFFFF"; cx.fillRect(0, fy, w, fh);
+      cx.fillStyle = "#EDE6DB"; cx.fillRect(0, fy, w, Math.max(1, Math.round(u)));
+      cx.fillStyle = "#9A8F84"; cx.font = font("400", 14);
+      cx.textAlign = "left"; cx.fillText(dateText || "", pad, fy + fh / 2);
+      cx.textAlign = "right"; cx.fillText("Made with LucidPie  ·  lucidpie.com", w - pad, fy + fh / 2);
+      cx.textAlign = "left";
+      return hh;
+    }
+    function exportPdf(title, opts) {
+      opts = opts || {};
       const sc = script();
       const np = pages();
       const pxPerUnit = canvas.width / BW;
       const ph = Math.round(PAGE * pxPerUnit);
+      const w = canvas.width;
+      const u = w / 1000;
+      const hh = Math.round(84 * u), fh = Math.round(40 * u);
+      const dateText = opts.date || new Date().toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+      // Leave out blank pages (a fresh page that was opened but never written on).
+      const probe = document.createElement("canvas");
+      probe.width = 120; probe.height = Math.max(1, Math.round((120 * ph) / w));
+      const pcx = probe.getContext("2d", { willReadFrequently: true });
+      const hasInk = (p) => {
+        try {
+          pcx.fillStyle = "#FCFBF7"; pcx.fillRect(0, 0, probe.width, probe.height);
+          pcx.drawImage(canvas, 0, p * ph, w, ph, 0, 0, probe.width, probe.height);
+          const d = pcx.getImageData(0, 0, probe.width, probe.height).data;
+          let dark = 0;
+          for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 420) dark++;
+          return dark > 6;
+        } catch (_) { return true; }
+      };
+      const keep = [];
+      for (let p = 0; p < np; p++) if (p === 0 || hasInk(p)) keep.push(p);
       const imgs = [];
-      for (let p = 0; p < np; p++) {
+      for (let k = 0; k < keep.length; k++) {
+        const p = keep[k];
         const c = document.createElement("canvas");
-        c.width = canvas.width; c.height = ph;
+        c.width = w; c.height = hh + ph + fh;
         const cx = c.getContext("2d");
         cx.fillStyle = "#FCFBF7"; cx.fillRect(0, 0, c.width, c.height);
-        cx.drawImage(canvas, 0, p * ph, canvas.width, ph, 0, 0, c.width, ph);
-        const bin = atob(c.toDataURL("image/jpeg", 0.9).split(",")[1]);
+        cx.drawImage(canvas, 0, p * ph, w, ph, 0, hh, w, ph);
+        brandPage(cx, w, hh + ph, title, opts.subject || "", k + 1, keep.length, dateText);
+        const bin = atob(c.toDataURL("image/jpeg", 0.92).split(",")[1]);
         const bytes = new Uint8Array(bin.length);
         for (let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
-        imgs.push({ bytes, w: c.width, h: ph });
+        imgs.push({ bytes, w: c.width, h: c.height, branded: true });
       }
       const pdf = buildPdf(imgs, title || "Notebook");
       const blob = new Blob([pdf], { type: "application/pdf" });
-      return { blob, pages: np, bytes: pdf.length, steps: sc.steps.length };
+      return { blob, pages: keep.length, bytes: pdf.length, steps: sc.steps.length };
     }
 
     return { refresh, goTo, current, pages, peek, closePeek, isPeeking: () => peekOpen, circle, hint, hideHint, replay, setQuestionPage, exportPdf, stepIndex };
@@ -305,8 +367,9 @@
     obj(3, () => push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"));
     imgs.forEach((im, i) => {
       const p = 4 + 3 * i;
-      obj(p, () => push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + W + " " + PH + "] /Resources << /Font << /F1 3 0 R >> /XObject << /Im" + i + " " + (p + 2) + " 0 R >> >> /Contents " + (p + 1) + " 0 R >>"));
-      const cs = "BT /F1 10 Tf 0.45 0.4 0.37 rg 24 " + (IH + 13) + " Td (" + safe("LucidPie  |  " + title + "  |  Page " + (i + 1) + " of " + N) + ") Tj ET\nq " + W + " 0 0 " + IH + " 0 0 cm /Im" + i + " Do Q";
+      const pgH = im.branded ? Math.round((W * im.h) / im.w) : PH;
+      obj(p, () => push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + W + " " + pgH + "] /Resources << /Font << /F1 3 0 R >> /XObject << /Im" + i + " " + (p + 2) + " 0 R >> >> /Contents " + (p + 1) + " 0 R >>"));
+      const cs = im.branded ? "q " + W + " 0 0 " + pgH + " 0 0 cm /Im" + i + " Do Q" : "BT /F1 10 Tf 0.45 0.4 0.37 rg 24 " + (IH + 13) + " Td (" + safe("LucidPie  |  " + title + "  |  Page " + (i + 1) + " of " + N) + ") Tj ET\nq " + W + " 0 0 " + IH + " 0 0 cm /Im" + i + " Do Q";
       obj(p + 1, () => push("<< /Length " + enc.encode(cs).length + " >>\nstream\n" + cs + "\nendstream"));
       obj(p + 2, () => { push("<< /Type /XObject /Subtype /Image /Width " + im.w + " /Height " + im.h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + im.bytes.length + " >>\nstream\n"); push(im.bytes); push("\nendstream"); });
     });

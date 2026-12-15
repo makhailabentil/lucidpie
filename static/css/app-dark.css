@@ -164,6 +164,11 @@ html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-gear-pop .lt-done { backgro
 html body.dark-mode:not(#q#q#q#q) .lt-ask-actions .lp-tutor-btn { border-color: transparent !important; background: transparent !important; color: #c9beb1 !important; }
 html body.dark-mode:not(#q#q#q#q) .lt-ask-actions .lp-tutor-btn:hover,
 html body.dark-mode:not(#q#q#q#q) .lt-ask-actions .lp-tutor-btn[aria-expanded="true"] { background: #302b26 !important; color: #f3ede6 !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-cc-pie .lt-mascot,
+html body.dark-mode:not(#q#q#q#q) .lt-cc-pie .lt-mascot-stage { background: transparent !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-cc-text { background: #ffffff !important; color: #1e1b18 !important; border: 1px solid #e6dfd3 !important; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.10) !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-cc-text .lt-cc-word { background: #ffeeb0 !important; box-shadow: 0 0 0 2px #ffeeb0 !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-tb.lt-tb-cc.is-on { color: #eaa571 !important; }
 /* ---- from navbar.css ---- */
 html body.dark-mode:not(#q#q#q#q) nav.navbar.lp-nav { background: rgba(0, 0, 0, 0.6) !important; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.128) !important; }
 html body.dark-mode:not(#q#q#q#q) nav.navbar.lp-nav #navLinks { background: transparent !important; box-shadow: none !important; }
@@ -951,6 +956,15 @@ html body.dark-mode:not(#q#q#q#q) input::placeholder,
 html body.dark-mode:not(#q#q#q#q) textarea::placeholder { color: #8f8478 !important; opacity: 1; }
 html body.dark-mode:not(#q#q#q#q) input, html body.dark-mode:not(#q#q#q#q) textarea, html body.dark-mode:not(#q#q#q#q) select { color: #f3ede6 !important; }
 html body.dark-mode:not(#q#q#q#q) ::selection { background: rgba(228, 139, 61, 0.45); }
+
+/* Lesson bar and board panel use the same warm dark as the chat box (they were a cool black with a light edge). */
+html body.dark-mode:not(#q#q#q#q) #ltTbar { background: #26221e !important; border-color: #52483e !important; color: #f3ede6 !important; }
+html body.dark-mode:not(#q#q#q#q) #ltTbar .lt-tb.lt-tb-play { background: #f3ede6 !important; color: #26221e !important; }
+html body.dark-mode:not(#q#q#q#q) #ltFsRoot { background: #1f1c19 !important; border-color: #3a332c !important; }
+
+/* Subtitles: white bubble in light mode, dark bubble in dark mode. */
+html body.dark-mode:not(#q#q#q#q) #ltCc .lt-cc-text { background: #24201c !important; color: #f3ede6 !important; border-color: #3d362f !important; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35) !important; }
+html body.dark-mode:not(#q#q#q#q) #ltCc .lt-cc-text .lt-cc-word { background: #5a4518 !important; box-shadow: 0 0 0 2px #5a4518 !important; color: #ffe7a8 !important; }
 
 /* The board is cream paper in both themes: its labels keep dark ink. */
 html body.dark-mode:not(#q#q#q#q) #ltBoardStage .lt-board-head,

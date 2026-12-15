@@ -3519,6 +3519,7 @@
     ensureExportChip();
     ensureTutorPicker();
     wireCaptionFade();
+    ensureSubtitles();
 
     // Hide page status chrome that reads as video UI
     const status = $("ltStatus");
@@ -3760,8 +3761,9 @@
     if (!nb || typeof nb.exportPdf !== "function") return null;
     const courses = loadCourses();
     const cur = courses.find((c) => c.id === activeCourseId);
-    const title = (cur && cur.label) || "LucidPie Notebook";
-    const result = nb.exportPdf(title);
+    const subject = (cur && cur.label) || "";
+    const title = (typeof lessonTitle === "function" && lessonTitle()) || subject || "Notes";
+    const result = nb.exportPdf(title, { subject: subject && subject !== title ? subject : "" });
     if (!result || !result.blob) return null;
     try {
       const a = document.createElement("a");
@@ -3829,6 +3831,114 @@
   /* Tutor picker: Graham or Ginger (plus voice, speed, handwriting, paper), one tap from the top bar
      (laptop) or the chat header (phone). It reuses the board settings panel, so every control keeps working. */
   const FACE = { graham: "/static/images/mascot/graham/graham-rest.webp", ginger: "/static/images/mascot/ginger/g-rest.webp" };
+  // Subtitles on the board (like CC on a video) replace the tutor strip: a little talking pie in the
+  // board's corner, and Graham's words beside it when CC is on. CC also comes on by itself while muted.
+  function ensureSubtitles() {
+    const stage = $("ltBoardStage");
+    const bar = $("ltTbar");
+    if (!stage || $("ltCc")) return;
+    const LS_CC = "lucidpie-cc";
+    let ccOn = true;
+    try { ccOn = localStorage.getItem(LS_CC) !== "0"; } catch (_) { /* ignore */ }
+    const box = document.createElement("div");
+    box.className = "lt-cc";
+    box.id = "ltCc";
+    box.innerHTML =
+      '<div class="lt-cc-pie"><div class="lt-mascot-host" id="ltCcHost"></div></div>' +
+      '<div class="lt-cc-text" id="ltCcText" aria-live="polite"></div>';
+    stage.appendChild(box);
+    document.body.classList.add("lt-cc-ui");
+    const mascot = global.LucidTutorMascot
+      ? global.LucidTutorMascot.create($("ltCcHost"), { tutor: api && api.getTutor ? api.getTutor() : "graham" })
+      : null;
+    if (mascot && api && api.addMascot) api.addMascot(mascot);
+    document.addEventListener("lp:tutor", (e) => {
+      const t = (e && e.detail && e.detail.tutor) || (api && api.getTutor ? api.getTutor() : null);
+      if (mascot && t && mascot.setTutor) mascot.setTutor(t);
+    });
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "lt-tb lt-tb-cc";
+    btn.id = "ltTbCc";
+    btn.innerHTML =
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="3"/>' +
+      '<path d="M10.2 10.3a2.2 2.2 0 1 0 0 3.4M16.2 10.3a2.2 2.2 0 1 0 0 3.4"/></svg>';
+    const mute = $("ltTbMute");
+    if (bar && mute && mute.parentElement) mute.parentElement.insertBefore(btn, mute);
+    else if (bar) bar.appendChild(btn);
+
+    const muted = () => {
+      const m = $("ltTbMute");
+      return !!(m && (m.getAttribute("aria-pressed") === "true" || /unmute/i.test(m.getAttribute("aria-label") || "")));
+    };
+    const text = $("ltCcText");
+    const src = $("ltCaptionMobile") || $("ltCaption");
+    let hideT = 0;
+    let lastHtml = "";
+    const paint = () => {
+      const show = ccOn || muted();
+      box.classList.toggle("is-cc", show);
+      btn.classList.toggle("is-on", ccOn);
+      btn.setAttribute("aria-pressed", ccOn ? "true" : "false");
+      const label = ccOn ? "Turn subtitles off" : "Turn subtitles on";
+      btn.setAttribute("aria-label", label);
+      btn.title = muted() && !ccOn ? "Subtitles stay on while muted" : label;
+    };
+    const copy = () => {
+      if (!src || !text) return;
+      const html = src.innerHTML;
+      const plain = (src.textContent || "").trim();
+      if (!plain || /^Ask (a|\w+ a) question to begin\.?$/i.test(plain)) {
+        box.classList.remove("has-text");
+        return;
+      }
+      if (html !== lastHtml) {
+        lastHtml = html;
+        text.innerHTML = html.replace(/id="ltCaptionWord"/g, 'class="lt-cc-word"');
+      }
+      box.classList.add("has-text");
+      // The line clears a moment after Graham stops talking (each spoken word changes the caption).
+      clearTimeout(hideT);
+      hideT = setTimeout(() => box.classList.remove("has-text"), 3200);
+    };
+    if (src) {
+      const mo = new MutationObserver(copy);
+      mo.observe(src, { childList: true, subtree: true, characterData: true });
+    }
+    btn.addEventListener("click", () => {
+      ccOn = !ccOn;
+      try { localStorage.setItem(LS_CC, ccOn ? "1" : "0"); } catch (_) { /* ignore */ }
+      paint();
+    });
+    if (mute && typeof MutationObserver === "function") {
+      new MutationObserver(paint).observe(mute, { attributes: true, attributeFilter: ["aria-pressed", "aria-label"] });
+    }
+    paint();
+    // Never cover the line being written: when the pen nears the bottom, the subtitles hop to the top.
+    const wrapEl = $("ltCanvasWrap");
+    const canvasEl = $("ltCanvas");
+    let lastCheck = 0;
+    const dodge = (now) => {
+      requestAnimationFrame(dodge);
+      if (now - lastCheck < 120) return;
+      lastCheck = now;
+      const eng = S && S.engine;
+      if (!eng || !wrapEl || !canvasEl || !canvasEl.clientHeight) return;
+      const s = eng.getState();
+      if (s.nibY == null || !s.contentH) return;
+      const y = (s.nibY * canvasEl.clientHeight) / s.contentH - wrapEl.scrollTop;
+      const zone = wrapEl.clientHeight - box.offsetHeight - 30;
+      const top = box.classList.contains("is-top");
+      if (!top && y > zone && y < wrapEl.clientHeight + 20) box.classList.add("is-top");
+      else if (top && (y < zone - 80 || y > wrapEl.clientHeight + 20)) box.classList.remove("is-top");
+    };
+    requestAnimationFrame(dodge);
+    // The strip left the layout, so the phone board grows into its space.
+    lastLayoutSig = "";
+    relayoutBoard();
+  }
+
   function ensureTutorPicker() {
     if ($("lpTutorPick")) return;
     const pop = $("ltGearPop");
