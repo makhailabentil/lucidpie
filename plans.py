@@ -1,6 +1,6 @@
 """LucidPie plans (Free / Plus / Pro) and weekly usage limits.
 
-Everything is paid in credits, one currency across the Live Tutor, LucidNotes and the Classic editor.
+Everything is paid in credits, one currency across the Live Tutor and LucidNotes.
 Each plan gets a weekly allowance (reset Monday 00:00 UTC). CREDIT_COSTS is what each action costs; it is
 shown to people word for word on the pricing page. Each plan also keeps a weekly fair-use cost cap (real
 metered API dollars) as a safety net. See usage_meter.py for the metering.

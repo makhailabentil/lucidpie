@@ -167,7 +167,7 @@
       paste: "Pasted notes",
       upload: "File",
       chapter: "Chapter",
-      classic: "Classic editor",
+      classic: "Earlier note",
     }[kind] || "Notes";
   }
 
@@ -282,9 +282,9 @@
       state.classic = !!data.classic;
       if (data.classic && !data.note) {
         state.note = {
-          title: data.title || "Classic note",
+          title: data.title || "Untitled note",
           source_kind: "classic",
-          source_label: "Classic editor",
+          source_label: "Earlier note",
           summary: "",
           key_terms: [],
           remember: [],
@@ -342,7 +342,6 @@
       ["paste", "Pasted"],
       ["upload", "Files"],
       ["chapter", "Chapters"],
-      ["classic", "Classic"],
     ].map(([id, label]) => {
       const next = new URLSearchParams();
       if (q) next.set("q", q);
@@ -384,7 +383,6 @@
           '<p class="ln-lead">Bring a lecture, a PDF, or a chapter. Leave with notes you can search, revisit, and quiz yourself on before an exam.</p>' +
         "</div>" +
         '<div class="ln-libhead-actions">' +
-          '<a class="ln-btn ln-btn-quiet" href="/lucidnotes/classic">Classic editor</a>' +
           '<a class="ln-btn ln-btn-primary" href="' + newHref + '">' + ICO.plus + "<span>New note</span></a>" +
         "</div>" +
       "</header>" +
@@ -526,15 +524,13 @@
     const example = sessionId === "example";
     const classic = state.classic && !(note.sections && note.sections.length);
     const actions = classic
-      ? '<a class="ln-btn ln-btn-primary" href="/lucidnotes/classic?session=' + encodeURIComponent(sessionId) + '">Open in classic editor</a>' +
-        '<button type="button" class="ln-btn" data-action="organize-classic">Organize into a study note</button>'
+      ? '<button type="button" class="ln-btn ln-btn-primary" data-action="organize-classic">Organize into a study note</button>'
       : '<a class="ln-btn ln-btn-primary" href="/lucidnotes?note=' + encodeURIComponent(sessionId) + '&review=1">' + ICO.cards + "<span>Review before the exam</span></a>" +
         (example ? "" :
           '<div class="ln-more"><button type="button" class="ln-btn ln-btn-icon" data-action="more" aria-haspopup="menu" aria-expanded="' + (state.moreOpen ? "true" : "false") + '" aria-label="More options">' + ICO.more + "</button>" +
           (state.moreOpen
             ? '<div class="ln-menu" role="menu">' +
               '<button type="button" role="menuitem" data-action="rename">' + ICO.pen + "<span>Rename</span></button>" +
-              '<a role="menuitem" href="/lucidnotes/classic?session=' + encodeURIComponent(sessionId) + '">' + ICO.doc + "<span>Classic editor</span></a>" +
               '<div class="ln-menu-div"></div>' +
               '<button type="button" role="menuitem" class="is-danger" data-action="delete">' + ICO.trash + "<span>Delete</span></button></div>"
             : "") +
@@ -546,7 +542,7 @@
 
     let main;
     if (classic) {
-      main = '<article class="ln-sheet"><div class="ln-block-title">Classic note</div>' + simpleMarkdown(state.classicContent) + "</article>";
+      main = '<article class="ln-sheet"><div class="ln-block-title">Your note</div>' + simpleMarkdown(state.classicContent) + "</article>";
     } else {
       const terms = (note.key_terms || []).map((term) =>
         "<li><strong>" + esc(term.term) + "</strong><span>" + esc(term.definition) + "</span></li>"

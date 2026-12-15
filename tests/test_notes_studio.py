@@ -285,7 +285,7 @@ def test_section_endpoint_returns_only_that_part(client, monkeypatch):
 
 
 def test_section_endpoint_and_pages_exist():
-    """The library, the classic editor, health, and the tutor all stay mounted."""
+    """The library, health, and the tutor stay mounted; the retired Classic editor redirects to LucidNotes."""
     from lucidpie.web_app import app
 
     client = TestClient(app)
@@ -295,9 +295,11 @@ def test_section_endpoint_and_pages_exist():
     assert library.status_code == 200
     assert "notes-studio.js" in library.text
     assert "Study library" in library.text
-    classic = client.get("/lucidnotes/classic")
-    assert classic.status_code == 200
-    assert "LucidNotes" in classic.text
+    classic = client.get("/lucidnotes/classic", follow_redirects=False)
+    assert classic.status_code in (302, 307)
+    assert classic.headers["location"] == "/lucidnotes"
+    old = client.get("/lucidnotes/classic?session=abc 1", follow_redirects=False)
+    assert old.headers["location"] == "/lucidnotes?note=abc%201"
     tutor = client.get("/live-tutor")
     assert tutor.status_code == 200
     assert "Live Tutor" in tutor.text
