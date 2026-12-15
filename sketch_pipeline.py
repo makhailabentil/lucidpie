@@ -46,6 +46,12 @@ BOARD_AVAIL_H = 470.0   # a page body below a heading (title + figure on one pag
 PHOTO_W = 640.0         # board units for a square illustration before fitting
 MAX_REVEAL_LINES = 70   # the pen follows the longest ink lines (the silhouette first)
 MAX_PARTS = 10
+RECENT: List[Dict[str, Any]] = []  # last image attempts, for /api/live-tutor/illustration-status
+
+
+def _note(entry: Dict[str, Any]) -> None:
+    RECENT.insert(0, dict(entry, at=time.strftime("%Y-%m-%d %H:%M:%S")))
+    del RECENT[20:]
 
 
 def _ss():
@@ -213,6 +219,7 @@ def image_drawing(subject: str, *, client: Any = None, model: str = "gpt-4o-mini
     provider = ss.image_gen_provider()
     if not provider:
         report["image"] = "no image provider configured"
+        _note({"subject": subject[:80], "generated": False, "error": "no image API key set"})
         logger.warning("live tutor illustration skipped: no image API key set (OPENAI_API_KEY / GEMINI_API_KEY / XAI_API_KEY)")
         return None
     key = image_key(subject)
@@ -222,6 +229,7 @@ def image_drawing(subject: str, *, client: Any = None, model: str = "gpt-4o-mini
         img = ss.generate_notebook_sketch_image(subject, people=list(entities), reference=ref, simpler=attempt == 1)
         dt = round(time.time() - t0, 2)
         logger.info("live tutor image API call: provider=%s subject=%r attempt=%d ok=%s seconds=%s", provider, subject[:80], attempt + 1, bool(img), dt)
+        _note({"subject": subject[:80], "attempt": attempt + 1, "generated": bool(img), "seconds": dt, "provider": provider})
         rec: Dict[str, Any] = {"attempt": attempt + 1, "seconds": dt, "generated": bool(img)}
         report.setdefault("image_attempts", []).append(rec)
         if not img:
