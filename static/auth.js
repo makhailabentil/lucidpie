@@ -160,3 +160,82 @@ if (signupForm) {
     });
 }
 
+const OAUTH_ERROR_MESSAGES = {
+    oauth_denied: 'Sign-in was cancelled.',
+    oauth_state: 'Sign-in could not be verified. Please try again.',
+    oauth_email: 'The provider did not share an email address, so we could not sign you in.',
+    oauth_unverified: 'An account with this email already exists, but the provider did not confirm that you control the address. Sign in with your password instead. We did not link the accounts.',
+    oauth_conflict: 'This email is already linked to a different account at that provider.',
+    oauth_failed: 'Sign-in failed. Please try again.',
+    oauth_unavailable: 'That sign-in option is not available right now.'
+};
+
+function setupSocialSignIn() {
+    const buttons = document.querySelectorAll('a.oauth-btn[data-provider]');
+    const container = document.getElementById('oauthButtons');
+    const divider = document.getElementById('oauthDivider');
+    if (!buttons.length || !container) {
+        return;
+    }
+
+    let providers = {};
+    const config = document.getElementById('oauth-providers');
+    if (config) {
+        try {
+            providers = JSON.parse(config.textContent || '{}');
+        } catch (e) {
+            providers = {};
+        }
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const oauthError = params.get('error');
+    if (oauthError && OAUTH_ERROR_MESSAGES[oauthError]) {
+        showError(OAUTH_ERROR_MESSAGES[oauthError]);
+        params.delete('error');
+        const cleaned = params.toString();
+        const nextUrl = window.location.pathname + (cleaned ? '?' + cleaned : '') + window.location.hash;
+        if (window.history.replaceState) {
+            window.history.replaceState({}, '', nextUrl);
+        }
+    }
+
+    const returnTo = params.get('return');
+    const fromSignup = !!document.getElementById('signupForm');
+    let anyEnabled = false;
+    buttons.forEach((button) => {
+        const name = button.getAttribute('data-provider');
+        if (!providers[name]) {
+            button.hidden = true;
+            return;
+        }
+        button.hidden = false;
+        anyEnabled = true;
+        try {
+            const url = new URL(button.getAttribute('href'), window.location.origin);
+            if (fromSignup) {
+                url.searchParams.set('from', 'signup');
+            }
+            if (
+                returnTo &&
+                returnTo.startsWith('/') &&
+                !returnTo.startsWith('//') &&
+                returnTo.indexOf('\\') === -1 &&
+                returnTo.indexOf('://') === -1
+            ) {
+                url.searchParams.set('return', returnTo);
+            }
+            button.setAttribute('href', url.pathname + url.search);
+        } catch (e) {
+            // Keep the href from the page if it cannot be rewritten.
+        }
+    });
+
+    container.hidden = !anyEnabled;
+    if (divider) {
+        divider.hidden = !anyEnabled;
+    }
+}
+
+setupSocialSignIn();
+

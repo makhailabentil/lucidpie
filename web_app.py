@@ -60,6 +60,14 @@ mark_reset_token_used = auth.mark_reset_token_used
 update_user_password = auth.update_user_password
 get_user_subscription_tier = auth.get_user_subscription_tier
 has_feature_access = auth.has_feature_access
+from lucidpie.oauth_flow import (
+    OAuthFlowError,
+    begin_oauth,
+    complete_oauth,
+    enabled_providers,
+    oauth_error_redirect,
+    render_signed_in_page,
+)
 from lucidpie.database import (
     create_generation, get_user_generations, get_generation_by_session_id, update_generation,
     get_conversations as db_get_conversations, get_conversation as db_get_conversation,
@@ -979,38 +987,12 @@ async def read_root():
 @app.get("/login")
 async def login_page():
     """Serve the login page."""
-    # ALWAYS read file directly - never use cache
-    html_path = _static_dir / "login.html"
-    if html_path.exists():
-        html_content = html_path.read_text(encoding="utf-8")
-    else:
-        html_content = "<html><body><h1>Error: login.html not found</h1></body></html>"
-    return HTMLResponse(
-        content=html_content,
-        headers={
-            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
-            "Pragma": "no-cache",
-            "Expires": "0"
-        }
-    )
+    return _auth_page("login.html")
 
 @app.get("/signup")
 async def signup_page():
     """Serve the signup page."""
-    # ALWAYS read file directly - never use cache
-    html_path = _static_dir / "signup.html"
-    if html_path.exists():
-        html_content = html_path.read_text(encoding="utf-8")
-    else:
-        html_content = "<html><body><h1>Error: signup.html not found</h1></body></html>"
-    return HTMLResponse(
-        content=html_content,
-        headers={
-            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
-            "Pragma": "no-cache",
-            "Expires": "0"
-        }
-    )
+    return _auth_page("signup.html")
 
 @app.get("/pricing")
 async def pricing_page():
@@ -1873,7 +1855,10 @@ async def api_login(request: LoginRequest, http_request: Request):
             existing_user = find_user_by_email(email)
             if existing_user:
                 if existing_user.get("auth_method") == "oauth":
-                    raise HTTPException(status_code=401, detail="This account uses OAuth login. Please use Google or Facebook to sign in.")
+                    raise HTTPException(
+                        status_code=401,
+                        detail="This account uses Google or Microsoft sign-in. Please use Continue with Google or Continue with Microsoft.",
+                    )
                 else:
                     raise HTTPException(status_code=401, detail="Invalid email or password")
             else:
@@ -2241,211 +2226,149 @@ async def cancel_subscription(authorization: Optional[str] = Header(None)):
         raise HTTPException(status_code=500, detail=f"Error cancelling subscription: {str(e)}")
 
 
-# OAuth endpoints
-@app.get("/auth/google")
-async def oauth_google():
-    """Initiate Google OAuth login."""
-    # Get OAuth credentials from environment
-    google_client_id = os.getenv("GOOGLE_CLIENT_ID")
-    if not google_client_id:
-        raise HTTPException(status_code=500, detail="Google OAuth not configured")
-    
-    # Generate state token for security
-    import secrets
-    state = secrets.token_urlsafe(32)
-    
-    # Store state in session (in production, use proper session storage)
-    # For now, we'll pass it in the redirect URL
-    redirect_uri = f"{os.getenv('BASE_URL', 'http://localhost:8000')}/auth/callback/google"
-    google_oauth_url = (
-        f"https://accounts.google.com/o/oauth2/v2/auth?"
-        f"client_id={google_client_id}&"
-        f"redirect_uri={redirect_uri}&"
-        f"response_type=code&"
-        f"scope=openid email profile&"
-        f"state={state}"
-    )
-    
-    from fastapi.responses import RedirectResponse
-    return RedirectResponse(url=google_oauth_url)
+_OAUTH_PROVIDERS_MARKER = (
+    '<script id="oauth-providers" type="application/json">{"google":false,"microsoft":false}</script>'
+)
 
 
-@app.get("/auth/facebook")
-async def oauth_facebook():
-    """Initiate Facebook OAuth login."""
-    facebook_app_id = os.getenv("FACEBOOK_APP_ID")
-    if not facebook_app_id:
-        raise HTTPException(status_code=500, detail="Facebook OAuth not configured")
-    
-    import secrets
-    state = secrets.token_urlsafe(32)
-    
-    redirect_uri = f"{os.getenv('BASE_URL', 'http://localhost:8000')}/auth/callback/facebook"
-    facebook_oauth_url = (
-        f"https://www.facebook.com/v18.0/dialog/oauth?"
-        f"client_id={facebook_app_id}&"
-        f"redirect_uri={redirect_uri}&"
-        f"state={state}&"
-        f"scope=email"
+def _auth_page(filename: str) -> HTMLResponse:
+    """Serve login or signup HTML with the configured social providers filled in."""
+    html_path = _static_dir / filename
+    if html_path.exists():
+        html_content = html_path.read_text(encoding="utf-8")
+    else:
+        html_content = f"<html><body><h1>Error: {filename} not found</h1></body></html>"
+    payload = json.dumps(enabled_providers(), separators=(",", ":")).replace("<", "\\u003c")
+    html_content = html_content.replace(
+        _OAUTH_PROVIDERS_MARKER,
+        f'<script id="oauth-providers" type="application/json">{payload}</script>',
     )
-    
-    from fastapi.responses import RedirectResponse
-    return RedirectResponse(url=facebook_oauth_url)
+    return HTMLResponse(
+        content=html_content,
+        headers={
+            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        },
+    )
+
+
+def _request_ip(http_request: Request) -> Optional[str]:
+    try:
+        forwarded_for = http_request.headers.get("X-Forwarded-For")
+        real_ip = http_request.headers.get("X-Real-IP")
+        if forwarded_for:
+            return forwarded_for.split(",")[0].strip()
+        if real_ip:
+            return real_ip
+        if http_request.client:
+            return http_request.client.host
+    except Exception:
+        return None
+    return None
+
+
+# Social sign-in. Buttons are hidden unless the matching client id and secret are set.
+@app.get("/api/auth/providers")
+async def api_auth_providers():
+    """Which Continue-with buttons to show. Missing credentials stay off and do not error."""
+    return JSONResponse(enabled_providers())
 
 
 @app.get("/auth/callback/{provider}")
-async def oauth_callback(provider: str, code: str = Query(...), state: str = Query(None)):
-    """Handle OAuth callback from provider."""
-    if provider not in ["google", "facebook"]:
-        raise HTTPException(status_code=400, detail="Invalid OAuth provider")
-    
+async def oauth_callback(
+    provider: str,
+    request: Request,
+    code: Optional[str] = Query(None),
+    state: Optional[str] = Query(None),
+    error: Optional[str] = Query(None),
+):
+    """Finish Google or Microsoft sign-in and issue the same JWT as email login."""
     try:
-        import httpx
-        
-        email = None
-        name = ""
-        oauth_id = None
-        
-        if provider == "google":
-            # Exchange code for token
-            google_client_id = os.getenv("GOOGLE_CLIENT_ID")
-            google_client_secret = os.getenv("GOOGLE_CLIENT_SECRET")
-            redirect_uri = f"{os.getenv('BASE_URL', 'http://localhost:8000')}/auth/callback/google"
-            
-            async with httpx.AsyncClient() as client:
-                token_response = await client.post(
-                    "https://oauth2.googleapis.com/token",
-                    data={
-                        "code": code,
-                        "client_id": google_client_id,
-                        "client_secret": google_client_secret,
-                        "redirect_uri": redirect_uri,
-                        "grant_type": "authorization_code"
-                    }
-                )
-                token_data = token_response.json()
-                access_token = token_data.get("access_token")
-                
-                # Get user info
-                user_response = await client.get(
-                    "https://www.googleapis.com/oauth2/v2/userinfo",
-                    headers={"Authorization": f"Bearer {access_token}"}
-                )
-                user_data = user_response.json()
-                
-                email = user_data.get("email")
-                name = user_data.get("name", "")
-                oauth_id = user_data.get("id")
-        
-        elif provider == "facebook":
-            facebook_app_id = os.getenv("FACEBOOK_APP_ID")
-            facebook_app_secret = os.getenv("FACEBOOK_APP_SECRET")
-            redirect_uri = f"{os.getenv('BASE_URL', 'http://localhost:8000')}/auth/callback/facebook"
-            
-            async with httpx.AsyncClient() as client:
-                token_response = await client.get(
-                    "https://graph.facebook.com/v18.0/oauth/access_token",
-                    params={
-                        "client_id": facebook_app_id,
-                        "client_secret": facebook_app_secret,
-                        "redirect_uri": redirect_uri,
-                        "code": code
-                    }
-                )
-                token_data = token_response.json()
-                access_token = token_data.get("access_token")
-                
-                # Get user info
-                user_response = await client.get(
-                    "https://graph.facebook.com/v18.0/me",
-                    params={
-                        "fields": "id,name,email",
-                        "access_token": access_token
-                    }
-                )
-                user_data = user_response.json()
-                
-                email = user_data.get("email")
-                name = user_data.get("name", "")
-                oauth_id = user_data.get("id")
-        
-        if not email:
-            raise HTTPException(status_code=400, detail="Could not retrieve email from OAuth provider")
-        
-        # Check if user exists by OAuth ID
-        user = find_user_by_oauth(provider, oauth_id)
-        
-        if not user:
-            # Check if user exists by email (link accounts)
-            user = find_user_by_email(email)
-            if user:
-                # Link OAuth to existing account
-                from lucidpie.auth import load_users, save_users, verify_user_email
-                users = load_users()
-                users[email]["oauth_provider"] = provider
-                users[email]["oauth_id"] = oauth_id
-                users[email]["last_login"] = datetime.utcnow().isoformat()  # Update last login
-                # OAuth emails are pre-verified by the provider
-                users[email]["email_verified"] = True
-                save_users(users)
-                user = users[email]
-            else:
-                # Create new user
-                user = create_user(email, name=name, oauth_provider=provider, oauth_id=oauth_id)
-                # OAuth emails are pre-verified by the provider
-                from lucidpie.auth import verify_user_email
-                verify_user_email(email)
-                # Send welcome email for new OAuth users
-                try:
-                    from lucidpie.email_service import send_welcome_email
-                    send_welcome_email(user["email"], user.get("name", "User"))
-                except Exception as e:
-                    print(f"[OAuth] Warning: Could not send welcome email: {str(e)}")
-        else:
-            # Update last login for existing OAuth user
-            from lucidpie.auth import load_users, save_users
-            users = load_users()
-            if email in users:
-                users[email]["last_login"] = datetime.utcnow().isoformat()
-                save_users(users)
-                user = users[email]
-        
-        # Create token and redirect
-        token = create_token(user["user_id"], user["email"])
-        
-        # Send login notification email for OAuth logins too
-        try:
-            from lucidpie.email_service import send_login_notification_email
-            login_time = user.get("last_login", datetime.utcnow().isoformat())
-            # Try to get IP address from request if available
-            ip_address = None
-            try:
-                # For OAuth, we don't have direct access to Request object here
-                # But we can still send the email without IP
-                pass
-            except:
-                pass
-            send_login_notification_email(
-                user["email"],
-                user.get("name", "User"),
-                login_time,
-                ip_address
-            )
-        except Exception as e:
-            print(f"[OAuth Login] Warning: Could not send login notification email: {str(e)}")
-        
-        # Redirect to dashboard with token
-        from fastapi.responses import RedirectResponse
-        redirect_url = f"/dashboard?token={token}"
-        return RedirectResponse(url=redirect_url)
-    
-    except HTTPException:
-        raise
-    except Exception as e:
+        completed = await complete_oauth(
+            provider,
+            request,
+            code=code,
+            state=state,
+            error=error,
+        )
+    except OAuthFlowError as exc:
+        return oauth_error_redirect(request, exc.origin, exc.code)
+    except Exception as exc:
         import traceback
-        print(f"OAuth callback error for provider {provider}: {str(e)}")
+        print(f"[OAuth] Callback failed for {provider}: {exc}")
         print(traceback.format_exc())
-        raise HTTPException(status_code=500, detail=f"OAuth error: {str(e)}")
+        return oauth_error_redirect(request, "login", "oauth_failed")
+
+    user = completed.user
+    try:
+        token = create_token(user["user_id"], user["email"])
+    except Exception as exc:
+        print(f"[OAuth] Could not create session token: {exc}")
+        return oauth_error_redirect(request, completed.origin, "oauth_failed")
+
+    if completed.action == "created":
+        try:
+            from lucidpie.email_service import send_welcome_email
+            send_welcome_email(user["email"], user.get("name") or "User")
+        except Exception as exc:
+            print(f"[OAuth] Warning: Could not send welcome email: {exc}")
+        if not user.get("email_verified"):
+            try:
+                from lucidpie.auth import generate_verification_token
+                from lucidpie.email_service import send_email_verification_email
+                verification_token = generate_verification_token(user["email"])
+                send_email_verification_email(
+                    user["email"],
+                    user.get("name") or "User",
+                    verification_token,
+                )
+            except Exception as exc:
+                print(f"[OAuth] Warning: Could not send verification email: {exc}")
+
+    try:
+        from lucidpie.email_service import send_login_notification_email
+        send_login_notification_email(
+            user["email"],
+            user.get("name") or "User",
+            user.get("last_login") or datetime.utcnow().isoformat(),
+            _request_ip(request),
+        )
+    except Exception as exc:
+        print(f"[OAuth] Warning: Could not send login notification email: {exc}")
+
+    public_user = {
+        "user_id": user["user_id"],
+        "email": user["email"],
+        "name": user.get("name") or "",
+        "credits": get_user_credits(user["user_id"]),
+        "email_verified": bool(user.get("email_verified", False)),
+    }
+    return render_signed_in_page(
+        request,
+        token=token,
+        user=public_user,
+        next_path=completed.next_path,
+        created=completed.action == "created",
+    )
+
+
+@app.get("/auth/{provider}")
+async def oauth_start(
+    provider: str,
+    request: Request,
+    return_to: Optional[str] = Query(None, alias="return"),
+    started_from: Optional[str] = Query(None, alias="from"),
+):
+    """Start Google or Microsoft sign-in. Unconfigured providers redirect instead of erroring."""
+    try:
+        return begin_oauth(provider, request, return_to=return_to, started_from=started_from)
+    except OAuthFlowError as exc:
+        return oauth_error_redirect(request, exc.origin, exc.code)
+    except Exception as exc:
+        print(f"[OAuth] Failed to start {provider}: {exc}")
+        origin = "signup" if started_from == "signup" else "login"
+        return oauth_error_redirect(request, origin, "oauth_failed")
 
 
 @app.get("/api/user/me")

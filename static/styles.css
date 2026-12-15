@@ -2844,3 +2844,126 @@ body.dark-mode .navbar .hamburger-menu span {
     }
 }
 
+/* Social sign-in on Login and Sign Up */
+.oauth-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin: 0 0 0.25rem;
+}
+
+.oauth-buttons[hidden],
+a.oauth-btn[hidden],
+.oauth-divider[hidden] {
+    display: none !important;
+}
+
+a.oauth-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: 48px;
+    padding: 0.75rem 1rem;
+    box-sizing: border-box;
+    border-radius: 8px;
+    border: 1.5px solid #dadce0;
+    background: #ffffff;
+    color: #1f1f1f !important;
+    font-family: inherit;
+    font-weight: 600;
+    font-size: 1rem;
+    line-height: 1.2;
+    text-decoration: none !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+
+a.oauth-btn span {
+    color: #1f1f1f !important;
+}
+
+a.oauth-btn svg {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+}
+
+a.oauth-btn:hover {
+    background: #f7f7f7;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+    text-decoration: none !important;
+    color: #1f1f1f !important;
+}
+
+a.oauth-btn:focus-visible {
+    outline: 2px solid #000000;
+    outline-offset: 2px;
+}
+
+body.dark-mode a.oauth-btn,
+body.dark-mode a.oauth-btn:hover {
+    background: #2a2a2a;
+    border-color: #5c5c5c;
+    color: #ffffff !important;
+}
+
+body.dark-mode a.oauth-btn span {
+    color: #ffffff !important;
+    background: transparent !important;
+}
+
+body.dark-mode a.oauth-btn:hover {
+    background: #343434;
+}
+
+.oauth-divider {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 1rem 0 0.25rem;
+    color: #666666 !important;
+    font-size: 0.85rem;
+}
+
+.oauth-divider span {
+    color: #666666 !important;
+}
+
+.oauth-divider::before,
+.oauth-divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: #e0e0e0;
+}
+
+body.dark-mode .oauth-divider,
+body.dark-mode .oauth-divider span {
+    color: #b0b0b0 !important;
+}
+
+body.dark-mode .oauth-divider::before,
+body.dark-mode .oauth-divider::after {
+    background: #444444;
+}
+
+@media (max-width: 480px) {
+    .auth-container {
+        padding: 1rem 0.75rem;
+    }
+
+    .auth-card {
+        padding: 1.5rem 1rem;
+        border-radius: 16px;
+    }
+
+    a.oauth-btn {
+        font-size: 0.95rem;
+        min-height: 46px;
+        padding: 0.7rem 0.75rem;
+        gap: 0.6rem;
+    }
+}
+
