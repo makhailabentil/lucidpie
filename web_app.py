@@ -1182,21 +1182,12 @@ async def lucidnotes_page():
 
 
 @app.get("/lucidnotes/classic")
-async def lucidnotes_classic_page():
-    """Classic LucidNotes document editor. The library at /lucidnotes is the primary experience."""
-    html_path = _static_dir / "tutor.html"
-    if html_path.exists():
-        html_content = html_path.read_text(encoding="utf-8")
-    else:
-        html_content = "<html><body><h1>Error: tutor.html not found</h1></body></html>"
-    return HTMLResponse(
-        content=html_content,
-        headers={
-            "Cache-Control": "no-cache, no-store, must-revalidate, max-age=0",
-            "Pragma": "no-cache",
-            "Expires": "0"
-        }
-    )
+async def lucidnotes_classic_page(session: Optional[str] = None):
+    """The Classic editor is retired: old links open the note (or the library) in LucidNotes."""
+    if session:
+        from urllib.parse import quote as _q
+        return RedirectResponse(url="/lucidnotes?note=" + _q(str(session)[:120], safe=""), status_code=307)
+    return RedirectResponse(url="/lucidnotes", status_code=307)
 
 
 @app.get("/live-tutor/lesson/{lesson_id}")
