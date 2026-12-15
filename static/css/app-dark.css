@@ -161,11 +161,9 @@ html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-seg { background: #302b26 !
 html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-seg button { border: 0 !important; background: transparent !important; color: #c9beb1 !important; }
 html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-seg button.active { background: #26221e !important; color: #f3ede6 !important; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.416) !important; }
 html body.dark-mode:not(#q#q#q#q) .lp-tutor-pick .lt-gear-pop .lt-done { background: #f3ede6 !important; }
-@media (min-width: 960px) {
-  html body.dark-mode.lp-app:not(#q#q#q#q) .lt-hero .lp-tutor-btn { border-color: transparent !important; background: transparent !important; }
-  html body.dark-mode.lp-app:not(#q#q#q#q) .lt-hero .lp-tutor-btn:hover,
-html body.dark-mode.lp-app:not(#q#q#q#q) .lt-hero .lp-tutor-btn[aria-expanded="true"] { background: #302b26 !important; }
-}
+html body.dark-mode:not(#q#q#q#q) .lt-ask-actions .lp-tutor-btn { border-color: transparent !important; background: transparent !important; color: #c9beb1 !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-ask-actions .lp-tutor-btn:hover,
+html body.dark-mode:not(#q#q#q#q) .lt-ask-actions .lp-tutor-btn[aria-expanded="true"] { background: #302b26 !important; color: #f3ede6 !important; }
 /* ---- from navbar.css ---- */
 html body.dark-mode:not(#q#q#q#q) nav.navbar.lp-nav { background: rgba(0, 0, 0, 0.6) !important; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.128) !important; }
 html body.dark-mode:not(#q#q#q#q) nav.navbar.lp-nav #navLinks { background: transparent !important; box-shadow: none !important; }
@@ -205,9 +203,6 @@ html body.dark-mode:not(#q#q#q#q) nav.navbar.lp-nav .lp-nav-info-btn { border: 1
 html body.dark-mode:not(#q#q#q#q) nav.navbar.lp-nav .lp-nav-info-btn:hover { background: #302b26 !important; }
 html body.dark-mode:not(#q#q#q#q) nav.navbar.lp-nav .lp-nav-info-btn.is-primary { background: #f3ede6 !important; border-color: #f3ede6 !important; color: #1e1b18 !important; }
 html body.dark-mode:not(#q#q#q#q) nav.navbar.lp-nav .lp-nav-morebtn { border: 0 !important; background: transparent !important; }
-@media (max-width: 959px) {
-  html body.dark-mode:not(#q#q#q#q) nav.navbar.lp-nav.is-app .lp-tutor-btn { border-color: transparent !important; background: transparent !important; }
-}
 /* ---- from notes-studio.css ---- */
 html body.dark-mode:not(#q#q#q#q) { background: radial-gradient(1100px 480px at 10% -10%, rgba(244, 155, 82, 0.105), transparent 55%),
         linear-gradient(180deg, #1b1815 0%, var(--ln-bg) 45%, #302b26 100%) !important; }

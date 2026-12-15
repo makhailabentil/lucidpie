@@ -40,7 +40,7 @@ def run(resolver, emitted, monkeypatch, wait=5.0):
 def test_late_picture_is_sent_when_it_finishes_after_the_words(monkeypatch):
     words = [{"say": "Neurons", "lines": ["Neurons"], "diagram": None}]
     step = run(Resolver(0.6), words, monkeypatch)
-    assert step and step["diagram"]["items"][0]["t"] == "photo" and step["new_page"] and step.get("notebook_sketch")
+    assert step and step["diagram"]["items"][0]["t"] == "photo" and not step["new_page"] and step.get("notebook_sketch")
     assert len(step["lines"]) == 1
 
 

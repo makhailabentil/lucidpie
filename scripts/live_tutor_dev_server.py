@@ -263,7 +263,11 @@ class Handler(BaseHTTPRequestHandler):
                 import sketch_service as ss  # type: ignore
 
             key = path.rsplit("/", 1)[-1].replace(".png", "")
-            if key.endswith("-ink"):
+            import re as _re
+            m_c = _re.match(r"^(.+)-c([0-9])$", key)
+            if m_c:
+                p = ss.color_path(m_c.group(1), int(m_c.group(2)))
+            elif key.endswith("-ink"):
                 p = ss.ink_path(key[:-4])
             elif key.endswith("-cut"):
                 p = ss.cut_path(key[:-4])

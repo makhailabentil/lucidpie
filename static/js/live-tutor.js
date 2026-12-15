@@ -2641,12 +2641,20 @@
       try {
         const req = root.requestFullscreen || root.webkitRequestFullscreen || root.msRequestFullscreen;
         const ret = req.call(root);
-        if (ret && ret.then) await ret;
+        // Some browsers never answer the request (no yes, no no): wait a moment at most, then fill the
+        // window ourselves. If the browser says yes later, the fullscreenchange handler switches over.
+        if (ret && ret.then) {
+          await Promise.race([
+            ret.then(() => true, () => false),
+            new Promise((r) => setTimeout(() => r(false), 700)),
+          ]);
+        }
         if (getFullscreenElement() === root) {
           applyFullscreenState(true, "native");
           return;
         }
       } catch (_) { /* css fallback */ }
+      if (state.fullscreen) return;
     }
     applyFullscreenState(true, "css");
   }

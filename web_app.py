@@ -9903,13 +9903,18 @@ async def live_tutor_sketch_image(name: str):
     from fastapi.responses import FileResponse
 
     try:
-        from lucidpie.sketch_service import cut_path, image_path, ink_path  # type: ignore
+        from lucidpie.sketch_service import color_path, cut_path, image_path, ink_path  # type: ignore
     except Exception:  # noqa: BLE001
-        from sketch_service import cut_path, image_path, ink_path  # type: ignore
+        from sketch_service import color_path, cut_path, image_path, ink_path  # type: ignore
     key = name[:-4] if name.endswith(".png") else name
+    # <key>-c0.png .. -c3.png: the colour groups (lightest first) the board colours in one at a time.
+    import re as _re
+    m_c = _re.match(r"^(.+)-c([0-9])$", key)
     # <key>-ink.png: the line-art layer the pen draws first (sketch), before the colour is brushed in.
     # <key>-cut.png: the colour image with its paper made transparent (sits on the ruled page).
-    if key.endswith("-ink"):
+    if m_c:
+        path = color_path(m_c.group(1), int(m_c.group(2)))
+    elif key.endswith("-ink"):
         path = ink_path(key[:-4])
     elif key.endswith("-cut"):
         path = cut_path(key[:-4])

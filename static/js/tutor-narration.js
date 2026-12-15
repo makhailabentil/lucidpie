@@ -351,6 +351,7 @@
             a.pause();
             a.removeAttribute("src");
             a.load();
+            a.volume = 1; // the silent unlock ping must never leave the voice at 1% volume
           } catch (_) { /* ignore */ }
           try {
             URL.revokeObjectURL(url);
@@ -559,6 +560,10 @@
           state.primedKey = ck;
         }
         el.playbackRate = Math.max(0.5, Math.min(2, speechRate()));
+        try {
+          el.volume = 1; // full voice (an unlock ping can leave the shared player nearly silent)
+          el.muted = false;
+        } catch (_) { /* ignore */ }
         state.audio = el;
 
         const startVisemes = () => {
@@ -687,6 +692,10 @@
         el.preload = "auto";
         el.src = url;
         el.playbackRate = Math.max(0.5, Math.min(2, speechRate()));
+        try {
+          el.volume = 1; // full voice (an unlock ping can leave the shared player nearly silent)
+          el.muted = false;
+        } catch (_) { /* ignore */ }
         state.audio = el;
         try {
           el.load();

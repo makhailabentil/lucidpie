@@ -403,7 +403,7 @@
     const head = document.querySelector("#ltChatPanel .lt-chat-head");
     if (!tr || !head) return;
     const toTop = document.body.classList.contains("lp-app") && desk();
-    ["ltChatMinBtn", "ltNbExport", "lpTutorPick"].forEach((id) => {
+    ["ltChatMinBtn", "ltNbExport"].forEach((id) => {
       const el = document.getElementById(id);
       if (!el) return;
       if (toTop) {
@@ -419,14 +419,10 @@
     const tp = document.getElementById("lpTutorPick");
     if (toTop && min && min.parentNode === tr) tr.insertBefore(min, tr.firstChild);
     if (toTop && ex && ex.parentNode === tr && min && min.parentNode === tr) tr.insertBefore(ex, min.nextSibling);
-    // The tutor picker sits top-left at every size, like ChatGPT's model picker: on a laptop before the
-    // lesson title, on phones / small windows in the top bar right after the sidebar button.
-    const crumbEl = document.getElementById("lpCrumb");
-    const ham = document.getElementById("hamburgerMenu");
-    const navEl = ham && ham.closest("nav");
-    if (tp && toTop && crumbEl && tp.nextSibling !== crumbEl) crumbEl.parentNode.insertBefore(tp, crumbEl);
-    if (tp && !toTop && ham && document.body.classList.contains("lp-app") && tp.previousSibling !== ham) ham.parentNode.insertBefore(tp, ham.nextSibling);
-    if (navEl) navEl.classList.toggle("has-tutor", !!tp && !toTop && tp.parentNode === ham.parentNode);
+    // The tutor picker lives in the chat box, next to Send (like Claude's model picker), at every size:
+    // always in view, and the top bar keeps just the lesson title.
+    const send = document.getElementById("ltSend");
+    if (tp && send && send.parentNode && tp.nextSibling !== send) send.parentNode.insertBefore(tp, send);
     placeMore(!toTop);
   }
 
