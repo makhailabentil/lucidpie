@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="/static/css/onboarding.css">
     <link rel="stylesheet" href="/static/css/onboarding-upload.css">
     <link rel="stylesheet" href="/static/css/notebook-mode.css">
+    <link rel="stylesheet" href="/static/css/live-tutor-bar.css">
     <style id="lt-boot-css">
       /* Critical first-paint: sized logo + hide shell until ready (duplicated in onboarding-upload.css). */
       .lt-ob-hello-logo { width: 40px; height: 40px; max-width: 40px; max-height: 40px; object-fit: contain; display: block; }
@@ -241,6 +242,31 @@
 
                             <div class="lt-canvas-wrap" id="ltCanvasWrap" data-hero="1">
                                 <canvas id="ltCanvas" aria-label="Live handwritten tutor board"></canvas>
+                            </div>
+                        </div>
+                        <div class="lt-tbar" id="ltTbar" role="toolbar" aria-label="Lesson controls">
+                            <input type="range" class="lt-tbar-seek" id="ltTbSeek" min="0" max="1000" value="0" step="1" aria-label="Lesson progress. Drag back to review anything already drawn">
+                            <div class="lt-tbar-row">
+                                <button type="button" class="lt-tb" id="ltTbRew" aria-label="Rewind one step" title="Rewind one step">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6l-6 6 6 6"/><path d="M19 6l-6 6 6 6"/></svg>
+                                </button>
+                                <button type="button" class="lt-tb lt-tb-play" id="ltTbPlay" aria-label="Pause" title="Pause">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true" id="ltTbPlayIcon"><path d="M9 6v12M15 6v12"/></svg>
+                                </button>
+                                <button type="button" class="lt-tb" id="ltTbStep" aria-label="Play the next step" title="Play the next step">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l8 6-8 6z"/><path d="M18 6v12"/></svg>
+                                </button>
+                                <button type="button" class="lt-tbar-live" id="ltTbLive" hidden aria-label="Back to where the tutor is" title="Back to where the tutor is">Latest</button>
+                                <span class="lt-tbar-page" id="ltTbPage" aria-live="polite">1/1</span>
+                                <button type="button" class="lt-tb" id="ltTbMute" aria-label="Mute the tutor" title="Mute" aria-pressed="false">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true" id="ltTbMuteIcon"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg>
+                                </button>
+                                <button type="button" class="lt-tb" id="ltTbSave" aria-label="Save notes" title="Save notes">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h9l3.5 3.5v13.5h-12.5z"/><path d="M9 3.5v5h6v-5M9 20.5v-6h7v6"/></svg>
+                                </button>
+                                <button type="button" class="lt-tb" id="ltTbFull" aria-label="Fullscreen" title="Fullscreen">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+                                </button>
                             </div>
                         </div>
 
