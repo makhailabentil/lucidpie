@@ -241,7 +241,11 @@ def image_drawing(subject: str, *, client: Any = None, model: str = "gpt-4o-mini
         if plan is None:  # no opencv: still show the real image, revealed by swipes only
             plan = {"ok": True, "reasons": [], "crop": None, "ink": [], "wash": []}
         seen = look(client, model, img, subject)
-        bad = list(plan.get("reasons") or []) if not plan.get("ok") else []
+        # The board shows the image's real pixels; the trace only guides the pen's reveal path. A messy
+        # trace (two subjects side by side, open outlines) is not a reason to drop a good picture.
+        if not plan.get("ok"):
+            rec["trace"] = list(plan.get("reasons") or [])
+        bad: List[str] = []
         if seen is not None and not seen.get("subject_correct", True):
             bad.append("image does not show the subject")
         if seen is not None and seen.get("has_text"):

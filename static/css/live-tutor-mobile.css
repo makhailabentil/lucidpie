@@ -152,9 +152,19 @@ body.lt-live-product.lt-nb-mobile button:active {
   transform: scale(0.94);
   transition: transform 0.06s ease-out;
 }
-body.lt-live-product.lt-nb-mobile .lt-tb:active { background: color-mix(in srgb, currentColor 12%, transparent); }
+/* Pressed feedback for the plain icon buttons only. The play button keeps its dark circle in every
+   state (a tinted or cleared background there hid its white icon on iPhone). */
+body.lt-live-product.lt-nb-mobile .lt-tb:not(.lt-tb-play):active { background: color-mix(in srgb, currentColor 12%, transparent); }
+body.lt-live-product .lt-tbar .lt-tb.lt-tb-play,
+body.lt-live-product .lt-tbar .lt-tb.lt-tb-play:hover,
+body.lt-live-product .lt-tbar .lt-tb.lt-tb-play:active,
+body.lt-live-product .lt-tbar .lt-tb.lt-tb-play:focus {
+  background: var(--lt-ink, #1e1b18) !important;
+  color: var(--lt-panel, #fff) !important;
+  opacity: 1;
+}
+body.lt-live-product.lt-nb-mobile .lt-tbar .lt-tb.lt-tb-play:active { opacity: 0.82; }
 /* Sticky hover on touch screens made buttons look stuck after a tap. */
 @media (hover: none) {
-  body.lt-live-product .lt-tb:hover { background: none; }
-  body.lt-live-product .lt-tb.lt-tb-play:hover { opacity: 1; }
+  body.lt-live-product .lt-tb:not(.lt-tb-play):hover { background: none; }
 }

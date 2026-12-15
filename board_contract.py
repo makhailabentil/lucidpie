@@ -1262,7 +1262,22 @@ def make_resolver(client: Any, model: str, question: str, reports: Optional[List
                 logger.warning("prefetched drawing failed", exc_info=True)
         return _run(subject, q)
 
+    def ready(subject: str, q: str) -> bool:
+        """Is the drawing for this subject already available (cached or finished)? Never blocks."""
+        try:
+            hit = SP._cache_get(SP.image_key(subject or q))
+            if hit and SP._ss().image_path(SP.image_key(subject or q)):
+                return True
+        except Exception:  # noqa: BLE001
+            pass
+        fut = futures.get(SP.canonical_subject(subject)) or futures.get(SP.canonical_subject(q)) or futures.get("__start__")
+        if fut is None:
+            prefetch(subject or q)
+            return False
+        return fut.done()
+
     resolve.prefetch = prefetch  # type: ignore[attr-defined]
+    resolve.ready = ready  # type: ignore[attr-defined]
     resolve.start = start  # type: ignore[attr-defined]
     resolve.shutdown = lambda: pool.shutdown(wait=False)  # type: ignore[attr-defined]
     return resolve
@@ -1632,8 +1647,12 @@ class LessonGuard:
                 self.has_expected = True
         # Illustration-led lesson without its drawing yet: put it on the first step that has room
         # (a text-only step), early, keeping any table the model wrote for the comparison.
+        resolver = self.state.get("resolver")
+        drawing_pending = (i < 3 and resolver is not None and hasattr(resolver, "ready")
+                           and not resolver.ready(self.question, self.question))
         if (self.sketch_first and not self.has_expected and i <= 3 and step.get("diagram") is None
-                and not step.get("check_in")):
+                and not step.get("check_in") and not drawing_pending):
+            # (A drawing still being generated lands on the next free step; by step 4 we wait for it.)
             try:
                 built = compile_notebook({"subject": self.question, "parts": []}, self.question, self.state)
                 nb = built.pop("_notebook_sketch", None)
@@ -1648,7 +1667,8 @@ class LessonGuard:
                 pass
         # The question asked for a specific picture and the model has not drawn it by step 2:
         # put the right visual on step 2 (step 1 may be a text-only hook).
-        if not self.has_expected and i == 1 and not (self.sketch_first and engine_type_of(step.get("diagram")) in engine_expected):
+        if (not self.has_expected and i == 1
+                and not (self.sketch_first and (drawing_pending or engine_type_of(step.get("diagram")) in engine_expected))):
             want = self.expected[0]
             built = deterministic_visual_for(self.question, want)
             if built is None and want in ("sketch", "illustration"):
