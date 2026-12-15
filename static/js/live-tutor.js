@@ -1760,7 +1760,7 @@
 
     // A question on a new topic starts a new lesson (clean board, new notebook title); a follow-up
     // about the current lesson keeps building on it.
-    if (document.body.classList.contains("lt-live-product") && !leavingWelcome && !opts.freshPage && isNewTopic(question)) {
+    if (document.body.classList.contains("lt-live-product") && !leavingWelcome && !opts.freshPage && !opts.keepLesson && isNewTopic(question)) {
       opts.freshPage = true;
       // A new topic is a new lesson with its own address (like a new ChatGPT conversation): save the
       // current one as it stands, then start clean. Back (or its URL) reopens the old lesson.
@@ -1797,13 +1797,15 @@
     if (
       document.body.classList.contains("lt-live-product") &&
       window.LucidLiveTutorProduct &&
-      typeof window.LucidLiveTutorProduct.noteLessonTopic === "function"
+      typeof window.LucidLiveTutorProduct.noteLessonTopic === "function" &&
+      !opts.keepLesson
     ) {
       window.LucidLiveTutorProduct.noteLessonTopic(question);
     }
 
-    state.history.push({ role: "user", content: question });
-    appendChatUser(question);
+    // opts.display: what the student sees (e.g. "Recap what we covered"); the model gets the full ask.
+    state.history.push({ role: "user", content: opts.display || question });
+    appendChatUser(opts.display || question);
     // Draw a correct fraction model immediately so the board is not blank while the model starts.
     const opener = priorCount === 0 ? instantFractionOpener(question) : null;
     if (opener) {
@@ -3580,6 +3582,7 @@
     _demo: {
       state: state,
       setCaption: setCaption,
+      askQuestion: (q, o) => askQuestion(q, o),
       sayGreeting: function (text) {
         if (!text || state.noGreetVoice) return;
         if (state.greetVoiceLast && state.greetVoiceLast.text === text && Date.now() - state.greetVoiceLast.at < 15000) return;
