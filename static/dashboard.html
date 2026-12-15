@@ -441,7 +441,7 @@
             <p class="lp-usage-paid" id="lpPaid" hidden></p>
             <div class="lp-usage-head">
                 <div><h3 class="lp-usage-title">Usage this week</h3><p class="lp-usage-plan" id="lpUsagePlan">Loading your plan…</p></div>
-                <a class="lp-usage-up" id="lpUsageUp" href="/pricing">See plans</a>
+                <span class="lp-usage-acts"><a class="lp-usage-add" href="/pricing#topup">Add credits</a><a class="lp-usage-up" id="lpUsageUp" href="/pricing">See plans</a></span>
             </div>
             <div class="lp-usage-row">
                 <div class="lp-usage-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Weekly usage"><i id="lpUsageBar"></i></div>
@@ -459,7 +459,7 @@
                     <li>Each message to Graham costs 10 credits, with or without files attached. A Recap is a message too.</li>
                     <li>Organizing a new note in LucidNotes costs 10 credits.</li>
                     <li>Free: Graham's voice, drawings and pictures, Quick Checks, replays, opening old lessons and reading your notes.</li>
-                    <li>Your weekly credits refill every week and are used first. Extra credits are used after them and last 30 days.</li>
+                    <li>Your weekly credits refill every week and are used first. Credits you add are used after them and last 12 months.</li>
                 </ul>
                 <a href="/pricing#usage">Full details</a>
             </details>
@@ -1183,7 +1183,7 @@
     <script>
       (function () {
         const $ = (id) => document.getElementById(id);
-        const NEXT = { free: "Upgrade to Plus", plus: "Upgrade to Pro", pro: "Get more credits" };
+        const NEXT = { free: "Upgrade to Plus", plus: "Upgrade to Pro", pro: "Add credits" };
         function fmtDate(iso) { const d = new Date(iso || ""); return isNaN(d) ? "" : d.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }); }
         function paint(u) {
           const pct = Math.max(0, Math.min(100, u.percent | 0));
@@ -1202,6 +1202,7 @@
           const up = $("lpUsageUp");
           up.textContent = NEXT[u.plan] || "See plans";
           up.href = u.plan === "pro" ? "/pricing#topup" : "/pricing?plan=" + (u.plan === "plus" ? "pro" : "plus");
+          document.querySelector(".lp-usage-add").hidden = u.plan === "pro";
         }
         if (window.LucidUsage) window.LucidUsage.onChange(paint);
         if (new URLSearchParams(location.search).get("payment") === "success") {

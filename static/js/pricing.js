@@ -47,7 +47,26 @@
       '<ul class="pr-feat">' + (p.features || []).map((f) => "<li>" + CHECK + "<span>" + esc(f) + "</span></li>").join("") + "</ul></article>";
   }
 
+  const PACKS_FALLBACK = [
+    { id: "credits_400", credits: 400, price: 5, bonus: 0, about_questions: 40 },
+    { id: "credits_1000", credits: 1000, price: 10, bonus: 0, about_questions: 100 },
+    { id: "credits_2200", credits: 2200, price: 20, bonus: 200, about_questions: 220 },
+    { id: "credits_6000", credits: 6000, price: 50, bonus: 1000, about_questions: 600 },
+  ];
+  function renderPacks() {
+    const el = $("prPacks");
+    if (!el) return;
+    const packs = (plans.packs && plans.packs.length ? plans.packs : PACKS_FALLBACK);
+    el.innerHTML = packs.map((k) =>
+      '<button type="button" class="pr-pack" data-buy="' + esc(k.id) + '">' +
+        (k.bonus ? '<span class="pr-pack-bonus">+' + Number(k.bonus).toLocaleString("en-US") + " bonus</span>" : "") +
+        "<b>" + Number(k.credits).toLocaleString("en-US") + "</b><small>credits</small>" +
+        '<span class="pr-pack-q">about ' + k.about_questions + " questions</span>" +
+        '<span class="pr-pack-price">' + money(k.price) + "</span></button>").join("");
+  }
+
   function render() {
+    renderPacks();
     const grid = $("prGrid");
     if (!grid) return;
     grid.innerHTML = ["free", "plus", "pro"].map((k) => plans[k] && card(plans[k])).join("");

@@ -73,16 +73,24 @@ PURCHASES = {
     "plus_year": {"plan": "plus", "period": "year", "price": PLANS["plus"]["price_year"], "days": 366},
     "pro_month": {"plan": "pro", "period": "month", "price": PLANS["pro"]["price_month"], "days": 31},
     "pro_year": {"plan": "pro", "period": "year", "price": PLANS["pro"]["price_year"], "days": 366},
-    # Extra credits for a busy week: used only after the weekly credits run out; they last 30 days.
-    "topup_1000": {"topup": 1000, "price": 9.99, "days": 30},
+    # Add credits (pay as you go, any plan): used only after the weekly credits run out; they last 12 months.
+    # Bigger packs include bonus credits. Subscriptions stay about 2x better value per credit.
+    "credits_400": {"topup": 400, "price": 5.00, "days": 365},
+    "credits_1000": {"topup": 1000, "price": 10.00, "days": 365},
+    "credits_2200": {"topup": 2200, "price": 20.00, "days": 365, "bonus": 200},
+    "credits_6000": {"topup": 6000, "price": 50.00, "days": 365, "bonus": 1000},
 }
+CREDIT_PACKS = ["credits_400", "credits_1000", "credits_2200", "credits_6000"]
 
 PURCHASE_LABELS = {
     "plus_month": "LucidPie Plus, 1 month",
     "plus_year": "LucidPie Plus, 1 year",
     "pro_month": "LucidPie Pro, 1 month",
     "pro_year": "LucidPie Pro, 1 year",
-    "topup_1000": "LucidPie, 1,000 extra credits",
+    "credits_400": "LucidPie, 400 credits",
+    "credits_1000": "LucidPie, 1,000 credits",
+    "credits_2200": "LucidPie, 2,200 credits",
+    "credits_6000": "LucidPie, 6,000 credits",
 }
 
 
@@ -151,8 +159,9 @@ def public_plans() -> Dict[str, Any]:
     keep = ("id", "name", "tagline", "weekly_credits", "price_month", "price_year", "features")
     out: Dict[str, Any] = {k: dict({f: v[f] for f in keep}, about_questions=v["weekly_credits"] // CREDIT_COSTS["question"])
                            for k, v in PLANS.items()}
-    out["topup"] = {"id": "topup_1000", "credits": PURCHASES["topup_1000"]["topup"], "price": PURCHASES["topup_1000"]["price"],
-                    "days": PURCHASES["topup_1000"]["days"]}
+    out["packs"] = [{"id": k, "credits": PURCHASES[k]["topup"], "price": PURCHASES[k]["price"], "days": PURCHASES[k]["days"],
+                     "bonus": PURCHASES[k].get("bonus", 0), "about_questions": PURCHASES[k]["topup"] // CREDIT_COSTS["question"]}
+                    for k in CREDIT_PACKS]
     out["costs"] = dict(CREDIT_COSTS)
     out["legacy_credit_value"] = LEGACY_CREDIT_VALUE
     return out

@@ -184,5 +184,5 @@ def test_apply_plan_order_once(meter, monkeypatch):
     exp = users["a@b.c"]["plan_expires_at"]
     again = payments.apply_plan_order("u6", "o1", order("plus_month"))
     assert again["ok"] and again.get("already") and users["a@b.c"]["plan_expires_at"] == exp
-    top = payments.apply_plan_order("u6", "o2", order("topup_1000", amount="9.99"))
+    top = payments.apply_plan_order("u6", "o2", order("credits_1000", amount="10.00"))
     assert top["ok"] and meter.bonus_left("u6") == 1000

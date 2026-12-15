@@ -89,3 +89,6 @@ html body.lp-app:not(.dark-mode):not(#q#q#q#q) .lp-usage-card .lp-usage-how ul {
 html body.lp-app:not(.dark-mode):not(#q#q#q#q) .lp-usage-card .lp-usage-how li { font-size: 0.9rem; line-height: 1.5; color: #3d352e !important; }
 html body.lp-app:not(.dark-mode):not(#q#q#q#q) .lp-usage-card .lp-usage-how a { color: #a4501a !important; font-weight: 800; font-size: 0.9rem; }
 @media (max-width: 600px) { html body.lp-app:not(.dark-mode):not(#q#q#q#q) .lp-usage-card .lp-usage-facts { grid-template-columns: 1fr 1fr; } }
+html body.lp-app:not(.dark-mode):not(#q#q#q#q) .lp-usage-card .lp-usage-acts { display: flex; gap: 8px; flex: none; }
+html body.lp-app:not(.dark-mode):not(#q#q#q#q) .lp-usage-card .lp-usage-add { display: inline-flex; align-items: center; height: 38px; padding: 0 16px; border-radius: 999px; border: 1px solid #e3ddd3; background: #fff !important; color: #1e1b18 !important; font-weight: 800; text-decoration: none; }
+html body.lp-app:not(.dark-mode):not(#q#q#q#q) .lp-usage-card .lp-usage-add[hidden] { display: none; }

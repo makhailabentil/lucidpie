@@ -81,3 +81,17 @@ html body { background: linear-gradient(180deg, #fbfaf7 0%, #f6f3ee 45%, #f3efe8
 .pr-costs td { padding: 0.5rem 0; border-bottom: 1px solid #f1ebe2; font-size: 0.92rem; line-height: 1.4; color: #3d352e; vertical-align: top; }
 .pr-costs tr:last-child td { border-bottom: 0; }
 .pr-costs td:last-child { text-align: right; white-space: nowrap; padding-left: 1rem; font-weight: 900; color: #c4561a; }
+
+.pr-topup { display: block; }
+.pr-topup-head { margin-bottom: 1rem; }
+.pr-packs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.7rem; }
+.pr-pack { appearance: none; position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 1.1rem 0.6rem 0.9rem;
+  border: 1px solid #ebe4d9; border-radius: 16px; background: #fff; cursor: pointer; font-family: "Lato", system-ui, sans-serif; color: #1e1b18; }
+.pr-pack:hover { border-color: #e9a46c; box-shadow: 0 8px 22px rgba(30, 27, 24, 0.08); }
+.pr-pack b { font-size: 1.6rem; font-weight: 900; letter-spacing: -0.02em; }
+.pr-pack small { font-size: 0.8rem; font-weight: 700; color: #8a7e72; margin-top: -2px; }
+.pr-pack-q { margin-top: 4px; font-size: 0.82rem; color: #6b6055; }
+.pr-pack-price { margin-top: 10px; padding: 6px 16px; border-radius: 999px; background: #1e1b18; color: #fff; font-weight: 800; font-size: 0.92rem; }
+.pr-pack-bonus { position: absolute; top: -10px; padding: 2px 9px; border-radius: 999px; background: #fff1e2; border: 1px solid #f3c99c; color: #a4501a; font-size: 0.72rem; font-weight: 800; }
+.pr-packs-note { margin: 0.9rem 0 0; font-size: 0.86rem; color: #7a6f63; }
+@media (max-width: 700px) { .pr-packs { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 1rem; } }
