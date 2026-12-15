@@ -38,11 +38,18 @@
     close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   };
 
-  const onTutor = () => /^\/live-tutor(\/|$)/.test(location.pathname);
-  // The classic editor keeps its own two-pane layout (and the standard top bar).
-  const onNotes = () => /^\/lucidnotes\/?$/.test(location.pathname);
+  // The root is the Live Tutor (like chatgpt.com); /live-tutor still works.
+  const onTutor = () => location.pathname === "/" || /^\/live-tutor(\/|$)/.test(location.pathname);
+  const onNotes = () => /^\/lucidnotes(\/|$)/.test(location.pathname);
+  const onClassic = () => /^\/lucidnotes\/classic(\/|$)/.test(location.pathname);
+  const onAuth = () => /^\/(login|signup|forgot-password|reset-password|verify-email)(\/|$)/.test(location.pathname);
+  const here = (href) => (location.pathname.replace(/\/+$/, "") || "/") === href;
+  const signedIn = () => !!localStorage.getItem("token");
   const onDash = () => /^\/dashboard(\/|$)/.test(location.pathname);
-  const isApp = () => (onTutor() || onNotes() || onDash()) && !!localStorage.getItem("token");
+  // Every page except sign-in screens uses the sidebar layout (signed in or not); there is no top link bar.
+  // About / Terms / Privacy open as plain pages with a logo header (like Claude's "Learn more" pages).
+  const onInfo = () => /^\/(about|terms|privacy)(\/|$)/.test(location.pathname);
+  const isApp = () => !onAuth() && !onInfo();
   const P = () => window.LucidLiveTutorProduct || null;
   const esc = (s) =>
     String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -82,8 +89,29 @@
       .sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
   }
 
+  function renderGuest() {
+    const back = encodeURIComponent(location.pathname + location.search);
+    side.innerHTML =
+      '<div class="lp-side-top"><a class="lp-side-brand" href="/" aria-label="LucidPie home"><img src="' + LOGO +
+      '" alt="" width="26" height="26"><span>LucidPie</span></a><button type="button" class="lp-side-icon lp-side-toggle" data-act="toggle" aria-label="Close sidebar" title="Close sidebar">' +
+      ICON.side + "</button></div>" +
+      '<nav class="lp-side-nav" aria-label="App">' +
+      '<a class="lp-side-item" href="/">' + ICON.edit + "<span>New lesson</span></a>" +
+      '<a class="lp-side-item' + (onTutor() ? " is-here" : "") + '" href="/">' + ICON.board + "<span>Live Tutor</span></a>" +
+      '<a class="lp-side-item' + (onNotes() ? " is-here" : "") + '" href="/lucidnotes">' + ICON.notes + "<span>LucidNotes</span></a>" +
+      "</nav>" +
+      '<div class="lp-side-scroll"></div>' +
+      '<div class="lp-side-foot lp-side-guest">' +
+      "<b>Keep every lesson</b><p>Sign up to save your lessons, subjects and Brownie Points.</p>" +
+      '<a class="lp-side-cta is-primary" href="/signup?return=' + back + '">Sign up free</a>' +
+      '<a class="lp-side-cta" href="/login?return=' + back + '">Log in</a>' +
+      '<div class="lp-side-menu-legal"><a href="/pricing">Plans</a><span>·</span><a href="/about">About</a><span>·</span><a href="/terms">Terms</a><span>·</span><a href="/privacy">Privacy</a></div>' +
+      "</div>";
+  }
+
   function render() {
     if (!side) return;
+    if (!signedIn()) { renderGuest(); return; }
     const q = query.trim().toLowerCase();
     const match = (s) => !q || String(s || "").toLowerCase().indexOf(q) >= 0;
     const courses = (data.courses || []).filter((c) => c && c.id && match(c.label));
@@ -117,7 +145,7 @@
       (query || side.dataset.search === "1"
         ? '<label class="lp-side-search">' + ICON.search + '<input type="search" placeholder="Search lessons" value="' + esc(query) + '" aria-label="Search lessons"></label>'
         : '<button type="button" class="lp-side-item" data-act="search">' + ICON.search + "<span>Search lessons</span></button>") +
-      '<a class="lp-side-item' + (onTutor() ? " is-here" : "") + '" href="/live-tutor">' + ICON.board + "<span>Live Tutor</span></a>" +
+      '<a class="lp-side-item' + (onTutor() ? " is-here" : "") + '" href="/">' + ICON.board + "<span>Live Tutor</span></a>" +
       '<a class="lp-side-item' + (onNotes() ? " is-here" : "") + '" href="/lucidnotes">' + ICON.notes + "<span>LucidNotes</span></a>" +
       "</nav>" +
       '<div class="lp-side-scroll">' +
@@ -135,13 +163,11 @@
       "</span><span><b>" + esc(u.name || (u.email ? String(u.email).split("@")[0] : "Account")) + "</b>" + (u.email ? "<small>" + esc(u.email) + "</small>" : "") +
       "</span></button>" +
       '<div class="lp-side-menu" role="menu" hidden>' +
-      '<a role="menuitem" href="/dashboard"' + (onDash() ? ' aria-current="page"' : "") + ">" + ICON.gear + "<span>Settings &amp; billing</span></a>" +
-      '<a role="menuitem" href="/pricing">' + ICON.spark + "<span>Plans &amp; pricing</span></a>" +
-      '<a role="menuitem" href="/dashboard#help">' + ICON.help + "<span>Help &amp; support</span></a>" +
-      '<div class="lp-side-menu-div"></div>' +
-      '<a role="menuitem" href="/">' + ICON.home + "<span>LucidPie home page</span></a>" +
-      '<a role="menuitem" href="/about">' + ICON.info + "<span>About LucidPie</span></a>" +
-      '<div class="lp-side-menu-legal"><a href="/terms">Terms</a><span>·</span><a href="/privacy">Privacy</a></div>' +
+      '<a role="menuitem" href="/dashboard"' + (onDash() ? ' aria-current="page"' : "") + ">" + ICON.gear + "<span>Settings</span></a>" +
+      '<a role="menuitem" href="/pricing"' + (here("/pricing") ? ' aria-current="page"' : "") + ">" + ICON.spark + "<span>Upgrade plan</span></a>" +
+      '<a role="menuitem" href="/dashboard#help">' + ICON.help + "<span>Get help</span></a>" +
+      '<button type="button" role="menuitem" class="lp-side-more-btn" data-act="learn" aria-expanded="false">' + ICON.info + "<span>Learn more</span>" + ICON.right + "</button>" +
+      '<div class="lp-side-sub" hidden><a role="menuitem" href="/about">About LucidPie</a><a role="menuitem" href="/terms">Terms of service</a><a role="menuitem" href="/privacy">Privacy policy</a></div>' +
       '<div class="lp-side-menu-div"></div>' +
       '<button type="button" role="menuitem" class="is-danger" data-act="logout">' + ICON.out + "<span>Log out</span></button></div>" +
       "</div>";
@@ -163,7 +189,7 @@
 
   function setCollapsed(on) {
     document.body.classList.toggle("lp-side-collapsed", !!on);
-    try { localStorage.setItem(LS_COLLAPSED, on ? "1" : "0"); } catch (_) { /* ignore */ }
+    if (!onClassic()) { try { localStorage.setItem(LS_COLLAPSED, on ? "1" : "0"); } catch (_) { /* ignore */ } }
     // Re-lay out the board once the sidebar has finished sliding.
     [0, 230, 500].forEach((ms) => setTimeout(() => window.dispatchEvent(new Event("resize")), ms));
   }
@@ -192,7 +218,7 @@
     }
     const act = b.getAttribute("data-act");
     const menu = side.querySelector(".lp-side-menu");
-    if (act !== "me" && menu) menu.hidden = true;
+    if (act !== "me" && act !== "learn" && menu) menu.hidden = true;
     switch (act) {
       case "toggle":
         if (desk()) setCollapsed(!document.body.classList.contains("lp-side-collapsed"));
@@ -201,7 +227,7 @@
       case "new":
         setDrawer(false);
         if (onTutor() && document.getElementById("ltNewChat")) document.getElementById("ltNewChat").click();
-        else go("/live-tutor");
+        else go("/");
         return;
       case "search":
         side.dataset.search = "1";
@@ -211,12 +237,12 @@
       case "new-subject":
         setDrawer(false);
         if (onTutor() && P() && P().newSubject) P().newSubject();
-        else go("/live-tutor?new_subject=1");
+        else go("/?new_subject=1");
         return;
       case "subject":
         setDrawer(false);
         if (onTutor() && P() && P().openLibrary) P().openLibrary({ name: "subject", courseId: b.getAttribute("data-course") });
-        else go("/live-tutor?subject=" + encodeURIComponent(b.getAttribute("data-course")));
+        else go("/?subject=" + encodeURIComponent(b.getAttribute("data-course")));
         return;
       case "lesson-menu":
         e.stopPropagation();
@@ -232,6 +258,12 @@
           b.setAttribute("aria-expanded", menu.hidden ? "false" : "true");
         }
         return;
+      case "learn": {
+        const sub = side.querySelector(".lp-side-sub");
+        if (sub) { sub.hidden = !sub.hidden; b.setAttribute("aria-expanded", sub.hidden ? "false" : "true"); }
+        if (menu) menu.hidden = false;
+        return;
+      }
       case "logout":
         if (typeof window.logout === "function") window.logout();
         else { localStorage.removeItem("token"); localStorage.removeItem("user"); go("/"); }
@@ -394,6 +426,16 @@
     if (document.getElementById("lpSide")) return;
     document.body.classList.add("lp-app");
     try { if (localStorage.getItem(LS_COLLAPSED) === "1") document.body.classList.add("lp-side-collapsed"); } catch (_) { /* ignore */ }
+    // The classic editor has its own two panels: start with the slim rail there (the sidebar opens on demand).
+    if (onClassic()) document.body.classList.add("lp-side-collapsed", "lp-side-tight");
+    document.body.classList.toggle("lp-guest", !signedIn());
+    if (!signedIn()) {
+      const back = encodeURIComponent(location.pathname + location.search);
+      const tr = document.createElement("div");
+      tr.className = "lp-guest-tr";
+      tr.innerHTML = '<a class="lp-side-cta" href="/login?return=' + back + '">Log in</a><a class="lp-side-cta is-primary" href="/signup?return=' + back + '">Sign up free</a>';
+      document.body.appendChild(tr);
+    }
     side = document.createElement("aside");
     side.id = "lpSide";
     side.className = "lp-side";
@@ -419,7 +461,7 @@
       if (!b) return;
       if (b.getAttribute("data-act") === "toggle") setCollapsed(false);
       else if (onTutor() && document.getElementById("ltNewChat")) document.getElementById("ltNewChat").click();
-      else go("/live-tutor");
+      else go("/");
     });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && document.body.classList.contains("lp-side-open")) setDrawer(false);
@@ -472,7 +514,7 @@
     window.addEventListener("resize", closePop);
     side.addEventListener("scroll", closePop, true);
     render();
-    load();
+    if (signedIn()) load();
     // The page just got narrower (sidebar): let the board and the points re-lay out.
     [0, 250, 900].forEach((ms) => setTimeout(() => window.dispatchEvent(new Event("resize")), ms));
     window.LucidSidebar = { open: () => setDrawer(true), close: () => setDrawer(false), refresh: load };

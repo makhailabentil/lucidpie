@@ -1051,9 +1051,10 @@ Sitemap: https://www.lucidpie.com/sitemap.xml
 
 @app.get("/")
 async def read_root():
-    """Serve the main page."""
+    """The root is the app itself (like chatgpt.com): a new Live Tutor lesson.
+    The old marketing page stays on disk (static/index.html) but is no longer served here."""
     # ALWAYS read file directly - never use cache (for live updates in Docker)
-    html_path = _static_dir / "index.html"
+    html_path = _static_dir / "live-tutor.html"
     if html_path.exists():
         html_content = html_path.read_text(encoding="utf-8")
     else:

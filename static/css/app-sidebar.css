@@ -150,3 +150,42 @@ body.lp-app .lp-side { display: flex; }
   body.lp-app.lp-side-open .lp-side { transform: none; }
   body.lp-app .lp-app-tr { display: none; }
 }
+
+/* ---- Signed-out visitors: the same sidebar, with Sign up / Log in (like ChatGPT logged out) ---- */
+.lp-side-scroll > .lp-side-item { margin: 0; }
+.lp-side-guest { display: flex; flex-direction: column; gap: 8px; padding: 14px 14px 10px; }
+.lp-side-guest b { font: 900 0.95rem "Lato", system-ui, sans-serif; color: #1e1b18; }
+.lp-side-guest p { margin: -4px 0 4px; font: 600 0.82rem/1.4 "Lato", system-ui, sans-serif; color: #6b6055; }
+.lp-side-guest .lp-side-menu-legal { padding: 4px 2px 0; justify-content: center; }
+.lp-side-guest .lp-side-menu-legal a { color: #8c7f70; text-decoration: none; font-size: 0.78rem; }
+.lp-side-guest .lp-side-menu-legal a:hover { color: #1e1b18; text-decoration: underline; }
+.lp-side-cta {
+  display: flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; box-sizing: border-box;
+  border: 1px solid #e3ddd3; border-radius: 999px; background: #fff; color: #1e1b18 !important;
+  font: 800 0.9rem "Lato", system-ui, sans-serif; text-decoration: none !important; white-space: nowrap;
+}
+.lp-side-cta:hover { background: #f4efe8; }
+.lp-side-cta.is-primary { background: #1e1b18; border-color: #1e1b18; color: #fff !important; }
+.lp-side-cta.is-primary:hover { background: #3a332d; }
+.lp-guest-tr { display: none; }
+@media (min-width: 960px) {
+  .lp-guest-tr { display: flex; gap: 8px; position: fixed; top: 12px; right: 16px; z-index: 1030; }
+  .lp-guest-tr .lp-side-cta { height: 38px; box-shadow: 0 1px 2px rgba(30, 27, 24, 0.05); }
+}
+/* Pages that used to sit under the top bar: no gap left where it was. */
+@media (min-width: 960px) {
+  html body.lp-app > nav.navbar + * { margin-top: 0; }
+}
+@media (min-width: 960px) {
+  /* Classic editor: fill the window now that the 75px top bar is gone. */
+  html body.lp-app .editor-wrapper { height: 100vh !important; height: 100dvh !important; }
+  /* Signed-out visitors: leave room for the Log in / Sign up buttons at the top right. */
+  html body.lp-app.lp-guest .lt-hero { padding-right: 230px; }
+}
+@media (min-width: 960px) { html body.lp-app.lp-guest .ln-shell { padding-top: 4.25rem; } }
+/* Account menu: "Learn more" opens About / Terms / Privacy underneath (like Claude). */
+.lp-side-menu .lp-side-more-btn > svg:last-child { margin-left: auto; width: 15px; height: 15px; transition: transform 0.15s; }
+.lp-side-menu .lp-side-more-btn[aria-expanded="true"] > svg:last-child { transform: rotate(90deg); }
+.lp-side-sub { display: flex; flex-direction: column; margin: 0 0 2px 28px; }
+.lp-side-sub[hidden] { display: none; }
+.lp-side-menu .lp-side-sub a { padding: 7px 10px; font-size: 0.86rem; color: #4b433b; }
