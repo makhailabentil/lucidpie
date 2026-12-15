@@ -617,6 +617,8 @@
     return comp + qcH + 2;
   }
 
+  let lastLayoutSig = "";
+  let lastWrapH = "";
   function layoutCollapsedBoard() {
     if (desk) return;
     const stage = $("ltBoardStage");
@@ -634,6 +636,12 @@
     const tbarH = tbar && tbar.offsetParent ? Math.ceil(tbar.getBoundingClientRect().height + 6) : 0;
     const minH = document.body.classList.contains("lt-ob-kb") ? 110 : 180;
     const h = Math.max(minH, Math.round(viewportH() - Math.max(0, stageTop) - comp - 10 - tbarH));
+    const sig = [h, tbarH, Math.round(comp), Math.round(viewportH()), vv ? Math.round(vv.offsetTop) : 0,
+      heroOn ? 1 : 0, Math.round(stage.clientWidth)].join(",");
+    if (sig === lastLayoutSig && wrap.style.height === lastWrapH) {
+      sizeChat();
+      return; // same layout: no canvas resize / notebook refresh (those made every tap feel slow)
+    }
     stage.style.setProperty("height", h + "px", "important");
     if ($("ltBoardMain")) $("ltBoardMain").style.setProperty("height", h + tbarH + "px", "important");
     const body = document.querySelector(".lt-board-body");
@@ -641,6 +649,7 @@
     if ($("ltFsRoot")) $("ltFsRoot").style.setProperty("height", "auto", "important");
     if (heroOn) wrap.setAttribute("data-hero", "1");
     else wrap.removeAttribute("data-hero");
+    lastLayoutSig = sig;
     // The board fills the whole stage: one continuous ruled sheet, pages scroll inside it.
     wrap.style.setProperty("height", h + "px", "important");
     wrap.style.setProperty("max-height", h + "px", "important");
@@ -662,6 +671,7 @@
       wrap.style.setProperty("max-height", h2 + "px", "important");
     }
     fit();
+    lastWrapH = wrap.style.height; // after fit(): it owns the final wrap height
     if (nb) nb.refresh();
   }
 
@@ -709,12 +719,11 @@
       if (w && Math.abs(w.scrollTop - keepScroll) > 1) w.scrollTop = keepScroll;
     };
     restore();
-    [80, 300, 700].forEach((ms) =>
-      setTimeout(() => {
-        restore();
-        layoutCollapsedBoard();
-      }, ms)
-    );
+    // One settle pass after the sheet animation (was 3 full refits per tap).
+    setTimeout(() => {
+      restore();
+      layoutCollapsedBoard();
+    }, 260);
     if (nb) setTimeout(() => { nb.refresh(); restore(); }, 60);
     // One recenter cycle after layout settles (not per timeout — avoids stacking shifts).
     setTimeout(() => recenterGreetingSoon(), 120);
@@ -787,7 +796,19 @@
     );
     // Composer tap/focus must NOT expand — type & send while collapsed; only « expands.
     // iOS keyboard: reflow board to visualViewport so the layout does not jump/break.
-    const onVv = () => layoutCollapsedBoard();
+    let vvRaf = 0;
+    let vvLast = "";
+    const onVv = () => {
+      if (vvRaf) return;
+      vvRaf = requestAnimationFrame(() => {
+        vvRaf = 0;
+        const v = window.visualViewport;
+        const k = v ? Math.round(v.height) + "," + Math.round(v.offsetTop) + "," + Math.round(v.width) : "";
+        if (k === vvLast) return;
+        vvLast = k;
+        layoutCollapsedBoard();
+      });
+    };
     // Re-fit when the dock changes size (fonts arrive, a multi-line question, Quick Check card).
     if (typeof ResizeObserver === "function") {
       let raf = 0;

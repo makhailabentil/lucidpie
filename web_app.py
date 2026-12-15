@@ -753,6 +753,20 @@ if TESSERACT_CMD:
         pass
 
 # Create FastAPI app
+import logging as _logging
+
+# Live tutor drawing pipeline: show its INFO lines in the server log (which drawing route ran, image
+# API calls and their results). Python's default only prints warnings, which hid why boards had no picture.
+for _name in ("sketch_pipeline", "sketch_service", "board_contract", "live_tutor",
+              "lucidpie.sketch_pipeline", "lucidpie.sketch_service", "lucidpie.board_contract", "lucidpie.live_tutor"):
+    _lg = _logging.getLogger(_name)
+    _lg.setLevel(_logging.INFO)
+    if not _lg.handlers:
+        _h = _logging.StreamHandler()
+        _h.setFormatter(_logging.Formatter("%(levelname)s %(name)s: %(message)s"))
+        _lg.addHandler(_h)
+        _lg.propagate = False
+
 app = FastAPI(
     title="LucidPie API",
     description="Generate LaTeX cheatsheets from various file formats",

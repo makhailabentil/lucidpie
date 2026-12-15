@@ -3417,7 +3417,8 @@ function createEngine(canvas, wrap) {
   const resize = () => {
     if (!wrap || !canvas) return;
     const cssW = Math.max(240, wrap.clientWidth || 240);
-    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    // Phones: 2x is visually crisp; 3x would repaint 2.25x the pixels every frame and slow every tap.
+    const dpr = Math.min(cssW <= 700 ? 2 : 3, window.devicePixelRatio || 1);
     const contentH = Math.max(H, E.contentHeight || H);
     const naturalH = (cssW * contentH) / W;
     const onePageCss = (cssW * PAGE_H) / W;

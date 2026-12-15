@@ -501,3 +501,23 @@ def test_no_fake_picture_when_no_sketch_exists():
     assert st["diagram"]["type"] == "labeled_diagram"  # generic placeholder never drawn
 
 
+
+
+def test_illustration_led_comparison_gets_its_drawing_even_when_model_writes_a_table(monkeypatch):
+    """Plant vs animal cell: the model's table alone must not count; the drawing goes on the first free step."""
+    import board_contract as BC
+
+    fake = {"type": "figure", "kind": "notebook_sketch", "items": [], "w": 1, "h": 1}
+    monkeypatch.setattr(BC, "compile_notebook", lambda v, q, s: dict(fake))
+    table = {"type": "table", "columns": ["Part", "Plant", "Animal"], "rows": [["Wall", "yes", "no"]]}
+    g = BC.LessonGuard("Plant vs animal cell")
+    assert g.sketch_first
+    out = [BC.engine_type_of(g.apply(st).get("diagram")) for st in (
+        {"lines": ["hook"], "diagram": None}, {"lines": [], "diagram": dict(table)}, {"lines": ["x"], "diagram": None})]
+    assert out == ["notebook_sketch", "table", None]
+    g = BC.LessonGuard("Plant vs animal cell")
+    out = [BC.engine_type_of(g.apply(st).get("diagram")) for st in (
+        {"lines": ["a"], "diagram": dict(table)}, {"lines": ["b"], "diagram": None}, {"lines": ["c"], "diagram": None})]
+    assert out == ["table", "notebook_sketch", None]
+    # A plain table question stays a table lesson.
+    assert not BC.LessonGuard("Compare mitosis and meiosis in a table").sketch_first
