@@ -2073,6 +2073,25 @@
     }
   }
 
+  /** A subject's ⋯ menu (Color, Rename, Learning style, Delete), from its page or its row in the list. */
+  function courseMenuHtml(c, m) {
+    const cur = c.color || "mint";
+    if (m === "course-color") {
+      return '<div class="lt-lib-menu lt-lib-colors" data-course="' + esc(c.id) + '" role="radiogroup" aria-label="Color for ' + esc(c.label) + '">' +
+        SUBJECT_COLORS.map((x) => '<button type="button" class="lt-lib-swatch' + (cur === x.id ? " is-on" : "") +
+          '" role="radio" aria-checked="' + (cur === x.id) + '" aria-label="' + x.name + '" title="' + x.name +
+          '" data-act="course-color-set" data-color="' + x.id + '" style="background:' + x.bg + '"><img src="' + LOGO + '" alt="" width="16" height="16"></button>').join("") +
+        '<button type="button" data-act="menu-close">Done</button></div>';
+    }
+    if (m === "course-menu") {
+      return '<div class="lt-lib-menu" data-course="' + esc(c.id) + '"><button type="button" data-act="course-color">' +
+        '<span class="lt-lib-dot" style="background:' + subjectBg(c) + '"></span>Color</button>' +
+        '<button type="button" data-act="course-rename">Rename</button><button type="button" data-act="course-style">Learning style</button>' +
+        '<button type="button" class="is-danger" data-act="course-delete">Delete subject</button></div>';
+    }
+    return "";
+  }
+
   function renderLibrary() {
     if (!lib) return;
     const courses = loadCourses();
@@ -2092,18 +2111,7 @@
             '" aria-label="Subject name"><button type="submit">Save</button><button type="button" data-act="menu-close">Cancel</button></form>'
           : '<b class="lt-lib-title">' + libPie(c) + "<span>" + esc(c.label) + "</span></b>" +
             '<button type="button" class="lt-lib-more" data-act="course-menu" aria-label="Subject options">' + LIB_ICON.more + "</button>");
-      if (m === "course-color") {
-        body += '<div class="lt-lib-menu lt-lib-colors" role="radiogroup" aria-label="Subject color">' +
-          SUBJECT_COLORS.map((x) => '<button type="button" class="lt-lib-swatch' + ((c.color || "mint") === x.id ? " is-on" : "") +
-            '" role="radio" aria-checked="' + ((c.color || "mint") === x.id) + '" aria-label="' + x.name + '" title="' + x.name +
-            '" data-act="course-color-set" data-color="' + x.id + '" style="background:' + x.bg + '"><img src="' + LOGO + '" alt="" width="16" height="16"></button>').join("") +
-          '<button type="button" data-act="menu-close">Done</button></div>';
-      }
-      if (m === "course-menu") {
-        body += '<div class="lt-lib-menu"><button type="button" data-act="course-color">Color</button><button type="button" data-act="course-rename">Rename subject</button>' +
-          '<button type="button" data-act="course-style">Learning style</button>' +
-          '<button type="button" class="is-danger" data-act="course-delete">Delete subject</button></div>';
-      }
+      body += courseMenuHtml(c, m);
       const list = libLessons(c.id);
       body += '<button type="button" class="lt-lib-new" data-act="new-in">' + LIB_ICON.plus + "<span>New lesson in " + esc(c.label) + "</span></button>";
       body += list.length
@@ -2138,9 +2146,18 @@
       body += courses
         .map((c) => {
           const n = libLessons(c.id).length;
-          return '<button type="button" class="lt-lib-subj' + (c.id === activeCourseId ? " is-cur" : "") + '" data-act="subject" data-course="' +
-            esc(c.id) + '">' + libPie(c) + "<span><b>" + esc(c.label) + "</b><small>" + n + (n === 1 ? " lesson" : " lessons") +
-            "</small></span>" + LIB_ICON.next + "</button>";
+          const m = libOpenMenu && libOpenMenu.course === c.id ? libOpenMenu.mode : null;
+          if (m === "rename-course") {
+            return '<div class="lt-lib-srow" data-course="' + esc(c.id) + '"><form class="lt-lib-edit" data-act="course-rename-save"><input name="t" maxlength="60" value="' +
+              esc(c.label) + '" aria-label="Subject name"><button type="submit">Save</button><button type="button" data-act="menu-close">Cancel</button></form></div>';
+          }
+          return '<div class="lt-lib-srow' + (m ? " is-menu" : "") + '" data-course="' + esc(c.id) + '">' +
+            '<button type="button" class="lt-lib-tile" data-act="course-color" aria-label="Change color of ' + esc(c.label) + '" title="Change color">' + libPie(c) + "</button>" +
+            '<button type="button" class="lt-lib-subj' + (c.id === activeCourseId ? " is-cur" : "") + '" data-act="subject" data-course="' +
+            esc(c.id) + '"><span><b>' + esc(c.label) + "</b><small>" + n + (n === 1 ? " lesson" : " lessons") +
+            "</small></span>" + LIB_ICON.next + "</button>" +
+            '<button type="button" class="lt-lib-more" data-act="course-menu" aria-label="Options for ' + esc(c.label) + '">' + LIB_ICON.more + "</button></div>" +
+            courseMenuHtml(c, m);
         })
         .join("");
       body += libOpenMenu && libOpenMenu.mode === "new-subject"
@@ -2264,7 +2281,8 @@
     const act = b.getAttribute("data-act");
     const row = b.closest("[data-lesson]");
     const lessonId = row ? row.getAttribute("data-lesson") : null;
-    const courseId = libView.courseId;
+    const holder = b.closest("[data-course]");
+    const courseId = (holder && holder.getAttribute("data-course")) || libView.courseId;
     switch (act) {
       case "close": closeLibrary(); return;
       case "home": libView = { name: "home", courseId: null }; libOpenMenu = null; renderLibrary(); return;
@@ -2377,7 +2395,8 @@
       libView = { name: "subject", courseId: c.id };
     } else if (act === "course-rename-save") {
       const courses = loadCourses();
-      const c = courses.find((x) => x.id === libView.courseId);
+      const cid = (form.closest("[data-course]") && form.closest("[data-course]").getAttribute("data-course")) || libView.courseId;
+      const c = courses.find((x) => x.id === cid);
       if (c) {
         c.label = val.slice(0, 60);
         saveCourses(courses);
