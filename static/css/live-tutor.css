@@ -652,7 +652,8 @@ body.lt-desk-lock #ltCanvas {
   position: relative;
   width: 100%;
   background: #ffffff;
-  overflow: hidden;
+  /* visible: the pointer stick sways past the picture's edge and must never be cut off */
+  overflow: visible;
   padding: 3.5%;
   color-scheme: light;
 }

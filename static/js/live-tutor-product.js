@@ -835,7 +835,9 @@
     if (window.scrollY !== 0) window.scrollTo(0, 0);
     const vv = window.visualViewport;
     const stageTop = stage.getBoundingClientRect().top - (vv ? vv.offsetTop : 0);
-    const comp = dockH();
+    // Full screen: only the board and its lesson bar are on screen, so the board takes all the height.
+    const fs = document.body.classList.contains("lt-fs-lock");
+    const comp = fs ? 0 : dockH();
     // Leave room under the board for the lesson bar (rewind · play/pause · progress · save).
     const tbar = $("ltTbar");
     const tbarH = tbar && tbar.offsetParent ? Math.ceil(tbar.getBoundingClientRect().height + 6) : 0;
@@ -843,7 +845,7 @@
     // The chat box keeps the same small gap under it as above it (it used to touch the screen's bottom edge).
     const BOTTOM_GAP = 8;
     const h = Math.max(minH, Math.round(viewportH() - Math.max(0, stageTop) - comp - 10 - BOTTOM_GAP - tbarH));
-    const sig = [h, tbarH, Math.round(comp), Math.round(viewportH()), vv ? Math.round(vv.offsetTop) : 0,
+    const sig = [fs ? 1 : 0, h, tbarH, Math.round(comp), Math.round(viewportH()), vv ? Math.round(vv.offsetTop) : 0,
       heroOn ? 1 : 0, Math.round(stage.clientWidth)].join(",");
     if (sig === lastLayoutSig && wrap.style.height === lastWrapH) {
       sizeChat();
@@ -866,8 +868,8 @@
     // Measure once more: panel padding and gaps vary by device, so the dock must end on screen.
     // (With the chat sheet open, the same space stays reserved so the board never jumps.)
     const panel = $("ltChatPanel");
-    const lastEl = chatCollapsed && panel ? panel : tbar && tbar.offsetParent ? tbar : stage;
-    const limit = (vv ? vv.offsetTop : 0) + viewportH() - (chatCollapsed ? BOTTOM_GAP : comp + 6);
+    const lastEl = !fs && chatCollapsed && panel ? panel : tbar && tbar.offsetParent ? tbar : stage;
+    const limit = (vv ? vv.offsetTop : 0) + viewportH() - (fs ? BOTTOM_GAP : chatCollapsed ? BOTTOM_GAP : comp + 6);
     const over = Math.ceil(lastEl.getBoundingClientRect().bottom - limit);
     if (over > 0 && h - over >= minH) {
       const h2 = h - over;
@@ -3531,6 +3533,13 @@
         layoutCollapsedBoard();
       } catch (_) { /* ignore */ }
     }
+    // Entering / leaving full screen changes the board's space: lay it out again (now and once it settles).
+    window.addEventListener("lucidpie:fullscreen", () => {
+      lastLayoutSig = "";
+      relayoutBoard();
+      setTimeout(() => { lastLayoutSig = ""; relayoutBoard(); }, 120);
+      setTimeout(() => { lastLayoutSig = ""; relayoutBoard(); }, 400);
+    });
     // Resizing: lay the board out now, and again once the layout has settled (the sidebar / chat column
     // animate, and measuring mid-animation left the board stuck at an in-between width).
     window.addEventListener("resize", () => {
