@@ -15,7 +15,9 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, AsyncIterator, Dict, Iterable, List, Optional
 
@@ -62,7 +64,24 @@ MARKER_COLORS = frozenset({"ink", "blue", "red", "green", "purple", "orange", "t
 CITATION_KINDS = frozenset({"pdf", "img", "doc", "link", "note", "drive"})
 MATERIALS_CONTEXT_MAX_CHARS = 8000
 MATERIAL_EXCERPT_CHARS = 240
-DIAGRAM_TYPES = frozenset({"tree", "flow", "axes_curve", "sketch"})
+DIAGRAM_TYPES = frozenset({
+    "tree",
+    "flow",
+    "process",
+    "axes_curve",
+    "sketch",
+    "fraction_bars",
+    "fraction_bar",
+    "bars",
+    "area",
+    "number_line",
+    "cycle",
+    "table",
+    "timeline",
+    "geometry",
+    "graph",
+    "molecule",
+})
 SKETCH_ITEM_TYPES = frozenset(
     {
         "ellipse",
@@ -308,6 +327,9 @@ Rules for "lines" (what the pen writes):
 "diagram" (REQUIRED on mechanism / schematic / structure beats — prefer sketch for science / engineering; use tint fills for Balanced Field watercolor):
 - {"type":"tree","color":"blue","levels":[["n"],["n/2","n/2"]]}
 - {"type":"flow","color":"purple","boxes":["Input","Process","Output"]}
+- Fraction / area models are NOT flows. Use {"type":"fraction_bars","bars":[{"whole":4,"shaded":3,"label":"3/4"},{"whole":2,"shaded":1,"label":"1/2"}],"caption":"3/4 ÷ 1/2"} or {"type":"area","rows":1,"cols":4,"shaded_count":3,"label":"3/4"}.
+- Also: number_line {min,max,ticks,marks:[{at,label}]}, cycle {nodes}, table {headers,rows}, timeline {events:[{t,label}]}, geometry {shape,labels}, graph {label_x,label_y,series:[{points,label}]}, molecule {atoms:[{el,x,y}],bonds}.
+- The board sizes boxes and labels. Keep labels short. Never let text describe a picture that you did not draw.
 - {"type":"axes_curve","label_x":"x","label_y":"y","annotate":"tangent"}
 - {"type":"sketch","box":[80,0,1000,480],"items":[...]} — composable science / anatomy / chemistry / physics / chart drawings
   Coordinates inside items are NORMALIZED 0–100 relative to the box.
@@ -509,6 +531,9 @@ def sanitize_sketch_items(items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return out
 
 
+_FRAC_RE = re.compile(r"(\d+)\s*/\s*(\d+)")
+
+
 def maybe_simplify_sketch_to_flow(diagram: Dict[str, Any]) -> Dict[str, Any]:
     """
     Comparison dumps (many rects + labels, little organic geometry) become a clean flow.
@@ -533,7 +558,13 @@ def maybe_simplify_sketch_to_flow(diagram: Dict[str, Any]) -> Dict[str, Any]:
         elif t in ("curve", "ellipse", "circle", "arrow", "axes", "bar"):
             organic += 1
     # Mostly boxed labels / little freehand → structured flow is cleaner.
-    if organic >= 2:
+    if organic >= 1:
+        return diagram
+    if any(isinstance(it, dict) and it.get("tint") for it in items):
+        return diagram
+    if shapes >= 3:
+        return diagram
+    if any(_FRAC_RE.search(lab) for lab in labels):
         return diagram
     if len(labels) < 2 or shapes + len(labels) < 3:
         return diagram
@@ -552,6 +583,126 @@ def maybe_simplify_sketch_to_flow(diagram: Dict[str, Any]) -> Dict[str, Any]:
         return diagram
     color = diagram.get("color") or "blue"
     return {"type": "flow", "color": color, "boxes": boxes}
+
+
+def _fractions_in(text: str) -> List[tuple]:
+    out: List[tuple] = []
+    for a, b in _FRAC_RE.findall(text or ""):
+        n, d = int(a), int(b)
+        if d <= 0 or d > 24 or n > 48:
+            continue
+        out.append((n, d))
+        if len(out) >= 4:
+            break
+    return out
+
+
+def fraction_bars_diagram(question: str) -> Optional[Dict[str, Any]]:
+    fracs = _fractions_in(question)
+    if not fracs:
+        return None
+    bars = [{"whole": d, "shaded": min(n, d), "label": f"{n}/{d}"} for n, d in fracs]
+    caption = " ÷ ".join(b["label"] for b in bars) if re.search(r"÷|divid", question or "", re.I) else bars[0]["label"]
+    return {"type": "fraction_bars", "color": "blue", "bars": bars, "caption": caption[:48]}
+
+
+def wants_fraction_model(question: str) -> bool:
+    if not _fractions_in(question or ""):
+        return False
+    return bool(re.search(r"visual|model|bar|area|diagram|draw|show|÷|divid|/", question or "", re.I))
+
+
+def upgrade_diagram_for_question(diagram: Optional[Dict[str, Any]], question: str, index: int) -> Optional[Dict[str, Any]]:
+    """Replace box-and-arrow dumps with a real visual when the question asks for one."""
+    q = question or ""
+    if wants_fraction_model(q):
+        rich = fraction_bars_diagram(q)
+        weak = diagram is None or (isinstance(diagram, dict) and diagram.get("type") in ("flow", "tree", "process"))
+        if rich and weak and index <= 1:
+            return rich
+        if rich and isinstance(diagram, dict) and diagram.get("type") == "flow":
+            boxes = " ".join(str(b) for b in (diagram.get("boxes") or []))
+            if _FRAC_RE.search(boxes) or re.search(r"part|whole|numerator|denominator", boxes, re.I):
+                return rich
+    if isinstance(diagram, dict) and diagram.get("type") == "flow" and re.search(r"\bcycle\b|krebs|photosynthesis|water cycle", q, re.I):
+        nodes = [str(b) for b in (diagram.get("boxes") or []) if str(b).strip()]
+        if len(nodes) >= 3:
+            return {"type": "cycle", "color": diagram.get("color") or "blue", "nodes": nodes[:8]}
+    dtype = diagram.get("type") if isinstance(diagram, dict) else None
+    items = diagram.get("items") if isinstance(diagram, dict) else None
+    curated_lewis = isinstance(items, list) and any(isinstance(it, dict) and it.get("t") == "dot" for it in items)
+    replaceable = diagram is None or dtype in ("flow", "tree", "process", "sketch", "axes_curve")
+    if index <= 3 and replaceable and not curated_lewis and re.search(
+        r"\b(molecule|lewis|chemistry structure|h2o|water molecule)\b", q, re.I
+    ):
+        return {
+            "type": "molecule",
+            "atoms": [
+                {"el": "O", "x": 0, "y": 0},
+                {"el": "H", "x": -1.05, "y": 0.75},
+                {"el": "H", "x": 1.05, "y": 0.75},
+            ],
+            "bonds": [[0, 1], [0, 2]],
+        }
+    if (
+        index <= 3
+        and replaceable
+        and re.search(r"\b(graph|plot|parabola|sketch the curve)\b", q, re.I)
+        and re.search(r"x\s*(\^|²)\s*2|x\s*²|parabola|quadratic", q, re.I)
+    ):
+        return {
+            "type": "graph",
+            "label_x": "x",
+            "label_y": "y",
+            "series": [{"points": [[-2, 4], [-1, 1], [0, 0], [1, 1], [2, 4]], "label": "y = x^2"}],
+        }
+    return diagram
+
+
+def fallback_check_in_step(question: str, index: int) -> Dict[str, Any]:
+    """A real Quick Check when the model never emitted check_in."""
+    fracs = _fractions_in(question or "")
+    if len(fracs) >= 2 and re.search(r"÷|divid", question or "", re.I):
+        (a, b), (c, d) = fracs[0], fracs[1]
+        num, den = a * d, b * c
+        g = math.gcd(num, den) or 1
+        ans = f"{num // g}/{den // g}"
+        if ans.endswith("/1"):
+            ans = ans[:-2]
+        wrong_num, wrong_den = a * c, b * d
+        gw = math.gcd(wrong_num, wrong_den) or 1
+        distractor = f"{wrong_num // gw}/{wrong_den // gw}"
+        return {
+            "narration": "Quick check — don't peek at the board for the punchline. Which result is the quotient?",
+            "say": "Quick check",
+            "color": "ink",
+            "lines": ["Quick check"],
+            "diagram": None,
+            "new_page": False,
+            "tier": 1,
+            "check_in": {
+                "prompt": f"What is {fracs[0][0]}/{fracs[0][1]} ÷ {fracs[1][0]}/{fracs[1][1]}?",
+                "choices": [ans, distractor, f"{fracs[0][0]}/{fracs[1][1]}"],
+                "answer": ans,
+                "hint": "Dividing by a fraction is multiplying by its reciprocal.",
+            },
+        }
+    topic = re.sub(r"\s+", " ", (question or "this").strip())[:80]
+    return {
+        "narration": "Quick check before we leave this. Name the first thing you'd write down.",
+        "say": "Quick check",
+        "color": "ink",
+        "lines": ["Quick check"],
+        "diagram": None,
+        "new_page": False,
+        "tier": 1,
+        "check_in": {
+            "prompt": f"What's the first move on: {topic}?",
+            "choices": ["Name what we're given", "Jump to the final answer", "Skip the picture"],
+            "answer": "Name what we're given",
+            "hint": "Start from the given information, then reason forward.",
+        },
+    }
 
 
 def normalize_diagram(diagram: Any) -> Optional[Dict[str, Any]]:
@@ -633,6 +784,202 @@ def short_caption_from_narration(narration: str, max_len: int = 110) -> str:
         return first
     cut = first[: max_len - 1].rsplit(" ", 1)[0]
     return (cut or first[: max_len - 1]).rstrip(" ,;:") + "…"
+
+
+class _ArithParser:
+    """Exact arithmetic for board equations. Rejects anything that is not a number expression."""
+
+    def __init__(self, src: str) -> None:
+        self.s = src
+        self.i = 0
+        self.n = len(src)
+
+    def parse(self) -> Fraction:
+        value = self._expr()
+        if self.i != self.n:
+            raise ValueError("trailing")
+        return value
+
+    def _peek(self) -> str:
+        return self.s[self.i] if self.i < self.n else ""
+
+    def _expr(self) -> Fraction:
+        value = self._term()
+        while self._peek() in ("+", "-"):
+            op = self._peek()
+            self.i += 1
+            rhs = self._term()
+            value = value + rhs if op == "+" else value - rhs
+        return value
+
+    def _term(self) -> Fraction:
+        value = self._factor()
+        while self._peek() in ("*", "/", "÷"):
+            op = self._peek()
+            self.i += 1
+            rhs = self._factor()
+            if rhs == 0 and op != "*":
+                raise ValueError("div0")
+            value = value * rhs if op == "*" else value / rhs
+        return value
+
+    def _read_int(self) -> int:
+        start = self.i
+        while self._peek().isdigit():
+            self.i += 1
+        if start == self.i:
+            raise ValueError("num")
+        return int(self.s[start:self.i])
+
+    def _factor(self) -> Fraction:
+        if self._peek() in ("+", "-"):
+            sign = 1 if self._peek() == "+" else -1
+            self.i += 1
+            return sign * self._factor()
+        if self._peek() == "(":
+            self.i += 1
+            value = self._expr()
+            if self._peek() != ")":
+                raise ValueError("paren")
+            self.i += 1
+            return value
+        if self._peek() == ".":
+            raise ValueError("dot")
+        whole = self._read_int()
+        if self._peek() == ".":
+            raise ValueError("dot")
+        # a/b with both sides bare integers is one fraction, not chained division.
+        # ÷ stays an operator so 3/4 ÷ 1/2 is (3/4) / (1/2).
+        if self._peek() == "/" and self.i + 1 < self.n and self.s[self.i + 1].isdigit():
+            self.i += 1
+            den = self._read_int()
+            if den == 0:
+                raise ValueError("div0")
+            return Fraction(whole, den)
+        return Fraction(whole)
+
+
+def _prepare_arith(text: str) -> str:
+    cleaned = (text or "").strip()
+    cleaned = cleaned.replace("×", "*").replace("·", "*").replace("−", "-")
+    cleaned = cleaned.replace("—", "-")
+    cleaned = re.sub(r"\s+", "", cleaned)
+    return cleaned
+
+
+def _eval_arith(text: str) -> Fraction:
+    src = _prepare_arith(text)
+    if not src or not re.fullmatch(r"[0-9+\-*/÷().]+", src):
+        raise ValueError("not arithmetic")
+    return _ArithParser(src).parse()
+
+
+def _format_fraction(value: Fraction) -> str:
+    value = Fraction(value)
+    if value.denominator == 1:
+        return str(value.numerator)
+    return f"{value.numerator}/{value.denominator}"
+
+
+_EQ_SPLIT = re.compile(r"^(?P<lhs>.+?)\s*=\s*(?P<rhs>.+?)\s*$")
+
+
+def correct_equation_text(text: str) -> str:
+    """Rewrite a board equation whose right-hand side does not equal the left.
+
+    Leaves prose, variables, and already-correct arithmetic unchanged.
+    ``3/4 ÷ 1/2 = 3/4`` becomes ``3/4 ÷ 1/2 = 3/2``.
+    """
+    raw = text or ""
+    # Keep "=". The shared markup stripper also deletes equals signs.
+    plain = re.sub(r"[*_~`]+", "", raw)
+    plain = re.sub(r"\s{2,}", " ", plain).strip()
+    match = _EQ_SPLIT.match(plain)
+    if not match:
+        return raw
+    lhs, rhs = match.group("lhs"), match.group("rhs")
+    # A result line, not a definition like "Fraction = part/whole".
+    if not re.search(r"[+\-*/÷×]", lhs):
+        return raw
+    try:
+        left = _eval_arith(lhs)
+        right = _eval_arith(rhs)
+    except (ValueError, ZeroDivisionError, ArithmeticError):
+        return raw
+    if left == right:
+        return raw
+    return f"{lhs.strip()} = {_format_fraction(left)}"
+
+
+def _rewrite_line_text(line: Any, text: str) -> Any:
+    if isinstance(line, dict):
+        out = dict(line)
+        out["text"] = text
+        return out
+    return text
+
+
+def correct_board_lines(lines: List[Any]) -> List[Any]:
+    fixed: List[Any] = []
+    for line in lines or []:
+        current = _plain_line_text(line)
+        corrected = correct_equation_text(current)
+        fixed.append(line if corrected == current else _rewrite_line_text(line, corrected))
+    return fixed
+
+
+def correct_diagram_math(diagram: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Correct arithmetic that would be handwritten on a diagram."""
+    if not isinstance(diagram, dict):
+        return diagram
+    out = dict(diagram)
+    if isinstance(out.get("caption"), str):
+        out["caption"] = correct_equation_text(out["caption"])
+    if isinstance(out.get("label"), str):
+        out["label"] = correct_equation_text(out["label"])
+    bars = out.get("bars")
+    if isinstance(bars, list):
+        next_bars = []
+        for bar in bars:
+            if isinstance(bar, dict) and isinstance(bar.get("label"), str):
+                bar = dict(bar)
+                bar["label"] = correct_equation_text(bar["label"])
+            next_bars.append(bar)
+        out["bars"] = next_bars
+    boxes = out.get("boxes")
+    if isinstance(boxes, list):
+        out["boxes"] = [correct_equation_text(str(b)) if isinstance(b, str) else b for b in boxes]
+    nodes = out.get("nodes")
+    if isinstance(nodes, list):
+        out["nodes"] = [correct_equation_text(str(n)) if isinstance(n, str) else n for n in nodes]
+    rows = out.get("rows")
+    if isinstance(rows, list):
+        new_rows = []
+        for row in rows:
+            if isinstance(row, list):
+                new_rows.append([correct_equation_text(str(cell)) if isinstance(cell, str) else cell for cell in row])
+            else:
+                new_rows.append(row)
+        out["rows"] = new_rows
+    events = out.get("events")
+    if isinstance(events, list):
+        new_events = []
+        for event in events:
+            if isinstance(event, dict) and isinstance(event.get("label"), str):
+                event = dict(event)
+                event["label"] = correct_equation_text(event["label"])
+            new_events.append(event)
+        out["events"] = new_events
+    items = out.get("items")
+    if isinstance(items, list):
+        new_items = []
+        for item in items:
+            if isinstance(item, dict) and str(item.get("t") or "") == "label" and isinstance(item.get("text"), str):
+                item = dict(item)
+                item["text"] = correct_equation_text(item["text"])
+            new_items.append(item)
+        out["items"] = new_items
+    return out
 
 
 def looks_like_equation(text: str) -> bool:
@@ -895,7 +1242,7 @@ def normalize_step(
         lines.append(norm)
     while lines and lines[-1] == "":
         lines.pop()
-    lines = merge_equation_lines(enforce_board_shorthand(narration or say_raw, lines))
+    lines = correct_board_lines(merge_equation_lines(enforce_board_shorthand(narration or say_raw, lines)))
     # Allow sketch-style payloads that put box/items on the step itself
     diagram = raw.get("diagram")
     if diagram is None and (raw.get("items") or raw.get("box")):
@@ -906,6 +1253,8 @@ def normalize_step(
             "color": raw.get("color"),
         }
     diagram = normalize_diagram(diagram) if diagram is not None else None
+    diagram = upgrade_diagram_for_question(diagram, question, index)
+    diagram = correct_diagram_math(diagram)
     arrows = raw.get("arrows")
     if arrows is not None and not isinstance(arrows, list):
         arrows = None
@@ -946,6 +1295,7 @@ def normalize_step(
         say = short_caption_from_narration(narration)
     if not say:
         say = "Continuing on the board."
+    say = correct_equation_text(say)
     # Hybrid draw mode: draw_vector (default) | draw_notebook_sketch
     normalize_draw_mode, choose_draw_mode_for_topic = _import_draw_helpers()
 
@@ -1688,9 +2038,10 @@ async def stream_live_tutor_events(
 
     mat_list = materials if isinstance(materials, list) else None
     visual_count = 0
+    saw_check = False
 
     def _finalize_step(step: Optional[Dict[str, Any]], idx: int) -> Optional[Dict[str, Any]]:
-        nonlocal visual_count
+        nonlocal visual_count, saw_check
         if not step:
             return None
         if mat_list:
@@ -1699,7 +2050,20 @@ async def stream_live_tutor_events(
         step = _maybe_enrich_illustration(step, question)
         if step_has_visual(step):
             visual_count += 1
+        if isinstance(step, dict) and step.get("check_in"):
+            saw_check = True
         return step
+
+    def _check_in_frame() -> Optional[str]:
+        nonlocal index, saw_check
+        if saw_check or index <= 0:
+            return None
+        step = _finalize_step(_norm(fallback_check_in_step(question, index), index), index)
+        if not step:
+            return None
+        frame = _sse({"type": "step", "index": index, "step": step})
+        index += 1
+        return frame
 
     def _norm(raw: Any, idx: int) -> Optional[Dict[str, Any]]:
         return normalize_step(raw, idx, question=question)
@@ -1717,6 +2081,9 @@ async def stream_live_tutor_events(
             step = _finalize_step(synthetic_mechanism_visual_step(question, index), index)
             if step:
                 yield _sse({"type": "step", "index": index, "step": step})
+        extra = _check_in_frame()
+        if extra:
+            yield extra
         yield _sse({"type": "done"})
         return
 
@@ -1795,6 +2162,9 @@ async def stream_live_tutor_events(
             if step:
                 yield _sse({"type": "step", "index": index, "step": step})
                 index += 1
+        extra = _check_in_frame()
+        if extra:
+            yield extra
         yield _sse({"type": "done"})
     except Exception as e:
         logger.exception("live tutor stream failed")
@@ -1809,6 +2179,9 @@ async def stream_live_tutor_events(
                 step = _finalize_step(synthetic_mechanism_visual_step(question, index), index)
                 if step:
                     yield _sse({"type": "step", "index": index, "step": step})
+            extra = _check_in_frame()
+            if extra:
+                yield extra
             yield _sse({"type": "done"})
 
 

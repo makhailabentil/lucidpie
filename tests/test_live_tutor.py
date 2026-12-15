@@ -370,3 +370,94 @@ def test_detect_and_load_sketch_demos():
 
     offline = fallback_steps_for_question("Explain the neuron axon and myelin")
     assert offline[0].get("diagram", {}).get("type") == "sketch"
+
+
+def test_wrong_equation_is_corrected_before_draw():
+    from live_tutor import correct_equation_text, normalize_step
+
+    assert correct_equation_text("3/4 ÷ 1/2 = 3/4") == "3/4 ÷ 1/2 = 3/2"
+    assert correct_equation_text("1/2 + 1/4 = 1/2") == "1/2 + 1/4 = 3/4"
+    assert correct_equation_text("2 + 2 = 4") == "2 + 2 = 4"
+    assert correct_equation_text("3/4 ÷ 1/2 = 3/2") == "3/4 ÷ 1/2 = 3/2"
+    assert correct_equation_text("Fraction = part/whole") == "Fraction = part/whole"
+    assert correct_equation_text("f(x) = x^2") == "f(x) = x^2"
+
+    step = normalize_step(
+        {
+            "say": "3/4 ÷ 1/2 = 3/4",
+            "narration": "Watch the quotient.",
+            "lines": ["3/4 ÷ 1/2 = 3/4", {"text": "1/2 + 1/2 = 1/4", "color": "red"}],
+            "diagram": {"type": "flow", "caption": "3/4 ÷ 1/2 = 3/4", "boxes": ["3/4 ÷ 1/2 = 3/4", "Check"]},
+        },
+        index=2,
+        question="Check this arithmetic",
+    )
+    assert step is not None
+    assert step["say"] == "3/4 ÷ 1/2 = 3/2"
+    assert step["lines"][0] == "3/4 ÷ 1/2 = 3/2"
+    assert step["lines"][1]["text"] == "1/2 + 1/2 = 1"
+    assert step["lines"][1]["color"] == "red"
+    assert step["diagram"]["caption"] == "3/4 ÷ 1/2 = 3/2"
+    assert step["diagram"]["boxes"][0] == "3/4 ÷ 1/2 = 3/2"
+
+
+def test_molecule_sketch_becomes_a_structure():
+    from live_tutor import normalize_step
+
+    step = normalize_step(
+        {
+            "say": "Water is bent",
+            "lines": ["H2O"],
+            "diagram": {
+                "type": "sketch",
+                "box": [80, 40, 1000, 480],
+                "items": [{"t": "ellipse", "cx": 400, "cy": 200, "rx": 160, "ry": 70}, {"t": "label", "text": "H", "x": 300, "y": 200}],
+            },
+        },
+        index=1,
+        question="Draw the chemistry structure of a water molecule.",
+    )
+    assert step is not None
+    assert step["diagram"]["type"] == "molecule"
+    elements = [a["el"] for a in step["diagram"]["atoms"]]
+    assert elements.count("H") == 2 and "O" in elements
+
+
+def test_parabola_sketch_includes_both_branches():
+    from live_tutor import normalize_step
+
+    step = normalize_step(
+        {
+            "say": "Plot the curve",
+            "diagram": {"type": "sketch", "items": [{"t": "label", "text": "curve", "x": 120, "y": 80}]},
+        },
+        index=0,
+        question="Graph y = x^2 and label the axes",
+    )
+    assert step is not None
+    assert step["diagram"]["type"] == "graph"
+    xs = [p[0] for p in step["diagram"]["series"][0]["points"]]
+    assert min(xs) < 0 < max(xs)
+    assert [0, 0] in step["diagram"]["series"][0]["points"]
+
+
+def test_fraction_question_upgrades_flow_to_bars():
+    from live_tutor import fallback_check_in_step, normalize_step
+
+    step = normalize_step(
+        {
+            "say": "Fraction is part over whole",
+            "lines": ["part / whole"],
+            "diagram": {"type": "flow", "boxes": ["Fraction", "Part", "Whole"]},
+        },
+        index=0,
+        question="Show 3/4 ÷ 1/2 with a visual model",
+    )
+    assert step is not None
+    assert step["diagram"]["type"] == "fraction_bars"
+    wholes = [b["whole"] for b in step["diagram"]["bars"]]
+    assert 4 in wholes and 2 in wholes
+
+    qc = fallback_check_in_step("Show 3/4 ÷ 1/2 with a visual model", 3)
+    assert qc["check_in"]["answer"] in ("3/2", "1.5")
+    assert qc["check_in"]["answer"] in qc["check_in"]["choices"]

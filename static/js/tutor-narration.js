@@ -42,6 +42,7 @@
       rateKey: opts.rateKey || "natural",
       tutor: TUTOR_VOICES[opts.tutor] || "graham",
       unlocked: false,
+      gesture: false,
       provider: "browser", // browser | openai | kokoro
       neuralAvailable: false,
       paused: false,
@@ -257,7 +258,15 @@
      * Prefer HTML5 <audio playsInline> + audioSession.type = 'playback' so the
      * tutor is audible through media volume even with the ringer/silent switch ON.
      */
+    function noteGesture() {
+      state.gesture = true;
+    }
+
     function unlock() {
+      // Chrome blocks AudioContext unless this runs inside a user gesture.
+      // speak() used to call unlock() after the fetch returned, which warned
+      // "AudioContext was not allowed to start".
+      if (!state.gesture) return;
       if (state.unlocked) return;
       state.unlocked = true;
       try {
@@ -723,7 +732,8 @@
       meta = meta || {};
       const t = String(text || "").trim();
       if (!state.enabled || !t) return Promise.resolve();
-      unlock();
+      // Do not create an AudioContext here — playback uses the element unlocked
+      // on the earlier click/keydown. Calling unlock() off-gesture warns in Chrome.
       const key = meta.key != null ? String(meta.key) : t.slice(0, 48);
       // De-dupe identical key already playing or queued (rebuildScript / duplicate step emits).
       // Await the real in-flight / queued promise so holdUntil stays tied to speech end.
@@ -802,6 +812,7 @@
     refreshProvider();
 
     return {
+      noteGesture: noteGesture,
       unlock: unlock,
       cancel: cancel,
       pause: pause,

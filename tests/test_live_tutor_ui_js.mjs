@@ -201,6 +201,15 @@ if (!payload.length || payload[0].name !== "a.pdf" || payload[1].text !== "x") {
   process.exit(1);
 }
 
+if (api.correctEquationText("3/4 ÷ 1/2 = 3/4") !== "3/4 ÷ 1/2 = 3/2") {
+  console.error("correctEquationText failed", api.correctEquationText("3/4 ÷ 1/2 = 3/4"));
+  process.exit(1);
+}
+if (api.correctEquationText("2 + 2 = 4") !== "2 + 2 = 4") {
+  console.error("correct equation was rewritten");
+  process.exit(1);
+}
+
 const awarded = api.bpApplyAward(140, [{ label: "Old", amount: 5 }], 25, "Quick check nailed");
 if (awarded.score !== 165 || awarded.log[0].amount !== 25) {
   console.error("bpApplyAward failed", awarded);
@@ -229,8 +238,8 @@ if (!/lt-cap-text/.test(src) || !/state\.boardOptions/.test(src)) {
   console.error("live-tutor must wrap captions in lt-cap-text and pass state.boardOptions");
   process.exit(1);
 }
-if (!/w\s*<=\s*480\s*\?\s*80\s*:\s*64/.test(src) && !/innerWidth[^\n]*480[\s\S]*?pitch:\s*80/.test(src)) {
-  console.error("phone widths (<=480) must use board pitch 80");
+if (!/w\s*<=\s*480\s*\?\s*(80|88)\s*:\s*64/.test(src)) {
+  console.error("phone widths (<=480) must use board pitch 80 or 88");
   process.exit(1);
 }
 

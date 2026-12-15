@@ -578,19 +578,15 @@
     const body = document.querySelector(".lt-board-body");
     if (body) body.style.setProperty("height", h + "px", "important");
     if ($("ltFsRoot")) $("ltFsRoot").style.setProperty("height", "auto", "important");
-    if (heroOn) {
-      // One continuous tall sheet: engine heroFill redraws ruling across the whole wrap.
-      wrap.setAttribute("data-hero", "1");
-      wrap.style.setProperty("height", Math.max(120, h - 2) + "px", "important");
-      wrap.style.setProperty("max-height", Math.max(120, h - 2) + "px", "important");
-      wrap.style.overflow = "hidden";
-      clearPaperExt();
-    } else {
-      wrap.style.setProperty("height", Math.max(120, h - 2) + "px", "important");
-      wrap.style.setProperty("max-height", Math.max(120, h - 2) + "px", "important");
-      wrap.style.overflowX = "hidden";
-      wrap.style.overflowY = "auto";
-    }
+    if (heroOn) wrap.setAttribute("data-hero", "1");
+    else wrap.removeAttribute("data-hero");
+    // One page in the viewport. The rest of the tall stage is continued ruling
+    // (paintStageFill), never a second rule phase inside the same canvas.
+    const pageH = Math.max(120, Math.round((wrap.clientWidth * PAGE) / 1200));
+    wrap.style.setProperty("height", pageH + "px", "important");
+    wrap.style.setProperty("max-height", pageH + "px", "important");
+    wrap.style.overflowX = "hidden";
+    wrap.style.overflowY = "auto";
     sizeChat();
     fit();
     if (nb) nb.refresh();
@@ -825,22 +821,28 @@
     g.fillStyle = paper;
     g.fillRect(0, 0, wpx, hpx);
     const u = wpx / 1200;
-    const pitch = PITCH * u;
+    let pitchUnits = PITCH;
+    try {
+      if (S && S.boardOptions && S.boardOptions.pitch) pitchUnits = S.boardOptions.pitch;
+    } catch (_) { /* ignore */ }
+    const pitch = pitchUnits * u;
     const pageH = (wpx * PAGE) / 1200;
-    // Continue the engine's ruled grid past the page end — same pitch/phase as the canvas page.
-    // Phase: engine rules sit at y = 100 + k*PITCH in page units; map into this extension strip.
+    // Continue the engine's ruled grid past the page end — same pitch and phase.
+    // Engine rules sit at base+100+k*pitch and stop 24 units before the page end.
     const pageTopUnits = wrap.scrollTop / u;
-    const phase = ((100 - (pageTopUnits % PITCH)) % PITCH) * u;
+    const pageIdx = Math.round(pageTopUnits / PAGE);
+    const base = pageIdx * PAGE - pageTopUnits;
     g.strokeStyle = "rgba(110,130,160,0.18)";
     g.lineWidth = Math.max(0.5, 1.2 * u);
-    // First line in the extension: continue from where the page's last visible rule would fall.
-    let y0 = phase;
-    // Align so lines that belong on the main page are not double-drawn in the first few px.
-    while (y0 < 2) y0 += pitch;
-    for (let y = y0; y <= hpx + 2; y += pitch) {
+    for (let k = 0; k < 80; k++) {
+      const yu = base + 100 + k * pitchUnits;
+      const yCss = yu * u - (pageH - 1);
+      if (yCss > hpx + 2) break;
+      if (yu < base + PAGE - 24) continue;
+      if (yCss < -2) continue;
       g.beginPath();
-      g.moveTo(30 * u, y);
-      g.lineTo(wpx - 30 * u, y);
+      g.moveTo(30 * u, yCss);
+      g.lineTo(wpx - 30 * u, yCss);
       g.stroke();
     }
     const canvasHUnits = (cv.height / (cv.width / Math.max(1, cv.clientWidth))) / u;
@@ -888,12 +890,11 @@
     const stage = $("ltBoardStage");
     const cv = $("ltCanvas");
     if (!wrap || !stage || !cv) return;
-    const pageH = (wrap.clientWidth * PAGE) / 1200;
-    // Collapsed phone: use the full stage as the board viewport so last-line ink is not
-    // pinched into a ~222px strip. Canvas keeps natural multi-page height and scrolls.
-    const stageH = Math.max(pageH, Math.round((stage.clientHeight || pageH) - 2));
-    wrap.style.setProperty("height", stageH + "px", "important");
-    wrap.style.setProperty("max-height", stageH + "px", "important");
+    const pageH = Math.max(120, Math.round((wrap.clientWidth * PAGE) / 1200));
+    // One page tall. Later pages scroll inside the wrap; ruled paper below the
+    // page is an extension with the same pitch, not a second page in view.
+    wrap.style.setProperty("height", pageH + "px", "important");
+    wrap.style.setProperty("max-height", pageH + "px", "important");
     wrap.style.overflowX = "hidden";
     wrap.style.overflowY = "auto";
     wrap.classList.add("lt-page-snap");
@@ -902,17 +903,14 @@
       cv.style.maxWidth = "100%";
       cv.style.minHeight = "0";
       cv.style.objectFit = "unset";
-      // Leave height to the engine (naturalH) — never force pageH on the bitmap.
       cv.style.removeProperty("height");
     }
-    // Scrolling canvas draws its own ruled paper — paper-ext under a clipped wrap caused
-    // "cream continues but glyphs are cut off" seams on iPhone.
-    clearPaperExt();
     if (S && S.engine && typeof S.engine.resize === "function") {
       try {
         S.engine.resize();
       } catch (_) { /* ignore */ }
     }
+    paintStageFill();
   }
 
   function clearPaperExt() {
@@ -980,6 +978,12 @@
     stage.style.setProperty("--lt-rule", Math.max(12, pitch * u) + "px");
   }
 
+  function onePageSize(stageW, stageH) {
+    const pageByW = (stageW * PAGE) / 1200;
+    if (pageByW <= stageH) return { w: stageW, h: pageByW };
+    return { w: (stageH * 1200) / PAGE, h: stageH };
+  }
+
   function fit() {
     const wrap = $("ltCanvasWrap");
     const stage = $("ltBoardStage");
@@ -988,50 +992,51 @@
     if (desk) {
       const stageW = Math.max(1, stage.clientWidth || 800);
       const stageH = Math.max(1, stage.clientHeight || 600);
-      // One continuous cream sheet: wrap fills the full stage (no CSS/canvas seam).
-      const w = stageW;
-      wrap.style.width = w + "px";
+      // Exactly one notebook page in view. A taller stage continues ruling
+      // below the page (paper-ext) instead of stretching a second rule phase
+      // into the same bitmap — that stretch was the blank seam.
+      const sz = onePageSize(stageW, stageH);
+      wrap.style.width = Math.round(sz.w) + "px";
       wrap.style.maxWidth = "100%";
-      wrap.style.height = Math.max(120, stageH) + "px";
-      wrap.style.margin = "0";
-      wrap.setAttribute("data-hero", heroOn ? "1" : "1");
+      wrap.style.height = Math.max(120, Math.round(sz.h)) + "px";
+      wrap.style.maxHeight = Math.max(120, Math.round(sz.h)) + "px";
+      wrap.style.margin = "0 auto";
+      wrap.style.overflowX = "hidden";
+      wrap.style.overflowY = "auto";
+      if (heroOn) wrap.setAttribute("data-hero", "1");
+      else wrap.removeAttribute("data-hero");
       if (cv) {
         cv.style.width = "100%";
         cv.style.maxWidth = "100%";
-        cv.style.height = "100%";
+        cv.style.removeProperty("height");
       }
-      wrap.style.overflow = "hidden";
       syncRulePitch();
-      clearPaperExt();
-      // Nudge engine to redraw paper for the tall wrap.
       if (S && S.engine && typeof S.engine.resize === "function") {
         try { S.engine.resize(); } catch (_) { /* ignore */ }
       } else if (S && S.engine && typeof S.engine.scrub === "function") {
         try { S.engine.scrub(Math.min(1, S.engine.t || 0)); } catch (_) { /* ignore */ }
       }
+      paintStageFill();
     } else if (chatCollapsed && heroOn) {
-      // Collapsed empty-state: wrap is the full stage; engine draws continuous ruling (data-hero).
       wrap.setAttribute("data-hero", "1");
-      clearPaperExt();
+      const pageH = Math.max(120, Math.round((wrap.clientWidth * PAGE) / 1200));
+      wrap.style.setProperty("height", pageH + "px", "important");
+      wrap.style.setProperty("max-height", pageH + "px", "important");
+      wrap.style.overflowX = "hidden";
+      wrap.style.overflowY = "hidden";
       if (S && S.engine && typeof S.engine.resize === "function") {
-        try {
-          S.engine.resize();
-        } catch (_) { /* ignore */ }
-      } else if (S && S.engine && typeof S.engine.scrub === "function") {
-        // Fallback nudge if resize is unavailable.
-        try {
-          S.engine.scrub(1);
-        } catch (_) { /* ignore */ }
+        try { S.engine.resize(); } catch (_) { /* ignore */ }
       }
+      paintStageFill();
     } else if (chatCollapsed) {
       // Lesson board: one-page wrap + paper-ext continues ruling/margin below (no cream seam).
       syncRulePitch();
       fillMobileCollapsed();
     } else {
-      // Expanded chat on phone: prefer a usable board (~36vh) over a tiny 1200/720 strip.
-      const pageH = (wrap.clientWidth * PAGE) / 1200;
-      const minBoard = Math.round(viewportH() * 0.36);
-      wrap.style.height = Math.max(pageH, minBoard) + "px";
+      // Expanded chat: still exactly one page. A taller wrap showed the rule seam.
+      const pageH = Math.max(120, Math.round((wrap.clientWidth * PAGE) / 1200));
+      wrap.style.height = pageH + "px";
+      wrap.style.maxHeight = pageH + "px";
       wrap.style.maxWidth = "100%";
       syncRulePitch();
       clearPaperExt();
@@ -2275,22 +2280,16 @@
   }
 
   function hideTutorCaptionCard() {
-    // Default experience: spoken text lives in chat only — never a Graham caption card above the board.
+    // Lessons keep Graham's caption. This only clears a stale bubble.
     const caps = [$("ltCaption"), $("ltCaptionMobile")].filter(Boolean);
     caps.forEach((c) => {
       c.textContent = "";
       c.classList.add("is-faded");
     });
-    if (api && typeof api.setCaption === "function") api.setCaption("");
-    document.body.classList.add("lt-ob-no-caption");
   }
 
   function wireCaptionFade() {
-    // Product path: keep the card hidden rather than fading duplicate text.
-    if (document.body.classList.contains("lt-live-product")) {
-      hideTutorCaptionCard();
-      return;
-    }
+    document.body.classList.remove("lt-ob-no-caption");
     const caps = [$("ltCaption"), $("ltCaptionMobile")].filter(Boolean);
     let t = 0;
     const kick = () => {

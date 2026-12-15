@@ -4,7 +4,7 @@ body.lt-nb #ltPlay, body.lt-nb #ltStep, body.lt-nb #ltScrub, body.lt-nb #ltStepM
 body.lt-nb #ltDockReplay { display: none !important; }
 body.lt-nb #ltBottomBar,
 body.lt-live-product #ltBottomBar { display: none !important; }
-body.lt-live-product .lt-hero { display: none !important; }
+/* Hero title + subtitle stay visible on the live page (same row as the fixtures). */
 body.lt-live-product #ltPageNav { display: none !important; }
 body.lt-live-product #ltCheckIn { display: none !important; }
 body.lt-live-product #ltStatus { display: none !important; }
@@ -42,6 +42,14 @@ body.lt-nb .lt-canvas-wrap::-webkit-scrollbar { display: none; }
 .lt-nb-arrow:hover { background: #fff4ea; color: #E86A17; }
 .lt-nb-label { margin-right: auto; font-size: 0.84rem; color: #6b6259; white-space: nowrap; padding-left: 6px; }
 .lt-nb-label .nb { font-weight: 800; color: #3b3025; }
+/* Page title sits above the sheet. No playback controls — pages flip, they don't scrub. */
+.lt-nb-titlebar {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  flex: 0 0 auto; padding: 8px 16px 4px; background: #FCFBF7; color: #6b6259;
+  font: 600 0.84rem/1.2 "Lato", system-ui, sans-serif;
+}
+.lt-nb-titlebar .nb { font-weight: 800; color: #3b3025; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lt-nb-titlebar .sub { flex: 0 0 auto; font-weight: 600; color: #8a7f73; }
 
 /* 3) tap a step to replay it */
 .lt-nb-layer { position: absolute; z-index: 3; pointer-events: none; }

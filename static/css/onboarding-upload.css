@@ -194,13 +194,9 @@ body.lt-ob-kb.lt-ob-chat-collapsed { overflow: hidden; }
   body.lt-live-product.lt-ob-chat-collapsed .lt-chat-head { display: none !important; }
 }
 
-/* Default product: never show Graham's speech/caption card above the board (chat is the only place). */
+/* Only an explicit empty-caption flag hides Graham's card. Lessons show the pie + caption. */
 body.lt-live-product.lt-ob-no-caption #ltCaption,
-body.lt-live-product.lt-ob-no-caption #ltCaptionMobile,
-body.lt-live-product #ltMobileTutor,
-body.lt-live-product .lt-mobile-tutor,
-body.lt-live-product #ltTutorCard,
-body.lt-live-product .lt-tutor-card { display: none !important; }
+body.lt-live-product.lt-ob-no-caption #ltCaptionMobile { display: none !important; }
 
 /* Export notes chip in the chat head */
 body.lt-live-product #ltNbExport {
@@ -210,8 +206,8 @@ body.lt-live-product #ltNbExport {
 }
 body.lt-live-product #ltNbExport:hover { border-color: #E86A17; color: #E86A17; }
 
-/* returning-visit empty state: the board tutor card/bubble carries no text (the chat greeting does), so hide the empty bubble */
-body.lt-ob-returning #ltCaption, body.lt-ob-returning #ltCaptionMobile { display: none !important; }
+/* returning-visit empty state: hide the blank caption until a lesson starts */
+body.lt-ob-returning.lt-ob-chat-empty #ltCaption, body.lt-ob-returning.lt-ob-chat-empty #ltCaptionMobile { display: none !important; }
 /* returning visit on iPhone: Graham's card stays, but its empty speech bubble is gone */
 body.lt-ob-returning:not(.lt-ob-desk) #ltMobileTutor .lt-tutor-caption { display: none !important; }
 

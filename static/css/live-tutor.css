@@ -2108,3 +2108,38 @@ body.lt-desk-lock #ltStatus { display: none; }
   }
 }
 
+.lt-guest-gate {
+  margin: 12px 8px 8px;
+  padding: 16px 14px 14px;
+  border: 1px solid #eadfce;
+  border-radius: 16px;
+  background: #fffaf3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.lt-guest-gate[hidden] { display: none !important; }
+.lt-guest-gate h2 {
+  margin: 0;
+  font: 800 1.05rem/1.25 "Lato", system-ui, sans-serif;
+  color: #1c1917;
+}
+.lt-guest-gate p {
+  margin: 0;
+  color: #5c5146;
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+.lt-guest-primary, .lt-guest-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-weight: 800;
+  text-decoration: none;
+}
+.lt-guest-primary { background: #1c1917; color: #fff; }
+.lt-guest-secondary { background: #fff; color: #1c1917; border: 1px solid #eadfce; }
+

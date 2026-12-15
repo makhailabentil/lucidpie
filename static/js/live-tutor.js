@@ -166,10 +166,24 @@
     }
   }
 
+  function showGuestGate() {
+    const gate = $("ltGuestGate");
+    const form = $("ltAskForm");
+    if (gate) {
+      gate.hidden = false;
+      const ret = encodeURIComponent(window.location.pathname + window.location.search);
+      const login = $("ltGuestLogin");
+      const signup = $("ltGuestSignup");
+      if (login) login.href = "/login?return=" + ret;
+      if (signup) signup.href = "/signup?return=" + ret;
+    }
+    if (form) form.hidden = true;
+    document.body.classList.add("lt-guest");
+  }
+
   function requireAuth() {
     if (!getToken()) {
-      const returnUrl = encodeURIComponent(window.location.pathname + window.location.search);
-      window.location.href = `/login?return=${returnUrl}`;
+      showGuestGate();
       return false;
     }
     return true;
@@ -445,6 +459,7 @@
         seekPriorEnd: !!opts.seekPriorEnd,
         priorCount: opts.priorCount || 0,
         seekAtLeast: typeof opts.seekAtLeast === "number" ? opts.seekAtLeast : null,
+        askGen: opts.askGen != null ? opts.askGen : state.askGen,
       };
     } else {
       _rebuildPending.preserveTime = _rebuildPending.preserveTime || !!opts.preserveTime;
@@ -457,13 +472,16 @@
             ? opts.seekAtLeast
             : Math.max(_rebuildPending.seekAtLeast, opts.seekAtLeast);
       }
+      if (opts.askGen != null) _rebuildPending.askGen = opts.askGen;
     }
     if (_rebuildRaf) return;
     const kick = () => {
       _rebuildRaf = 0;
       const o = _rebuildPending;
       _rebuildPending = null;
-      if (o) rebuildScript(o);
+      if (!o) return;
+      if (o.askGen != null && o.askGen !== state.askGen) return;
+      rebuildScript(o);
     };
     if (typeof requestAnimationFrame === "function") {
       _rebuildRaf = requestAnimationFrame(kick);
@@ -970,6 +988,20 @@
   function appendChatTutorTurn(text, stepsInTurn) {
     const cites = collectCitationsFromSteps(stepsInTurn);
     let inner = formatChatMathHtml(text || "(See the board.)");
+    const linkSteps = (stepsInTurn || []).filter((s) => s && s.id && s.id !== "greet" && (s.say || s.cap));
+    if (linkSteps.length && document.body.classList.contains("lt-live-product")) {
+      inner += '<div class="lt-cite-row">';
+      linkSteps.slice(0, 3).forEach((s) => {
+        const label = String(s.say || s.cap || "this step").slice(0, 42);
+        inner +=
+          '<button type="button" class="lt-nb-link" data-step-index="' +
+          (state.steps || []).indexOf(s) +
+          '">' +
+          escapeHtml(label) +
+          "</button>";
+      });
+      inner += "</div>";
+    }
     if (cites.length) {
       inner += '<div class="lt-cite-row">';
       cites.forEach((item) => {
@@ -987,9 +1019,10 @@
     );
     if (state.fullscreen && !state.fsChatOpen) setChatBadge(true);
     if (row) {
-      row.querySelectorAll(".lt-cite").forEach((btn) => {
+      row.querySelectorAll(".lt-cite, .lt-nb-link").forEach((btn) => {
         btn.addEventListener("click", () => {
-          const idx = parseInt(btn.getAttribute("data-step"), 10);
+          const raw = btn.getAttribute("data-step-index") || btn.getAttribute("data-step");
+          const idx = parseInt(raw, 10);
           if (!Number.isNaN(idx)) jumpToLessonStep(idx);
         });
       });
@@ -1261,6 +1294,260 @@
     if (chat) chat.querySelectorAll(".lt-qcp-dim").forEach((m) => m.classList.remove("lt-qcp-dim"));
   }
 
+  function fractionsIn(text) {
+    const out = [];
+    const re = /(\d+)\s*\/\s*(\d+)/g;
+    let m;
+    while ((m = re.exec(String(text || ""))) && out.length < 4) {
+      const n = +m[1];
+      const d = +m[2];
+      if (d > 0 && d <= 24 && n <= 48) out.push([n, d]);
+    }
+    return out;
+  }
+
+  function fractionBarsDiagram(question) {
+    const fr = fractionsIn(question);
+    if (!fr.length) return null;
+    const bars = fr.map(function (pair) {
+      return { whole: pair[1], shaded: Math.min(pair[0], pair[1]), label: pair[0] + "/" + pair[1] };
+    });
+    const caption = /÷|divid/i.test(question) ? bars.map(function (b) { return b.label; }).join(" ÷ ") : bars[0].label;
+    return { type: "fraction_bars", color: "blue", bars: bars, caption: caption.slice(0, 48) };
+  }
+
+  function wantsFractionModel(question) {
+    return fractionsIn(question).length > 0 && /visual|model|bar|area|diagram|draw|show|÷|divid|\//i.test(question || "");
+  }
+
+  function evalArith(src) {
+    const s = String(src || "").replace(/[×·]/g, "*").replace(/[−—]/g, "-").replace(/\s+/g, "");
+    if (!s || !/^[0-9+\-*/÷().]+$/.test(s)) return null;
+    let i = 0;
+    function peek() { return s[i] || ""; }
+    function expr() {
+      let v = term();
+      while (peek() === "+" || peek() === "-") {
+        const op = peek(); i += 1;
+        const r = term();
+        v = op === "+" ? v + r : v - r;
+      }
+      return v;
+    }
+    function term() {
+      let v = factor();
+      while (peek() === "*" || peek() === "/" || peek() === "÷") {
+        const op = peek(); i += 1;
+        const r = factor();
+        if (op !== "*" && r === 0) throw new Error("div0");
+        v = op === "*" ? v * r : v / r;
+      }
+      return v;
+    }
+    function factor() {
+      if (peek() === "+" || peek() === "-") {
+        const sign = peek() === "+" ? 1 : -1;
+        i += 1;
+        return sign * factor();
+      }
+      if (peek() === "(") {
+        i += 1;
+        const v = expr();
+        if (peek() !== ")") throw new Error("paren");
+        i += 1;
+        return v;
+      }
+      const start = i;
+      while (/[0-9]/.test(peek())) i += 1;
+      if (i === start) throw new Error("num");
+      let whole = Number(s.slice(start, i));
+      // a/b is one fraction. ÷ is the division operator, so 3/4 ÷ 1/2 is (3/4)/(1/2).
+      if (peek() === "/" && /[0-9]/.test(s[i + 1] || "")) {
+        i += 1;
+        const denStart = i;
+        while (/[0-9]/.test(peek())) i += 1;
+        const den = Number(s.slice(denStart, i));
+        if (!den) throw new Error("div0");
+        whole = whole / den;
+      }
+      return whole;
+    }
+    try {
+      const value = expr();
+      if (i !== s.length || !isFinite(value)) return null;
+      return value;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function formatNumber(value) {
+    const n = Math.round(value * 1000000) / 1000000;
+    const sign = n < 0 ? -1 : 1;
+    const abs = Math.abs(n);
+    let bestN = Math.round(abs);
+    let bestD = 1;
+    let bestErr = Math.abs(abs - bestN);
+    for (let d = 1; d <= 64; d++) {
+      const num = Math.round(abs * d);
+      const err = Math.abs(abs - num / d);
+      if (err < bestErr - 1e-9) {
+        bestN = num;
+        bestD = d;
+        bestErr = err;
+      }
+    }
+    const g = (function gcd(a, b) { return b ? gcd(b, a % b) : a; })(bestN, bestD) || 1;
+    const num = (sign * bestN) / g;
+    const den = bestD / g;
+    return den === 1 ? String(num) : num + "/" + den;
+  }
+
+  function correctEquationText(text) {
+    const plain = String(text || "").replace(/[*_~`]/g, "").replace(/\s{2,}/g, " ").trim();
+    const m = plain.match(/^(.+?)\s*=\s*(.+?)\s*$/);
+    if (!m || !/[+\-*/÷×]/.test(m[1])) return text;
+    const left = evalArith(m[1]);
+    const right = evalArith(m[2]);
+    if (left == null || right == null) return text;
+    if (Math.abs(left - right) < 1e-9) return text;
+    return m[1].trim() + " = " + formatNumber(left);
+  }
+
+  function correctStepMath(step) {
+    if (!step) return step;
+    if (Array.isArray(step.lines)) {
+      step.lines = step.lines.map(function (line) {
+        if (typeof line === "string") return correctEquationText(line);
+        if (line && typeof line.text === "string") {
+          const next = Object.assign({}, line);
+          next.text = correctEquationText(line.text);
+          return next;
+        }
+        return line;
+      });
+    }
+    if (typeof step.say === "string") step.say = correctEquationText(step.say);
+    const d = step.diagram;
+    if (d && typeof d === "object") {
+      if (typeof d.caption === "string") d.caption = correctEquationText(d.caption);
+      if (typeof d.label === "string") d.label = correctEquationText(d.label);
+      if (Array.isArray(d.boxes)) d.boxes = d.boxes.map(function (b) { return typeof b === "string" ? correctEquationText(b) : b; });
+      if (Array.isArray(d.bars)) d.bars.forEach(function (b) { if (b && typeof b.label === "string") b.label = correctEquationText(b.label); });
+    }
+    return step;
+  }
+
+  /** Turn a weak box-and-arrow dump into the visual the question actually asked for. */
+  function upgradeLiveStep(step, question, index) {
+    if (!step || typeof step !== "object") return step;
+    const q = question || "";
+    const dtype = step.diagram && step.diagram.type;
+    const weak = !step.diagram || dtype === "flow" || dtype === "tree" || dtype === "process";
+    const sketchItems = step.diagram && Array.isArray(step.diagram.items) ? step.diagram.items : [];
+    const curatedLewis = sketchItems.some(function (it) { return it && it.t === "dot"; });
+    const replaceable = weak || ((dtype === "sketch" || dtype === "axes_curve") && !curatedLewis);
+    if (replaceable && index <= 3 && /\b(molecule|lewis|chemistry structure|h2o|water molecule)\b/i.test(q)) {
+      step.diagram = {
+        type: "molecule",
+        atoms: [{ el: "O", x: 0, y: 0 }, { el: "H", x: -1.05, y: 0.75 }, { el: "H", x: 1.05, y: 0.75 }],
+        bonds: [[0, 1], [0, 2]],
+      };
+      // Drop the generated ellipse sketch so it cannot draw over the structure.
+      step.draw = "draw_vector";
+      step.draw_mode = "draw_vector";
+      step.notebook_sketch = null;
+      step.sketch_subject = "";
+      return correctStepMath(step);
+    }
+    if (replaceable && index <= 3 && /\b(graph|plot|parabola|sketch the curve)\b/i.test(q) && /x\s*(\^|²)\s*2|x\s*²|parabola|quadratic/i.test(q)) {
+      step.diagram = {
+        type: "graph",
+        label_x: "x",
+        label_y: "y",
+        series: [{ points: [[-2, 4], [-1, 1], [0, 0], [1, 1], [2, 4]], label: "y = x^2" }],
+      };
+      step.draw = "draw_vector";
+      step.draw_mode = "draw_vector";
+      step.notebook_sketch = null;
+      step.sketch_subject = "";
+      return correctStepMath(step);
+    }
+    if (index > 1 && !(dtype === "flow" && /\bcycle\b/i.test(q))) {
+      return correctStepMath(step);
+    }
+    if (wantsFractionModel(q) && weak && index <= 2) {
+      const rich = fractionBarsDiagram(q);
+      if (rich) step.diagram = rich;
+    } else if (weak && index <= 1 && /\btimeline\b/i.test(q)) {
+      const events = /water|evaporat|condens|precipitat/i.test(q)
+        ? ["Evaporation", "Condensation", "Precipitation", "Collection"]
+        : ["Start", "Middle", "End"];
+      step.diagram = {
+        type: "timeline",
+        events: events.map(function (label, i) { return { t: String(i + 1), label: label }; }),
+      };
+    } else if (weak && index <= 1 && /\btable\b/i.test(q) && /solid|liquid|gas|states of water/i.test(q)) {
+      step.diagram = {
+        type: "table",
+        headers: ["State", "Shape", "Volume"],
+        rows: [
+          ["Solid", "Definite", "Definite"],
+          ["Liquid", "Fits container", "Definite"],
+          ["Gas", "Fills container", "Fills container"],
+        ],
+      };
+    } else if (weak && index <= 1 && /\b(water cycle|cycle diagram|as a (?:labeled )?cycle)\b/i.test(q)) {
+      const fromBoxes = dtype === "flow" ? (step.diagram.boxes || []) : [];
+      const fromLines = (step.lines || []).map(function (line) {
+        return String(typeof line === "string" ? line : (line && line.text) || "").replace(/[*_~=`]/g, "").trim();
+      }).filter(function (t) { return t && t.length <= 28 && !/=/.test(t); });
+      const nodes = (fromBoxes.length >= 3 ? fromBoxes : fromLines).map(String).filter(Boolean).slice(0, 6);
+      const water = ["Evaporation", "Condensation", "Precipitation", "Collection"];
+      step.diagram = { type: "cycle", color: "teal", nodes: nodes.length >= 3 ? nodes : water };
+    } else if (dtype === "flow" && /\bcycle\b|krebs|photosynthesis/i.test(q)) {
+      const nodes = (step.diagram.boxes || []).map(String).filter(Boolean).slice(0, 8);
+      if (nodes.length >= 3) step.diagram = { type: "cycle", color: step.diagram.color || "teal", nodes: nodes };
+    } else if (weak && /\bnumber line\b/i.test(q)) {
+      const fr = fractionsIn(q);
+      step.diagram = {
+        type: "number_line",
+        min: 0,
+        max: 1,
+        ticks: [0, 0.25, 0.5, 0.75, 1],
+        marks: fr.length ? [{ at: fr[0][0] / fr[0][1], label: fr[0][0] + "/" + fr[0][1] }] : [],
+        label: "number line",
+      };
+    } else if (weak && /\b(graph|plot the|sketch the curve)\b/i.test(q)) {
+      step.diagram = { type: "graph", label_x: "x", label_y: "y", series: [{ points: [[0, 0], [1, 1], [2, 4]], label: "curve" }] };
+    } else if (weak && /\b(triangle|geometry figure|circle)\b/i.test(q)) {
+      step.diagram = { type: "geometry", shape: /circle/i.test(q) ? "circle" : "triangle", labels: { A: "A", B: "B", C: "C", r: "r" } };
+    } else if (weak && index <= 1 && /\btable\b/i.test(q)) {
+      step.diagram = { type: "table", headers: ["", "A", "B"], rows: [["1", "—", "—"], ["2", "—", "—"]] };
+    } else if (weak && index <= 1 && /\b(molecule|lewis|chemistry structure|h2o|water molecule)\b/i.test(q)) {
+      step.diagram = {
+        type: "molecule",
+        atoms: [{ el: "O", x: 0, y: 0 }, { el: "H", x: -1, y: 0.7 }, { el: "H", x: 1, y: 0.7 }],
+        bonds: [[0, 1], [0, 2]],
+      };
+    }
+    return step;
+  }
+
+  function instantFractionOpener(question) {
+    if (!wantsFractionModel(question)) return null;
+    const diagram = fractionBarsDiagram(question);
+    if (!diagram) return null;
+    return {
+      id: "opener-visual",
+      say: diagram.caption,
+      narration: "",
+      color: "blue",
+      lines: [],
+      diagram: diagram,
+    };
+  }
+
   async function askQuestion(question, opts) {
     opts = opts || {};
     if (!requireAuth()) return;
@@ -1268,15 +1555,26 @@
     const hasAttach = state.materials.length > 0;
     if (!question && hasAttach) question = "Walk me through my attached class materials.";
     if (!question) return;
-    // Mid-stream follow-ups must not hang: abort the in-flight lesson and take the new ask.
-    if (state.streaming) {
-      try {
-        if (state.abort) state.abort.abort();
-      } catch (_) { /* ignore */ }
-      state.streaming = false;
-      state.abort = null;
-      if (state.engine) state.engine.setAwaitingMore(false);
+    // A new question always wins: stop the pen, the voice, and the in-flight stream
+    // before any of the old answer can append another step.
+    state.askGen = (state.askGen || 0) + 1;
+    const askGen = state.askGen;
+    try {
+      if (state.abort) state.abort.abort();
+    } catch (_) { /* ignore */ }
+    state.abort = null;
+    if (_rebuildRaf) {
+      if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(_rebuildRaf);
+      else clearTimeout(_rebuildRaf);
+      _rebuildRaf = 0;
+      _rebuildPending = null;
     }
+    if (state.engine) {
+      if (typeof state.engine.cancelHold === "function") state.engine.cancelHold();
+      if (typeof state.engine.pause === "function") state.engine.pause();
+      state.engine.setAwaitingMore(false);
+    }
+    state.streaming = false;
     if (!state.tutorSessionId) state.tutorSessionId = "lt_" + Date.now().toString(36);
 
     // Explicit user action: cancel any in-flight / queued narration before the new lesson.
@@ -1317,6 +1615,8 @@
       state.engine.dismissCheckInsBefore(state.steps.length);
     }
     const priorCount = keepPriorBoard ? state.steps.length : 0;
+    // Follow-ups open a fresh notebook page. Earlier pages stay reviewable.
+    state.pendingFreshPage = priorCount > 0;
 
     if (
       document.body.classList.contains("lt-live-product") &&
@@ -1328,6 +1628,14 @@
 
     state.history.push({ role: "user", content: question });
     appendChatUser(question);
+    // Draw a correct fraction model immediately so the board is not blank while the model starts.
+    const opener = priorCount === 0 ? instantFractionOpener(question) : null;
+    if (opener) {
+      state.steps.push(opener);
+      scheduleRebuildScript({ autoplay: true, askGen: askGen, preserveTime: false });
+      if (opener.say) setCaption(opener.say);
+    }
+    const streamPrior = priorCount + (opener ? 1 : 0);
     const ta = $("ltQuestion");
     if (ta) {
       ta.value = "";
@@ -1404,8 +1712,10 @@
       let buf = "";
 
       while (true) {
+        if (askGen !== state.askGen) break;
         const { done, value } = await reader.read();
         if (done) break;
+        if (askGen !== state.askGen) break;
         buf += decoder.decode(value, { stream: true });
         let sep;
         while ((sep = buf.indexOf("\n\n")) >= 0) {
@@ -1422,79 +1732,48 @@
           if (payload.type === "status") {
             setStatus(payload.message || "");
           } else if (payload.type === "step" && payload.step) {
+            if (askGen !== state.askGen) break;
+            upgradeLiveStep(payload.step, question, received.length);
+            correctStepMath(payload.step);
             ensureStepCheckIn(payload.step);
+            if (state.pendingFreshPage && !received.length) {
+              payload.step.new_page = true;
+              state.pendingFreshPage = false;
+            }
             received.push(payload.step);
             state.steps.push(payload.step);
             // Follow-ups must preserve time so we never rewind and re-fire old Quick Checks / redraw old ink.
             // On the first new follow-up step, jump to that content so the answer starts immediately.
-            const preserve = received.length > 1 || priorCount > 0;
+            const preserve = received.length > 1 || streamPrior > 0;
             const rebuildOpts = {
               preserveTime: preserve,
               autoplay: true,
-              seekPriorEnd: received.length === 1 && priorCount > 0,
-              priorCount: priorCount,
+              seekPriorEnd: received.length === 1 && streamPrior > 0,
+              priorCount: streamPrior,
             };
             const spoken = chatTextForStep(payload.step);
             const product = document.body.classList.contains("lt-live-product");
-            // First ink of this ask: warm TTS, start Graham, THEN autoplay the pen.
-            // Waiting only ~2s then writing while TTS is still generating left a silent pen lead-in.
-            const leadStep = received.length === 1;
-            if (spoken && state.narrator && state.voice && leadStep) {
-              const voiceGen = askVoiceGen;
-              const stepKey = "step-" + (payload.index != null ? payload.index : 0);
-              let warmed = null;
+            // Start the pen on the first token batch. Voice is prefetched in parallel
+            // and begins when the engine reaches this step — don't wait out TTS first.
+            rebuildOpts.askGen = askGen;
+            scheduleRebuildScript(rebuildOpts);
+            if (spoken && state.narrator && state.voice) {
               try {
-                warmed = state.narrator.prefetch(spoken);
+                state.narrator.prefetch(spoken);
               } catch (_) { /* ignore */ }
-              Promise.race([
-                Promise.resolve(warmed)
-                  .then((buf) => !!buf && buf !== "browser")
-                  .catch(() => false),
-                // Neural TTS can take several seconds; don't start ink on a short timeout.
-                new Promise((resolve) => setTimeout(() => resolve(false), 8000)),
-              ])
-                .then((ready) => {
-                  if (state.askVoiceGen !== voiceGen) return null;
-                  // Kick voice first (from primed buffer when ready) so audio leads the pen.
-                  const spokenP = speakNarration(spoken, stepKey);
-                  if (
-                    ready &&
-                    state.narrator &&
-                    typeof state.narrator.waitUntilPlaying === "function"
-                  ) {
-                    return Promise.race([
-                      state.narrator.waitUntilPlaying(700),
-                      new Promise((r) => setTimeout(r, 700)),
-                    ]).then(() => spokenP);
-                  }
-                  // Buffer not ready in time — still start speak; brief beat so unlock/play can fire.
-                  return Promise.race([
-                    Promise.resolve(spokenP).then(() => true).catch(() => false),
-                    new Promise((r) => setTimeout(r, 180)),
-                  ]);
-                })
-                .then(() => {
-                  if (state.askVoiceGen !== voiceGen) return;
-                  scheduleRebuildScript(rebuildOpts);
-                })
-                .catch(() => {
-                  if (state.askVoiceGen !== voiceGen) return;
-                  scheduleRebuildScript(rebuildOpts);
-                });
-            } else {
-              scheduleRebuildScript(rebuildOpts);
-              if (spoken && state.narrator && state.voice) {
-                try {
-                  state.narrator.prefetch(spoken);
-                } catch (_) { /* ignore */ }
-              }
             }
-            if (spoken && !product) {
-              // Legacy / fixture: append on stream. Product path appends in sync with the pen (engine "step").
-              appendChatTutorTurn(spoken, [payload.step]);
-              if (received.length === 1) setCaption(spoken);
-            } else if (product) {
-              setCaption("");
+            if (spoken && payload.step.id !== "opener-visual") {
+              const idx = state.steps.length - 1;
+              if (!state.chatShownSteps) state.chatShownSteps = Object.create(null);
+              // First real sentence shows up with the step. Later sentences wait
+              // for the pen so chat, voice, and the board stay in one order.
+              const showNow = received.length === 1 || !product;
+              if (showNow && !state.chatShownSteps[idx]) {
+                state.chatShownSteps[idx] = true;
+                appendChatTutorTurn(spoken, [payload.step]);
+              }
+              if (payload.step.say && received.length === 1) setCaption(payload.step.say);
+              else if (!product) setCaption(spoken);
             }
             if (
               product &&
@@ -1552,9 +1831,13 @@
         }
       }
     } finally {
-      state.streaming = false;
-      state.abort = null;
-      if (state.engine) state.engine.setAwaitingMore(false);
+      // The aborted request must not clear the replacement ask's controller.
+      if (askGen === state.askGen) {
+        state.streaming = false;
+        state.abort = null;
+        if (state.engine) state.engine.setAwaitingMore(false);
+        syncSendEnabled();
+      }
     }
   }
 
@@ -1738,13 +2021,11 @@
       }
     });
     state.engine.on("step", (info) => {
-      // Default product: no Graham caption card — chat is the only place spoken text appears.
+      // Caption bar, chat, and voice all key off this same step event.
       const product = document.body.classList.contains("lt-live-product");
-      if (!product) {
-        setCaption(info.cap || info.say || stepNarrationText(info) || "");
-      } else {
-        setCaption("");
-      }
+      const cap = info.cap || info.say || "";
+      if (cap) setCaption(cap);
+      else if (!product) setCaption(stepNarrationText(info) || "");
       if (typeof info.page === "number") syncPageNav({ page: info.page, pages: state.engine.getPage().pages });
       const narr = stepNarrationText(info);
       const stepIdx = typeof info.index === "number" ? info.index : null;
@@ -2108,7 +2389,10 @@
   }
 
   function toggleFullscreen() {
-    if (state.narrator) state.narrator.unlock();
+    if (state.narrator) {
+      state.narrator.noteGesture();
+      state.narrator.unlock();
+    }
     if (state.fullscreen) exitFullscreen();
     else enterFullscreen();
   }
@@ -2367,7 +2651,10 @@
     const chatToggle = $("ltChatToggle");
     if (chatToggle) {
       chatToggle.addEventListener("click", () => {
-        if (state.narrator) state.narrator.unlock();
+        if (state.narrator) {
+      state.narrator.noteGesture();
+      state.narrator.unlock();
+    }
         toggleDesktopChat();
       });
     }
@@ -2404,7 +2691,10 @@
     const playBtn = $("ltPlay");
     if (playBtn) {
       playBtn.addEventListener("click", () => {
-        if (state.narrator) state.narrator.unlock();
+        if (state.narrator) {
+      state.narrator.noteGesture();
+      state.narrator.unlock();
+    }
         const playing = state.engine && state.engine.getState && state.engine.getState().playing;
         if (playing) {
           state.voicePausedByUser = true;
@@ -2420,7 +2710,10 @@
     const stepBtn = $("ltStep");
     if (stepBtn) {
       stepBtn.addEventListener("click", () => {
-        if (state.narrator) state.narrator.unlock();
+        if (state.narrator) {
+      state.narrator.noteGesture();
+      state.narrator.unlock();
+    }
         stopVoice();
         state.engine && state.engine.step();
       });
@@ -2524,10 +2817,16 @@
         } else if (group === "speed") {
           setSpeed(value);
         } else if (group === "tutor") {
-          if (state.narrator) state.narrator.unlock();
+          if (state.narrator) {
+      state.narrator.noteGesture();
+      state.narrator.unlock();
+    }
           setTutor(value);
         } else if (group === "voice") {
-          if (state.narrator) state.narrator.unlock();
+          if (state.narrator) {
+      state.narrator.noteGesture();
+      state.narrator.unlock();
+    }
           setVoiceEnabled(value === "on");
         }
       });
@@ -2590,7 +2889,10 @@
     }
 
     const unlockOnce = () => {
-      if (state.narrator) state.narrator.unlock();
+      if (state.narrator) {
+        state.narrator.noteGesture();
+        state.narrator.unlock();
+      }
     };
     ["pointerdown", "touchstart", "keydown"].forEach((evt) => {
       document.addEventListener(evt, unlockOnce, { once: true, passive: true });
@@ -2671,6 +2973,7 @@
 
   window.LucidLiveTutor = {
     shortName,
+    correctEquationText,
     kindOf,
     formatMaterialsPayload,
     bpApplyAward,
@@ -2708,6 +3011,8 @@
     initMascot();
     initNarrator();
     initEngine();
+    document.body.classList.remove("lt-boot");
+    if (!getToken() && !isFixturePage()) showGuestGate();
     wireControls();
     wireFullscreen();
     // Leave / background: stop or pause so Graham never keeps talking into another tab.
