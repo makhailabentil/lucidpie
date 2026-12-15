@@ -130,7 +130,7 @@
     enginePausedByCollapse: false,
     voicePausedByHide: false,
     deskMq: null,
-    boardOptions: { pitch: 64 },
+    boardOptions: { pitch: 80 },
   };
 
   function refreshBoardOptions() {
@@ -138,12 +138,15 @@
     try {
       w = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || w;
     } catch (_) { /* ignore */ }
-    // Phone: airier ruling so notes aren't cramped; desktop stays at 64.
+    // Same ruling as the approved notebook demos on every device: pitch 80 divides the
+    // 720-unit page, so the paper is one continuous phase and every baseline sits on a rule.
     state.boardOptions = {
-      pitch: w <= 480 ? 88 : 64,
+      pitch: 80,
       marginX: w <= 480 ? 120 : 140,
-      topY: w <= 480 ? 112 : 100,
-      stepGap: w <= 480 ? 0.85 : 0.55,
+      topY: 100,
+      stepGap: 0,
+      // Diagram labels are drawn in 1200-unit board space; on a phone that is ~3x smaller.
+      labelScale: w <= 480 ? 1.45 : 1,
     };
   }
   refreshBoardOptions();
@@ -1534,6 +1537,11 @@
     return step;
   }
 
+  function sameBars(a, b) {
+    const key = (d) => (d && Array.isArray(d.bars) ? d.bars.map((x) => (x.whole | 0) + ":" + (x.shaded | 0)).join(",") : "");
+    return !!key(a) && key(a) === key(b);
+  }
+
   function instantFractionOpener(question) {
     if (!wantsFractionModel(question)) return null;
     const diagram = fractionBarsDiagram(question);
@@ -1546,6 +1554,44 @@
       lines: [],
       diagram: diagram,
     };
+  }
+
+  function truncateUnwrittenSteps() {
+    if (!state.engine || !state.steps || !state.steps.length) return;
+    try {
+      const sc = state.engine.getScript ? state.engine.getScript() : null;
+      const st = state.engine.getState ? state.engine.getState() : null;
+      if (!sc || !st || !Array.isArray(sc.steps) || sc.steps.length !== state.steps.length) return;
+      const t = typeof st.t === "number" ? st.t : 0;
+      let keep = 0;
+      sc.steps.forEach((s0, i) => {
+        if (typeof s0.start === "number" && s0.start <= t + 1e-3) keep = i + 1;
+      });
+      if (keep < state.steps.length) state.steps = state.steps.slice(0, keep);
+    } catch (_) { /* ignore */ }
+  }
+
+  /** Stop everything for the current lesson (new question, course switch, new subject). */
+  function cancelLesson() {
+    state.askGen = (state.askGen || 0) + 1;
+    try {
+      if (state.abort) state.abort.abort();
+    } catch (_) { /* ignore */ }
+    state.abort = null;
+    state.streaming = false;
+    if (_rebuildRaf) {
+      if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(_rebuildRaf);
+      else clearTimeout(_rebuildRaf);
+      _rebuildRaf = 0;
+      _rebuildPending = null;
+    }
+    if (state.engine) {
+      if (typeof state.engine.cancelHold === "function") state.engine.cancelHold();
+      if (typeof state.engine.pause === "function") state.engine.pause();
+      if (typeof state.engine.setAwaitingMore === "function") state.engine.setAwaitingMore(false);
+    }
+    stopVoice();
+    dismissActiveQuickCheck();
   }
 
   async function askQuestion(question, opts) {
@@ -1575,6 +1621,10 @@
       state.engine.setAwaitingMore(false);
     }
     state.streaming = false;
+    // Drop the old answer's steps the pen has not started yet: they must never be written
+    // after (or on top of) the new answer. A step already in progress is kept and finishes
+    // instantly when the playhead jumps to the new answer.
+    truncateUnwrittenSteps();
     if (!state.tutorSessionId) state.tutorSessionId = "lt_" + Date.now().toString(36);
 
     // Explicit user action: cancel any in-flight / queued narration before the new lesson.
@@ -1733,12 +1783,24 @@
             setStatus(payload.message || "");
           } else if (payload.type === "step" && payload.step) {
             if (askGen !== state.askGen) break;
-            upgradeLiveStep(payload.step, question, received.length);
+            if (payload.step.contract) {
+              // Board-contract steps were validated and laid out by type on the server;
+              // the old client-side visual guesses would only fight them.
+              if (opener && payload.step.diagram && payload.step.diagram.type === "fraction_bars" &&
+                  sameBars(payload.step.diagram, opener.diagram)) {
+                payload.step.diagram = null; // the same bars are already on the board
+              }
+            } else {
+              upgradeLiveStep(payload.step, question, received.length);
+            }
             correctStepMath(payload.step);
             ensureStepCheckIn(payload.step);
             if (state.pendingFreshPage && !received.length) {
               payload.step.new_page = true;
               state.pendingFreshPage = false;
+            } else if (opener && !received.length) {
+              // The instant fraction opener already started this answer's fresh page.
+              payload.step.new_page = false;
             }
             received.push(payload.step);
             state.steps.push(payload.step);
@@ -2989,6 +3051,10 @@
       setSpeed: setSpeed,
       setVoiceEnabled: setVoiceEnabled,
       stopVoice: stopVoice,
+      cancelLesson: cancelLesson,
+      appendChatUser: appendChatUser,
+      appendChatTutorTurn: appendChatTutorTurn,
+      chatTextForStep: chatTextForStep,
       addMaterialEntry: addMaterialEntry,
       applyServerBrownie: applyServerBrownie,
       mergeContext: mergeContextStrings,

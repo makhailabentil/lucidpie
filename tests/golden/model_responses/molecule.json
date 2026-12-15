@@ -1,0 +1,98 @@
+{
+ "match": [
+  "water molecule",
+  "molecule"
+ ],
+ "prompt": "Draw a water molecule and explain its shape",
+ "expect": "molecule",
+ "structured": {
+  "steps": [
+   {
+    "narration": "Water is one oxygen bonded to two hydrogens. The two lone pairs on oxygen push the hydrogens down into a bent shape.",
+    "say": "Bent, about 104.5 degrees",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "heading",
+      "text": "H₂O shape",
+      "color": "ink"
+     },
+     {
+      "kind": "text",
+      "text": "bent, 104.5°",
+      "color": "red"
+     }
+    ],
+    "visual": {
+     "type": "molecule",
+     "formula": "H2O",
+     "atoms": [
+      {
+       "el": "H",
+       "x": 0,
+       "y": 0
+      },
+      {
+       "el": "O",
+       "x": 0.2,
+       "y": 0.1
+      },
+      {
+       "el": "H",
+       "x": 2,
+       "y": 0
+      }
+     ],
+     "bonds": [
+      {
+       "a": 0,
+       "b": 1,
+       "order": 1
+      },
+      {
+       "a": 1,
+       "b": 2,
+       "order": 1
+      }
+     ]
+    },
+    "check_in": null
+   },
+   {
+    "narration": "Oxygen has four electron groups: two bonds and two lone pairs. Lone pairs repel a bit more, squeezing the angle below 109.5.",
+    "say": "Lone pairs squeeze the angle",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "4 groups: 2 bonds + 2 lone pairs",
+      "color": "ink"
+     }
+    ],
+    "visual": {
+     "type": "labeled_diagram",
+     "center": "Oxygen",
+     "parts": [
+      {
+       "label": "Bond to H",
+       "note": "shared pair"
+      },
+      {
+       "label": "Bond to H",
+       "note": "shared pair"
+      },
+      {
+       "label": "Lone pair",
+       "note": "repels more"
+      },
+      {
+       "label": "Lone pair 2",
+       "note": "repels more"
+      }
+     ]
+    },
+    "check_in": null
+   }
+  ]
+ }
+}

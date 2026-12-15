@@ -1,0 +1,72 @@
+{
+ "match": [
+  "timeline",
+  "american revolution"
+ ],
+ "prompt": "Give me a timeline of the American Revolution",
+ "expect": "timeline",
+ "structured": {
+  "steps": [
+   {
+    "narration": "Let's put the American Revolution on a line so the cause and effect is easy to see.",
+    "say": "Key events in order",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "heading",
+      "text": "American Revolution",
+      "color": "ink"
+     }
+    ],
+    "visual": {
+     "type": "timeline",
+     "events": [
+      {
+       "when": "1776",
+       "label": "Declaration of Independence"
+      },
+      {
+       "when": "1765",
+       "label": "Stamp Act"
+      },
+      {
+       "when": "1775",
+       "label": "Lexington & Concord"
+      },
+      {
+       "when": "1783",
+       "label": "Treaty of Paris"
+      },
+      {
+       "when": "1781",
+       "label": "Yorktown"
+      }
+     ]
+    },
+    "check_in": null
+   },
+   {
+    "narration": "Taxes without representation turned into protest, protest turned into war, and the war ended with recognition.",
+    "say": "Taxes → protest → war → independence",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "no taxation w/o representation",
+      "color": "red"
+     }
+    ],
+    "visual": {
+     "type": "steps",
+     "items": [
+      "Taxes",
+      "Protest",
+      "War",
+      "Independence"
+     ]
+    },
+    "check_in": null
+   }
+  ]
+ }
+}

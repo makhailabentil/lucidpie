@@ -238,9 +238,15 @@ if (!/lt-cap-text/.test(src) || !/state\.boardOptions/.test(src)) {
   console.error("live-tutor must wrap captions in lt-cap-text and pass state.boardOptions");
   process.exit(1);
 }
-if (!/w\s*<=\s*480\s*\?\s*(80|88)\s*:\s*64/.test(src)) {
-  console.error("phone widths (<=480) must use board pitch 80 or 88");
-  process.exit(1);
+// Board pitch: phone-readable (>= 80) and it must divide the 720-unit page so the ruling is
+// one continuous phase (a 64 pitch restarted the rules every page and left an unruled seam).
+{
+  const m = /boardOptions\s*=\s*\{\s*pitch:\s*(\d+)/.exec(src);
+  const pitch = m ? Number(m[1]) : NaN;
+  if (!(pitch >= 80) || 720 % pitch !== 0) {
+    console.error("board pitch must be >= 80 and divide the 720 page (got " + pitch + ")");
+    process.exit(1);
+  }
 }
 
 console.log("OK live-tutor.js smoke tests");

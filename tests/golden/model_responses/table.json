@@ -1,0 +1,76 @@
+{
+ "match": [
+  "mitosis",
+  "meiosis"
+ ],
+ "prompt": "Compare mitosis and meiosis in a table",
+ "expect": "table",
+ "structured": {
+  "steps": [
+   {
+    "narration": "Mitosis and meiosis both divide cells, but they have different jobs: mitosis copies, meiosis makes gametes.",
+    "say": "Copy vs. make gametes",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "heading",
+      "text": "Mitosis vs meiosis",
+      "color": "ink"
+     }
+    ],
+    "visual": {
+     "type": "table",
+     "headers": [
+      "Feature",
+      "Mitosis",
+      "Meiosis"
+     ],
+     "rows": [
+      [
+       "Purpose",
+       "growth and repair of body tissues",
+       "gametes"
+      ],
+      [
+       "Divisions",
+       "1",
+       "2"
+      ],
+      [
+       "Daughter cells",
+       "2 identical diploid cells",
+       "4 haploid"
+      ],
+      [
+       "Crossing over",
+       "no"
+      ]
+     ]
+    },
+    "check_in": null
+   },
+   {
+    "narration": "The big difference is crossing over in meiosis one, which shuffles genes and creates variety.",
+    "say": "Crossing over creates variety",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "meiosis I: crossing over",
+      "color": "red"
+     }
+    ],
+    "visual": {
+     "type": "steps",
+     "items": [
+      "Pair up",
+      "Cross over",
+      "Split pairs",
+      "Split chromatids"
+     ]
+    },
+    "check_in": null
+   }
+  ]
+ }
+}

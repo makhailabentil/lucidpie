@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import os
 import re
 from fractions import Fraction
 from pathlib import Path
@@ -1991,22 +1992,104 @@ def build_messages(
     return messages
 
 
-def _iter_openai_text_deltas(client: Any, model: str, messages: List[Dict[str, str]]) -> Iterable[str]:
-    """Synchronous generator of text deltas from OpenAI chat streaming."""
-    stream = client.chat.completions.create(
+def _iter_openai_text_deltas(
+    client: Any,
+    model: str,
+    messages: List[Dict[str, str]],
+    *,
+    response_format: Optional[Dict[str, Any]] = None,
+    cancel: Any = None,
+) -> Iterable[str]:
+    """Synchronous generator of text deltas from OpenAI chat streaming.
+
+    `cancel` is a threading.Event: when the student asks something new (the request is
+    aborted) the server sets it and we close the upstream stream so no tokens are wasted.
+    """
+    kwargs: Dict[str, Any] = dict(
         model=model,
         messages=messages,
-        max_tokens=4200,  # Teacher-depth lectures need room for multi-page NDJSON steps
+        max_tokens=4200,  # Teacher-depth lectures need room for multi-page steps
         temperature=0.35,
         stream=True,
     )
-    for chunk in stream:
-        try:
-            delta = chunk.choices[0].delta.content or ""
-        except Exception:
-            delta = ""
-        if delta:
-            yield delta
+    if response_format:
+        kwargs["response_format"] = response_format
+    stream = client.chat.completions.create(**kwargs)
+    try:
+        for chunk in stream:
+            if cancel is not None and cancel.is_set():
+                break
+            try:
+                delta = chunk.choices[0].delta.content or ""
+            except Exception:
+                delta = ""
+            if delta:
+                yield delta
+    finally:
+        closer = getattr(stream, "close", None)
+        if callable(closer):
+            try:
+                closer()
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def build_structured_messages(
+    question: str,
+    history: Optional[List[Dict[str, str]]] = None,
+    context: str = "",
+    *,
+    learning_style: Optional[List[str]] = None,
+    web_search: bool = False,
+    course_label: str = "",
+) -> List[Dict[str, str]]:
+    """Same teaching brief as build_messages, but the board is the strict JSON contract."""
+    try:
+        from lucidpie.board_contract import BOARD_CONTRACT_PROMPT  # type: ignore
+    except Exception:  # noqa: BLE001
+        from board_contract import BOARD_CONTRACT_PROMPT  # type: ignore
+    msgs = build_messages(
+        question,
+        history,
+        context,
+        learning_style=learning_style,
+        web_search=web_search,
+        course_label=course_label,
+    )
+    system = msgs[0]["content"]
+    # Keep the teaching guidance (voice vs board, depth, check-ins, clinical safety) and
+    # replace every freehand drawing instruction with the fixed visual contract.
+    head = system.split("════════════════════════════════════════\nVOICE vs BOARD", 1)
+    teach = system
+    if len(head) == 2:
+        teach = (
+            "You are LucidPie's Live Handwritten Tutor — a warm, expert professor teaching on a cream ruled notebook board.\n"
+            "════════════════════════════════════════\nVOICE vs BOARD" + head[1]
+        )
+    cut_from = teach.find("════════════════════════════════════════\nVISUAL TEACHING")
+    cut_to = teach.find("NATURAL INTERACTIVE CHECK-INS")
+    if 0 <= cut_from < cut_to:
+        teach = teach[:cut_from] + teach[cut_to:]
+    for marker in ("════════════════════════════════════════\nPROMETHEAN MULTI-PAGE UX",):
+        a = teach.find(marker)
+        b = teach.find("MED-SCHOOL / CLINICAL TOPICS:")
+        if 0 <= a < b:
+            teach = teach[:a] + teach[b:]
+    teach = teach.replace("emit \"step_options\":[{\"label\":\"<short board line>\",\"step\":<index>}] on that step. Those chips only jump and circle — they never auto-replay.", "name them in narration only.")
+    # Remaining legacy field names in the teaching brief map onto the contract.
+    teach = teach.replace('emit a non-null "diagram" and/or "draw_notebook_sketch" (never text-only here)', 'emit a non-null "visual" (never text-only here)')
+    teach = teach.replace("sketch a simple reasoning map", "use a steps visual as the reasoning map")
+    teach = teach.replace('If a step has a diagram, put labels on the diagram', 'If a step has a visual, put labels in the visual')
+    msgs[0] = {"role": "system", "content": teach + "\n" + BOARD_CONTRACT_PROMPT}
+    msgs[-1] = {
+        "role": "user",
+        "content": (
+            "Tutor me on this question with teacher-level depth. Use the board contract: short board lines plus "
+            "one fixed-type visual on the teaching steps, and a structured check_in mid-lesson.\n\n"
+            f"Question: {question.strip()}"
+        ),
+    }
+    return msgs
 
 
 async def stream_live_tutor_events(
@@ -2040,10 +2123,14 @@ async def stream_live_tutor_events(
     visual_count = 0
     saw_check = False
 
+    contract_mode = False
+
     def _finalize_step(step: Optional[Dict[str, Any]], idx: int) -> Optional[Dict[str, Any]]:
         nonlocal visual_count, saw_check
         if not step:
             return None
+        if contract_mode and isinstance(step, dict):
+            step["contract"] = "board-v1"
         if mat_list:
             attached = attach_material_citations([step], mat_list)
             step = attached[0] if attached else step
@@ -2087,6 +2174,38 @@ async def stream_live_tutor_events(
         yield _sse({"type": "done"})
         return
 
+    if os.environ.get("LUCIDPIE_BOARD_CONTRACT", "1") != "0":
+        emitted = 0
+        unsupported = False
+        async for frame in _stream_structured_lesson(
+            client=client,
+            model=model,
+            question=question,
+            history=history,
+            context=context,
+            learning_style=learning_style,
+            web_search=bool(web_search),
+            course_label=course_label or "",
+            finalize=_finalize_step,
+        ):
+            if frame is _STRUCTURED_UNSUPPORTED:
+                unsupported = True
+                break
+            if isinstance(frame, int):
+                emitted = frame
+                continue
+            yield frame
+        if emitted > 0:
+            index = emitted
+            contract_mode = True  # the fallback Quick Check is a contract step too
+            extra = _check_in_frame()
+            if extra:
+                yield extra
+            yield _sse({"type": "done"})
+            return
+        # Structured outputs unsupported, or nothing usable: legacy NDJSON prompt below.
+        _ = unsupported
+
     messages = build_messages(
         question,
         history,
@@ -2101,9 +2220,11 @@ async def stream_live_tutor_events(
     queue: asyncio.Queue = asyncio.Queue()
     SENTINEL = object()
 
+    legacy_cancel = __import__("threading").Event()
+
     def _producer() -> None:
         try:
-            for delta in _iter_openai_text_deltas(client, model, messages):
+            for delta in _iter_openai_text_deltas(client, model, messages, cancel=legacy_cancel):
                 loop.call_soon_threadsafe(queue.put_nowait, ("delta", delta))
             loop.call_soon_threadsafe(queue.put_nowait, ("end", None))
         except Exception as exc:  # noqa: BLE001
@@ -2166,7 +2287,11 @@ async def stream_live_tutor_events(
         if extra:
             yield extra
         yield _sse({"type": "done"})
+    except (GeneratorExit, asyncio.CancelledError):
+        legacy_cancel.set()
+        raise
     except Exception as e:
+        legacy_cancel.set()
         logger.exception("live tutor stream failed")
         yield _sse({"type": "error", "message": f"Tutor stream failed: {e}"})
         if index == 0:
@@ -2183,6 +2308,101 @@ async def stream_live_tutor_events(
             if extra:
                 yield extra
             yield _sse({"type": "done"})
+
+
+_STRUCTURED_UNSUPPORTED = object()
+
+
+async def _stream_structured_lesson(
+    *,
+    client: Any,
+    model: str,
+    question: str,
+    history: Optional[List[Dict[str, str]]],
+    context: str,
+    learning_style: Optional[List[str]],
+    web_search: bool,
+    course_label: str,
+    finalize: Any,
+):
+    """
+    Stream a lesson under the strict board contract.
+
+    Yields SSE frames; yields an int (steps emitted) at the end; yields
+    _STRUCTURED_UNSUPPORTED if the model rejected structured outputs before
+    producing anything (caller falls back to the legacy NDJSON prompt).
+    """
+    import asyncio
+    import threading
+
+    try:
+        from lucidpie import board_contract as bc  # type: ignore
+    except Exception:  # noqa: BLE001
+        import board_contract as bc  # type: ignore
+
+    messages = build_structured_messages(
+        question,
+        history,
+        context,
+        learning_style=learning_style,
+        web_search=web_search,
+        course_label=course_label,
+    )
+    regenerate, regenerate_for_type = bc.make_regenerator(client, model, question)
+    guard = bc.LessonGuard(question, regenerate_for_type=regenerate_for_type)
+    extractor = bc.StepArrayExtractor()
+    cancel = threading.Event()
+    loop = asyncio.get_event_loop()
+    queue: asyncio.Queue = asyncio.Queue()
+    sentinel = object()
+    got_text = False
+    index = 0
+
+    def _producer() -> None:
+        try:
+            for delta in _iter_openai_text_deltas(
+                client, model, messages, response_format=bc.response_format(), cancel=cancel
+            ):
+                loop.call_soon_threadsafe(queue.put_nowait, ("delta", delta))
+        except Exception as exc:  # noqa: BLE001
+            loop.call_soon_threadsafe(queue.put_nowait, ("error", exc))
+        finally:
+            loop.call_soon_threadsafe(queue.put_nowait, sentinel)
+
+    async def _convert(raw: Dict[str, Any], idx: int) -> Optional[Dict[str, Any]]:
+        # Repair / regeneration may make a short blocking model call: keep it off the loop.
+        def work():
+            st = bc.to_engine_step(raw, idx, question=question, regenerate=regenerate)
+            return guard.apply(st) if st else None
+
+        return await loop.run_in_executor(None, work)
+
+    fut = loop.run_in_executor(None, _producer)
+    try:
+        while True:
+            item = await queue.get()
+            if item is sentinel:
+                break
+            kind, payload = item
+            if kind == "error":
+                if not got_text:
+                    logger.warning("structured board stream unavailable, using legacy prompt: %s", payload)
+                    yield _STRUCTURED_UNSUPPORTED
+                    return
+                raise payload
+            got_text = True
+            for raw in extractor.feed(payload):
+                step = await _convert(raw, index)
+                step = finalize(step, index) if step else None
+                if not step:
+                    continue
+                yield _sse({"type": "step", "index": index, "step": step})
+                index += 1
+        await fut
+        yield index
+    finally:
+        # Client aborted (new question) or we are done: stop pulling tokens upstream.
+        cancel.set()
 
 
 def _maybe_enrich_illustration(step: Dict[str, Any], question: str) -> Dict[str, Any]:

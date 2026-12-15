@@ -141,6 +141,61 @@ Use color sparingly — most writing should stay on the main ink.
   - `choices` (optional string[]): quick-tap answers
   - `answer` / `hint` (optional): gentle feedback after a choice
 
+## Board contract (structured outputs, `board-v1`)
+
+Real AI answers no longer draw freehand. `/api/live-tutor/stream` asks the model for strict JSON
+(OpenAI Structured Outputs, `response_format = board_contract.response_format()`), validates every
+step on the server and only then streams it as a normal `step` event (`step.contract == "board-v1"`).
+Set `LUCIDPIE_BOARD_CONTRACT=0` to fall back to the legacy NDJSON prompt (also used automatically if
+the model rejects `json_schema`).
+
+Model output (`board_contract.BOARD_LESSON_SCHEMA`):
+
+```json
+{"steps": [{
+  "narration": "spoken script", "say": "short caption", "new_page": false,
+  "lines": [{"kind": "heading|text|equation", "text": "y = x^2", "color": "ink|blue|red|green|purple|orange"}],
+  "visual": null | {"type": "fraction_bars", ...} | {"type": "graph", ...} | ...,
+  "check_in": null | {"prompt": "", "choices": [], "answer": "", "hint": ""}
+}]}
+```
+
+| visual type | required fields | board template (engine `type`) |
+| --- | --- | --- |
+| `fraction_bars` | `caption`, `bars[{whole, shaded, label}]` | `fraction_bars` |
+| `area_model` | `rows, cols, shaded, label` | `area` |
+| `number_line` | `min, max, step, marks[{at, label}], label` | `number_line` |
+| `graph` | `equation, x_min, x_max, label_x, label_y` | `graph` (points sampled on the server) |
+| `cycle` | `stages[]` | `cycle` |
+| `steps` | `items[]` | `flow` |
+| `table` | `headers[], rows[[]]` | `table` |
+| `timeline` | `events[{when, label}]` | `timeline` |
+| `labeled_diagram` | `center, parts[{label, note}]` | `labeled_diagram` |
+| `molecule` | `formula, atoms[{el,x,y}], bonds[{a,b,order}]` | `molecule` |
+
+Server rules (`board_contract.py`):
+
+- **Text**: unicode super/subscripts become `^`/`_` (`x²` → `x^2`, `H₂O` → `H_2O`), LaTeX is
+  stripped, `½` → `1/2`; equations keep the exact-arithmetic check (`3/4 ÷ 1/2 = 3/4` → `= 3/2`).
+- **Repair** each visual (labels sized to fit, fraction labels must equal `shaded/whole`, tables made
+  rectangular, timelines sorted, graph domain covers both sides of 0 unless the function is undefined
+  there, known molecules such as H2O use real geometry). If a visual cannot be trusted it is **rebuilt
+  from the question** (fractions, `y = ...`, molecules, the water cycle) or **regenerated** with one small
+  structured call; otherwise it is dropped and the text is kept.
+- **Lesson guard**: the first step of every answer has `new_page: true`; if the question asks for a
+  specific picture (`expected_visual_types`) and it is not on the board by step 2, it is injected.
+- **Cancel**: when the client aborts (new question), the upstream model stream is closed.
+
+Board engine rules (`static/js/handwriting-engine.js`): one template per type; continuous ruling
+(pitch divides the 720-unit page, no seams); baselines on the rules; every block is measured and
+the page flips instead of running past the bottom; a fresh page always starts below all ink; text is
+fitted / wrapped to its box; `script.blocks` records every block so tests can prove nothing overlaps.
+
+Tests: `tests/test_board_contract.py` (schema, repair, streaming, cancel, golden prompts; real model
+with `OPENAI_API_KEY`), `tests/test_board_golden_js.mjs` (layout of the golden lessons on desktop and
+iPhone settings). Local browser check: `python scripts/live_tutor_dev_server.py` then
+`python scripts/live_tutor_shots.py --finish`.
+
 ## Schema discovery
 
 ```
