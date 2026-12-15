@@ -417,6 +417,31 @@ def cutout_png(data: bytes) -> Optional[bytes]:
         return None
 
 
+def paper_mask(data: bytes, crop: Sequence[int], cols: int = 64) -> Optional[List[str]]:
+    """Where the drawing actually has pixels, as a coarse grid over the crop ('1' = drawn, '0' = paper),
+    so labels can sit on open paper inside the picture's box (like the demos) without covering it."""
+    try:
+        import cv2  # type: ignore
+        import numpy as np  # type: ignore
+    except Exception:  # noqa: BLE001
+        return None
+    try:
+        cut = cutout_png(data)
+        if not cut:
+            return None
+        rgba = cv2.imdecode(np.frombuffer(cut, np.uint8), cv2.IMREAD_UNCHANGED)
+        x0, y0, x1, y1 = [int(v) for v in crop]
+        a = rgba[max(0, y0):y1, max(0, x0):x1, 3]
+        if a.size == 0:
+            return None
+        rows = max(8, int(round(cols * a.shape[0] / max(1, a.shape[1]))))
+        small = cv2.resize((a > 40).astype(np.uint8) * 255, (cols, rows), interpolation=cv2.INTER_AREA)
+        small = cv2.dilate((small > 20).astype(np.uint8), np.ones((3, 3), np.uint8))
+        return ["".join("1" if v else "0" for v in row) for row in small]
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def cut_path(key: str) -> Optional[Path]:
     """Transparent-paper colour layer for a cached illustration; made on first request."""
     if not _IMG_KEY.match(str(key or "")):

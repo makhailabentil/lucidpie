@@ -1601,6 +1601,34 @@
     dismissActiveQuickCheck();
   }
 
+  const TOPIC_STOP = new Set(("about also and any are because been but can could did does doing each for from "
+    + "give have help how into its just like make many more most much need not now only other our over please "
+    + "should show some such tell than that the their them then there these they this those through very want "
+    + "was way what when where which while who why will with would you your explain mean means example examples "
+    + "again difference differences between compare versus work works happen happens").split(" "));
+
+  function topicWords(text) {
+    return String(text || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").split(/\s+/)
+      .filter((w) => w.length >= 4 && !TOPIC_STOP.has(w)).map((w) => w.replace(/(ies)$/, "y").replace(/(es|s)$/, ""));
+  }
+
+  /** Is this question about something other than the current lesson? (no shared topic word, not a follow-up) */
+  function isNewTopic(question) {
+    const prior = (state.history || []).filter((m) => m && m.role === "user").map((m) => m.content);
+    if (!prior.length || !(state.steps && state.steps.length)) return false;
+    const q = String(question || "").trim();
+    // Short follow-ups ("why?", "what about the nucleus?", "explain that again") stay in the lesson.
+    if (/^(why|how come|what about|and |but |so |then |wait|huh|what do you mean|explain|tell me more|more|again|can you|could you|show me|give me|example)/i.test(q)
+        && q.split(/\s+/).length <= 8) return false;
+    // The lesson so far: the questions plus what is already on the board and in the narration.
+    const board = (state.steps || []).map((st) => [st.say, st.cap, st.narration, (st.lines || []).join(" "),
+      st.diagram ? JSON.stringify(st.diagram).replace(/"[a-z_]+":/g, " ").slice(0, 600) : ""].join(" ")).join(" ");
+    const cur = new Set(topicWords(prior.join(" ") + " " + board));
+    const words = topicWords(q);
+    if (!words.length) return false;
+    return !words.some((w) => cur.has(w));
+  }
+
   async function askQuestion(question, opts) {
     opts = opts || {};
     if (!requireAuth()) return;
@@ -1668,6 +1696,22 @@
     // Snapshot attachments for this request, then clear chips so they don't linger after send.
     const materialsForAsk = formatMaterialsPayload(state.materials);
     const contextForAsk = state.context || null;
+
+    // A question on a new topic starts a new lesson (clean board, new notebook title); a follow-up
+    // about the current lesson keeps building on it.
+    if (document.body.classList.contains("lt-live-product") && !leavingWelcome && !opts.freshPage && isNewTopic(question)) {
+      opts.freshPage = true;
+      state.history = [];
+      state.chatShownSteps = Object.create(null);
+      state.tbarMaxT = 0;
+      const list = $("ltChat");
+      if (list && list.querySelector(".lt-msg-user")) {
+        const div = document.createElement("div");
+        div.className = "lt-topic-divider";
+        div.textContent = "New topic";
+        list.appendChild(div);
+      }
+    }
 
     // First send (and fresh-page): clear the board so the lesson starts on clean page 1.
     // Follow-ups without fresh page keep prior ink but must not replay old check-ins.
@@ -3176,7 +3220,16 @@
 
     const newChat = $("ltNewChat");
     if (newChat) {
-      newChat.addEventListener("click", () => {
+      newChat.addEventListener("click", (e) => {
+        const P = window.LucidLiveTutorProduct;
+        if (document.body.classList.contains("lt-live-product") && P && typeof P.freshStart === "function") {
+          e.stopImmediatePropagation();
+          state.tutorSessionId = null;
+          state.quickCheckShown = false;
+          P.freshStart();
+          setStatus("New lesson");
+          return;
+        }
         state.history = [];
         state.tutorSessionId = null;
         state.quickCheckShown = false;
