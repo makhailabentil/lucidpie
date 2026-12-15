@@ -264,54 +264,62 @@ def _err_text(exc: BaseException) -> str:
     return (type(exc).__name__ + ": " + re.sub(r"\s+", " ", str(msg))).strip()[:400]
 
 
+# OpenAI GPT Image models, best first. gpt-image-1 was shut down on 2026-10-23 and DALL-E 2/3 were retired
+# on 2026-05-12; current models always return base64 and do not take response_format.
+DEFAULT_OPENAI_IMAGE_MODELS = ("gpt-image-2.5-sunburst", "gpt-image-2.5-flare", "gpt-image-2")
+_RETIRED_IMAGE_MODELS = {"gpt-image-1", "gpt-image-1-mini", "chatgpt-image-latest", "dall-e-2", "dall-e-3"}
+
+
 def openai_image_models() -> List[str]:
-    """Models to try, best first: OPENAI_IMAGE_MODEL (default gpt-image-1), then OPENAI_IMAGE_FALLBACK_MODEL (dall-e-3)."""
-    primary = (os.getenv("OPENAI_IMAGE_MODEL") or "gpt-image-1").strip()
-    fallback = (os.getenv("OPENAI_IMAGE_FALLBACK_MODEL") or "dall-e-3").strip()
-    out = [primary]
-    if fallback and fallback.lower() not in ("none", "off", primary):
-        out.append(fallback)
-    return out
+    """Models to try, best first: OPENAI_IMAGE_MODEL (if set and not retired), then the current GPT Image
+    models. OPENAI_IMAGE_FALLBACK_MODELS (comma list) replaces the built-in fallbacks."""
+    out: List[str] = []
+    primary = (os.getenv("OPENAI_IMAGE_MODEL") or "").strip()
+    if primary and primary not in _RETIRED_IMAGE_MODELS:
+        out.append(primary)
+    fb = os.getenv("OPENAI_IMAGE_FALLBACK_MODELS")
+    rest = [m.strip() for m in fb.split(",")] if fb else list(DEFAULT_OPENAI_IMAGE_MODELS)
+    for m in rest:
+        if m and m not in out and m not in _RETIRED_IMAGE_MODELS:
+            out.append(m)
+    return out or list(DEFAULT_OPENAI_IMAGE_MODELS)
 
 
 def _generate_openai_image(prompt: str, reference: Optional[bytes] = None) -> Optional[bytes]:
     from openai import OpenAI
 
-    client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+    client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"), timeout=float(os.getenv("OPENAI_IMAGE_TIMEOUT", "90")), max_retries=1)
     size = os.getenv("OPENAI_IMAGE_SIZE", "1024x1024")
+    quality = (os.getenv("OPENAI_IMAGE_QUALITY") or "medium").strip()
     now = time.time()
-    models = [m for m in openai_image_models() if _REFUSED_MODELS.get(m, 0) < now] or openai_image_models()[-1:]
+    all_models = openai_image_models()
+    models = [m for m in all_models if _REFUSED_MODELS.get(m, 0) < now] or all_models[-1:]
     errors: List[str] = []
     result = None
     for model in models:
-        dalle = model.startswith("dall-e")
-        if reference and not dalle:
+        extra = {"quality": quality} if quality and quality != "auto" else {}
+        if reference:
             try:
-                result = client.images.edit(model=model, image=("reference.png", reference, "image/png"), prompt=prompt, size=size, n=1)
+                result = client.images.edit(model=model, image=("reference.png", reference, "image/png"), prompt=prompt,
+                                            size=size, n=1, **extra)
             except Exception as exc:  # noqa: BLE001
                 logger.warning("image edit with reference failed (%s): %s; generating without it", model, _err_text(exc))
                 result = None
         if result is None:
             try:
-                if dalle:
-                    # DALL-E needs an explicit base64 response and its own sizes; prompts are capped at 4000 chars.
-                    result = client.images.generate(model=model, prompt=prompt[:3900], size="1024x1024", n=1,
-                                                    response_format="b64_json")
-                else:
-                    result = client.images.generate(model=model, prompt=prompt, size=size, n=1)
+                result = client.images.generate(model=model, prompt=prompt, size=size, n=1, **extra)
             except Exception as exc:  # noqa: BLE001
                 text = _err_text(exc)
                 errors.append(model + " -> " + text)
                 logger.error("image model %s refused: %s", model, text)
                 status = getattr(exc, "status_code", None)
                 if status in (400, 401, 403, 404) and len(models) > 1:
-                    # Not available to this account (e.g. needs verification): skip it for a while.
+                    # Not available to this account (retired, needs verification...): skip it for a while.
                     _REFUSED_MODELS[model] = now + _REFUSE_TTL
                 result = None
                 continue
         if result is not None:
-            if errors:
-                logger.warning("illustration made with fallback image model %s", model)
+            logger.info("illustration generated with %s", model)
             break
     if result is None:
         raise RuntimeError("; ".join(errors) or "no image model available")

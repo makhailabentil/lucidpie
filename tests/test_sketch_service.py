@@ -136,8 +136,8 @@ def test_seed_reference_sketches_idempotent(tmp_path, monkeypatch):
     assert read_sketch_cache("human heart blood flow chambers notebook sketch") is None
 
 
-def test_openai_image_falls_back_when_primary_model_refused(monkeypatch):
-    """gpt-image-1 refused (e.g. org not verified) -> dall-e-3 makes the picture; the real reason is recorded."""
+def test_openai_image_uses_current_models_and_falls_back(monkeypatch):
+    """Retired names are never sent; sunburst refused -> flare makes the picture; no response_format."""
     import base64
     import sys
     import types
@@ -147,15 +147,15 @@ def test_openai_image_falls_back_when_primary_model_refused(monkeypatch):
     calls = []
 
     class Refused(Exception):
-        status_code = 403
-        message = "Your organization must be verified to use the model gpt-image-1."
+        status_code = 400
+        message = "The model 'gpt-image-2.5-sunburst' does not exist."
 
     class Images:
         def generate(self, **kw):
             calls.append(kw)
-            if kw.get("model") == "gpt-image-1":
+            assert "response_format" not in kw
+            if kw.get("model") == "gpt-image-2.5-sunburst":
                 raise Refused()
-            assert kw.get("response_format") == "b64_json"
             return types.SimpleNamespace(data=[types.SimpleNamespace(b64_json=base64.b64encode(b"PNGDATA").decode(), url=None)])
 
     class FakeOpenAI:
@@ -164,15 +164,16 @@ def test_openai_image_falls_back_when_primary_model_refused(monkeypatch):
 
     monkeypatch.setitem(sys.modules, "openai", types.SimpleNamespace(OpenAI=FakeOpenAI))
     monkeypatch.setenv("OPENAI_API_KEY", "test")
-    monkeypatch.delenv("OPENAI_IMAGE_MODEL", raising=False)
-    monkeypatch.delenv("OPENAI_IMAGE_FALLBACK_MODEL", raising=False)
+    monkeypatch.setenv("OPENAI_IMAGE_MODEL", "gpt-image-1")  # retired: ignored
+    monkeypatch.delenv("OPENAI_IMAGE_FALLBACK_MODELS", raising=False)
     monkeypatch.setattr(ss, "_REFUSED_MODELS", {})
+    assert ss.openai_image_models() == ["gpt-image-2.5-sunburst", "gpt-image-2.5-flare", "gpt-image-2"]
     assert ss._generate_openai_image("a heart") == b"PNGDATA"
-    assert [c["model"] for c in calls] == ["gpt-image-1", "dall-e-3"]
-    # The refused model is skipped on the next call instead of failing every time.
+    assert [c["model"] for c in calls] == ["gpt-image-2.5-sunburst", "gpt-image-2.5-flare"]
+    assert all(c.get("quality") == "medium" for c in calls)
     calls.clear()
     assert ss._generate_openai_image("a volcano") == b"PNGDATA"
-    assert [c["model"] for c in calls] == ["dall-e-3"]
+    assert [c["model"] for c in calls] == ["gpt-image-2.5-flare"]  # refused model skipped for a while
 
 
 def test_image_error_reason_is_kept(monkeypatch):
