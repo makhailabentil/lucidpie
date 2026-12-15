@@ -26,7 +26,9 @@ _MAX_LOG = 24
 _MAX_NOTES = 80000
 _MAX_STEPS = 240
 _AWARD_CAP = 40
-_SUBJECT_COLORS = {"mint", "peach", "butter", "sky", "lavender", "rose", "sage", "sand"}
+_SUBJECT_COLORS = {"red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "gray"}
+_OLD_SUBJECT_COLORS = {"mint": "teal", "peach": "orange", "butter": "yellow", "sky": "blue", "lavender": "purple",
+                       "rose": "pink", "sage": "green", "sand": "gray"}
 
 
 def _now() -> str:
@@ -191,6 +193,7 @@ def save_profile(
                     "updated_at": _now(),
                 }
                 color = str(item.get("color") or "")
+                color = _OLD_SUBJECT_COLORS.get(color, color)
                 if color in _SUBJECT_COLORS:
                     entry["color"] = color
                 clean.append(entry)
