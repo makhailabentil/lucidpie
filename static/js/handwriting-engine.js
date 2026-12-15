@@ -1378,10 +1378,13 @@ const drawPhotoStroke = (ctx, st, frac) => {
   const d = st.photo.dest;
   const c = st.photo.crop && st.photo.crop.length === 4 ? st.photo.crop : [0, 0, img.naturalWidth, img.naturalHeight];
   const cw = Math.max(1, c[2] - c[0]), ch = Math.max(1, c[3] - c[1]);
+  // Colour pixels multiply onto the ruled cream page (no white box / seam). Transparent ink layers stay source-over.
+  const inkLayer = !!(st.photo.src && String(st.photo.src).indexOf("-ink.") >= 0);
   ctx.save();
   ctx.beginPath();
   ctx.rect(d[0], d[1], d[2], d[3]);
   ctx.clip();
+  if (!inkLayer) ctx.globalCompositeOperation = "multiply";
   if (st.photo.full) {
     if (frac >= 0.999) ctx.drawImage(img, c[0], c[1], cw, ch, d[0], d[1], d[2], d[3]);
     ctx.restore();

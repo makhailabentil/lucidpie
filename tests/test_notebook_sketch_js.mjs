@@ -27,8 +27,17 @@ if (/getImageData\s*\(/.test(codeNoComments)) {
 if (/shadowBlur/.test(codeNoComments)) {
   throw new Error("notebook renderer must not use shadowBlur");
 }
-if (/globalCompositeOperation\s*=\s*["'](source-in|multiply)/.test(codeNoComments)) {
-  throw new Error("notebook renderer must not use source-in/multiply");
+// Stroke notebook path stays iOS-safe (no source-in). Multiply is allowed only for photo pixels
+// blending onto the cream ruled page (drawPhotoStroke).
+if (/globalCompositeOperation\s*=\s*["']source-in/.test(codeNoComments)) {
+  throw new Error("notebook renderer must not use source-in");
+}
+const multiplyHits = [...codeNoComments.matchAll(/globalCompositeOperation\s*=\s*["']multiply["']/g)];
+if (multiplyHits.length > 1) {
+  throw new Error("multiply may only be used once (photo blend onto cream paper)");
+}
+if (multiplyHits.length === 1 && !/drawPhotoStroke/.test(src)) {
+  throw new Error("multiply must live in drawPhotoStroke for photo paper blend");
 }
 
 class FakeCtx {

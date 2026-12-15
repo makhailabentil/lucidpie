@@ -25,8 +25,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 logger = logging.getLogger(__name__)
 
-# Locked house style — must match the LucidPie notebook reference aesthetic.
-STYLE_VERSION = "illustration_v5"  # real generated images; older stroke caches are ignored
+# Locked house style — rich textbook notebook illustration (pixels stay; labels are vector overlays).
+STYLE_VERSION = "illustration_v6"  # richer watercolor+pencil fills; older sketchy caches ignored
 PAPER_HEX = "#FCFBF7"
 INK_HEX = "#1E1B18"
 NEAR_BLACK_LUMA = 34
@@ -34,26 +34,22 @@ THIN_LINE_MAX_PX = 5
 
 NOTEBOOK_SKETCH_PROMPT_TEMPLATE = (
     "Detailed educational illustration of {subject}, drawn by a skilled teacher in a notebook: confident black "
-    "fine-liner ink outlines with varied line weight and cross-hatching, rich colored-pencil and watercolor fills "
-    "with visible pencil texture, accurate textbook-level anatomy/structure, warm cream paper background #FCFBF7, "
-    "clean white space around the subject. NO text, NO letters, NO labels, NO arrows, NO captions anywhere in the image."
+    "fine-liner ink outlines (#1E1B18) with varied line weight and cross-hatching, rich colored-pencil and "
+    "watercolor fills in translucent glazes with visible pencil texture, accurate textbook-level structure, "
+    "warm cream paper background #FCFBF7, clean white space around the subject. NO text, NO letters, NO numbers, "
+    "NO labels, NO arrows, NO captions anywhere."
     "{style}{people}{simpler}"
 )
 
-# Newer GPT Image models read the house prompt as "detailed painted textbook art" (heavy fills, thin brown
-# lines, scenery, even multi-panel collages). This locks the look of the house demos (plant vs animal cell,
-# subduction & volcano): a teacher's notebook diagram in black marker and light colored pencil.
+# Guardrails only — do not flatten the rich textbook look. Blocks photoreal/panels/collages while keeping
+# translucent watercolor + colored-pencil glazes and accurate structure.
 STYLE_LOCK = (
-    " Style: a quick hand-drawn notebook sketch, exactly like a teacher drawing on lined notebook paper with a "
-    "black marker and a few colored pencils. The black marker LINE ART is the main thing: bold, slightly "
-    "wobbly, hand-drawn black outlines around every shape, plus a little black hatching for shadow. Color is "
-    "secondary and sketchy: quick, uneven colored-pencil strokes that cover only part of each shape, leaving "
-    "lots of white paper showing inside the shapes; never solid, smooth or fully painted fills, no gradients. "
-    "Draw only the main parts (about 5 to 8 key elements), simplified like a student's study diagram, not a "
-    "detailed textbook plate. One single drawing, centered, filling about two thirds of the canvas, on plain "
-    "flat cream paper with nothing behind it. NOT a painting, NOT watercolor washes, NOT photorealistic, NOT "
-    "a storybook scene, no sky or landscape behind it, no 3D render, no panels, no collage, no frames, and "
-    "absolutely no arrows, numbers, letters or words."
+    " Style notes: one single centered drawing on plain cream paper (nothing behind it). Ink is true black "
+    f"{INK_HEX} fine-liner with varied weight and hatching — not thin brown lines. Fills are translucent "
+    "colored-pencil and watercolor glazes with visible pencil grain; broad dark areas (black hair, dark clothes, "
+    "deep shadows) stay as soft washes, never solid digital black. Accurate textbook structure with clear "
+    "parts a teacher would label later. NOT photorealistic, NOT a 3D render, NOT a storybook scene with "
+    "sky/landscape behind the subject, no panels, no collage, no frames."
 )
 
 SIMPLER_RULES = " Keep the composition simple and uncluttered: one clear subject, bold continuous outlines."
