@@ -1241,7 +1241,10 @@ def make_resolver(client: Any, model: str, question: str, reports: Optional[List
                 return
             logger.info("drawing classifier: %r -> needs_drawing=%s subject=%r kind=%s", question[:80],
                         data.get("needs_drawing"), str(data.get("subject") or "")[:80], data.get("kind"))
-            if data.get("needs_drawing") and str(data.get("subject") or "").strip():
+            subj = re.sub(r"\s*(,|with|and)?\s*(its\s+)?(labell?ed|labels?)(\s+(parts|structures|regions|areas))?\b", "",
+                          str(data.get("subject") or ""), flags=re.I).strip(" ,")
+            data["subject"] = subj
+            if data.get("needs_drawing") and subj:
                 hints["wants"] = True
                 hints["subject"] = str(data["subject"]).strip()[:120]
                 hints["kind"] = data.get("kind")
@@ -1296,6 +1299,8 @@ def make_resolver(client: Any, model: str, question: str, reports: Optional[List
     resolve.subject = lambda: hints.get("subject") or question  # type: ignore[attr-defined]
     resolve.start = start  # type: ignore[attr-defined]
     resolve.shutdown = lambda: pool.shutdown(wait=False)  # type: ignore[attr-defined]
+    # True once the start-of-lesson drawing job has finished (with or without a picture).
+    resolve.settled = lambda: bool(futures.get("__start__") is not None and futures["__start__"].done())  # type: ignore[attr-defined]
     return resolve
 
 

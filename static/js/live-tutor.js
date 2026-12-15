@@ -1899,7 +1899,25 @@
               payload.step.new_page = false;
             }
             received.push(payload.step);
-            state.steps.push(payload.step);
+            // A picture that finished drawing after the words streamed goes right after the step the pen
+            // is on (not at the very end), so it arrives while the lesson is still being taught.
+            let insertedAt = -1;
+            if (payload.insert === "next" && state.engine && state.engine.getState) {
+              const es = state.engine.getState();
+              const firstOfAnswer = state.steps.length - (received.length - 1);
+              const at = Math.max(firstOfAnswer, Math.min(state.steps.length, (es.stepIdx | 0) + 1));
+              if (at < state.steps.length) {
+                state.steps.splice(at, 0, payload.step);
+                insertedAt = at;
+                const shifted = Object.create(null);
+                Object.keys(state.chatShownSteps || {}).forEach((k) => {
+                  const n = Number(k);
+                  shifted[n >= at ? n + 1 : n] = state.chatShownSteps[k];
+                });
+                state.chatShownSteps = shifted;
+              }
+            }
+            if (insertedAt < 0) state.steps.push(payload.step);
             // Follow-ups must preserve time so we never rewind and re-fire old Quick Checks / redraw old ink.
             // On the first new follow-up step, jump to that content so the answer starts immediately.
             const preserve = received.length > 1 || streamPrior > 0;
@@ -1921,7 +1939,7 @@
               } catch (_) { /* ignore */ }
             }
             if (spoken && payload.step.id !== "opener-visual") {
-              const idx = state.steps.length - 1;
+              const idx = insertedAt >= 0 ? insertedAt : state.steps.length - 1;
               if (!state.chatShownSteps) state.chatShownSteps = Object.create(null);
               // First real sentence shows up with the step. Later sentences wait
               // for the pen so chat, voice, and the board stay in one order.
