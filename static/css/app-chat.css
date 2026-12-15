@@ -1,0 +1,238 @@
+/* ChatGPT-style conversation for the signed-in Live Tutor (body.lp-app), with the board as the work panel
+ * beside it, the way ChatGPT shows Canvas: sidebar | chat column | board. */
+
+.lp-crumb[hidden] { display: none !important; }
+.lp-crumb { display: none; }
+
+/* ---------- Messages: ChatGPT look (every width) ---------- */
+body.lp-app .lt-chat { gap: 18px; padding: 16px 14px 10px; }
+body.lp-app .lt-msg-tutor .lt-msg-avatar { display: none; }
+body.lp-app .lt-msg-tutor { gap: 0; }
+body.lp-app .lt-msg-tutor .body { font-size: 0.98rem; line-height: 1.62; color: #1e1b18; }
+body.lp-app .lt-msg-user .bubble {
+  max-width: 82%;
+  background: #efebe4;
+  border-radius: 20px;
+  padding: 10px 16px;
+  font-size: 0.98rem;
+  line-height: 1.5;
+}
+/* Step links back to the board: quiet chips, like ChatGPT source chips. */
+body.lp-app .lt-cite-row { gap: 6px; margin-top: 10px; }
+body.lp-app .lt-cite,
+body.lp-app .lt-nb-link {
+  border: 1px solid #e6dfd4 !important;
+  background: #faf8f4 !important;
+  color: #5d534a !important;
+  border-radius: 999px !important;
+  padding: 4px 11px 4px 9px !important;
+  font-size: 0.78rem !important;
+  font-weight: 600 !important;
+  gap: 6px;
+}
+body.lp-app .lt-cite::before,
+body.lp-app .lt-nb-link::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  flex: none;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='14' rx='2'/%3E%3Cpath d='M7 9h6M7 13h9'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='14' rx='2'/%3E%3Cpath d='M7 9h6M7 13h9'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+body.lp-app .lt-cite:hover,
+body.lp-app .lt-nb-link:hover,
+body.lp-app .lt-cite.is-active { background: #fff1e2 !important; border-color: #f3c99c !important; color: #a4501a !important; }
+
+/* Composer: one rounded box, ChatGPT style. */
+body.lp-app .lt-ask-box {
+  border: 1px solid #e3ddd3;
+  border-radius: 26px;
+  box-shadow: 0 4px 18px rgba(30, 27, 24, 0.07);
+  padding: 8px 8px 8px 12px;
+}
+body.lp-app .lt-ask-box:focus-within { border-color: #d6cdbf; box-shadow: 0 4px 22px rgba(30, 27, 24, 0.1); }
+
+/* ---------- Desktop layout ---------- */
+@media (min-width: 960px) {
+  body.lp-app.lt-desk-lock .lt-shell { max-width: none; padding: 0 16px 14px 0; }
+
+  /* Top bar: "Subject / Lesson title" on the left, tools + points on the right. */
+  body.lp-app .lt-hero {
+    display: flex !important;
+    align-items: center;
+    gap: 8px;
+    min-height: 56px;
+    margin: 0 0 2px !important;
+    padding: 0 0 0 14px;
+  }
+  body.lp-app .lt-hero > h1,
+  body.lp-app .lt-hero > p,
+  body.lp-app .lt-hero > .lt-badge { display: none !important; }
+  body.lp-app .lp-crumb { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 1 1 auto; }
+  body.lp-app .lp-app-tr { display: flex; align-items: center; gap: 6px; margin-left: auto; flex: none; }
+  .lp-crumb-subj,
+  .lp-crumb-title {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    height: 36px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: #1e1b18;
+    font: 700 1rem "Lato", system-ui, sans-serif;
+    cursor: pointer;
+  }
+  .lp-crumb-subj { color: #6b6055; font-weight: 700; flex: none; max-width: 40%; }
+  .lp-crumb-subj span:last-child,
+  .lp-crumb-title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lp-crumb-title { flex: 0 1 auto; }
+  .lp-crumb-title svg { width: 16px; height: 16px; flex: none; color: #8a7e72; }
+  .lp-crumb-subj:hover,
+  .lp-crumb-title:not(.is-static):hover,
+  .lp-crumb-title.lp-pop-anchor { background: #efe9e0; }
+  .lp-crumb-title.is-static { cursor: default; }
+  .lp-crumb-sep { color: #c4b9ac; font-weight: 400; padding: 0 1px; }
+  .lp-crumb .lp-side-pie { width: 22px; height: 22px; }
+
+  /* Tools moved into the top bar (export + hide chat). */
+  .lp-app-tr #ltNbExport {
+    appearance: none;
+    height: 34px;
+    padding: 0 14px;
+    border: 1px solid #e3ddd3;
+    border-radius: 999px;
+    background: #fff;
+    color: #1e1b18;
+    font: 700 0.84rem "Lato", system-ui, sans-serif;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .lp-app-tr #ltNbExport:hover { background: #f7f3ee; }
+  .lp-app-tr #ltChatMinBtn { width: 34px; height: 34px; border-radius: 10px; color: #5d534a; }
+  .lp-app-tr #ltChatMinBtn:hover { background: #efe9e0; }
+  .lp-app-tr #ltChatMinBtn svg { transform: scaleX(-1); }
+
+  /* Chat column on the left, board on the right (like ChatGPT Canvas). */
+  body.lp-app .lt-layout,
+  body.lp-app.lt-qcp-desk .lt-layout {
+    grid-template-columns: var(--lp-chat-col, clamp(360px, 31vw, 440px)) minmax(0, 1fr) !important;
+    gap: 12px;
+  }
+  body.lp-app .lt-layout.is-chat-min,
+  body.lp-app.lt-qcp-desk .lt-layout.is-chat-min {
+    grid-template-columns: var(--lt-chat-min, 56px) minmax(0, 1fr) !important;
+  }
+  body.lp-app #ltChatPanel { order: 0; }
+  body.lp-app #ltFsRoot { order: 1; }
+
+  /* The conversation sits on the page, no card around it. */
+  body.lp-app #ltChatPanel {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    border-radius: 0;
+  }
+  body.lp-app #ltChatPanel > .lt-chat-inner { background: transparent; border-radius: 0; }
+  body.lp-app #ltChatPanel .lt-chat-head { display: none !important; }
+  body.lp-app #ltChatPanel .lt-chat { padding: 10px 10px 12px 14px; }
+  body.lp-app #ltChatPanel .lt-composer { padding: 4px 6px 0 10px; }
+  body.lp-app .lt-chat-min { background: transparent; }
+  body.lp-app .lt-chat-min .bubble-ico { background: #efe9e0; }
+  /* Lessons library (opened from the sidebar / top bar) keeps its card over the chat column. */
+  body.lp-app #ltLib { border-radius: 16px; }
+}
+
+/* ---------- Lesson options dropdown + small dialogs (sidebar and top bar) ---------- */
+.lp-pop {
+  position: fixed;
+  z-index: 1300;
+  min-width: 210px;
+  max-width: 280px;
+  max-height: min(70vh, 420px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid #e6dfd4;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(30, 27, 24, 0.16), 0 2px 6px rgba(30, 27, 24, 0.06);
+  font-family: "Lato", system-ui, sans-serif;
+}
+.lp-pop button {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #1e1b18;
+  font: 600 0.9rem "Lato", system-ui, sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+.lp-pop button:hover,
+.lp-pop button:focus-visible { background: #f4efe8; outline: none; }
+.lp-pop button > span:not(.lp-pop-ico):not(.lp-side-pie) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-pop button > svg { width: 15px; height: 15px; flex: none; color: #8a7e72; }
+.lp-pop .lp-pop-ico { width: 18px; height: 18px; display: grid; place-items: center; flex: none; color: #5d534a; }
+.lp-pop .lp-pop-ico svg { width: 18px; height: 18px; }
+.lp-pop button.is-danger,
+.lp-pop button.is-danger .lp-pop-ico { color: #c2410c; }
+.lp-pop button.is-danger:hover { background: #fdeee7; }
+.lp-pop-div { height: 1px; margin: 5px 6px; background: #efe9e0; }
+.lp-pop-sec { padding: 6px 10px 4px; font: 800 0.7rem "Lato", system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: #8a7e72; }
+.lp-pop-empty { margin: 4px 10px 8px; font-size: 0.85rem; color: #8a7e72; }
+.lp-pop .lp-side-pie { flex: none; }
+
+.lp-dlg-wrap { position: fixed; inset: 0; z-index: 1400; display: grid; place-items: center; padding: 16px; }
+.lp-dlg-scrim { position: absolute; inset: 0; background: rgba(30, 27, 24, 0.32); }
+.lp-dlg {
+  position: relative;
+  width: min(420px, 100%);
+  padding: 20px 20px 16px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 24px 60px rgba(30, 27, 24, 0.25);
+  font-family: "Lato", system-ui, sans-serif;
+  color: #1e1b18;
+}
+.lp-dlg h2 { margin: 0 0 10px; font-size: 1.12rem; font-weight: 900; }
+.lp-dlg p { margin: 0 0 6px; font-size: 0.93rem; line-height: 1.5; color: #4b433b; }
+.lp-dlg input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 42px;
+  padding: 0 12px;
+  border: 1.5px solid #e3ddd3;
+  border-radius: 12px;
+  font: 600 0.95rem "Lato", system-ui, sans-serif;
+  outline: none;
+}
+.lp-dlg input:focus { border-color: #e48b3d; }
+.lp-dlg-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.lp-dlg-btns button {
+  appearance: none;
+  height: 38px;
+  padding: 0 16px;
+  border: 1px solid #e3ddd3;
+  border-radius: 999px;
+  background: #fff;
+  color: #1e1b18;
+  font: 800 0.88rem "Lato", system-ui, sans-serif;
+  cursor: pointer;
+}
+.lp-dlg-btns .is-primary { background: #1e1b18; border-color: #1e1b18; color: #fff; }
+.lp-dlg-btns .is-danger { background: #c2410c; border-color: #c2410c; color: #fff; }
+
+/* Chat hidden: the top-bar toggle turns into "show chat" (points the other way). */
+@media (min-width: 960px) {
+  body.lp-app:has(.lt-layout.is-chat-min) .lp-app-tr #ltChatMinBtn svg { transform: none; }
+}

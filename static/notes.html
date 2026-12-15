@@ -14,8 +14,19 @@
     <link rel="stylesheet" href="/static/styles.css">
     <link rel="stylesheet" href="/static/css/notes-studio.css">
     <link rel="stylesheet" href="/static/css/navbar.css">
+    <link rel="stylesheet" href="/static/css/app-sidebar.css">
 </head>
 <body>
+    <script>
+      /* App pages: reserve the sidebar space before anything lays out (no jump, board sized once). */
+      (function () {
+        try {
+          if (!localStorage.getItem("token")) return;
+          document.body.classList.add("lp-app");
+          if (localStorage.getItem("lucidpie-side-collapsed") === "1") document.body.classList.add("lp-side-collapsed");
+        } catch (e) { /* ignore */ }
+      })();
+    </script>
     <script>(function(){var v=localStorage.getItem('lucidpie-dark-mode');if(v==='1')document.body.classList.add('dark-mode');})();</script>
     <nav class="navbar">
         <div class="nav-container">
@@ -69,6 +80,7 @@
         }
       })();
     </script>
+    <script src="/static/js/app-sidebar.js"></script>
     <script src="/static/js/navbar.js"></script>
 </body>
 </html>

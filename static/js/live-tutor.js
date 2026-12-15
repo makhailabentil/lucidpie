@@ -205,6 +205,12 @@
     const login = $("loginLink");
     const ham = $("hamburgerMenu");
     if (!wrap) return;
+    // App pages on a laptop: the points sit at the top right of the page (the top bar is the sidebar).
+    const appTop = document.querySelector(".lp-app-tr");
+    if (appTop && document.body.classList.contains("lp-app") && isDesktop()) {
+      if (wrap.parentNode !== appTop) appTop.appendChild(wrap);
+      return;
+    }
     const right = document.querySelector("nav.lp-nav .lp-nav-right");
     if (right) {
       if (wrap.parentNode !== right) right.insertBefore(wrap, right.firstChild);

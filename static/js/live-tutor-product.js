@@ -205,7 +205,18 @@
     };
   }
 
+  /** Keep the app sidebar (lessons + subjects) in step with the tutor. */
+  function emitLessons() {
+    try {
+      document.dispatchEvent(new CustomEvent("lp:lessons", { detail: {
+        sessions: serverSessions || [], courses: loadCourses(), trash: serverTrash,
+        current: (S && S.tutorSessionId) || null, activeCourse: activeCourseId || null,
+      } }));
+    } catch (_) { /* ignore */ }
+  }
+
   function writeBootCache() {
+    emitLessons();
     try {
       const sessions = serverSessions || [];
       const returning = sessions.length > 0;
@@ -314,6 +325,7 @@
       if (cur) history.pushState({ lt: id }, "", url);
       else history.replaceState({ lt: id }, "", url);
     } catch (_) { /* ignore */ }
+    setTimeout(emitLessons, 0);
   }
 
   function setNewLessonUrl(push) {
@@ -322,6 +334,7 @@
       if (push) history.pushState({ lt: null }, "", "/live-tutor");
       else history.replaceState({ lt: null }, "", "/live-tutor");
     } catch (_) { /* ignore */ }
+    setTimeout(emitLessons, 0);
   }
 
   function readSnapshot(expectId) {
@@ -2359,6 +2372,37 @@
     return out;
   }
 
+  async function moveLessonTo(lessonId, target) {
+    try {
+      await libPatch(lessonId, { course_id: target });
+      if (S && lessonId === S.tutorSessionId) {
+        activeCourseId = target;
+        pinnedCourse = !!target;
+        try { localStorage.setItem(LS_ACTIVE, target || ""); } catch (_) { /* ignore */ }
+        setCourseLabel(target ? libCourseName(target) : "Lessons", !target);
+        if (nb) nb.refresh();
+        writeBootCache();
+      }
+      libStatus(target ? "Moved to " + libCourseName(target) : "Removed from its subject");
+      return true;
+    } catch (_) { libStatus("Couldn't move that lesson"); return false; }
+  }
+
+  /** What the app top bar shows: "Subject / Lesson title". */
+  function currentLesson() {
+    const id = (S && S.tutorSessionId) || null;
+    const asked = (S && S.history || []).some((m) => m && m.role === "user");
+    const saved = id ? (serverSessions || []).find((x) => x.id === id) : null;
+    const c = activeCourseId ? loadCourses().find((x) => x.id === activeCourseId) : null;
+    return {
+      id: saved ? id : null,
+      title: saved && saved.title ? saved.title : (asked ? lessonTitle() : "New lesson"),
+      courseId: c ? c.id : null,
+      courseLabel: c ? c.label : "",
+      courseColor: c ? c.color : null,
+    };
+  }
+
   function libStatus(text) {
     if (api && api.setStatus) api.setStatus(text);
   }
@@ -2391,18 +2435,7 @@
       case "delete":
         libOpenMenu = null; libDialog = { kind: "lesson", id: lessonId }; renderLibrary(); return;
       case "move-to": {
-        const target = b.getAttribute("data-course") || null;
-        try {
-          await libPatch(lessonId, { course_id: target });
-          if (S && lessonId === S.tutorSessionId) {
-            activeCourseId = target;
-            pinnedCourse = !!target;
-            try { localStorage.setItem(LS_ACTIVE, target || ""); } catch (_) { /* ignore */ }
-            setCourseLabel(target ? libCourseName(target) : "Lessons", !target);
-            if (nb) nb.refresh();
-          }
-          libStatus(target ? "Moved to " + libCourseName(target) : "Removed from its subject");
-        } catch (_) { libStatus("Couldn't move that lesson"); }
+        await moveLessonTo(lessonId, b.getAttribute("data-course") || null);
         libOpenMenu = null; renderLibrary(); return;
       }
       case "new-subject":
@@ -2671,6 +2704,7 @@
     } catch (_) { /* ignore */ }
     clearActiveLessonSnapshot();
     setNewLessonUrl(true);
+    setTimeout(emitLessons, 60);
     lessonId = null;
     if (!S) return;
     S.tutorSessionId = null;
@@ -2698,6 +2732,7 @@
     } catch (_) { /* ignore */ }
     clearActiveLessonSnapshot();
     setNewLessonUrl(true);
+    setTimeout(emitLessons, 60);
     lessonId = null;
     clearLessonSubject();
     if (!S) return;
@@ -2916,6 +2951,22 @@
     }
     const mid = Math.max(300, Math.min(v.h, PAGE * 1.2) / 2);
     const heroW = 528;
+    // App layout: the chat (and its "Ask anything" box) sits to the LEFT of the board, so mirror the greeting.
+    const chatLeft = document.body.classList.contains("lp-app") && window.matchMedia && window.matchMedia("(min-width: 960px)").matches;
+    if (chatLeft) {
+      const w = 500;
+      return {
+        stacked: false,
+        hero: { x: 1200 - 24 - w, y: mid - w * 0.42, w: w },
+        lines: [
+          { text: w1, x: 150, y: mid - 90, size: 6.6, align: "left" },
+          { text: w2, x: 150, y: mid - 10, size: 6.6, align: "left" },
+          { text: w3, x: 150, y: mid + 70, size: 6.6, align: "left" },
+        ],
+        hint: { text: HINT, x: 150, y: mid + 170, size: 4.0, align: "left" },
+        arrow: { from: [130, mid + 155], to: [50, mid + 155] },
+      };
+    }
     return {
       stacked: false,
       hero: { x: 30, y: mid - heroW * 0.42, w: heroW },
@@ -3398,6 +3449,18 @@
       clearLessonSubject();
     }
     window.addEventListener("popstate", () => location.reload());
+    {
+      const qp = new URLSearchParams(location.search);
+      const subj = qp.get("subject");
+      if (subj || qp.get("new_subject")) {
+        try { history.replaceState(history.state, "", location.pathname); } catch (_) { /* ignore */ }
+        setTimeout(() => {
+          if (subj && loadCourses().some((c) => c.id === subj)) openLibrary({ name: "subject", courseId: subj });
+          else if (qp.get("new_subject")) window.LucidLiveTutorProduct.newSubject();
+        }, 400);
+      }
+    }
+    emitLessons();
     // Returning / hydrated sessions can remount the board — re-assert phone board-first layout.
     if (!desk) {
       try {
@@ -3645,6 +3708,36 @@
     setLessonUrl,
     openLibrary,
     topicLabel: () => lessonTopic,
+    openLessonById: (id) => openLesson(id),
+    newSubject: () => {
+      openLibrary({ name: "home", courseId: null });
+      libDialog = { kind: "course-edit", id: null, name: "", color: nextSubjectColor() };
+      renderLibrary();
+    },
+    currentLesson,
+    renameLesson: async (id, title) => {
+      const t = String(title || "").trim().slice(0, 80);
+      if (!id || !t) return false;
+      try { await libPatch(id, { title: t }); } catch (_) { libStatus("Couldn't rename that lesson"); return false; }
+      if (lib && !lib.hidden) renderLibrary();
+      return true;
+    },
+    moveLesson: async (id, courseId) => {
+      const ok = await moveLessonTo(id, courseId || null);
+      if (lib && !lib.hidden) renderLibrary();
+      return ok;
+    },
+    deleteLesson: async (id) => {
+      try { await doDelete({ kind: "lesson", id: id }); return true; } catch (_) { libStatus("Couldn't delete that lesson"); return false; }
+    },
+    lessonMenu: (id) => {
+      openLibrary({ name: "home", courseId: null });
+      libOpenMenu = { lesson: id, mode: "menu" };
+      renderLibrary();
+      const row = lib && lib.querySelector('.lt-lib-row[data-lesson="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
+      const body = $("ltLibBody");
+      if (row && body) body.scrollTop = Math.max(0, row.offsetTop - 80);
+    },
     greetingLine,
     endWelcome,
     welcome,
