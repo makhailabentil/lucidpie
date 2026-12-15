@@ -332,14 +332,15 @@ body.lt-live-product.lt-hero-on .lt-cc { display: none; }
   margin-bottom: 12px;
   padding: 8px 14px;
   border-radius: 12px;
-  background: rgba(22, 19, 16, 0.84);
-  color: #fff;
+  background: #ffffff;
+  color: #1e1b18;
+  border: 1px solid #e6dfd3;
   font-size: 1rem;
   line-height: 1.42;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.10);
 }
 .lt-cc.is-cc.has-text .lt-cc-text { display: block; animation: ltCcIn 0.18s ease-out; }
-.lt-cc-text .lt-cc-word { color: #ffc98a; }
+.lt-cc-text .lt-cc-word { background: #ffeeb0; border-radius: 4px; box-shadow: 0 0 0 2px #ffeeb0; }
 @keyframes ltCcIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .lt-tb.lt-tb-cc.is-on { color: #e07a2e; }
 @media (max-width: 959px) {

@@ -3761,8 +3761,9 @@
     if (!nb || typeof nb.exportPdf !== "function") return null;
     const courses = loadCourses();
     const cur = courses.find((c) => c.id === activeCourseId);
-    const title = (cur && cur.label) || "LucidPie Notebook";
-    const result = nb.exportPdf(title);
+    const subject = (cur && cur.label) || "";
+    const title = (typeof lessonTitle === "function" && lessonTitle()) || subject || "Notes";
+    const result = nb.exportPdf(title, { subject: subject && subject !== title ? subject : "" });
     if (!result || !result.blob) return null;
     try {
       const a = document.createElement("a");
