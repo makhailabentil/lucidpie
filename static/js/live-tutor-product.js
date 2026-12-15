@@ -627,7 +627,9 @@
     const intro = document.querySelector(".lt-hero");
     if (intro) intro.style.display = "none";
     // Phones never scroll the page: nav, tutor strip, board, lesson bar and dock fill one screen.
-    if (window.scrollY !== 0 && !document.body.classList.contains("lt-ob-kb")) window.scrollTo(0, 0);
+    // With the keyboard up too: the layout already fits above it, so iOS's own scroll-the-input-into-view
+    // would push everything up and leave an empty band over the keyboard.
+    if (window.scrollY !== 0) window.scrollTo(0, 0);
     const vv = window.visualViewport;
     const stageTop = stage.getBoundingClientRect().top - (vv ? vv.offsetTop : 0);
     const comp = dockH();
@@ -796,6 +798,20 @@
     );
     // Composer tap/focus must NOT expand — type & send while collapsed; only « expands.
     // iOS keyboard: reflow board to visualViewport so the layout does not jump/break.
+    // iOS scrolls the page when the composer gets focus (and sometimes again after). The phone layout
+    // never needs page scroll, so put it straight back.
+    let pinRaf = 0;
+    window.addEventListener(
+      "scroll",
+      () => {
+        if (desk || window.scrollY === 0 || pinRaf) return;
+        pinRaf = requestAnimationFrame(() => {
+          pinRaf = 0;
+          if (window.scrollY !== 0) window.scrollTo(0, 0);
+        });
+      },
+      { passive: true }
+    );
     let vvRaf = 0;
     let vvLast = "";
     const onVv = () => {
@@ -834,8 +850,8 @@
       (e) => {
         if (e.target && (e.target.id === "ltQuestion" || (e.target.closest && e.target.closest("#ltComposer")))) {
           document.body.classList.add("lt-ob-kb");
-          setTimeout(layoutCollapsedBoard, 50);
-          setTimeout(layoutCollapsedBoard, 300);
+          // The keyboard slides up over ~300ms: settle the layout during and after it.
+          [50, 300, 650].forEach((ms) => setTimeout(layoutCollapsedBoard, ms));
         }
       },
       true
