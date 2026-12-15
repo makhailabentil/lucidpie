@@ -1359,6 +1359,12 @@ const loadPhoto = (src) => {
   PHOTOS[src] = entry;
   entry.img.decoding = "async";
   entry.img.onload = () => { entry.ok = true; ENGINES.forEach((E) => { E.layerDirty = true; E.dirty = true; }); };
+  entry.tries = 0;
+  entry.img.onerror = () => {
+    // One retry (cold cache disk / deploy race), then report it so it shows up in the console.
+    if (entry.tries++ < 1) { setTimeout(() => { entry.img.src = src + (src.indexOf("?") < 0 ? "?" : "&") + "r=" + Date.now(); }, 1500); return; }
+    if (typeof console !== "undefined") console.warn("[LucidPie] illustration failed to load:", src);
+  };
   entry.img.src = src;
 };
 const drawPhotoStroke = (ctx, st, frac) => {

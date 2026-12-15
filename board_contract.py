@@ -784,7 +784,11 @@ def expected_visual_types(question: str) -> List[str]:
     """Visual types that answer this question, best first. A starter-set drawing leads when one fits
     (water cycle, Lewis CO2, the heart...), with the matching template kept as an alternative."""
     base = _expected_templates(question)
-    if "table" not in base[:1] and _pipeline()[1].match_topic(question):
+    topic = _pipeline()[1].match_topic(question)
+    if topic and not topic.startswith("lewis_") and base[:1] == ["table"]:
+        # Comparing physical things (plant vs animal cell): the illustration leads, the table follows.
+        return ["sketch", "table", "labeled_diagram"]
+    if "table" not in base[:1] and topic:
         rest = [t for t in base if t not in ("sketch", "labeled_diagram")]
         return ["sketch"] + rest + ["labeled_diagram"]
     return base
@@ -1517,6 +1521,8 @@ def lesson_plan(question: str) -> Dict[str, Any]:
     specific = expected_visual_types(question)
     if specific:
         primary = specific[0]
+    if specific and specific[0] == "sketch":
+        primary = "sketch"
     if concept in ("structure", "scene") and not specific:
         primary = "sketch"  # any physical thing: starter set, else an AI drawing that passed the gate
     if concept == "process" and not specific and re.search(r"cycle|krebs|loop|recycl", normalize_board_text(question), re.I):
