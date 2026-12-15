@@ -11,6 +11,8 @@ html body nav.navbar.lp-nav {
   backdrop-filter: saturate(1.4) blur(10px);
   border-bottom: 1px solid var(--nav-line) !important;
   box-shadow: 0 1px 0 rgba(30, 27, 24, 0.02) !important;
+  box-sizing: border-box !important;
+  max-width: 100vw !important;
 }
 html body nav.navbar.lp-nav .nav-container {
   display: flex !important;
@@ -23,6 +25,9 @@ html body nav.navbar.lp-nav .nav-container {
   margin: 0 auto !important;
   padding: 0 24px !important;
   position: relative !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  min-width: 0 !important;
 }
 
 /* Logo */

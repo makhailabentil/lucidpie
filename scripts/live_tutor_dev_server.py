@@ -181,6 +181,29 @@ class Processor:
 
 PROCESSOR = Processor()
 
+# LT_DEV_FAKE_IMAGE=<seconds>: pretend an image API is configured; after that delay it returns a cached
+# sample illustration, so the board's picture path (incl. late pictures) can be tested without a key.
+if os.getenv("LT_DEV_FAKE_IMAGE"):
+    try:
+        try:
+            from lucidpie import sketch_service as _fss  # type: ignore
+        except ImportError:
+            import sketch_service as _fss  # type: ignore
+        import glob as _glob
+        import time as _time
+        _samples = [p for p in sorted(_glob.glob(str(ROOT / "data" / "sketch_cache" / "img_*.png"))) if not p.endswith(("_cut.png", "_ink.png"))]
+        _delay = float(os.getenv("LT_DEV_FAKE_IMAGE") or 0)
+        _fss.image_gen_provider = lambda: "openai"
+
+        def _fake_image(subject, **_kw):
+            _time.sleep(_delay)
+            print("[dev-server] fake image for %r after %.0fs" % (subject, _delay), flush=True)
+            return open(_samples[0], "rb").read() if _samples else None
+
+        _fss.generate_notebook_sketch_image = _fake_image
+    except Exception as _exc:  # noqa: BLE001
+        print("[dev-server] fake image setup failed:", _exc, flush=True)
+
 
 # ---------------------------------------------------------------------------
 class Handler(BaseHTTPRequestHandler):

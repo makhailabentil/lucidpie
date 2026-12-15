@@ -436,38 +436,77 @@
     return cards;
   }
 
-  function renderComposer() {
-    const kind = state.composeKind;
-    const fields =
-      kind === "upload"
-        ? '<label class="ln-drop" for="noteFile"><strong>Upload a lecture file</strong><span>PDF, Word, PowerPoint, or text. The organized note is what stays in your library.</span>' +
-          (state.fileName ? "<span>" + esc(state.fileName) + "</span>" : "") +
-          '</label><input id="noteFile" name="file" type="file" accept=".pdf,.docx,.pptx,.txt,.md,.markdown,.text" hidden>'
-        : kind === "chapter"
-          ? '<label class="ln-field"><span>Chapter or topic from your course</span><input id="noteTitle" name="title" value="' + esc(state.draftTitle) + '" placeholder="e.g. Krebs cycle"></label>' +
-            '<label class="ln-field"><span>Paste any of the chapter you already have (optional)</span><textarea id="noteText" name="text" placeholder="Optional. A title alone becomes an outline you can fill in.">' + esc(state.draftText) + "</textarea></label>"
-          : '<label class="ln-field"><span>Title (optional)</span><input id="noteTitle" name="title" value="' + esc(state.draftTitle) + '" placeholder="Leave blank to title it from the lecture"></label>' +
-            '<label class="ln-field"><span>Lecture, transcript, or notes</span><textarea id="noteText" name="text" placeholder="Paste the lecture or the passage you want to keep." required>' + esc(state.draftText) + "</textarea></label>";
+  /* New note: one box. Paste text, drop or pick a file, or type a chapter name; we work out which it is. */
+  function detectKind() {
+    if (state.file) return "upload";
+    const t = (state.draftText || "").trim();
+    if (!t) return "";
+    if (t.length <= 120 && !/\n/.test(t) && t.split(/\s+/).length <= 12) return "chapter";
+    return "paste";
+  }
 
+  function composeHint() {
+    const k = detectKind();
+    const t = (state.draftText || "").trim();
+    if (k === "upload") return ICO.upload + "<span>We'll read <b>" + esc(state.fileName) + "</b> and organize it into a note.</span>";
+    if (k === "chapter") return ICO.chapter + "<span>Looks like a topic. We'll build a study outline for <b>" + esc(t) + "</b> that you can add to later.</span>";
+    if (k === "paste") {
+      const words = t.split(/\s+/).length;
+      return ICO.paste + "<span>We'll organize about <b>" + words.toLocaleString() + " words</b> into a summary, sections and key terms.</span>";
+    }
+    return "<span>Paste your notes, add a file, or just type a topic. We'll figure out the rest.</span>";
+  }
+
+  function paintCompose() {
+    const hint = $("composeHint");
+    if (hint) hint.innerHTML = composeHint();
+    const k = detectKind();
+    const btn = $("composeGo");
+    if (btn && !state.busy) btn.disabled = !k;
+    const title = $("composeTitleWrap");
+    if (title) title.hidden = k === "chapter" || !k;
+    const ex = $("composeExamples");
+    if (ex) ex.hidden = !!k;
+    const box = $("composeBox");
+    if (box) box.classList.toggle("has-file", !!state.file);
+  }
+
+  function renderComposer() {
+    const fileChip = state.file
+      ? '<div class="ln-filechip">' + ICO.doc + "<span>" + esc(state.fileName) + '</span><button type="button" data-action="file-clear" aria-label="Remove file">×</button></div>'
+      : "";
     app.innerHTML =
       '<a class="ln-back" href="/lucidnotes">' + ICO.back + "<span>Library</span></a>" +
       '<section class="ln-panel ln-compose">' +
-        "<h2>Add to your library</h2>" +
-        '<p class="ln-help">This saves a note you can come back to. It does not start a tutor conversation. Organizing a note uses one credit, the same as other note generation.</p>' +
-        '<div class="ln-kinds" role="group" aria-label="What are you adding?">' +
-          kindButton("paste", "Paste") +
-          kindButton("upload", "Upload") +
-          kindButton("chapter", "Chapter") +
-        "</div>" +
+        "<h2>New note</h2>" +
+        '<p class="ln-help">Turn a lecture, a PDF or a chapter into notes you can come back to, with flashcards and a quiz.</p>' +
         (state.error ? '<p class="ln-error">' + formatError(state.error) + "</p>" : "") +
         '<form id="composeForm">' +
-          fields +
-          '<div class="ln-toolbar"><button class="ln-btn ln-btn-primary" type="submit"' + (state.busy ? " disabled" : "") + ">" +
-            (state.busy ? "Organizing…" : "Organize and save") +
-          "</button></div>" +
-          '<p class="ln-status">' + (state.busy ? "Organizing your material into a note you can keep." : "") + "</p>" +
+          '<div class="ln-cbox" id="composeBox">' +
+            fileChip +
+            '<textarea id="noteText" name="text" aria-label="Your notes, a lecture transcript, or a topic" placeholder="' +
+              (state.file ? "Add anything you want Graham to focus on (optional)" : "Paste your lecture notes or transcript, or type a topic like \u201cKrebs cycle\u201d") + '">' +
+              esc(state.draftText) + "</textarea>" +
+            '<div class="ln-cbox-bar">' +
+              '<label class="ln-attach" for="noteFile">' + ICO.upload + "<span>" + (state.file ? "Change file" : "Add a file") + "</span></label>" +
+              '<input id="noteFile" name="file" type="file" accept=".pdf,.docx,.pptx,.txt,.md,.markdown,.text" hidden>' +
+              "<small>PDF, Word, PowerPoint or text · or drop it here</small>" +
+            "</div>" +
+            '<div class="ln-dropmask" aria-hidden="true">' + ICO.upload + "<b>Drop your file to add it</b></div>" +
+          "</div>" +
+          '<p class="ln-chint" id="composeHint" aria-live="polite">' + composeHint() + "</p>" +
+          '<div class="ln-examples" id="composeExamples"><span>Try a topic:</span>' +
+            ["Krebs cycle", "The French Revolution", "Derivatives"].map((t) => '<button type="button" class="ln-chip" data-action="example" data-text="' + esc(t) + '">' + esc(t) + "</button>").join("") +
+          "</div>" +
+          '<details class="ln-ctitle" id="composeTitleWrap"' + (state.draftTitle ? " open" : "") + "><summary>Add a title (optional)</summary>" +
+            '<input class="ln-title-input" id="noteTitle" name="title" value="' + esc(state.draftTitle) + '" placeholder="We\u2019ll name it for you if you leave this blank" maxlength="120"></details>' +
+          '<div class="ln-cgo"><button class="ln-btn ln-btn-primary" id="composeGo" type="submit"' + (state.busy ? " disabled" : "") + ">" +
+            (state.busy ? "Creating your note…" : "Create note") + "</button>" +
+            '<span class="ln-ccost">Uses 10 credits</span></div>' +
+          '<ul class="ln-cget" aria-label="What you get"><li>Summary</li><li>Sections</li><li>Key terms</li><li>Flashcards</li><li>Quiz</li><li>Ask Graham about any part</li></ul>' +
         "</form>" +
       "</section>";
+    paintCompose();
   }
 
   function kindButton(id, label) {
@@ -693,6 +732,8 @@
     render();
     try {
       let res;
+      state.composeKind = detectKind() || "paste";
+      const isTopic = state.composeKind === "chapter";
       if (state.composeKind === "upload") {
         const file = state.file;
         if (!file) throw new Error("Choose a PDF, Word, PowerPoint, or text file.");
@@ -702,9 +743,10 @@
         body.set("file", file);
         res = await fetch("/api/notes/compose", { method: "POST", headers: authHeaders(false), body });
       } else {
-        const text = (state.draftText || "").trim();
-        const title = (state.draftTitle || "").trim();
-        if (state.composeKind === "paste" && text.length < 1) throw new Error("Paste a lecture or some notes first.");
+        // A short one-line entry is a topic: it becomes the title of an outline.
+        const text = isTopic ? "" : (state.draftText || "").trim();
+        const title = isTopic ? (state.draftTitle || state.draftText || "").trim() : (state.draftTitle || "").trim();
+        if (state.composeKind === "paste" && text.length < 1) throw new Error("Paste your notes, add a file, or type a topic first.");
         if (state.composeKind === "chapter" && !title && !text) throw new Error("Name the chapter, or paste some of it.");
         res = await fetch("/api/notes/compose", {
           method: "POST",
@@ -806,6 +848,19 @@
     const action = trigger.getAttribute("data-action");
     const query = params();
     const sessionId = query.get("note") || (query.get("example") ? "example" : "");
+    if (action === "example") {
+      state.draftText = trigger.getAttribute("data-text") || "";
+      render();
+      const t = $("noteText");
+      if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
+      return;
+    }
+    if (action === "file-clear") {
+      state.file = null;
+      state.fileName = "";
+      render();
+      return;
+    }
     if (action === "kind") {
       state.composeKind = trigger.getAttribute("data-kind") || "paste";
       state.error = "";
@@ -899,8 +954,38 @@
     }
   });
 
+  // Drop a file anywhere on the New note box.
+  const OK_FILE = /\.(pdf|docx|pptx|txt|md|markdown|text)$/i;
+  app.addEventListener("dragover", (event) => {
+    const box = event.target.closest && event.target.closest("#composeBox");
+    if (!box) return;
+    event.preventDefault();
+    box.classList.add("is-drag");
+  });
+  app.addEventListener("dragleave", (event) => {
+    const box = event.target.closest && event.target.closest("#composeBox");
+    if (box && !box.contains(event.relatedTarget)) box.classList.remove("is-drag");
+  });
+  app.addEventListener("drop", (event) => {
+    const box = event.target.closest && event.target.closest("#composeBox");
+    if (!box) return;
+    event.preventDefault();
+    box.classList.remove("is-drag");
+    const f = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+    if (!f) return;
+    if (!OK_FILE.test(f.name)) {
+      state.error = "That file type isn't supported yet. Use a PDF, Word, PowerPoint or text file.";
+      render();
+      return;
+    }
+    state.error = "";
+    state.file = f;
+    state.fileName = f.name;
+    render();
+  });
+
   app.addEventListener("input", (event) => {
-    if (event.target.id === "noteText") state.draftText = event.target.value;
+    if (event.target.id === "noteText") { state.draftText = event.target.value; paintCompose(); }
     if (event.target.id === "noteTitle") state.draftTitle = event.target.value;
   });
 

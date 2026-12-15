@@ -1284,6 +1284,69 @@
     return { w: (stageH * 1200) / PAGE, h: stageH };
   }
 
+  let relayoutTimer = 0;
+  let relayoutTimer2 = 0;
+  let lastGreetKind = "";
+  let greetRedrawTimer = 0;
+  /** Fit the board to its current space (laptop or phone), then put Graham's greeting back in place. */
+  function relayoutBoard() {
+    const was = desk;
+    desk = isDesktop();
+    const wrap = $("ltCanvasWrap");
+    const cls = document.body.classList;
+    if (!desk) {
+      if (was) {
+        // Leaving the laptop layout: drop the fixed laptop sizes so the phone layout can size the board,
+        // and switch every part of the tutor to its phone mode (same as a fresh load on a phone).
+        if (wrap) ["width", "maxWidth", "height", "maxHeight", "margin"].forEach((k) => { wrap.style[k] = ""; });
+        const cp = $("ltChatPanel");
+        if (cp) ["top", "height", "min-height", "max-height", "width"].forEach((k) => cp.style.removeProperty(k));
+        cls.remove("lt-ob-desk", "lt-qcp-desk", "lt-nb-desk");
+        if (cls.contains("lt-nb")) cls.add("lt-nb-mobile");
+        lastLayoutSig = "";
+        setChatCollapsed(true);
+      }
+      layoutCollapsedBoard();
+    } else {
+      if (!was) {
+        // Back from the phone layout: drop every size the phone layout pinned (board, sheet, intro).
+        const clear = (el, props) => { if (el) props.forEach((k) => el.style.removeProperty(k)); };
+        clear($("ltBoardStage"), ["height"]);
+        clear($("ltBoardMain"), ["height"]);
+        clear(document.querySelector(".lt-board-body"), ["height"]);
+        clear($("ltFsRoot"), ["height"]);
+        clear($("ltChatPanel"), ["top", "height", "min-height", "max-height"]);
+        clear(wrap, ["height", "max-height"]);
+        const intro = document.querySelector(".lt-hero");
+        if (intro) intro.style.removeProperty("display");
+        // Every part of the tutor back to its laptop mode (same as a fresh load on a laptop).
+        cls.remove("lt-nb-mobile", "lt-ob-chat-collapsed", "lt-m-sheet");
+        cls.add("lt-ob-desk", "lt-qcp-desk");
+        if (cls.contains("lt-nb")) cls.add("lt-nb-desk");
+        chatCollapsed = false;
+        lastLayoutSig = "";
+      }
+      fit();
+      sizeChat();
+    }
+    if (nb) nb.refresh();
+    if (heroOn && S && S.engine) {
+      const g = greetLayout();
+      placeHero(g);
+      const kind = greetKind(g);
+      if (lastGreetKind && kind !== lastGreetKind && !(S.history || []).some((m) => m && m.role === "user")) {
+        // The greeting changed shape (side by side <-> stacked, or the chat moved): once the window
+        // stops changing, show it in the new shape all at once (no pen re-writing it mid-resize).
+        clearTimeout(greetRedrawTimer);
+        greetRedrawTimer = setTimeout(() => {
+          if (!heroOn || (S.history || []).some((m) => m && m.role === "user")) return;
+          centerGreeting();
+        }, 180);
+      }
+      lastGreetKind = kind;
+    }
+  }
+
   function fit() {
     const wrap = $("ltCanvasWrap");
     const stage = $("ltBoardStage");
@@ -2790,7 +2853,7 @@
       welcome(greetingLine(false), chipsFromSessions([], "New subject"));
       document.body.classList.add("lt-ob-chat-empty", "lt-ob-first");
       setHero(true);
-      greetWords = ["Hi! I'm Graham.", "What do you want", "to learn?"];
+      greetWords = ["Hi! I'm " + tutorName() + ".", "What do you want", "to learn?"];
       startBoardGreeting().catch(() => {});
     } catch (_) { /* ignore */ }
     maybeStyleCheck(id, true);
@@ -2910,6 +2973,12 @@
    * no pixel scanning, no iterative shifting (that shifting pushed the text off the
    * one-page phone canvas: a blank board) and no negative sizes (mirrored text).
    */
+  function tutorName() {
+    let t = "graham";
+    try { t = (api && api.getTutor ? api.getTutor() : localStorage.getItem("lucidpie-tutor-voice")) || "graham"; } catch (_) { /* ignore */ }
+    return t === "ginger" ? "Ginger" : "Graham";
+  }
+
   function viewUnits() {
     const wrap = $("ltCanvasWrap");
     const w = wrap && wrap.clientWidth ? wrap.clientWidth : 800;
@@ -2924,10 +2993,32 @@
       const b = JSON.parse(localStorage.getItem("lucidpie-lt-boot") || "null");
       if (b && b.returning) return ["Welcome back!", "What should we", "dig into next?"];
     } catch (_) { /* ignore */ }
-    return ["Hi! I'm Graham.", "What do you want", "to learn?"];
+    return ["Hi! I'm " + tutorName() + ".", "What do you want", "to learn?"];
   })();
 
+  // Which way the chat (its "Ask anything" box, or the hidden-chat button) is from the board.
+  function chatDir() {
+    const stage = $("ltBoardStage");
+    const shown = (el) => (el && el.getClientRects().length && el.getBoundingClientRect().width > 0 ? el : null);
+    const t = shown($("ltAskForm")) || shown(document.querySelector(".lt-chat-min")) || shown($("ltChatMinBtn"));
+    if (!stage || !t) return "down";
+    const s = stage.getBoundingClientRect(), r = t.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (cx < s.left + 4) return "left";
+    if (cx > s.right - 4) return "right";
+    return cy < s.top ? "up" : "down";
+  }
+
+  function greetKind(g) {
+    return (g.stacked ? "s" : "w") + (g.lines[0] && g.lines[0].x < 300 ? "L" : "R") + (g.dir || "") + (isDesktop() ? "d" : "m");
+  }
+
   function greetLayout() {
+    const g = greetLayoutFor(chatDir());
+    return g;
+  }
+
+  function greetLayoutFor(dir) {
     const v = viewUnits();
     const [w1, w2, w3] = greetWords;
     const stacked = v.h >= 1100; // tall phone board: Graham on top, words underneath
@@ -2937,7 +3028,15 @@
       const heroH = heroW * 0.72;
       const size = 8.2;
       const y0 = heroTop + heroH + 150;
+      const hintY = y0 + 370;
+      const hw = (HINT.length * 5.6 * 4.6) / 2; // about half the hint's width, in board units
+      const arrow =
+        dir === "left" ? { from: [600 - hw - 30, hintY - 14], to: [Math.max(40, 600 - hw - 150), hintY - 14] }
+        : dir === "right" ? { from: [600 + hw + 30, hintY - 14], to: [Math.min(1160, 600 + hw + 150), hintY - 14] }
+        : dir === "up" ? { from: [600, hintY - 50], to: [600, hintY - 50] }
+        : { from: [600, y0 + 410], to: [600, Math.min(v.h - 40, y0 + 520)] };
       return {
+        dir: dir,
         stacked: true,
         hero: { x: 600 - heroW / 2, y: heroTop, w: heroW },
         lines: [
@@ -2945,17 +3044,17 @@
           { text: w2, x: 600, y: y0 + 120, size: size, align: "center" },
           { text: w3, x: 600, y: y0 + 240, size: size, align: "center" },
         ],
-        hint: { text: HINT, x: 600, y: y0 + 370, size: 5.6, align: "center" },
-        arrow: { from: [600, y0 + 410], to: [600, Math.min(v.h - 40, y0 + 520)] },
+        hint: { text: HINT, x: 600, y: hintY, size: 5.6, align: "center" },
+        arrow: arrow,
       };
     }
     const mid = Math.max(300, Math.min(v.h, PAGE * 1.2) / 2);
     const heroW = 528;
-    // App layout: the chat (and its "Ask anything" box) sits to the LEFT of the board, so mirror the greeting.
-    const chatLeft = document.body.classList.contains("lp-app") && window.matchMedia && window.matchMedia("(min-width: 960px)").matches;
-    if (chatLeft) {
+    // The chat sits to the LEFT of the board (app layout on a laptop): mirror the greeting and point left.
+    if (dir === "left") {
       const w = 500;
       return {
+        dir: dir,
         stacked: false,
         hero: { x: 1200 - 24 - w, y: mid - w * 0.42, w: w },
         lines: [
@@ -2968,6 +3067,7 @@
       };
     }
     return {
+      dir: dir,
       stacked: false,
       hero: { x: 30, y: mid - heroW * 0.42, w: heroW },
       lines: [
@@ -2976,7 +3076,10 @@
         { text: w3, x: 600, y: mid + 70, size: 6.6, align: "left" },
       ],
       hint: { text: HINT, x: 600, y: mid + 170, size: 4.0, align: "left" },
-      arrow: { from: [985, mid + 155], to: [1060, mid + 155] },
+      // Chat to the right: point right. Phones / tablets: the chat box is below the board.
+      arrow: dir === "right"
+        ? { from: [985, mid + 155], to: [1060, mid + 155] }
+        : { from: [780, mid + 205], to: [780, mid + 300] },
     };
   }
 
@@ -2984,7 +3087,7 @@
     const g = greetLayout();
     const items = g.lines.map((l) => lab(l.text, l.x, l.y, Math.max(3, l.size), null, { align: l.align }));
     items.push(lab(g.hint.text, g.hint.x, g.hint.y, Math.max(3, g.hint.size), "orange", { align: g.hint.align }));
-    items.push({ t: "arrow", from: g.arrow.from, to: g.arrow.to, color: "orange" });
+    if (g.dir !== "up") items.push({ t: "arrow", from: g.arrow.from, to: g.arrow.to, color: "orange" });
     placeHero(g);
     return [{ say: greetWords.join(" ").replace("want to", "want to"), diagram: marks(0, items), id: "greet", tap: false }];
   }
@@ -3011,8 +3114,11 @@
     hero.id = "ltObHero";
     hero.innerHTML = '<div class="lt-mascot-host" id="ltObHeroHost"></div>';
     wrap.appendChild(hero);
+    const tutorNow = api && api.getTutor ? api.getTutor() : "graham";
     heroMascot =
-      global.LucidTutorMascot ? global.LucidTutorMascot.create($("ltObHeroHost"), { tutor: "graham" }) : null;
+      global.LucidTutorMascot ? global.LucidTutorMascot.create($("ltObHeroHost"), { tutor: tutorNow }) : null;
+    // The big greeting mascot talks with the voice (mouth moves on "Hi" / "Welcome back").
+    if (heroMascot && api && api.addMascot) api.addMascot(heroMascot);
   }
 
   function heroExit() {
@@ -3023,6 +3129,7 @@
       setTimeout(() => {
         if (hero) hero.remove();
         hero = null;
+        if (heroMascot && api && api.removeMascot) api.removeMascot(heroMascot);
         heroMascot = null;
       }, 650);
     }
@@ -3084,6 +3191,7 @@
     // Do not hold the page on the pen: the shell is revealed right away and the
     // greeting writes itself while the student can already type.
     writeSteps(greetSteps(), { fresh: true, rate: 3.2 }).catch(() => {});
+    { const g = greetLayout(); lastGreetKind = greetKind(g); }
     if (api.sayGreeting) api.sayGreeting(greetWords.join(" "));
   }
 
@@ -3398,6 +3506,7 @@
     initCoursePill();
     ensureQcPanel();
     ensureExportChip();
+    ensureTutorPicker();
     wireCaptionFade();
 
     // Hide page status chrome that reads as video UI
@@ -3413,15 +3522,30 @@
         layoutCollapsedBoard();
       } catch (_) { /* ignore */ }
     }
+    // Resizing: lay the board out now, and again once the layout has settled (the sidebar / chat column
+    // animate, and measuring mid-animation left the board stuck at an in-between width).
     window.addEventListener("resize", () => {
-      desk = isDesktop();
-      if (!desk) layoutCollapsedBoard();
-      else {
-        fit();
-        sizeChat();
-      }
-      if (nb) nb.refresh();
+      relayoutBoard();
+      clearTimeout(relayoutTimer);
+      relayoutTimer = setTimeout(relayoutBoard, 160);
+      clearTimeout(relayoutTimer2);
+      relayoutTimer2 = setTimeout(relayoutBoard, 480);
     });
+    // Anything that changes the board's space (sidebar, chat column, window) re-fits it.
+    if (typeof ResizeObserver === "function") {
+      const stageEl = $("ltBoardStage");
+      if (stageEl) {
+        let rafId = 0;
+        let lastSig = "";
+        new ResizeObserver(() => {
+          const sig = Math.round(stageEl.clientWidth) + "x" + Math.round(stageEl.clientHeight) + (isDesktop() ? "d" : "m");
+          if (sig === lastSig) return;
+          lastSig = sig;
+          cancelAnimationFrame(rafId);
+          rafId = requestAnimationFrame(relayoutBoard);
+        }).observe(stageEl);
+      }
+    }
 
     // The address decides: /live-tutor is always a new lesson; /live-tutor/lesson/<id> reopens that
     // lesson (this tab's live copy first, so a refresh resumes mid-lesson, else the saved one).
@@ -3483,7 +3607,7 @@
       setHero(true);
       await startBoardGreeting();
     } else {
-      greetWords = ["Hi! I'm Graham.", "What do you want", "to learn?"];
+      greetWords = ["Hi! I'm " + tutorName() + ".", "What do you want", "to learn?"];
       welcome(greetingLine(false), chipsFromSessions([], courseLabel));
       await startBoardGreeting();
     }
@@ -3503,6 +3627,9 @@
       "submit",
       (e) => {
         if (!e.target || e.target.id !== "ltAskForm") return;
+        // Out of credits: the question isn't sent (the limit card shows), so keep the greeting up.
+        const u = global.LucidUsage && global.LucidUsage.get ? global.LucidUsage.get() : null;
+        if (u && u.allowed === false) return;
         if (document.body.classList.contains("lt-ob-chat-empty") || heroOn) endWelcome();
       },
       true
@@ -3679,6 +3806,66 @@
     }
     if (!r && !saved) return "empty";
     return "saved";
+  }
+
+  /* Tutor picker: Graham or Ginger (plus voice, speed, handwriting, paper), one tap from the top bar
+     (laptop) or the chat header (phone). It reuses the board settings panel, so every control keeps working. */
+  const FACE = { graham: "/static/images/mascot/graham/graham-rest.webp", ginger: "/static/images/mascot/ginger/g-rest.webp" };
+  function ensureTutorPicker() {
+    if ($("lpTutorPick")) return;
+    const pop = $("ltGearPop");
+    const head = document.querySelector("#ltChatPanel .lt-chat-head");
+    if (!pop || !head) return;
+    const wrap = document.createElement("div");
+    wrap.className = "lp-tutor-pick";
+    wrap.id = "lpTutorPick";
+    wrap.innerHTML = '<button type="button" class="lp-tutor-btn" id="lpTutorBtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="ltGearPop" title="Choose your tutor">' +
+      '<img alt="" width="26" height="26"><span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>';
+    head.insertBefore(wrap, head.firstChild);
+    wrap.appendChild(pop);
+    pop.setAttribute("aria-label", "Tutor and voice");
+    // Faces on the Graham / Ginger choices.
+    pop.querySelectorAll('[data-group="tutor"]').forEach((b) => {
+      if (b.querySelector("img")) return;
+      const img = document.createElement("img");
+      img.src = FACE[b.getAttribute("data-value")] || FACE.graham;
+      img.alt = "";
+      img.width = 40;
+      img.height = 40;
+      b.insertBefore(img, b.firstChild);
+    });
+    const btn = $("lpTutorBtn");
+    const paint = () => {
+      const t = api && api.getTutor ? api.getTutor() : "graham";
+      btn.querySelector("img").src = FACE[t] || FACE.graham;
+      btn.querySelector("span").textContent = t === "ginger" ? "Ginger" : "Graham";
+    };
+    paint();
+    const setOpen = (open) => {
+      pop.classList.toggle("is-open", open);
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+    };
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setOpen(!pop.classList.contains("is-open"));
+    });
+    document.addEventListener("click", (e) => {
+      if (pop.classList.contains("is-open") && !wrap.contains(e.target)) setOpen(false);
+    });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") setOpen(false); });
+    document.addEventListener("lp:tutor", () => {
+      paint();
+      // A fresh page greets with the new tutor's name.
+      if (heroOn && !(S && S.history || []).some((m) => m && m.role === "user")) {
+        const returning = greetWords[0] === "Welcome back!";
+        if (!returning) {
+          greetWords = ["Hi! I'm " + tutorName() + ".", "What do you want", "to learn?"];
+          S.steps = [];
+          writeSteps(greetSteps(), { fresh: true, rate: 6 }).catch(() => {});
+          if (api.sayGreeting) api.sayGreeting(greetWords.join(" "));
+        }
+      }
+    });
   }
 
   function ensureExportChip() {

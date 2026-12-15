@@ -263,3 +263,24 @@ body.lp-app .lt-ask-box:focus-within { border-color: #d6cdbf; box-shadow: 0 4px 
 .lt-limit-x:hover { background: #f4efe8; color: #1e1b18; }
 .lp-usage-note.is-extra { background: #f6f3ee; border-color: #e6dfd4; color: #4b433b; }
 .lp-usage-note.is-extra a { color: #6b6055; }
+
+/* Tutor picker (Graham / Ginger + voice and board settings) */
+.lp-tutor-pick { position: relative; flex: none; }
+.lp-tutor-btn { appearance: none; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 10px 0 4px; border: 1px solid #e3ddd3;
+  border-radius: 999px; background: #fff; color: #1e1b18; font: 800 0.88rem "Lato", system-ui, sans-serif; cursor: pointer; }
+.lp-tutor-btn:hover, .lp-tutor-btn[aria-expanded="true"] { background: #f7f3ee; }
+.lp-tutor-btn img { width: 28px; height: 28px; border-radius: 999px; object-fit: cover; object-position: 50% 30%; background: #fff4ea; }
+.lp-tutor-btn svg { width: 14px; height: 14px; color: #8a7e72; }
+.lp-tutor-pick .lt-gear-pop { top: calc(100% + 8px); bottom: auto; right: auto; left: 0; width: 290px; z-index: 1200; border-color: #ebe4d9; border-radius: 16px;
+  box-shadow: 0 14px 34px rgba(30, 27, 24, 0.18); padding: 14px; }
+.lp-app-tr .lp-tutor-pick .lt-gear-pop { left: auto; right: 0; }
+.lp-tutor-pick .lt-gear-pop .lt-label { font: 800 0.72rem "Lato", system-ui, sans-serif; letter-spacing: 0.05em; text-transform: uppercase; color: #8a7e72; }
+.lp-tutor-pick .lt-seg { display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: #f4efe8; }
+.lp-tutor-pick .lt-seg button { flex: 1; border: 0; border-radius: 9px; background: transparent; padding: 7px 6px; font: 700 0.84rem "Lato", system-ui, sans-serif; color: #5d534a; cursor: pointer; }
+.lp-tutor-pick .lt-seg button.active { background: #fff; color: #1e1b18; box-shadow: 0 1px 3px rgba(30, 27, 24, 0.14); }
+.lp-tutor-pick .lt-seg button[data-group="tutor"] { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 6px; font-size: 0.9rem; }
+.lp-tutor-pick .lt-seg button[data-group="tutor"] img { width: 44px; height: 44px; border-radius: 999px; object-fit: cover; object-position: 50% 30%; background: #fff4ea; }
+.lp-tutor-pick .lt-gear-pop .lt-done { background: #1e1b18; border-radius: 999px; padding: 0.55rem; }
+@media (max-width: 959px) {
+  .lp-tutor-pick .lt-gear-pop { position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; width: auto; max-height: 80vh; overflow-y: auto; z-index: 1300; }
+}

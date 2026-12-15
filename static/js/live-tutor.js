@@ -437,6 +437,7 @@
     if (state.narrator) state.narrator.cancel();
     if (state.mascot) state.mascot.rest();
     if (state.mascotMobile) state.mascotMobile.rest();
+    (state.extraMascots || []).forEach((m) => { try { m.rest(); } catch (_) { /* ignore */ } });
   }
 
   function rebuildScript(opts) {
@@ -651,9 +652,11 @@
     } catch (_) { /* ignore */ }
     if (state.mascot) state.mascot.setTutor(next);
     if (state.mascotMobile) state.mascotMobile.setTutor(next);
+    (state.extraMascots || []).forEach((m) => { try { m.setTutor(next); } catch (_) { /* ignore */ } });
     if (state.narrator) state.narrator.setTutor(next);
     setSegActive("tutor", next);
     updateComposerPlaceholders();
+    try { document.dispatchEvent(new CustomEvent("lp:tutor", { detail: { tutor: next } })); } catch (_) { /* ignore */ }
   }
 
   function setVoiceEnabled(on) {
@@ -2248,10 +2251,12 @@
         state.captionWordIdx = -1;
         if (state.mascot) state.mascot.speakTimeline(text, getTime);
         if (state.mascotMobile) state.mascotMobile.speakTimeline(text, getTime);
+        (state.extraMascots || []).forEach((m) => { try { m.speakTimeline(text, getTime); } catch (_) { /* ignore */ } });
       },
       onVisemeEnd: () => {
         if (state.mascot) state.mascot.rest();
         if (state.mascotMobile) state.mascotMobile.rest();
+        (state.extraMascots || []).forEach((m) => { try { m.rest(); } catch (_) { /* ignore */ } });
         state.captionWordIdx = -1;
         setCaption(state.lastCaption);
       },
@@ -3629,6 +3634,14 @@
       state: state,
       setCaption: setCaption,
       askQuestion: (q, o) => askQuestion(q, o),
+      addMascot: function (m) {
+        if (!m) return;
+        state.extraMascots = (state.extraMascots || []).filter((x) => x !== m).concat([m]);
+        try { m.setTutor(state.tutor); } catch (_) { /* ignore */ }
+      },
+      removeMascot: function (m) { state.extraMascots = (state.extraMascots || []).filter((x) => x !== m); },
+      getTutor: function () { return state.tutor; },
+      setTutor: function (t) { setTutor(t); },
       sayGreeting: function (text) {
         if (!text || state.noGreetVoice) return;
         if (state.greetVoiceLast && state.greetVoiceLast.text === text && Date.now() - state.greetVoiceLast.at < 15000) return;

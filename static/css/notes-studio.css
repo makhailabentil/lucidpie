@@ -971,3 +971,52 @@ body.dark-mode .ln-btn-primary {
     .ln-kinds { gap: 0.35rem; }
     .ln-kind { flex-direction: column; gap: 0.2rem; min-height: 62px; font-size: 0.85rem; }
 }
+
+/* New note: one box (paste, drop a file, or type a topic) */
+.ln-compose h2 { margin-bottom: 0.25rem; }
+.ln-cbox { position: relative; border: 1.5px solid var(--ln-field); border-radius: 18px; background: #fff; transition: border-color 0.15s, box-shadow 0.15s; }
+.ln-cbox:focus-within { border-color: #e9a46c; box-shadow: 0 0 0 3px rgba(228, 139, 61, 0.15); }
+.ln-cbox textarea { display: block; width: 100%; min-height: 200px; box-sizing: border-box; padding: 1rem 1.1rem 0.5rem; border: 0; border-radius: 18px 18px 0 0;
+    background: transparent; resize: vertical; outline: none; font: inherit; font-size: 1rem; line-height: 1.55; color: var(--ln-ink); }
+.ln-cbox.has-file textarea { display: none; }
+.ln-cbox-bar { display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; padding: 0.55rem 0.7rem 0.65rem; border-top: 1px solid #f1ebe2; }
+.ln-cbox.has-file .ln-cbox-bar { border-top: 0; }
+.ln-cbox-bar small { color: var(--ln-muted); font-size: 0.82rem; }
+.ln-attach { display: inline-flex; align-items: center; gap: 0.45rem; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ln-field);
+    background: #fff; color: var(--ln-ink); font-weight: 800; font-size: 0.88rem; cursor: pointer; }
+.ln-attach:hover { background: var(--ln-hover); }
+.ln-attach svg { width: 18px; height: 18px; color: var(--ln-accent); }
+.ln-filechip { display: flex; align-items: center; gap: 0.6rem; margin: 0.9rem 0.9rem 0.2rem; padding: 0.85rem 1rem; border-radius: 14px; background: var(--ln-accent-soft);
+    border: 1px solid #f3dcc6; font-weight: 800; color: #7a4a1e; }
+.ln-filechip svg { width: 22px; height: 22px; color: var(--ln-accent); flex: none; }
+.ln-filechip span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ln-filechip button { appearance: none; width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: #8a5a2b; font-size: 1.2rem; cursor: pointer; }
+.ln-filechip button:hover { background: #ffe9d6; }
+.ln-dropmask { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 0.4rem; border-radius: 16px;
+    background: rgba(255, 244, 234, 0.95); border: 2px dashed #e48b3d; color: #a4501a; pointer-events: none; }
+.ln-dropmask svg { width: 32px; height: 32px; }
+.ln-cbox.is-drag .ln-dropmask { display: flex; }
+.ln-chint { display: flex; align-items: flex-start; gap: 0.5rem; margin: 0.7rem 0.2rem 0; color: #5d534a; font-size: 0.92rem; line-height: 1.45; min-height: 1.4em; }
+.ln-chint svg { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--ln-accent); }
+.ln-chint b { color: var(--ln-ink); }
+.ln-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.8rem 0 0; }
+.ln-examples > span { font-size: 0.86rem; color: var(--ln-muted); margin-right: 0.2rem; }
+.ln-examples[hidden], .ln-ctitle[hidden] { display: none; }
+.ln-ctitle { margin: 0.9rem 0 0; }
+.ln-ctitle summary { cursor: pointer; font-weight: 800; font-size: 0.9rem; color: #6b6055; list-style: none; }
+.ln-ctitle summary::-webkit-details-marker { display: none; }
+.ln-ctitle summary::before { content: "+ "; color: var(--ln-accent); }
+.ln-ctitle[open] summary::before { content: "– "; }
+.ln-ctitle input { margin-top: 0.5rem; }
+.ln-cgo { display: flex; align-items: center; gap: 0.9rem; margin-top: 1.2rem; }
+.ln-cgo .ln-btn-primary { min-width: 180px; }
+.ln-cgo .ln-btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+.ln-ccost { font-size: 0.86rem; font-weight: 700; color: var(--ln-muted); }
+.ln-cget { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1.2rem 0 0; padding: 1rem 0 0; border-top: 1px solid #f1ebe2; list-style: none; }
+.ln-cget li { padding: 0.3rem 0.7rem; border-radius: 999px; background: #faf7f2; border: 1px solid #efe9e0; font-size: 0.8rem; font-weight: 700; color: #6b6055; }
+.ln-cget::before { content: "Every note comes with"; width: 100%; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #8a7e72; margin-bottom: 0.2rem; }
+@media (max-width: 800px) {
+    .ln-cgo { flex-direction: column; align-items: stretch; gap: 0.4rem; }
+    .ln-ccost { text-align: center; }
+    .ln-cbox textarea { min-height: 160px; }
+}
