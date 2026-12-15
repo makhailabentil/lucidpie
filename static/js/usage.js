@@ -77,8 +77,9 @@
       : "Your credits refill " + fmtReset(info.resets_at) + ". Your lessons, notes and Brownie Points are all still here.";
     return '<div class="lt-limit-card" role="status"><button type="button" class="lt-limit-x" aria-label="Close" onclick="var s=document.getElementById(\'lpLimitSlot\');if(s)s.hidden=true;">×</button><img src="/static/images/lp-logo.png" alt="" width="28" height="28">' +
       "<div><b>" + esc(title) + "</b><p>" + esc(body) + '</p><div class="lt-limit-btns">' +
-      (next ? '<a class="is-primary" href="/pricing?plan=' + next + '">Upgrade to ' + NAMES[next] + "</a>" : "") +
-      '<a href="/pricing#topup">Get 1,000 more credits</a>' +
+      // One clear action: upgrade if there's a bigger plan, otherwise extra credits (the pricing page shows both).
+      (next ? '<a class="is-primary" href="/pricing?plan=' + next + '">Upgrade to ' + NAMES[next] + "</a>"
+        : '<a class="is-primary" href="/pricing#topup">Get 1,000 more credits</a>') +
       '<a class="is-quiet" href="/pricing#usage">How usage works</a></div></div></div>';
   }
 
