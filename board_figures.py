@@ -25,6 +25,8 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 CHAR_W = 5.3  # rough handwriting advance per character, in units of label size
+NOTE_DY = 3.6 * 4.3 + 8.1 * 4.3 + 8  # baseline gap from a label to the note under it
+MIN_SIZE = 4.3  # every figure label is laid out at a size that stays readable on an iPhone board
 
 
 def est_w(text: str, size: float) -> float:
@@ -32,8 +34,11 @@ def est_w(text: str, size: float) -> float:
 
 
 def L(text, x, y, size=4.0, align="center", maxW=None, color=None):
+    size = max(size, MIN_SIZE)
+    if maxW is not None:
+        maxW = max(maxW, est_w(text, size) + 22)  # room for the words (wide letters too), never squeeze them
     it = {"t": "label", "text": str(text), "x": round(x, 1), "y": round(y, 1), "size": size, "align": align,
-          "maxW": round(maxW if maxW else est_w(text, size) + 8, 1)}
+          "maxW": round(maxW if maxW else est_w(text, size) + 22, 1)}
     if color:
         it["color"] = color
     return it
@@ -127,8 +132,9 @@ def network_layout(columns: List[Dict[str, Any]], edges: List[List[str]]):
     W = 1000
     # Column labels are centred on their column: keep half a label width inside each edge.
     lab_w = min(230.0, W / n - 12)
-    pad = lab_w / 2
-    dx = (W - 2 * pad) / max(1, n - 1) if n > 1 else 0
+    pad = max(est_w(x, MIN_SIZE) for x in cols[0]["nodes"] + [cols[0]["label"]]) / 2 + 10
+    right = max(est_w(x, MIN_SIZE) for x in cols[-1]["nodes"]) + 30  # last column: labels right of the dots
+    dx = (W - pad - right) / max(1, n - 1) if n > 1 else 0
     maxn = max(len(c["nodes"]) for c in cols)
     dy = 78
     H = 70 + dy * maxn + 30
@@ -165,11 +171,12 @@ def compile_network(v: Dict[str, Any], drawn_cols: int = 0, prev_trace: Optional
     show = int(v.get("show_columns") or len(cols))
     show = max(1, min(len(cols), show))
     items: List[Dict[str, Any]] = []
-    maxW = max(60, min(2 * pad, dx - 24))
+    maxW = max(60, dx - 24)
+    last = len(cols) - 1
     for ci in range(drawn_cols, show):
         c = cols[ci]
         x = pad + ci * dx
-        items.append(L(c["label"], x, 40, 4.4, "center", maxW, c["color"]))
+        items.append(L(c["label"], x, 40, 4.6, "center", None, c["color"]))
         for (a, b) in links:
             if pos[b][2] == ci and ci > 0:
                 xa, ya, _ = pos[a]
@@ -178,7 +185,10 @@ def compile_network(v: Dict[str, Any], drawn_cols: int = 0, prev_trace: Optional
         for name in c["nodes"]:
             x, y, _ = pos[name.lower()]
             items.append(dot(x, y, 5, c["color"]))
-            items.append(L(name, x, y - 16, 3.4, "center", maxW, c["color"]))
+            if ci == last:
+                items.append(L(name, x + 14, y + 14, 4.3, "left", None, c["color"]))
+            else:
+                items.append(L(name, x, y - 16, 4.3, "center", None, c["color"]))
     trace = [str(t).strip().lower() for t in (v.get("trace") or []) if str(t or "").strip()]
     tr_pts = []
     for t in trace:
@@ -766,7 +776,7 @@ def compile_illustration(v: Dict[str, Any]) -> Dict[str, Any]:
     if wide:
         # Wide drawing: labels in a row above and a row below, ordered left -> right so the
         # leader lines never cross the drawing or each other.
-        top_h, bot_h = 96, 96
+        top_h, bot_h = 150, 150
         ox, oy = 20, top_h
         upper = sorted([p for p in parts if p[1][1] < dh / 2], key=lambda p: p[1][0])
         lower = sorted([p for p in parts if p[1][1] >= dh / 2], key=lambda p: p[1][0])
@@ -776,16 +786,16 @@ def compile_illustration(v: Dict[str, Any]) -> Dict[str, Any]:
             slot = W / max(1, n)
             for i, (lab, (ax, ay), note) in enumerate(group):
                 tx = slot * (i + 0.5)
-                ty = 30 if row == "top" else oy + dh + 52
+                ty = 46 if row == "top" else oy + dh + 60
                 items.append(L(lab, tx, ty, 3.6, "center", slot - 12, "purple"))
                 if note:
-                    items.append(L(note, tx, ty + 3.6 * 3.6 + 8.1 * 2.9 + 4, 2.9, "center", slot - 12))
-                ly = ty + 10 if row == "top" else ty - 8.1 * 3.6 - 4
+                    items.append(L(note, tx, ty + NOTE_DY, 2.9, "center", slot - 12))
+                ly = ty + 10 if row == "top" else ty - 8.1 * MIN_SIZE - 4
                 if row == "top" and note:
-                    ly = ty + 3.6 * 3.6 + 8.1 * 2.9 + 4 + 12
+                    ly = ty + NOTE_DY + 3.6 * MIN_SIZE + 6
                 items.append(ln((tx, ly), (ax + ox, ay + oy)))
                 items.append(dot(ax + ox, ay + oy, 3))
-        H = oy + dh + bot_h + (40 if any(p[2] for p in lower) else 0)
+        H = oy + dh + bot_h + 10
         drawing_off = (ox, oy)
     else:
         colw = 200
@@ -801,7 +811,7 @@ def compile_illustration(v: Dict[str, Any]) -> Dict[str, Any]:
                 align = "right" if side == "L" else "left"
                 items.append(L(lab, tx, y, 3.6, align, colw - 12, "purple"))
                 if note:
-                    items.append(L(note, tx, y + 3.6 * 3.6 + 8.1 * 2.9 + 6, 2.9, align, colw - 12))
+                    items.append(L(note, tx, y + NOTE_DY, 2.9, align, colw - 12))
                 ex = tx + 10 if side == "L" else tx - 10
                 items.append(ln((ex, y - 12), (ax + ox, ay + oy)))
                 items.append(dot(ax + ox, ay + oy, 3))

@@ -2095,6 +2095,9 @@ function buildFromTutorSteps(steps, styleId, options) {
     });
   };
 
+  // Readable floor for any label (board units, times the phone label scale). Shapes grow or text
+  // wraps to stay at/above it; text is never squeezed below it to fit a circle or box.
+  const minLabel = () => 2.9 * LS;
   const labelWidthOf = (str, size) => lineWidth(toAtoms(parseCues(String(str || ""))), size, cfg.track);
 
   /** Handwritten label centered in a box. Shrinks until the ink stays inside. */
@@ -2106,13 +2109,14 @@ function buildFromTutorSteps(steps, styleId, options) {
       minX: box.x0 + 4,
       maxX: box.x1 - 4,
       fit: true,
-      minSize: 2.3,
+      minSize: minLabel(),
     }, mo || {}));
     const s = res.s || size;
     const y0 = baseY - 8.1 * s;
     const y1 = baseY + 3.6 * s;
     layout.push({
       kind: "label",
+      s: s,
       text: String(str),
       x0: res.x0,
       y0: y0,
@@ -2145,7 +2149,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       if (!best || w < best.w) best = { a: a, b: b, w: w };
     }
     // Two stacked lines must fit the box height without their ink touching.
-    const s = Math.max(2.2, Math.min(size, (box.y1 - box.y0 - 4) / (2 * LABEL_H)));
+    const s = Math.max(minLabel(), Math.min(size, (box.y1 - box.y0 - 4) / (2 * LABEL_H)));
     const cy = (box.y0 + box.y1) / 2;
     const b1 = cy - 3.7 * s, b2 = b1 + LABEL_H * s;
     const top = { x0: box.x0, y0: box.y0, x1: box.x1, y1: cy };
@@ -2197,8 +2201,9 @@ function buildFromTutorSteps(steps, styleId, options) {
       } else if (it.t === "label") {
         // Figure labels keep the compiler's size: spacing between a label and its note is
         // laid out for it (the phone label scale would push them into each other).
-        const s0 = (it.size || 4) * T.sc;
-        const w = (it.maxW || 120) * T.sc;
+        const s0 = Math.max((it.size || 4) * T.sc, Math.min(it.size || 4, 2.9 * LS));
+        // A label lifted to the readable floor gets a box widened by the same factor.
+        const w = (it.maxW || 120) * T.sc * (s0 / Math.max(0.01, (it.size || 4) * T.sc));
         const x = X(it.x), y = Y(it.y);
         const align = it.align || "center";
         const box = align === "left" ? { x0: x - 2, x1: x + w } : align === "right" ? { x0: x - w, x1: x + 2 } : { x0: x - w / 2, x1: x + w / 2 };
@@ -2206,8 +2211,8 @@ function buildFromTutorSteps(steps, styleId, options) {
         const ax = align === "center" ? x : align === "left" ? box.x0 + 4 : box.x1 - 4;
         if (align === "center") placeLabel(String(it.text), ax, y, s0, box, m);
         else {
-          const res = text(String(it.text), ax, y, s0, Object.assign({ align: align, maxX: box.x1 - 2, minX: box.x0 + 2, fit: true, minSize: 1.6 }, m));
-          layout.push({ kind: "label", text: String(it.text), x0: res.x0, y0: y - 8.1 * (res.s || s0), x1: res.x1, y1: y + 3.6 * (res.s || s0), boxX0: box.x0, boxX1: box.x1, boxY0: box.y0, boxY1: box.y1 });
+          const res = text(String(it.text), ax, y, s0, Object.assign({ align: align, maxX: box.x1 - 2, minX: box.x0 + 2, fit: true, minSize: minLabel() }, m));
+          layout.push({ kind: "label", s: res.s || s0, text: String(it.text), x0: res.x0, y0: y - 8.1 * (res.s || s0), x1: res.x1, y1: y + 3.6 * (res.s || s0), boxX0: box.x0, boxX1: box.x1, boxY0: box.y0, boxY1: box.y1 });
         }
       }
     });
@@ -2431,47 +2436,61 @@ function buildFromTutorSteps(steps, styleId, options) {
       const nodes = (diagram.nodes || diagram.boxes || ["A", "B", "C", "D"]).map((n) => String(n)).filter(Boolean).slice(0, 8);
       if (nodes.length < 2) return topY;
       const rowMax = Math.max(220, maxX - marginX);
-      const cx = marginX + rowMax / 2;
-      const cy = topY + 170;
-      const rx = Math.min(280, rowMax / 2 - 90);
-      const ry = Math.min(120, 100);
-      nodes.forEach((lab, i) => {
-        const ang = -Math.PI / 2 + (i / nodes.length) * Math.PI * 2;
-        const nx = cx + Math.cos(ang) * rx;
-        const ny = cy + Math.sin(ang) * ry;
-        const maxRr = Math.min(130, 86 * LS);
-        let size = 3.5 * LS;
-        let wLab = labelWidthOf(lab, size);
-        while (wLab > maxRr * 1.55 && size > 2.15) {
-          size *= 0.92;
-          wLab = labelWidthOf(lab, size);
-        }
-        const rr = Math.max(32, Math.min(maxRr, wLab / 2 + 16));
-        ellipse(nx, ny, rr, rr * 0.72, Object.assign({ kind: 0, w: 2.4, wob: 0.8, pre: 0.08 }, mo));
-        recordBox(nx - rr, ny - rr * 0.72, nx + rr, ny + rr * 0.72, lab);
-        placeLabel(lab, nx, ny + size * 1.4, size, { x0: nx - rr + 6, y0: ny - rr, x1: nx + rr - 6, y1: ny + rr }, mo);
-        const ang2 = -Math.PI / 2 + ((i + 1) / nodes.length) * Math.PI * 2;
-        const nx2 = cx + Math.cos(ang2) * rx;
-        const ny2 = cy + Math.sin(ang2) * ry;
-        const dx = nx2 - nx;
-        const dy = ny2 - ny;
-        const len = Math.hypot(dx, dy) || 1;
-        arrow(nx + (dx / len) * (rr + 4), ny + (dy / len) * (rr * 0.72 + 4), nx2 - (dx / len) * (rr + 4), ny2 - (dy / len) * (rr * 0.72 + 4), 0.12, Object.assign({ kind: 1, head: 12, w: 2.2 }, mo));
+      const size = Math.max(minLabel(), 3.6 * LS);
+      // Each node is sized to its words at a readable size; long names take two lines.
+      const sizes = nodes.map((lab) => {
+        const one = labelWidthOf(lab, size);
+        const words = lab.split(/\s+/);
+        if (one <= 230 * LS || words.length < 2) return { rx: one / 2 + 26, ry: size * 7 + 8, two: false };
+        let best = one;
+        for (let k = 1; k < words.length; k++) best = Math.min(best, Math.max(labelWidthOf(words.slice(0, k).join(" "), size), labelWidthOf(words.slice(k).join(" "), size)));
+        return { rx: best / 2 + 26, ry: size * 12 + 10, two: true };
       });
-      return cy + ry + 80;
+      const maxRx = Math.max.apply(null, sizes.map((z) => z.rx));
+      const maxRy = Math.max.apply(null, sizes.map((z) => z.ry));
+      const cx = marginX + rowMax / 2;
+      const rx = Math.max(140, rowMax / 2 - maxRx - 8);
+      const ry = Math.max(maxRy * 1.6, 70 + nodes.length * 10);
+      const cy = topY + ry + maxRy + 10;
+      const P = nodes.map((_, i) => {
+        const ang = -Math.PI / 2 + (i / nodes.length) * Math.PI * 2;
+        return [cx + Math.cos(ang) * rx, cy + Math.sin(ang) * ry];
+      });
+      nodes.forEach((lab, i) => {
+        const z = sizes[i], nx = P[i][0], ny = P[i][1];
+        ellipse(nx, ny, z.rx, z.ry, Object.assign({ kind: 0, w: 2.4, wob: 0.8, pre: 0.08 }, mo));
+        recordBox(nx - z.rx, ny - z.ry, nx + z.rx, ny + z.ry, lab);
+        const box = { x0: nx - z.rx + 8, y0: ny - z.ry + 2, x1: nx + z.rx - 8, y1: ny + z.ry - 2 };
+        if (z.two) placeLabelWrapped(lab, nx, ny, size, box, mo);
+        else placeLabel(lab, nx, ny + size * 2.2, size, box, mo);
+      });
+      nodes.forEach((_, i) => {
+        const j = (i + 1) % nodes.length;
+        const a0 = P[i], b0 = P[j], za = sizes[i], zb = sizes[j];
+        const dx = b0[0] - a0[0], dy = b0[1] - a0[1], len = Math.hypot(dx, dy) || 1;
+        const ux = dx / len, uy = dy / len;
+        // leave each ellipse along the direction to the next one
+        const ta = 1 / Math.sqrt((ux * ux) / (za.rx * za.rx) + (uy * uy) / (za.ry * za.ry));
+        const tb = 1 / Math.sqrt((ux * ux) / (zb.rx * zb.rx) + (uy * uy) / (zb.ry * zb.ry));
+        if (len > ta + tb + 24) arrow(a0[0] + ux * (ta + 6), a0[1] + uy * (ta + 6), b0[0] - ux * (tb + 6), b0[1] - uy * (tb + 6), 0.12, Object.assign({ kind: 1, head: 12, w: 2.2 }, mo));
+      });
+      return cy + ry + maxRy + 16;
     }
     if (diagram.type === "table") {
       const headers = (diagram.headers || diagram.cols || []).map((h) => String(h)).slice(0, 6);
+      const LSt = Math.min(LS, 1.2);
       const body = (Array.isArray(diagram.rows) ? diagram.rows : []).slice(0, 6).map((r) => (Array.isArray(r) ? r : [r]).map((c) => String(c == null ? "" : c)).slice(0, 6));
       const cols = Math.max(headers.length, body.reduce((m, r) => Math.max(m, r.length), 0), 1);
       const rowMax = Math.max(200, maxX - marginX);
       const all = [headers.length ? headers : []].concat(body);
-      let size = 3.5 * LS;
+      let size = Math.max(minLabel(), 3.5 * LSt);
       const colW = [];
       for (let c = 0; c < cols; c++) {
         let w = 48;
         all.forEach((r) => {
-          if (r[c]) w = Math.max(w, Math.min(labelWidthOf(r[c], size) + 18, (r[c].indexOf(" ") > 0 ? labelWidthOf(r[c], size) * 0.58 : 1e9) + 24));
+          // Wrappable cells may take two lines; equations and single words need their full width.
+          const wrappable = r[c].indexOf(" ") > 0 && !/[=^]/.test(r[c]);
+          if (r[c]) w = Math.max(w, Math.min(labelWidthOf(r[c], size) + 18, (wrappable ? labelWidthOf(r[c], size) * 0.58 : 1e9) + 24));
         });
         colW.push(w);
       }
@@ -2479,7 +2498,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       if (sum > rowMax) {
         const scale = rowMax / sum;
         for (let c = 0; c < cols; c++) colW[c] = Math.max(36, colW[c] * scale);
-        size = Math.max(2.4, size * scale);
+        size = Math.max(minLabel(), size * scale);
         sum = colW.reduce((s, w) => s + w, 0);
       }
       const x0 = marginX + Math.max(0, (rowMax - sum) / 2);
@@ -2508,20 +2527,31 @@ function buildFromTutorSteps(steps, styleId, options) {
       const rowMax = Math.max(220, maxX - marginX);
       const x0 = marginX + 16;
       const x1 = marginX + rowMax - 16;
-      const hasDates = events.some((ev) => ev && ev.t);
-      const y = topY + (hasDates ? 70 : 46);
-      arrow(x0, y, x1, y, 0, Object.assign({ kind: 0, head: 12, w: 2.3, wob: 0.4 }, mo));
+      const ls = Math.max(minLabel(), 3.3 * LS);
+      const ds = Math.max(minLabel(), 3.6 * LS);
       const slot = (x1 - x0 - 20) / Math.max(1, events.length);
+      // Alternate labels below / above the line so each label can use two slots of width.
+      const alt = events.length > 3;
+      const span = alt ? slot * 2 - 12 : slot - 8;
+      const labH = 2 * LABEL_H * ls + 8;
+      const dateH = 8.1 * ds + 3.6 * ds;
+      const y = topY + (alt ? labH + 16 : 0) + dateH + 24;
+      arrow(x0, y, x1, y, 0, Object.assign({ kind: 0, head: 12, w: 2.3, wob: 0.4 }, mo));
       events.forEach((ev, i) => {
         const t = x0 + slot * (i + 0.5);
+        const up = alt && i % 2 === 1;
         ellipse(t, y, 6, 6, Object.assign({ kind: 1, w: 2.2, wob: 0.2, pre: 0.03 }, mo));
         recordBox(t - 6, y - 6, t + 6, y + 6, "tick");
-        if (ev && ev.t) placeLabel(String(ev.t), t, y - 22, 3.6 * LS, { x0: t - slot / 2 + 4, y0: y - 52, x1: t + slot / 2 - 4, y1: y - 10 }, Object.assign({}, mo, { marker: "red" }));
         const lab = String((ev && (ev.label || ev.text)) || "");
-        poly([[t, y + 8], [t, y + 22]], Object.assign({ kind: 0, w: 1.5, wob: 0.3, pre: 0.02 }, mo));
-        placeLabelWrapped(lab, t, y + 54, 3.1 * LS, { x0: t - slot / 2 + 4, y0: y + 26, x1: t + slot / 2 - 4, y1: y + 26 + 2 * LABEL_H * 3.1 + 6 }, mo);
+        // Dates in one row just above the line; labels alternate above the dates / below the line.
+        const dateY = y - 14 - 3.6 * ds;
+        if (ev && ev.t) placeLabel(String(ev.t), t, dateY, ds, { x0: t - slot / 2 + 2, y0: dateY - 8.1 * ds, x1: t + slot / 2 - 2, y1: dateY + 3.6 * ds }, Object.assign({}, mo, { marker: "red" }));
+        const by0 = up ? y - 14 - dateH - 10 - labH : y + 18;
+        poly([[t, y + 8], [t, y + 16]], Object.assign({ kind: 0, w: 1.5, wob: 0.3, pre: 0.02 }, mo));
+        const lx0 = Math.max(marginX, t - span / 2), lx1 = Math.min(maxX, t + span / 2);
+        placeLabelWrapped(lab, (lx0 + lx1) / 2, by0 + labH / 2, ls, { x0: lx0, y0: by0, x1: lx1, y1: by0 + labH }, mo);
       });
-      return y + 26 + 2 * LABEL_H * 3.1 + 14;
+      return y + 18 + labH + 8;
     }
     if (diagram.type === "geometry") {
       const shape = String(diagram.shape || "triangle").toLowerCase();
@@ -2603,15 +2633,16 @@ function buildFromTutorSteps(steps, styleId, options) {
       arrow(plotL - 14, axisY, plotR + 18, axisY, 0, am);
       arrow(axisX, plotB + 14, axisX, plotT - 18, 0, am);
       recordBox(plotL - 14, plotT - 18, plotR + 18, plotB + 14, "plot");
-      placeLabel(String(diagram.label_x || "x"), plotR + 34, axisY + 8, 3.4 * LS, { x0: plotR + 20, y0: axisY - 18, x1: plotR + 56, y1: axisY + 18 }, mo);
-      placeLabel(String(diagram.label_y || "y"), axisX + 22, plotT - 14, 3.4 * LS, { x0: axisX + 6, y0: plotT - 36, x1: axisX + 44, y1: plotT + 2 }, mo);
+      placeLabel(String(diagram.label_x || "x"), plotR + 50, axisY + 10, 3.4 * LS, { x0: plotR + 22, y0: axisY - 30, x1: plotR + 120, y1: axisY + 24 }, mo);
+      placeLabel(String(diagram.label_y || "y"), axisX + 40, plotT - 14, 3.4 * LS, { x0: axisX + 8, y0: plotT - 48, x1: axisX + 110, y1: plotT + 4 }, mo);
       // Integer ticks on the x-axis (at most 7), labelled under the axis.
       const stepX = Math.max(1, Math.ceil(dx / 6));
       for (let v = Math.ceil(minX / stepX) * stepX; v <= maxXp + 1e-9; v += stepX) {
         if (Math.abs(v) < 1e-9) continue;
         const tx = xAt(v);
         poly([[tx, axisY - 6], [tx, axisY + 6]], Object.assign({ kind: 0, w: 1.6, wob: 0.15, pre: 0.02 }, mo));
-        placeLabel(String(v), tx, axisY + 30, 2.7 * LS, { x0: tx - 22, y0: axisY + 10, x1: tx + 22, y1: axisY + 40 }, mo);
+        const ts = Math.max(minLabel(), 3.0 * LS);
+        placeLabel(String(v), tx, axisY + 10 + 8.1 * ts, ts, { x0: tx - Math.min(dx > 0 ? (plotR - plotL) / dx * stepX / 2 : 30, 60), y0: axisY + 8, x1: tx + Math.min(dx > 0 ? (plotR - plotL) / dx * stepX / 2 : 30, 60), y1: axisY + 12 + 11.7 * ts }, mo);
       }
       prepared.forEach((ser, si) => {
         // Split into on-screen runs so a curve never draws a vertical jump across an asymptote.
@@ -2645,7 +2676,9 @@ function buildFromTutorSteps(steps, styleId, options) {
       });
       const eq = diagram.equation || (prepared[0] && prepared[0].label) || "";
       if (eq) {
-        placeLabel(String(eq), plotR + 10, plotT + 26, 4.0 * LS, { x0: Math.max(plotL + gw * 0.55, plotR - 180), y0: plotT - 4, x1: Math.min(W - 30, plotR + 150), y1: plotT + 44 }, Object.assign({}, mo, { marker: "blue" }));
+        const es = 4.0 * LS;
+        const ex0 = Math.max(plotL + gw * 0.4, plotR - 260);
+        placeLabel(String(eq), (ex0 + maxX) / 2, plotT + 26, es, { x0: ex0, y0: plotT + 26 - 8.1 * es, x1: maxX, y1: plotT + 26 + 3.6 * es }, Object.assign({}, mo, { marker: "blue" }));
       }
       return plotB + 44;
     }
@@ -3072,6 +3105,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     pageOffsets: pageOffsets,
     layout: layout,
     blocks: blocks,
+    labelScale: LS0,
   };
 }
 

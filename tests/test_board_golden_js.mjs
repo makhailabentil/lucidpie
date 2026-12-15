@@ -44,6 +44,7 @@ const DEVICES = {
   iphone: { pitch: 80, marginX: 120, topY: 100, stepGap: 0, labelScale: 1.45 },
 };
 
+const MIN_LABEL = 2.9; // board units; ~16 px cap height on desktop, ~10 px on iPhone with the phone label scale
 let failures = 0;
 const fail = (msg) => {
   failures++;
@@ -71,6 +72,14 @@ function checkScript(sc, label) {
     .filter((l) => l.kind === "label" && l.boxX0 != null)
     .forEach((l) => {
       if (l.x0 < l.boxX0 - 2 || l.x1 > l.boxX1 + 2) fail(`${label}: label "${l.text}" overflows its box`);
+    });
+  // 3b) Readable: no label is shrunk below a minimum size to squeeze into a circle or box
+  //     (the shape grows or the text wraps instead). Phone boards are ~3x smaller, so higher there.
+  const minS = MIN_LABEL * (sc.labelScale || 1);
+  (sc.layout || [])
+    .filter((l) => l.kind === "label" && typeof l.s === "number")
+    .forEach((l) => {
+      if (l.s < minS - 0.01) fail(`${label}: label "${l.text}" shrunk to ${l.s.toFixed(2)} (< ${minS.toFixed(2)}): unreadable`);
     });
   // 4) Labels inside one diagram never sit on top of each other.
   const labs = (sc.layout || []).filter((l) => l.kind === "label");
