@@ -390,6 +390,53 @@ def ink_layer_png(data: bytes) -> Optional[bytes]:
         return None
 
 
+def cutout_png(data: bytes) -> Optional[bytes]:
+    """The full-colour illustration with its paper background made transparent, so it sits on the ruled
+    notebook page itself (no box, no seam) and can be revealed in passes without darkening the paper."""
+    try:
+        import cv2  # type: ignore
+        import numpy as np  # type: ignore
+    except Exception:  # noqa: BLE001
+        return None
+    try:
+        img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+        if img is None:
+            return None
+        h, w = img.shape[:2]
+        b = max(2, min(h, w) // 40)
+        border = np.concatenate([img[:b].reshape(-1, 3), img[-b:].reshape(-1, 3), img[:, :b].reshape(-1, 3), img[:, -b:].reshape(-1, 3)])
+        paper = np.median(border, axis=0).astype(np.float32)
+        dist = np.abs(img.astype(np.float32) - paper).max(axis=2)
+        alpha = np.clip((dist - 7.0) / 26.0, 0.0, 1.0)
+        alpha = cv2.GaussianBlur(alpha, (3, 3), 0)
+        out = np.dstack([img, (alpha * 255.0).astype(np.uint8)])
+        ok, buf = cv2.imencode(".png", out)
+        return buf.tobytes() if ok else None
+    except Exception:  # noqa: BLE001
+        logger.warning("cutout extraction failed", exc_info=True)
+        return None
+
+
+def cut_path(key: str) -> Optional[Path]:
+    """Transparent-paper colour layer for a cached illustration; made on first request."""
+    if not _IMG_KEY.match(str(key or "")):
+        return None
+    path = _ensure_cache_dir() / f"img_{key}_cut.png"
+    if path.is_file():
+        return path
+    src = image_path(key)
+    if src is None:
+        return None
+    data = cutout_png(src.read_bytes())
+    if not data:
+        return None
+    try:
+        path.write_bytes(data)
+    except Exception:  # noqa: BLE001
+        return None
+    return path
+
+
 def ink_path(key: str) -> Optional[Path]:
     """Line-art layer for a cached illustration; made on first request from the stored image."""
     if not _IMG_KEY.match(str(key or "")):

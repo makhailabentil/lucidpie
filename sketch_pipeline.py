@@ -332,6 +332,17 @@ def resolve(subject: str, question: str = "", *, client: Any = None, model: str 
 
 # ---------------------------------------------------------------------------
 # Board figure: the notebook sketch once, then labels / flows / circles step by step (vector overlays)
+def _short_label(text: Any) -> str:
+    """Board label for a picture part: at most two words (the demos use 'nucleus', 'cell wall', 'magma')."""
+    words = [w for w in re.split(r"\s+", str(text or "").strip()) if w]
+    if not words:
+        return ""
+    drop = {"the", "a", "an", "of", "large", "central", "small", "outer", "inner"}
+    core = [w for w in words if w.lower() not in drop] or words
+    two = " ".join(core[-2:])
+    return two if len(two) <= 18 else core[-1]
+
+
 def _norm_name(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
 
@@ -433,13 +444,23 @@ def figure_for(payload: Dict[str, Any], *, parts: Sequence[str] = (), flows: Seq
         # (the engine would otherwise shrink everything, labels included, and the readability floor would
         # then push them past the layout).
         k = 1.0
-        for _ in range(4):
+        photo = payload.get("kind") == "photo"
+        if photo:
+            # A real illustration is the hero of the page (like the demos): its size is fixed first --
+            # about two thirds of the board -- and the labels fit into the paper around it.
+            k = min(1.0, (BOARD_AVAIL_H * 0.96) / max(1.0, H), (BOARD_AVAIL_W * 0.68) / max(1.0, W))
+        for _ in range(1 if photo else 4):
             Wk, Hk = W * k, H * k
             grid = LL.occupancy(payload, Wk, Hk)
+            if photo:
+                # Labels sit on the paper around a real picture, never on top of its pixels.
+                LL.mark(grid, (0.0, 0.0, Wk, Hk))
             for f in payload.get("fixed") or []:  # text that is part of the drawing (atom symbols)
                 fb = _lbox(dict(_label_item(f["text"], f["x"] * k, f["y"] * k, f.get("align") or "center"), size=max(LABEL_SIZE, f.get("size", LABEL_SIZE) * k)))
                 LL.mark(grid, (max(0.0, fb[0]), max(0.0, fb[1]), min(Wk, fb[2]), min(Hk, fb[3])))
-            items = [{"id": pid, "text": _short(renames.get(pid) or p.get("label") or pid, 26), "anchor": [p["anchor"][0] * k, p["anchor"][1] * k]}
+            items = [{"id": pid, "text": (_short_label(renames.get(pid) or p.get("label") or pid) if photo
+                                          else _short(renames.get(pid) or p.get("label") or pid, 26)),
+                      "anchor": [p["anchor"][0] * k, p["anchor"][1] * k]}
                      for pid, p in pdata.items()]
             items += [{"id": "flow:" + fid, "text": f["label"], "anchor": [(f["a"][0] + f["b"][0]) / 2 * k, (f["a"][1] + f["b"][1]) / 2 * k]}
                       for fid, f in fdata.items() if f.get("label")]
@@ -448,7 +469,13 @@ def figure_for(payload: Dict[str, Any], *, parts: Sequence[str] = (), flows: Seq
             widest = max([LL.text_w(i["text"]) for i in items] + [0.0])
             mx = min(widest + 40, max(120.0, (BOARD_AVAIL_W - Wk) / 2))
             my = 70.0
+            if photo:
+                mx = max(60.0, (BOARD_AVAIL_W - Wk) / 2)
+                my = max(30.0, min(70.0, (BOARD_AVAIL_H - Hk) / 2 + 30.0))
             pos, unplaced, frame = LL.layout_near(items, Wk, Hk, grid, margin_x=mx, margin_y=my)
+            if unplaced and photo:
+                # Never shrink the picture for a label: what does not fit beside it is left to the narration.
+                unplaced = []
             if unplaced:
                 rest = [i for i in items if i["id"] in unplaced]
                 g2 = [row[:] for row in grid]
@@ -481,6 +508,8 @@ def figure_for(payload: Dict[str, Any], *, parts: Sequence[str] = (), flows: Seq
         want = list(payload.get("part_order") or [])[:4]
     # Parts that arrived after the first layout (e.g. located on a traced image later) join the columns.
     late = [pid for pid in want if pid in pdata and pid not in reg["pos"]]
+    if payload.get("kind") == "photo":
+        late = []  # a picture's labels were placed once around it; extras would push the picture smaller
     if late:
         reg["pos"] = LL.add_labels(reg["pos"], [{"id": pid, "text": pdata[pid].get("label") or pid, "anchor": pdata[pid]["anchor"]} for pid in late],
                                    reg["frame"], reg["ext"], reg["top"], reg["bot"], {})
@@ -489,7 +518,8 @@ def figure_for(payload: Dict[str, Any], *, parts: Sequence[str] = (), flows: Seq
         if pid in reg["labels"] or pid not in pdata or pid not in reg["pos"]:
             continue
         L = reg["pos"][pid]
-        text = _short(renames.get(pid) or pdata[pid].get("label") or pid, 26)
+        raw = renames.get(pid) or pdata[pid].get("label") or pid
+        text = _short_label(raw) if payload.get("kind") == "photo" else _short(raw, 26)
         new_items.append(_label_item(text, L["x"], L["y"], L["align"], L["pointer"], "orange" if pid in highlight else None))
         reg["labels"].append(pid)
     for name in flows:
@@ -536,6 +566,7 @@ def figure_for(payload: Dict[str, Any], *, parts: Sequence[str] = (), flows: Seq
         url = payload["image_url"]
         sketch_item = {"t": "photo", "box": box, "src": url, "crop": payload.get("crop"),
                        "ink": url[:-4] + "-ink.png" if url.endswith(".png") else None,
+                       "cut": url[:-4] + "-cut.png" if url.endswith(".png") else None,
                        "size": payload.get("image_size"), "reveal": payload.get("reveal") or {}}
     else:
         sketch_item = {"t": "sketch", "box": box, "ref": "notebook_sketch", "key": key}
