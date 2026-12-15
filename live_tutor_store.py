@@ -26,7 +26,7 @@ _MAX_LOG = 24
 _MAX_NOTES = 80000
 _MAX_STEPS = 240
 _AWARD_CAP = 40
-_SUBJECT_COLORS = {"red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "gray"}
+_SUBJECT_COLORS = {"none", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "gray"}
 _OLD_SUBJECT_COLORS = {"mint": "teal", "peach": "orange", "butter": "yellow", "sky": "blue", "lavender": "purple",
                        "rose": "pink", "sage": "green", "sand": "gray"}
 

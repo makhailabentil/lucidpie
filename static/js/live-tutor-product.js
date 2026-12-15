@@ -1824,17 +1824,20 @@
 
   // Subject = the LucidPie pie on a rounded tile (like the original subject list).
   // Each subject picks its tile color (⋯ › Color). New subjects take the next color so they differ.
+  // Pastels picked to stay easy to tell apart (every pair at least ~13 CIEDE2000; the first pastels were 5.7).
   const SUBJECT_COLORS = [
-    { id: "red", name: "Red", bg: "#F48A84" },
-    { id: "orange", name: "Orange", bg: "#FFBF90" },
-    { id: "yellow", name: "Yellow", bg: "#FAE27D" },
-    { id: "green", name: "Green", bg: "#94D69A" },
-    { id: "teal", name: "Teal", bg: "#70D0CE" },
-    { id: "blue", name: "Blue", bg: "#7ABCF7" },
-    { id: "purple", name: "Purple", bg: "#B49CF0" },
-    { id: "pink", name: "Pink", bg: "#FBB4D8" },
-    { id: "gray", name: "Gray", bg: "#C9C6C2" },
+    { id: "none", name: "None", bg: "#FFFFFF" },
+    { id: "red", name: "Red", bg: "#F9B4AE" },
+    { id: "orange", name: "Orange", bg: "#FDD0A8" },
+    { id: "yellow", name: "Yellow", bg: "#F6E7A1" },
+    { id: "green", name: "Green", bg: "#B6E2B0" },
+    { id: "teal", name: "Teal", bg: "#A9E0DC" },
+    { id: "blue", name: "Blue", bg: "#B4D3F7" },
+    { id: "purple", name: "Purple", bg: "#CDC3F7" },
+    { id: "pink", name: "Pink", bg: "#F9BCDB" },
+    { id: "gray", name: "Gray", bg: "#D0CBC5" },
   ];
+
   // Colors saved before the palette change.
   const OLD_COLOR = { mint: "teal", peach: "orange", butter: "yellow", sky: "blue", lavender: "purple", rose: "pink", sage: "green", sand: "gray" };
   const colorId = (c) => {
@@ -1848,10 +1851,11 @@
   }
   function nextSubjectColor() {
     const used = loadCourses().map((c) => colorId(c));
-    const free = SUBJECT_COLORS.find((x) => used.indexOf(x.id) < 0);
-    return (free || SUBJECT_COLORS[used.length % SUBJECT_COLORS.length]).id;
+    const colors = SUBJECT_COLORS.filter((x) => x.id !== "none");
+    const free = colors.find((x) => used.indexOf(x.id) < 0);
+    return (free || colors[used.length % colors.length]).id;
   }
-  const libPie = (c) => '<span class="lt-lib-pie" style="background:' + subjectBg(c) + '"><img src="' + LOGO + '" alt="" width="20" height="20" decoding="async"></span>';
+  const libPie = (c) => '<span class="lt-lib-pie' + (colorId(c) === "none" ? " is-none" : "") + '" style="background:' + subjectBg(c) + '"><img src="' + LOGO + '" alt="" width="20" height="20" decoding="async"></span>';
   const LIB_PIE = libPie(null);
 
   function libLessons(courseId) {
@@ -1932,14 +1936,14 @@
       return '<div class="lt-lib-scrim" data-act="dialog-cancel"></div>' +
         '<form class="lt-lib-dialog lt-lib-editdlg" data-act="course-edit-save" role="dialog" aria-modal="true" aria-labelledby="ltLibDlgT">' +
         '<h3 id="ltLibDlgT">' + (d.id ? "Edit subject" : "New subject") + "</h3>" +
-        '<div class="lt-lib-preview" aria-hidden="true"><span class="lt-lib-pie" style="background:' + cur.bg + '"><img src="' + LOGO +
+        '<div class="lt-lib-preview" aria-hidden="true"><span class="lt-lib-pie' + (cur.id === "none" ? " is-none" : "") + '" style="background:' + cur.bg + '"><img src="' + LOGO +
         '" alt="" width="22" height="22"></span><b>' + esc(d.name || "Subject name") + "</b></div>" +
         '<label class="lt-lib-field"><span>Name</span><input name="t" maxlength="60" required value="' + esc(d.name || "") +
         '" placeholder="e.g. Biology 101" autocomplete="off"></label>' +
         '<div class="lt-lib-field"><span id="ltLibColorL">Color</span><div class="lt-lib-swatches" role="radiogroup" aria-labelledby="ltLibColorL">' +
         SUBJECT_COLORS.map((x) => '<button type="button" class="lt-lib-swatchbtn' + (x.id === cur.id ? " is-on" : "") + '" role="radio" aria-checked="' +
           (x.id === cur.id) + '" aria-label="' + x.name + '" title="' + x.name + '" data-act="edit-color" data-color="' + x.id +
-          '"><span style="background:' + x.bg + '"></span><small>' + x.name + "</small></button>").join("") +
+          '"><span class="' + (x.id === "none" ? "is-none" : "") + '" style="background:' + x.bg + '"></span><small>' + x.name + "</small></button>").join("") +
         "</div></div>" +
         '<div class="lt-lib-dlg-btns"><button type="button" data-act="dialog-cancel">Cancel</button><button type="submit" class="is-primary">' +
         (d.id ? "Save" : "Create subject") + "</button></div></form>";
@@ -2354,7 +2358,10 @@
           x.setAttribute("aria-checked", on ? "true" : "false");
         });
         const pv = lib.querySelector(".lt-lib-preview .lt-lib-pie");
-        if (pv) pv.style.background = (SUBJECT_COLORS.find((x) => x.id === libDialog.color) || SUBJECT_COLORS[0]).bg;
+        if (pv) {
+          pv.style.background = (SUBJECT_COLORS.find((x) => x.id === libDialog.color) || SUBJECT_COLORS[0]).bg;
+          pv.classList.toggle("is-none", libDialog.color === "none");
+        }
         return;
       }
       case "course-menu":
