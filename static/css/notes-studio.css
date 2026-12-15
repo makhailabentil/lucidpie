@@ -1,24 +1,28 @@
-/* LucidNotes study library. Warm paper and ink, like the tutor's notebook,
-   laid out as something you keep rather than a live whiteboard. */
+/* LucidNotes study library. Same warm look as the Live Tutor app: paper, ink, LucidPie orange,
+   rounded cards and pill buttons, laid out as something you keep rather than a live whiteboard. */
 
 :root {
-    --ln-ink: #1c1917;
-    --ln-muted: #57534e;
-    --ln-line: #e7e0d4;
-    --ln-paper: #fffdf8;
-    --ln-bg: #f6f3ec;
+    --ln-ink: #1e1b18;
+    --ln-muted: #6b6055;
+    --ln-line: #ebe4d9;
+    --ln-field: #e3ddd3;
+    --ln-paper: #ffffff;
+    --ln-bg: #f6f3ee;
     --ln-panel: #ffffff;
-    --ln-accent: #1d3f9f;
-    --ln-wine: #6b1030;
+    --ln-accent: #c4561a;
+    --ln-accent-soft: #fff4ea;
+    --ln-wine: #b4500f;
+    --ln-hover: #f4efe8;
+    --ln-r: 16px;
     --ln-good: #166534;
     --ln-bad: #b91c1c;
 }
 
 html, body {
     background:
-        radial-gradient(1100px 480px at 0% -10%, rgba(29, 63, 159, 0.07), transparent 55%),
-        radial-gradient(800px 360px at 100% 0%, rgba(107, 16, 48, 0.05), transparent 50%),
-        var(--ln-bg) !important;
+        radial-gradient(1100px 480px at 10% -10%, rgba(244, 155, 82, 0.07), transparent 55%),
+        linear-gradient(180deg, #fbfaf7 0%, var(--ln-bg) 45%, #f3efe8 100%) !important;
+    background-attachment: fixed !important;
     color: var(--ln-ink);
     font-family: "Lato", sans-serif;
 }
@@ -47,7 +51,7 @@ body.dark-mode {
     margin: 0 0 0.35rem;
     font-size: 0.75rem;
     font-weight: 700;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--ln-accent);
 }
@@ -72,9 +76,10 @@ body.dark-mode {
 .ln-distinction {
     margin: 0.85rem 0 0;
     max-width: 42rem;
-    padding: 0.75rem 0.9rem;
-    border-left: 3px solid var(--ln-wine);
-    background: rgba(107, 16, 48, 0.05);
+    padding: 0.8rem 1rem;
+    border: 1px solid #f3dcc6;
+    border-radius: 14px;
+    background: var(--ln-accent-soft);
     color: var(--ln-ink);
     font-size: 0.95rem;
     line-height: 1.45;
@@ -85,9 +90,11 @@ body.dark-mode .ln-distinction {
 }
 
 .ln-distinction a {
-    color: var(--lt-accent, var(--ln-accent));
-    font-weight: 700;
+    color: var(--ln-accent);
+    font-weight: 800;
+    text-decoration: none;
 }
+.ln-distinction a:hover { text-decoration: underline; }
 
 .ln-toolbar {
     display: flex;
@@ -102,23 +109,29 @@ body.dark-mode .ln-distinction {
     align-items: center;
     justify-content: center;
     gap: 0.35rem;
-    min-height: 44px;
-    padding: 0.55rem 1rem;
-    border: 1px solid var(--ln-ink);
-    background: transparent;
+    min-height: 42px;
+    padding: 0.5rem 1.1rem;
+    border: 1px solid var(--ln-field);
+    border-radius: 999px;
+    background: var(--ln-panel);
     color: var(--ln-ink);
     font: inherit;
-    font-weight: 700;
+    font-size: 0.93rem;
+    font-weight: 800;
     text-decoration: none;
     cursor: pointer;
     box-sizing: border-box;
+    white-space: nowrap;
+    transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
 }
+.ln-btn:hover { background: var(--ln-hover); }
 
 .ln-btn-primary {
-    background: #111;
+    background: var(--ln-ink);
     color: #fff;
-    border-color: #111;
+    border-color: var(--ln-ink);
 }
+.ln-btn-primary:hover { background: #3a332d; border-color: #3a332d; }
 
 body.dark-mode .ln-btn-primary {
     background: #f4f4f5;
@@ -128,6 +141,7 @@ body.dark-mode .ln-btn-primary {
 
 .ln-btn-quiet {
     border-color: transparent;
+    background: transparent;
     padding-left: 0.4rem;
     padding-right: 0.4rem;
     color: var(--ln-muted);
@@ -151,16 +165,26 @@ body.dark-mode .ln-btn-primary {
 .ln-field textarea,
 .ln-title-input {
     width: 100%;
-    border: 1px solid var(--ln-line);
+    border: 1px solid var(--ln-field);
+    border-radius: 14px;
     background: var(--ln-panel);
     color: var(--ln-ink);
     font: inherit;
-    padding: 0.65rem 0.75rem;
+    padding: 0.65rem 0.9rem;
     box-sizing: border-box;
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
 }
+.ln-search input:focus,
+.ln-field input:focus,
+.ln-field textarea:focus,
+.ln-title-input:focus { border-color: #e9a46c; box-shadow: 0 0 0 3px rgba(228, 139, 61, 0.15); }
 
 .ln-search input {
-    min-height: 44px;
+    min-height: 42px;
+    border-radius: 999px;
+    padding-left: 2.4rem;
+    background: var(--ln-panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a7e72' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='M20 20l-4.2-4.2'/%3E%3C/svg%3E") 0.85rem 50% / 17px no-repeat;
 }
 
 .ln-chips {
@@ -171,20 +195,24 @@ body.dark-mode .ln-btn-primary {
 }
 
 .ln-chip {
-    border: 1px solid var(--ln-line);
-    background: transparent;
+    border: 1px solid var(--ln-field);
+    border-radius: 999px;
+    background: var(--ln-panel);
     color: var(--ln-ink);
     font: inherit;
-    font-size: 0.82rem;
-    min-height: 36px;
-    padding: 0.3rem 0.7rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+    min-height: 34px;
+    padding: 0.25rem 0.9rem;
     text-decoration: none;
     cursor: pointer;
 }
 
-.ln-chip.is-on,
-.ln-chip:hover {
+.ln-chip:hover { background: var(--ln-hover); }
+.ln-chip.is-on {
+    background: var(--ln-ink);
     border-color: var(--ln-ink);
+    color: #fff;
 }
 
 .ln-grid {
@@ -198,18 +226,20 @@ body.dark-mode .ln-btn-primary {
     flex-direction: column;
     gap: 0.45rem;
     min-height: 180px;
-    padding: 1rem 1rem 0.9rem;
+    padding: 1.05rem 1.1rem 1rem;
     background: var(--ln-paper);
     border: 1px solid var(--ln-line);
-    border-left: 3px solid #e24b4b;
+    border-radius: var(--ln-r);
     color: inherit;
     text-decoration: none;
-    box-shadow: 0 10px 30px rgba(40, 30, 10, 0.04);
+    box-shadow: 0 1px 2px rgba(30, 27, 24, 0.04);
+    transition: box-shadow 0.18s, border-color 0.18s, transform 0.18s;
 }
 
 .ln-card:hover {
-    border-color: #d6d3d1;
-    border-left-color: var(--ln-accent);
+    border-color: #e0d6c8;
+    box-shadow: 0 10px 28px rgba(30, 27, 24, 0.08);
+    transform: translateY(-1px);
 }
 
 .ln-card h2 {
@@ -243,18 +273,21 @@ body.dark-mode .ln-btn-primary {
     display: inline-flex;
     align-items: center;
     width: fit-content;
-    padding: 0.15rem 0.45rem;
-    border: 1px solid var(--ln-line);
-    font-size: 0.72rem;
-    letter-spacing: 0.04em;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    background: var(--ln-accent-soft);
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
     text-transform: uppercase;
-    color: var(--ln-muted);
+    color: var(--ln-wine);
 }
 
 .ln-empty {
-    padding: 2rem 1.25rem;
+    padding: 2rem 1.5rem;
     background: var(--ln-paper);
-    border: 1px dashed var(--ln-line);
+    border: 1.5px dashed var(--ln-field);
+    border-radius: var(--ln-r);
     text-align: left;
 }
 
@@ -272,7 +305,9 @@ body.dark-mode .ln-btn-primary {
 .ln-panel {
     background: var(--ln-panel);
     border: 1px solid var(--ln-line);
-    padding: 1rem;
+    border-radius: var(--ln-r);
+    padding: 1.25rem;
+    box-shadow: 0 1px 2px rgba(30, 27, 24, 0.04);
 }
 
 .ln-panel h2 {
@@ -318,8 +353,9 @@ body.dark-mode .ln-btn-primary {
     place-items: center;
     min-height: 140px;
     padding: 1rem;
-    border: 1px dashed var(--ln-line);
-    background: var(--ln-paper);
+    border: 1.5px dashed var(--ln-field);
+    border-radius: 14px;
+    background: #fcfaf7;
     text-align: center;
     color: var(--ln-muted);
     cursor: pointer;
@@ -332,6 +368,7 @@ body.dark-mode .ln-btn-primary {
 .ln-error {
     margin: 0 0 0.75rem;
     padding: 0.65rem 0.75rem;
+    border-radius: 12px;
     background: rgba(185, 28, 28, 0.08);
     color: var(--ln-bad);
     font-size: 0.92rem;
@@ -345,12 +382,15 @@ body.dark-mode .ln-btn-primary {
 .ln-back {
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
-    margin-bottom: 0.35rem;
+    min-height: 36px;
+    margin: 0 0 0.35rem -0.6rem;
+    padding: 0 0.7rem;
+    border-radius: 10px;
     color: var(--ln-muted);
     font-weight: 700;
     text-decoration: none;
 }
+.ln-back:hover { background: var(--ln-hover); color: var(--ln-ink); }
 
 .ln-read {
     display: grid;
@@ -372,9 +412,9 @@ body.dark-mode .ln-btn-primary {
 .ln-sheet {
     background: var(--ln-paper);
     border: 1px solid var(--ln-line);
-    border-left: 3px solid #e24b4b;
-    padding: 1.1rem 1.15rem 1.2rem;
-    box-shadow: 0 16px 40px rgba(40, 30, 10, 0.05);
+    border-radius: var(--ln-r);
+    padding: 1.2rem 1.3rem 1.3rem;
+    box-shadow: 0 1px 2px rgba(30, 27, 24, 0.04);
 }
 
 .ln-sheet h2,
@@ -419,9 +459,10 @@ body.dark-mode .ln-btn-primary {
 }
 
 .ln-remember {
-    padding: 0.9rem 1rem;
-    background: var(--ln-paper);
-    border: 1px solid var(--ln-line);
+    padding: 1rem 1.1rem;
+    background: #fffaf2;
+    border: 1px solid #f3dcc6;
+    border-radius: var(--ln-r);
 }
 
 .ln-script {
@@ -458,7 +499,8 @@ body.dark-mode .ln-btn-primary {
 .ln-sec-kicker {
     margin: 0 0 0.2rem;
     font-family: "Caveat", cursive;
-    font-size: 1.35rem;
+    font-size: 1.45rem;
+    font-weight: 700;
     color: var(--ln-accent);
 }
 
@@ -539,7 +581,8 @@ body.dark-mode .ln-btn-primary {
     padding: 1.25rem;
     background: var(--ln-paper);
     border: 1px solid var(--ln-line);
-    border-left: 3px solid #e24b4b;
+    border-radius: 20px;
+    box-shadow: 0 8px 24px rgba(30, 27, 24, 0.06);
     backface-visibility: hidden;
     text-align: left;
     cursor: pointer;
@@ -549,7 +592,8 @@ body.dark-mode .ln-btn-primary {
 
 .ln-face-back {
     transform: rotateY(180deg);
-    border-left-color: var(--ln-accent);
+    background: #fffaf2;
+    border-color: #f3dcc6;
 }
 
 .ln-face small {
@@ -583,9 +627,10 @@ body.dark-mode .ln-btn-primary {
     width: 100%;
     margin: 0 0 0.5rem;
     min-height: 48px;
-    padding: 0.75rem 0.85rem;
+    padding: 0.75rem 1rem;
     text-align: left;
-    border: 1px solid var(--ln-line);
+    border: 1px solid var(--ln-field);
+    border-radius: 14px;
     background: var(--ln-paper);
     color: var(--ln-ink);
     font: inherit;
@@ -603,6 +648,7 @@ body.dark-mode .ln-btn-primary {
     background: rgba(185, 28, 28, 0.08);
 }
 
+.ln-choice:not(:disabled):hover { background: var(--ln-hover); }
 .ln-choice:disabled {
     cursor: default;
 }
@@ -661,8 +707,28 @@ body.dark-mode .ln-btn-primary {
     }
 }
 
+/* Inside the app sidebar (signed in, laptop): a calmer header, the sidebar carries the navigation. */
+@media (min-width: 960px) {
+    body.lp-app .ln-shell { padding-top: 2rem; }
+}
+
 .navbar .nav-links a.active-notes {
     font-weight: 700;
     text-decoration: underline;
     text-underline-offset: 4px;
+}
+
+.ln-btn { line-height: 1.2; }
+/* "Ask the tutor about this": Graham's orange, so it reads as the jump to the tutor. */
+.ln-ask .ln-btn {
+    background: var(--ln-accent-soft);
+    border-color: #f3c99c;
+    color: #a4501a;
+}
+.ln-ask .ln-btn:hover { background: #ffe9d6; }
+@media (max-width: 800px) {
+    .ln-title-row h1 { flex: 0 0 auto; }
+    .ln-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -1.15rem; padding-right: 1.15rem; }
+    .ln-chips::-webkit-scrollbar { display: none; }
+    .ln-chip { flex: none; }
 }
