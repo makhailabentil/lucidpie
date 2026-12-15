@@ -521,3 +521,67 @@ def test_illustration_led_comparison_gets_its_drawing_even_when_model_writes_a_t
     assert out == ["table", "notebook_sketch", None]
     # A plain table question stays a table lesson.
     assert not BC.LessonGuard("Compare mitosis and meiosis in a table").sketch_first
+
+
+def _fake_chat(payload_json):
+    import types
+
+    class Completions:
+        def create(self, **kw):
+            msg = types.SimpleNamespace(content=payload_json)
+            return types.SimpleNamespace(choices=[types.SimpleNamespace(message=msg)])
+
+    return types.SimpleNamespace(chat=types.SimpleNamespace(completions=Completions()))
+
+
+def test_resolver_draws_ordinary_lessons_and_guard_shows_it(monkeypatch):
+    """'How does the water cycle work?' (a process, kind=diagram) now gets a real illustration."""
+    import json
+    import time
+
+    import board_contract as BC
+
+    SP, SL = BC._pipeline()
+    payload = {"kind": "photo", "image_url": "/x.png"}
+    calls = []
+    monkeypatch.setattr(SP, "resolve", lambda subject, q, **kw: calls.append(subject) or payload)
+    monkeypatch.setattr(SL, "match_topic", lambda *_: None)
+    client = _fake_chat(json.dumps({"needs_drawing": True, "subject": "the water cycle", "kind": "diagram", "real_entities": []}))
+    r = BC.make_resolver(client, "m", "How does the water cycle work?")
+    r.start()
+    for _ in range(50):
+        if r.ready("the water cycle", "How does the water cycle work?"):
+            break
+        time.sleep(0.02)
+    assert r.wants() and r.subject() == "the water cycle" and calls == ["the water cycle"]
+    fake = {"type": "figure", "kind": "notebook_sketch", "items": [], "w": 1, "h": 1}
+    seen = []
+    monkeypatch.setattr(BC, "compile_notebook", lambda v, q, st: seen.append(v["subject"]) or dict(fake))
+    g = BC.LessonGuard("How does the water cycle work?")
+    g.state["resolver"] = r
+    out = [BC.engine_type_of(g.apply({"lines": [x], "diagram": None}).get("diagram")) for x in "abc"]
+    assert out.count("notebook_sketch") == 1 and seen == ["the water cycle"]
+    r.shutdown()
+
+
+def test_resolver_skips_pure_math_and_never_repays_a_failed_drawing(monkeypatch):
+    import json
+    import time
+
+    import board_contract as BC
+
+    SP, SL = BC._pipeline()
+    monkeypatch.setattr(SL, "match_topic", lambda *_: None)
+    calls = []
+    monkeypatch.setattr(SP, "resolve", lambda subject, q, **kw: calls.append(subject) or None)
+    math = BC.make_resolver(_fake_chat("{}"), "m", "Solve 3x + 5 = 20")
+    math.start()
+    assert not math.wants()
+    r = BC.make_resolver(_fake_chat(json.dumps({"needs_drawing": True, "subject": "a volcano", "kind": "illustration",
+                                                 "real_entities": []})), "m", "Why do volcanoes erupt?")
+    r.start()
+    time.sleep(0.2)
+    assert r.wants() and not r.ready("a volcano", "Why do volcanoes erupt?")
+    assert r("a volcano", "Why do volcanoes erupt?") is None and calls == ["a volcano"]  # no second paid run
+    r.shutdown()
+    math.shutdown()

@@ -857,6 +857,23 @@ def _start_illustration_prewarm() -> None:
                          ",".join(ss.openai_image_models()), json.dumps({k: v for k, v in rep.items() if k != "subject"})[:600])
                 if not out:
                     log.error("illustration prewarm FAILED for %r: %s", subject, getattr(ss, "LAST_ERROR", ""))
+            # End to end for an ordinary question (no starter topic): the real classifier decides, then draws.
+            if client is not None:
+                import time as _time
+
+                try:
+                    from lucidpie import board_contract as bc  # type: ignore
+                except Exception:  # noqa: BLE001
+                    import board_contract as bc  # type: ignore
+                q = "How does the water cycle work?"
+                r = bc.make_resolver(client, "gpt-4o-mini", q)
+                r.start()
+                t0 = _time.time()
+                while _time.time() - t0 < 90 and not r.ready(r.subject(), q):
+                    _time.sleep(1)
+                log.info("illustration self-test: %r -> wants=%s subject=%r ready=%s (%.0fs)", q, r.wants(), r.subject(),
+                         r.ready(r.subject(), q), _time.time() - t0)
+                r.shutdown()
         except Exception:  # noqa: BLE001
             _logging.getLogger("lucidpie.live_tutor").exception("illustration prewarm crashed")
 

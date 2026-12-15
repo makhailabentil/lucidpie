@@ -1210,10 +1210,12 @@ def make_resolver(client: Any, model: str, question: str, reports: Optional[List
         if client is None or (topic and topic.startswith("lewis_")):
             return
         if topic:
+            hints["wants"] = True
+            hints["subject"] = question
             futures["__start__"] = pool.submit(_run, question, question)  # common topic: cached image, or draw it now
             return
-        if classify_concept(question) in ("calculation", "relationship", "comparison", "chronology"):
-            return  # worked math, graphs, tables, timelines: the lesson's own templates, no drawing call
+        if classify_concept(question) in ("calculation", "relationship", "clinical"):
+            return  # worked math, graphs, clinical vignettes: the lesson's own templates, no picture
 
         def classify():
             schema = _obj({"needs_drawing": {"type": "boolean"}, "subject": _S,
@@ -1221,11 +1223,13 @@ def make_resolver(client: Any, model: str, question: str, reports: Optional[List
             try:
                 resp = client.chat.completions.create(
                     model=model, temperature=0, max_tokens=60,
-                    messages=[{"role": "system", "content": "Decide if a tutor's whiteboard answer to this question should include a hand-drawn "
-                               "textbook drawing of a physical thing or setup (organ, anatomy, cell, machine, apparatus, geology, map, "
-                               "molecule model, experiment, scene, labeled cycle like the Krebs cycle, a physiology trace like an action "
-                               "potential). Pure math, grammar, definitions of abstract ideas and essays need none. subject = what to draw, "
-                               "a short noun phrase. kind = illustration for organic or recognisable things (anatomy, people, "
+                    messages=[{"role": "system", "content": "Decide if a tutor's whiteboard answer to this question should include a detailed "
+                               "textbook illustration. Say yes for almost anything that can be pictured: science, biology, anatomy, "
+                               "cells, chemistry set-ups, physics set-ups, earth science, space, ecosystems, processes and cycles, "
+                               "machines, engineering, history (people, places, events), geography, art, and comparisons of "
+                               "things that can be drawn side by side. Say no only for pure arithmetic or algebra, grammar, "
+                               "code, and purely abstract wordplay. subject = what to draw, a short concrete noun phrase "
+                               "(e.g. 'the water cycle over mountains and sea', 'plant cell beside animal cell'). kind = illustration for organic or recognisable things (anatomy, people, "
                                "historical scenes, maps, landscapes, animals, landmarks), diagram for structural ones (cycles, "
                                "apparatus schematics, processes, traces). real_entities = named real people or landmarks to "
                                "depict (full names), else []."},
@@ -1234,9 +1238,9 @@ def make_resolver(client: Any, model: str, question: str, reports: Optional[List
                 data = json.loads(resp.choices[0].message.content or "{}")
             except Exception:  # noqa: BLE001
                 return
-            if data.get("kind") == "diagram":
-                return None  # structural: the lesson's own vector diagram types draw it (Tier 1)
             if data.get("needs_drawing") and str(data.get("subject") or "").strip():
+                hints["wants"] = True
+                hints["subject"] = str(data["subject"]).strip()[:120]
                 hints["kind"] = data.get("kind")
                 hints["real_entities"] = [str(e)[:80] for e in (data.get("real_entities") or [])][:3]
                 return _run(str(data["subject"]).strip(), question)
@@ -1258,6 +1262,8 @@ def make_resolver(client: Any, model: str, question: str, reports: Optional[List
                 got = fut.result(timeout=60)
                 if got:
                     return got
+                if fut is futures.get("__start__") and hints.get("wants"):
+                    return None  # the lesson's drawing already failed (both attempts): don't pay again
             except Exception:  # noqa: BLE001
                 logger.warning("prefetched drawing failed", exc_info=True)
         return _run(subject, q)
@@ -1274,10 +1280,17 @@ def make_resolver(client: Any, model: str, question: str, reports: Optional[List
         if fut is None:
             prefetch(subject or q)
             return False
-        return fut.done()
+        if not fut.done():
+            return False
+        try:
+            return bool(fut.result(timeout=0))
+        except Exception:  # noqa: BLE001
+            return False
 
     resolve.prefetch = prefetch  # type: ignore[attr-defined]
     resolve.ready = ready  # type: ignore[attr-defined]
+    resolve.wants = lambda: bool(hints.get("wants"))  # type: ignore[attr-defined]
+    resolve.subject = lambda: hints.get("subject") or question  # type: ignore[attr-defined]
     resolve.start = start  # type: ignore[attr-defined]
     resolve.shutdown = lambda: pool.shutdown(wait=False)  # type: ignore[attr-defined]
     return resolve
@@ -1579,6 +1592,7 @@ class LessonGuard:
         # Illustration-led lessons (plant vs animal cell, the heart, a volcano): only the drawing itself
         # counts as "the expected picture" -- a table or labeled oval alone must not satisfy it.
         self.sketch_first = bool(self.expected) and self.expected[0] in ("sketch", "illustration")
+        self.has_sketch = False
 
     def has_visual_recent(self) -> bool:
         return self.text_run == 0
@@ -1638,6 +1652,8 @@ class LessonGuard:
         d = step.get("diagram")
         dtype = engine_type_of(d)
         engine_expected = {_ENGINE_TYPE.get(t, t) for t in self.expected}
+        if dtype == "notebook_sketch":
+            self.has_sketch = True
         if dtype:
             self.has_visual = True
             if self.sketch_first:
@@ -1650,6 +1666,22 @@ class LessonGuard:
         resolver = self.state.get("resolver")
         drawing_pending = (i < 3 and resolver is not None and hasattr(resolver, "ready")
                            and not resolver.ready(self.question, self.question))
+        # Any other lesson the drawing classifier picked (the water cycle, a battle, a machine...): show the
+        # real illustration on the first free step once it is ready. Never waits: no picture -> no stall.
+        if (not self.sketch_first and not self.has_sketch and i <= 6 and step.get("diagram") is None
+                and not step.get("check_in") and resolver is not None and hasattr(resolver, "wants")
+                and resolver.wants() and resolver.ready(resolver.subject(), self.question)):
+            try:
+                built = compile_notebook({"subject": resolver.subject(), "parts": []}, self.question, self.state)
+                nb = built.pop("_notebook_sketch", None)
+                if nb:
+                    attach_notebook_sketch(step, nb)
+                step["diagram"] = built
+                self.has_sketch = engine_type_of(built) == "notebook_sketch"
+                self.has_visual = True
+                self.injected = True
+            except VisualError:
+                pass
         if (self.sketch_first and not self.has_expected and i <= 3 and step.get("diagram") is None
                 and not step.get("check_in") and not drawing_pending):
             # (A drawing still being generated lands on the next free step; by step 4 we wait for it.)
