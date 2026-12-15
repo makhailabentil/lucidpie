@@ -134,3 +134,64 @@ def test_seed_reference_sketches_idempotent(tmp_path, monkeypatch):
     n1 = seed_reference_sketches()
     assert n1 == 0
     assert read_sketch_cache("human heart blood flow chambers notebook sketch") is None
+
+
+def test_openai_image_falls_back_when_primary_model_refused(monkeypatch):
+    """gpt-image-1 refused (e.g. org not verified) -> dall-e-3 makes the picture; the real reason is recorded."""
+    import base64
+    import sys
+    import types
+
+    import sketch_service as ss
+
+    calls = []
+
+    class Refused(Exception):
+        status_code = 403
+        message = "Your organization must be verified to use the model gpt-image-1."
+
+    class Images:
+        def generate(self, **kw):
+            calls.append(kw)
+            if kw.get("model") == "gpt-image-1":
+                raise Refused()
+            assert kw.get("response_format") == "b64_json"
+            return types.SimpleNamespace(data=[types.SimpleNamespace(b64_json=base64.b64encode(b"PNGDATA").decode(), url=None)])
+
+    class FakeOpenAI:
+        def __init__(self, **kw):
+            self.images = Images()
+
+    monkeypatch.setitem(sys.modules, "openai", types.SimpleNamespace(OpenAI=FakeOpenAI))
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    monkeypatch.delenv("OPENAI_IMAGE_MODEL", raising=False)
+    monkeypatch.delenv("OPENAI_IMAGE_FALLBACK_MODEL", raising=False)
+    monkeypatch.setattr(ss, "_REFUSED_MODELS", {})
+    assert ss._generate_openai_image("a heart") == b"PNGDATA"
+    assert [c["model"] for c in calls] == ["gpt-image-1", "dall-e-3"]
+    # The refused model is skipped on the next call instead of failing every time.
+    calls.clear()
+    assert ss._generate_openai_image("a volcano") == b"PNGDATA"
+    assert [c["model"] for c in calls] == ["dall-e-3"]
+
+
+def test_image_error_reason_is_kept(monkeypatch):
+    import sys
+    import types
+
+    import sketch_service as ss
+
+    class Boom(Exception):
+        status_code = 400
+        message = "Billing hard limit has been reached."
+
+    class FakeOpenAI:
+        def __init__(self, **kw):
+            self.images = types.SimpleNamespace(generate=lambda **kw: (_ for _ in ()).throw(Boom()))
+
+    monkeypatch.setitem(sys.modules, "openai", types.SimpleNamespace(OpenAI=FakeOpenAI))
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    monkeypatch.setattr(ss, "_REFUSED_MODELS", {})
+    monkeypatch.setattr(ss, "image_gen_provider", lambda: "openai")
+    assert ss.generate_notebook_sketch_image("a heart") is None
+    assert "Billing hard limit" in ss.LAST_ERROR
