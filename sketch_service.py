@@ -26,7 +26,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 logger = logging.getLogger(__name__)
 
 # Locked house style — must match the LucidPie notebook reference aesthetic.
-STYLE_VERSION = "illustration_v3"  # real generated images; older stroke caches are ignored
+STYLE_VERSION = "illustration_v4"  # real generated images; older stroke caches are ignored
 PAPER_HEX = "#FCFBF7"
 INK_HEX = "#1E1B18"
 NEAR_BLACK_LUMA = 34
@@ -37,7 +37,20 @@ NOTEBOOK_SKETCH_PROMPT_TEMPLATE = (
     "fine-liner ink outlines with varied line weight and cross-hatching, rich colored-pencil and watercolor fills "
     "with visible pencil texture, accurate textbook-level anatomy/structure, warm cream paper background #FCFBF7, "
     "clean white space around the subject. NO text, NO letters, NO labels, NO arrows, NO captions anywhere in the image."
-    "{people}{simpler}"
+    "{style}{people}{simpler}"
+)
+
+# Newer GPT Image models read the house prompt as "detailed painted textbook art" (heavy fills, thin brown
+# lines, scenery, even multi-panel collages). This locks the look of the house demos (plant vs animal cell,
+# subduction & volcano): a teacher's notebook diagram in black marker and light colored pencil.
+STYLE_LOCK = (
+    " Style: a simple hand-drawn notebook diagram, like a teacher sketching with a thick black marker and "
+    "colored pencils. Every shape has a bold, confident black marker outline. Shapes are simplified and clean, "
+    "like a textbook diagram, not a realistic rendering. Fills are light and loose: colored-pencil strokes with "
+    "at most a light watercolor tint, plenty of paper showing through, a little black cross-hatching for shadow. "
+    "One single drawing, centered, filling about two thirds of the canvas, on plain flat cream paper with "
+    "nothing behind it. NOT a painting, NOT a heavy watercolor, NOT photorealistic, NOT a storybook scene, "
+    "no sky, no landscape or background scenery, no 3D rendering, no multiple panels, no collage, no frames."
 )
 
 SIMPLER_RULES = " Keep the composition simple and uncluttered: one clear subject, bold continuous outlines."
@@ -82,6 +95,7 @@ def locked_notebook_prompt(subject: str, *, people: Sequence[str] = (), simpler:
             who += " Use the attached reference photo for likeness and proportions; redraw it in this notebook style."
     return NOTEBOOK_SKETCH_PROMPT_TEMPLATE.format(
         subject=(subject or "educational diagram").strip()[:200],
+        style=STYLE_LOCK,
         people=who,
         simpler=SIMPLER_RULES if simpler else "",
     )
