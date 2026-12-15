@@ -3073,7 +3073,17 @@
 
     let shownPlaying = null;
     let shownVoice = null;
-    const frame = () => {
+    let lastTick = 0;
+    let shownP = "";
+    let shownR = "";
+    let shownLive = null;
+    let shownEmpty = null;
+    const frame = (now) => {
+      requestAnimationFrame(frame);
+      // ~12 updates a second is plenty for a progress line; only touch the DOM when something changed
+      // (per-frame writes kept the phone's main thread busy and made taps feel slow).
+      if (!state.tbarDragging && now - lastTick < 80) return;
+      lastTick = now;
       const s = lessonState();
       if (s) {
         const total = s.total || 0;
@@ -3090,18 +3100,20 @@
             state.voicePausedByUser = true;
           }
         }
-        if (seek && total) {
-          const p = Math.min(100, (s.t / total) * 100);
-          const r = Math.min(100, (state.tbarMaxT / total) * 100);
-          if (!state.tbarDragging) seek.value = String(Math.round(p * 10));
-          seek.style.setProperty("--p", (state.tbarDragging ? (+seek.value / 10) : p) + "%");
-          seek.style.setProperty("--r", r + "%");
-        } else if (seek) {
-          seek.value = "0";
-          seek.style.setProperty("--p", "0%");
-          seek.style.setProperty("--r", "0%");
+        if (seek) {
+          const p = total ? Math.min(100, (s.t / total) * 100) : 0;
+          const r = total ? Math.min(100, (state.tbarMaxT / total) * 100) : 0;
+          const pv = (state.tbarDragging ? +seek.value / 10 : p).toFixed(1) + "%";
+          const rv = r.toFixed(1) + "%";
+          if (!state.tbarDragging) {
+            const v = String(Math.round(p * 10));
+            if (seek.value !== v) seek.value = v;
+          }
+          if (pv !== shownP) { shownP = pv; seek.style.setProperty("--p", pv); }
+          if (rv !== shownR) { shownR = rv; seek.style.setProperty("--r", rv); }
         }
-        if (live) live.hidden = !(total && s.t < liveStepStart() - 0.05 && !state.tbarDragging);
+        const liveHidden = !(total && s.t < liveStepStart() - 0.05 && !state.tbarDragging);
+        if (live && liveHidden !== shownLive) { shownLive = liveHidden; live.hidden = liveHidden; }
       }
       const playing = tbarShowsPlaying();
       if (playing !== shownPlaying && playBtn && playIcon) {
@@ -3119,8 +3131,7 @@
         mute.title = state.voice ? "Mute" : "Unmute";
       }
       const has = hasLesson();
-      bar.classList.toggle("is-empty", !has);
-      requestAnimationFrame(frame);
+      if (has !== shownEmpty) { shownEmpty = has; bar.classList.toggle("is-empty", !has); }
     };
     requestAnimationFrame(frame);
   }

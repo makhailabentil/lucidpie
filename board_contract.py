@@ -1561,6 +1561,9 @@ class LessonGuard:
         self.visual_steps = 0
         self.text_run = 0
         self.last_type: Optional[str] = None
+        # Illustration-led lessons (plant vs animal cell, the heart, a volcano): only the drawing itself
+        # counts as "the expected picture" -- a table or labeled oval alone must not satisfy it.
+        self.sketch_first = bool(self.expected) and self.expected[0] in ("sketch", "illustration")
 
     def has_visual_recent(self) -> bool:
         return self.text_run == 0
@@ -1622,11 +1625,30 @@ class LessonGuard:
         engine_expected = {_ENGINE_TYPE.get(t, t) for t in self.expected}
         if dtype:
             self.has_visual = True
-            if dtype in engine_expected:
+            if self.sketch_first:
+                if dtype == "notebook_sketch":
+                    self.has_expected = True
+            elif dtype in engine_expected:
                 self.has_expected = True
+        # Illustration-led lesson without its drawing yet: put it on the first step that has room
+        # (a text-only step), early, keeping any table the model wrote for the comparison.
+        if (self.sketch_first and not self.has_expected and i <= 3 and step.get("diagram") is None
+                and not step.get("check_in")):
+            try:
+                built = compile_notebook({"subject": self.question, "parts": []}, self.question, self.state)
+                nb = built.pop("_notebook_sketch", None)
+                if nb:
+                    attach_notebook_sketch(step, nb)
+                step["diagram"] = built
+                if engine_type_of(built) == "notebook_sketch":
+                    self.has_expected = True
+                self.has_visual = True
+                self.injected = True
+            except VisualError:
+                pass
         # The question asked for a specific picture and the model has not drawn it by step 2:
         # put the right visual on step 2 (step 1 may be a text-only hook).
-        if not self.has_expected and i == 1:
+        if not self.has_expected and i == 1 and not (self.sketch_first and engine_type_of(step.get("diagram")) in engine_expected):
             want = self.expected[0]
             built = deterministic_visual_for(self.question, want)
             if built is None and want in ("sketch", "illustration"):

@@ -138,3 +138,23 @@ body.lt-live-product.lt-nb-mobile.lt-m-sheet .lt-sheet-scrim {
   body.lt-live-product.lt-nb-mobile.lt-m-sheet #ltChatPanel,
   body.lt-live-product.lt-nb-mobile.lt-m-sheet .lt-sheet-scrim { animation: none !important; }
 }
+
+/* Taps answer instantly: no double-tap-zoom wait, no grey iOS flash, a visible press. */
+body.lt-live-product button,
+body.lt-live-product .lt-composer,
+body.lt-live-product .lt-tbar,
+body.lt-live-product #ltChatPanel,
+body.lt-live-product .lt-sheet-scrim {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+body.lt-live-product.lt-nb-mobile button:active {
+  transform: scale(0.94);
+  transition: transform 0.06s ease-out;
+}
+body.lt-live-product.lt-nb-mobile .lt-tb:active { background: color-mix(in srgb, currentColor 12%, transparent); }
+/* Sticky hover on touch screens made buttons look stuck after a tap. */
+@media (hover: none) {
+  body.lt-live-product .lt-tb:hover { background: none; }
+  body.lt-live-product .lt-tb.lt-tb-play:hover { opacity: 1; }
+}
