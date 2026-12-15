@@ -3330,7 +3330,9 @@ function createEngine(canvas, wrap) {
   const isCollapsedPhoneBoard = () => {
     try {
       if (typeof document === "undefined" || !document.body) return false;
-      if (!document.body.classList.contains("lt-ob-chat-collapsed")) return false;
+      // Phone product board: chat docked (collapsed) or open as a bottom sheet over the board.
+      const cl = document.body.classList;
+      if (!cl.contains("lt-ob-chat-collapsed") && !cl.contains("lt-m-sheet")) return false;
       if (document.body.classList.contains("lt-desk-lock") || document.body.classList.contains("lt-ob-desk")) {
         return false;
       }

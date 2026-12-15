@@ -1,0 +1,140 @@
+/* Phone live tutor: one fixed screen, never a scrolling page.
+   nav → tutor strip (lessons only) → board → lesson bar → composer dock (+ Quick Check card).
+   Opening the chat slides a bottom sheet over the board instead of reflowing the page. */
+
+html:has(body.lt-live-product.lt-nb-mobile),
+body.lt-live-product.lt-nb-mobile {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+body.lt-live-product.lt-nb-mobile .lt-hero { display: none !important; }
+body.lt-live-product.lt-nb-mobile .lt-page-footer,
+body.lt-live-product.lt-nb-mobile footer { display: none !important; }
+
+/* One Graham at a time: the big greeting on the board, or this compact subtitle strip in lessons. */
+body.lt-live-product.lt-nb-mobile #ltMobileTutor {
+  min-height: 0;
+  height: 58px;
+  padding: 3px 12px 3px 4px;
+  gap: 8px;
+  margin-bottom: 6px;
+  border-radius: 14px;
+  overflow: hidden;
+  border-color: var(--lt-border-warm, #e6dfd3);
+}
+body.lt-live-product.lt-nb-mobile #ltMobileTutor .lt-mascot-host {
+  width: 72px;
+  max-width: 72px;
+  flex: 0 0 72px;
+}
+body.lt-live-product.lt-nb-mobile #ltMobileTutor .lt-mascot { padding: 2%; }
+body.lt-live-product.lt-nb-mobile #ltMobileTutor .lt-tutor-caption {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.9rem;
+  line-height: 1.3;
+  max-height: 2.6em;
+  overflow: hidden;
+  text-align: left;
+}
+body.lt-live-product.lt-nb-mobile #ltMobileTutor .lt-tutor-caption.is-faded { opacity: 1 !important; }
+body.lt-live-product.lt-nb-mobile.lt-hero-on #ltMobileTutor { display: none !important; }
+/* Typing on a phone (keyboard up): board + composer only, so the composer stays above the keyboard. */
+body.lt-live-product.lt-nb-mobile.lt-ob-kb #ltMobileTutor,
+body.lt-live-product.lt-nb-mobile.lt-ob-kb .lt-tbar { display: none !important; }
+/* Nothing to play on the greeting. */
+body.lt-live-product.lt-hero-on .lt-tbar { display: none !important; }
+
+/* Docked chat (closed): composer, plus the Quick Check card when one is asked. */
+body.lt-live-product.lt-nb-mobile.lt-ob-chat-collapsed #ltChatPanel { overflow: visible; }
+body.lt-live-product.lt-nb-mobile.lt-ob-chat-collapsed #ltQcx:not([hidden]) {
+  display: block !important;
+  max-height: 36vh;
+  max-height: 36dvh;
+  overflow-y: auto;
+  margin: 0 2px 8px;
+  box-shadow: 0 6px 18px rgba(30, 27, 24, 0.1);
+}
+
+/* Open chat: bottom sheet. JS pins top/height to the visible viewport (keyboard + Safari toolbar safe). */
+body.lt-live-product.lt-nb-mobile.lt-m-sheet #ltChatPanel {
+  position: fixed !important;
+  left: 0;
+  right: 0;
+  bottom: auto;
+  z-index: 80;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 20px 20px 0 0 !important;
+  border: 1px solid var(--lt-border-warm, #e6dfd3);
+  border-bottom: 0;
+  background: var(--lt-panel, #fff);
+  box-shadow: 0 -12px 32px rgba(30, 27, 24, 0.2);
+  display: flex !important;
+  flex-direction: column;
+  overflow: hidden;
+  animation: ltSheetUp 0.22s ease-out;
+}
+@keyframes ltSheetUp {
+  from { transform: translateY(28px); opacity: 0.5; }
+  to { transform: none; opacity: 1; }
+}
+body.lt-live-product.lt-nb-mobile.lt-m-sheet #ltChatPanel > .lt-chat-inner {
+  display: flex !important;
+  flex-direction: column;
+  flex: 1 1 auto;
+  height: 100% !important;
+  min-height: 0 !important;
+}
+body.lt-live-product.lt-nb-mobile.lt-m-sheet #ltChatPanel .lt-chat-head {
+  display: flex !important;
+  position: relative;
+  flex: none;
+  padding-top: 16px;
+}
+body.lt-live-product.lt-nb-mobile.lt-m-sheet #ltChatPanel .lt-chat-head::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 38px;
+  height: 4px;
+  margin-left: -19px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--lt-ink, #1e1b18) 22%, transparent);
+}
+body.lt-live-product.lt-nb-mobile.lt-m-sheet #ltChatPanel .lt-chat {
+  display: block !important;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+body.lt-live-product.lt-nb-mobile.lt-m-sheet #ltChatPanel #ltQcx:not([hidden]) { display: block !important; flex: none; max-height: 40%; overflow-y: auto; }
+body.lt-live-product.lt-nb-mobile.lt-m-sheet #ltChatPanel .lt-composer {
+  flex: none;
+  padding-bottom: max(8px, env(safe-area-inset-bottom)) !important;
+}
+/* The close control points down on a sheet. */
+body.lt-live-product.lt-nb-mobile.lt-m-sheet #ltChatMinBtn svg { transform: rotate(90deg); }
+body.lt-live-product.lt-nb-mobile.lt-m-sheet #ltObExpandBtn { display: none !important; }
+
+.lt-sheet-scrim { display: none; }
+body.lt-live-product.lt-nb-mobile.lt-m-sheet .lt-sheet-scrim {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: rgba(20, 16, 12, 0.3);
+  animation: ltScrimIn 0.2s ease-out;
+}
+@keyframes ltScrimIn { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  body.lt-live-product.lt-nb-mobile.lt-m-sheet #ltChatPanel,
+  body.lt-live-product.lt-nb-mobile.lt-m-sheet .lt-sheet-scrim { animation: none !important; }
+}
