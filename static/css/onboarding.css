@@ -330,3 +330,9 @@ body.lt-lib-on #ltObChips, body.lt-lib-on #ltObCard { display: none !important; 
 .lt-lib-srow { padding-left: 0; gap: 4px; }
 .lt-lib-srow .lt-lib-more { width: 32px; margin-left: 2px; }
 .lt-lib-srow + .lt-lib-menu { padding-left: 38px; }
+/* Center the pie optically in its tile: the logo's artwork sits ~8% above the middle of its square
+   image (empty space at the bottom), so nudge it down by that much and size it to the tile. */
+.lt-lib-pie img { width: 64%; height: 64%; transform: translate(-0.9%, 7.8%); }
+.lt-lib-preview .lt-lib-pie img { width: 64%; height: 64%; }
+.lt-lib-sec + .lt-lib-addsub { margin: 0 0 6px; }
+.lt-lib-sec + .lt-lib-new { margin-bottom: 2px; }
