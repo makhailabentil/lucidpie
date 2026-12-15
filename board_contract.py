@@ -65,6 +65,18 @@ MAX_LABEL_CHARS = 26
 # ---------------------------------------------------------------------------
 
 
+
+def _mbind(fn):
+    """Carry the metered user into executor threads (see usage_meter.bind)."""
+    try:
+        from lucidpie import usage_meter
+    except ImportError:  # pragma: no cover
+        try:
+            import usage_meter  # type: ignore
+        except ImportError:
+            return fn
+    return usage_meter.bind(fn)
+
 def _obj(props: Dict[str, Any]) -> Dict[str, Any]:
     return {"type": "object", "properties": props, "required": list(props.keys()), "additionalProperties": False}
 
@@ -1201,7 +1213,7 @@ def make_resolver(client: Any, model: str, question: str, reports: Optional[List
             return  # simple vector seed: instant
         k = SP.canonical_subject(subject)
         if k not in futures:
-            futures[k] = pool.submit(_run, subject, question)
+            futures[k] = pool.submit(_mbind(_run), subject, question)
 
     def start() -> None:
         """Cheap classification at lesson start: does this answer need a drawing, and of what? If so the
@@ -1212,7 +1224,7 @@ def make_resolver(client: Any, model: str, question: str, reports: Optional[List
         if topic:
             hints["wants"] = True
             hints["subject"] = question
-            futures["__start__"] = pool.submit(_run, question, question)  # common topic: cached image, or draw it now
+            futures["__start__"] = pool.submit(_mbind(_run), question, question)  # common topic: cached image, or draw it now
             return
         if classify_concept(question) in ("calculation", "relationship", "clinical"):
             return  # worked math, graphs, clinical vignettes: the lesson's own templates, no picture
@@ -1254,7 +1266,7 @@ def make_resolver(client: Any, model: str, question: str, reports: Optional[List
 
         # Classify and draw as ONE job, so a sketch step that arrives early joins it instead of starting
         # a second drawing.
-        futures["__start__"] = pool.submit(classify)
+        futures["__start__"] = pool.submit(_mbind(classify))
 
     def resolve(subject: str, q: str):
         k = SP.canonical_subject(subject)

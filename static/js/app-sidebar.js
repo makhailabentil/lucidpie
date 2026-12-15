@@ -29,12 +29,27 @@
     chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
     right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+    spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
+    help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.2-2.5 3.6M12 17.2v.1"/></svg>',
+    home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/></svg>',
+    info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.1"/></svg>',
+    out: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/></svg>',
     close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   };
 
-  const onTutor = () => /^\/live-tutor(\/|$)/.test(location.pathname);
+  // The root is the Live Tutor (like chatgpt.com); /live-tutor still works.
+  const onTutor = () => location.pathname === "/" || /^\/live-tutor(\/|$)/.test(location.pathname);
   const onNotes = () => /^\/lucidnotes(\/|$)/.test(location.pathname);
-  const isApp = () => (onTutor() || onNotes()) && !!localStorage.getItem("token");
+  const onClassic = () => /^\/lucidnotes\/classic(\/|$)/.test(location.pathname);
+  const onAuth = () => /^\/(login|signup|forgot-password|reset-password|verify-email)(\/|$)/.test(location.pathname);
+  const here = (href) => (location.pathname.replace(/\/+$/, "") || "/") === href;
+  const signedIn = () => !!localStorage.getItem("token");
+  const onDash = () => /^\/dashboard(\/|$)/.test(location.pathname);
+  // Every page except sign-in screens uses the sidebar layout (signed in or not); there is no top link bar.
+  // About / Terms / Privacy open as plain pages with a logo header (like Claude's "Learn more" pages).
+  const onInfo = () => /^\/(about|terms|privacy)(\/|$)/.test(location.pathname);
+  const isApp = () => !onAuth() && !onInfo();
   const P = () => window.LucidLiveTutorProduct || null;
   const esc = (s) =>
     String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -74,8 +89,45 @@
       .sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
   }
 
+  /* This week's usage, in the account menu (like Claude's usage bars). */
+  function usageNow() { return window.LucidUsage && window.LucidUsage.get ? window.LucidUsage.get() : null; }
+  function planChip() {
+    const u = usageNow();
+    return u && u.plan_name ? '<i class="lp-side-plan is-' + esc(u.plan) + '">' + esc(u.plan_name) + "</i>" : "";
+  }
+  function usageRow() {
+    const u = usageNow();
+    if (!u) return "";
+    const pct = Math.max(0, Math.min(100, u.percent | 0));
+    return '<a role="menuitem" class="lp-side-usage" href="/dashboard#usage"><span class="lp-side-usage-top"><b>Usage this week</b><em>' + pct +
+      '%</em></span><span class="lp-side-usage-bar"><i style="width:' + pct + '%"' + (pct >= 90 ? ' class="is-high"' : "") + "></i></span>" +
+      "<small>" + esc("Refills " + (window.LucidUsage ? window.LucidUsage.fmtReset(u.resets_at) : "Monday") +
+      (u.extra ? " · " + Number(u.extra).toLocaleString() + " extra credits" : "")) + "</small></a>" + '<div class="lp-side-menu-div"></div>';
+  }
+
+  function renderGuest() {
+    const back = encodeURIComponent(location.pathname + location.search);
+    side.innerHTML =
+      '<div class="lp-side-top"><a class="lp-side-brand" href="/" aria-label="LucidPie home"><img src="' + LOGO +
+      '" alt="" width="26" height="26"><span>LucidPie</span></a><button type="button" class="lp-side-icon lp-side-toggle" data-act="toggle" aria-label="Close sidebar" title="Close sidebar">' +
+      ICON.side + "</button></div>" +
+      '<nav class="lp-side-nav" aria-label="App">' +
+      '<a class="lp-side-item" href="/">' + ICON.edit + "<span>New lesson</span></a>" +
+      '<a class="lp-side-item' + (onTutor() ? " is-here" : "") + '" href="/">' + ICON.board + "<span>Live Tutor</span></a>" +
+      '<a class="lp-side-item' + (onNotes() ? " is-here" : "") + '" href="/lucidnotes">' + ICON.notes + "<span>LucidNotes</span></a>" +
+      "</nav>" +
+      '<div class="lp-side-scroll"></div>' +
+      '<div class="lp-side-foot lp-side-guest">' +
+      "<b>Keep every lesson</b><p>Sign up to save your lessons, subjects and Brownie Points.</p>" +
+      '<a class="lp-side-cta is-primary" href="/signup?return=' + back + '">Sign up free</a>' +
+      '<a class="lp-side-cta" href="/login?return=' + back + '">Log in</a>' +
+      '<div class="lp-side-menu-legal"><a href="/pricing">Plans</a><span>·</span><a href="/about">About</a><span>·</span><a href="/terms">Terms</a><span>·</span><a href="/privacy">Privacy</a></div>' +
+      "</div>";
+  }
+
   function render() {
     if (!side) return;
+    if (!signedIn()) { renderGuest(); return; }
     const q = query.trim().toLowerCase();
     const match = (s) => !q || String(s || "").toLowerCase().indexOf(q) >= 0;
     const courses = (data.courses || []).filter((c) => c && c.id && match(c.label));
@@ -109,7 +161,7 @@
       (query || side.dataset.search === "1"
         ? '<label class="lp-side-search">' + ICON.search + '<input type="search" placeholder="Search lessons" value="' + esc(query) + '" aria-label="Search lessons"></label>'
         : '<button type="button" class="lp-side-item" data-act="search">' + ICON.search + "<span>Search lessons</span></button>") +
-      '<a class="lp-side-item' + (onTutor() ? " is-here" : "") + '" href="/live-tutor">' + ICON.board + "<span>Live Tutor</span></a>" +
+      '<a class="lp-side-item' + (onTutor() ? " is-here" : "") + '" href="/">' + ICON.board + "<span>Live Tutor</span></a>" +
       '<a class="lp-side-item' + (onNotes() ? " is-here" : "") + '" href="/lucidnotes">' + ICON.notes + "<span>LucidNotes</span></a>" +
       "</nav>" +
       '<div class="lp-side-scroll">' +
@@ -124,10 +176,16 @@
       '<div class="lp-side-foot">' +
       (onTutor() ? '<button type="button" class="lp-side-item is-quiet" data-act="trash">' + ICON.trash + "<span>Recently deleted</span>" + (tn ? "<small>" + tn + "</small>" : "") + "</button>" : "") +
       '<button type="button" class="lp-side-me" data-act="me" aria-haspopup="menu" aria-expanded="false"><span class="lp-side-av">' + esc(initial(u)) +
-      "</span><span><b>" + esc(u.name || (u.email ? String(u.email).split("@")[0] : "Account")) + "</b>" + (u.email ? "<small>" + esc(u.email) + "</small>" : "") +
+      "</span><span><b>" + esc(u.name || (u.email ? String(u.email).split("@")[0] : "Account")) + planChip() + "</b>" + (u.email ? "<small>" + esc(u.email) + "</small>" : "") +
       "</span></button>" +
-      '<div class="lp-side-menu" role="menu" hidden><a role="menuitem" href="/dashboard">Dashboard</a><a role="menuitem" href="/pricing">Plans &amp; pricing</a>' +
-      '<a role="menuitem" href="/about">About LucidPie</a><button type="button" role="menuitem" class="is-danger" data-act="logout">Log out</button></div>' +
+      '<div class="lp-side-menu" role="menu" hidden>' + usageRow() +
+      '<a role="menuitem" href="/dashboard"' + (onDash() ? ' aria-current="page"' : "") + ">" + ICON.gear + "<span>Settings</span></a>" +
+      '<a role="menuitem" href="/pricing"' + (here("/pricing") ? ' aria-current="page"' : "") + ">" + ICON.spark + "<span>Upgrade plan</span></a>" +
+      '<a role="menuitem" href="/dashboard#help">' + ICON.help + "<span>Get help</span></a>" +
+      '<button type="button" role="menuitem" class="lp-side-more-btn" data-act="learn" aria-expanded="false">' + ICON.info + "<span>Learn more</span>" + ICON.right + "</button>" +
+      '<div class="lp-side-sub" hidden><a role="menuitem" href="/about">About LucidPie</a><a role="menuitem" href="/terms">Terms of service</a><a role="menuitem" href="/privacy">Privacy policy</a></div>' +
+      '<div class="lp-side-menu-div"></div>' +
+      '<button type="button" role="menuitem" class="is-danger" data-act="logout">' + ICON.out + "<span>Log out</span></button></div>" +
       "</div>";
 
     const input = side.querySelector(".lp-side-search input");
@@ -147,7 +205,7 @@
 
   function setCollapsed(on) {
     document.body.classList.toggle("lp-side-collapsed", !!on);
-    try { localStorage.setItem(LS_COLLAPSED, on ? "1" : "0"); } catch (_) { /* ignore */ }
+    if (!onClassic()) { try { localStorage.setItem(LS_COLLAPSED, on ? "1" : "0"); } catch (_) { /* ignore */ } }
     // Re-lay out the board once the sidebar has finished sliding.
     [0, 230, 500].forEach((ms) => setTimeout(() => window.dispatchEvent(new Event("resize")), ms));
   }
@@ -176,7 +234,7 @@
     }
     const act = b.getAttribute("data-act");
     const menu = side.querySelector(".lp-side-menu");
-    if (act !== "me" && menu) menu.hidden = true;
+    if (act !== "me" && act !== "learn" && menu) menu.hidden = true;
     switch (act) {
       case "toggle":
         if (desk()) setCollapsed(!document.body.classList.contains("lp-side-collapsed"));
@@ -185,7 +243,7 @@
       case "new":
         setDrawer(false);
         if (onTutor() && document.getElementById("ltNewChat")) document.getElementById("ltNewChat").click();
-        else go("/live-tutor");
+        else go("/");
         return;
       case "search":
         side.dataset.search = "1";
@@ -195,12 +253,12 @@
       case "new-subject":
         setDrawer(false);
         if (onTutor() && P() && P().newSubject) P().newSubject();
-        else go("/live-tutor?new_subject=1");
+        else go("/?new_subject=1");
         return;
       case "subject":
         setDrawer(false);
         if (onTutor() && P() && P().openLibrary) P().openLibrary({ name: "subject", courseId: b.getAttribute("data-course") });
-        else go("/live-tutor?subject=" + encodeURIComponent(b.getAttribute("data-course")));
+        else go("/?subject=" + encodeURIComponent(b.getAttribute("data-course")));
         return;
       case "lesson-menu":
         e.stopPropagation();
@@ -216,6 +274,12 @@
           b.setAttribute("aria-expanded", menu.hidden ? "false" : "true");
         }
         return;
+      case "learn": {
+        const sub = side.querySelector(".lp-side-sub");
+        if (sub) { sub.hidden = !sub.hidden; b.setAttribute("aria-expanded", sub.hidden ? "false" : "true"); }
+        if (menu) menu.hidden = false;
+        return;
+      }
       case "logout":
         if (typeof window.logout === "function") window.logout();
         else { localStorage.removeItem("token"); localStorage.removeItem("user"); go("/"); }
@@ -378,6 +442,16 @@
     if (document.getElementById("lpSide")) return;
     document.body.classList.add("lp-app");
     try { if (localStorage.getItem(LS_COLLAPSED) === "1") document.body.classList.add("lp-side-collapsed"); } catch (_) { /* ignore */ }
+    // The classic editor has its own two panels: start with the slim rail there (the sidebar opens on demand).
+    if (onClassic()) document.body.classList.add("lp-side-collapsed", "lp-side-tight");
+    document.body.classList.toggle("lp-guest", !signedIn());
+    if (!signedIn()) {
+      const back = encodeURIComponent(location.pathname + location.search);
+      const tr = document.createElement("div");
+      tr.className = "lp-guest-tr";
+      tr.innerHTML = '<a class="lp-side-cta" href="/login?return=' + back + '">Log in</a><a class="lp-side-cta is-primary" href="/signup?return=' + back + '">Sign up free</a>';
+      document.body.appendChild(tr);
+    }
     side = document.createElement("aside");
     side.id = "lpSide";
     side.className = "lp-side";
@@ -403,7 +477,7 @@
       if (!b) return;
       if (b.getAttribute("data-act") === "toggle") setCollapsed(false);
       else if (onTutor() && document.getElementById("ltNewChat")) document.getElementById("ltNewChat").click();
-      else go("/live-tutor");
+      else go("/");
     });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && document.body.classList.contains("lp-side-open")) setDrawer(false);
@@ -456,7 +530,11 @@
     window.addEventListener("resize", closePop);
     side.addEventListener("scroll", closePop, true);
     render();
-    load();
+    if (signedIn()) load();
+    if (window.LucidUsage) window.LucidUsage.onChange(() => {
+      const open = side.querySelector(".lp-side-menu:not([hidden])");
+      if (!open) render();
+    });
     // The page just got narrower (sidebar): let the board and the points re-lay out.
     [0, 250, 900].forEach((ms) => setTimeout(() => window.dispatchEvent(new Event("resize")), ms));
     window.LucidSidebar = { open: () => setDrawer(true), close: () => setDrawer(false), refresh: load };

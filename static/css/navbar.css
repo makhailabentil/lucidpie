@@ -330,3 +330,27 @@ html body nav.navbar.lp-nav .lp-nav-newbtn:hover { background: var(--nav-hover) 
 @media (max-width: 959px) {
   html body nav.navbar.lp-nav.is-app .lp-nav-newbtn { display: grid; }
 }
+
+/* Sign-in pages: logo only. */
+html body nav.navbar.lp-nav.is-min #navLinks,
+html body nav.navbar.lp-nav.is-min .lp-nav-right { display: none !important; }
+/* Guests on app pages (phones): [☰] [pie LucidPie] ........ [Log in] */
+html body nav.navbar.lp-nav .lp-nav-guestbtn { display: none; }
+@media (max-width: 959px) {
+  html body nav.navbar.lp-nav.is-app.is-guest .lp-nav-newbtn { display: none; }
+  html body nav.navbar.lp-nav.is-app.is-guest .lp-nav-acct { display: none !important; }
+  html body nav.navbar.lp-nav.is-app.is-guest .lp-nav-guestbtn {
+    display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 999px;
+    background: #1e1b18 !important; color: #fff !important; font: 800 0.9rem "Lato", system-ui, sans-serif; text-decoration: none;
+  }
+}
+
+/* About / Terms / Privacy header: [pie LucidPie] .............. [Open LucidPie] */
+html body nav.navbar.lp-nav.is-info .nav-container { justify-content: space-between; }
+html body nav.navbar.lp-nav .lp-nav-info { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+html body nav.navbar.lp-nav .lp-nav-info-btn {
+  display: inline-flex; align-items: center; height: 38px; padding: 0 16px; border-radius: 999px; border: 1px solid #e3ddd3;
+  background: #fff !important; color: #1e1b18 !important; font: 800 0.9rem "Lato", system-ui, sans-serif; text-decoration: none !important; white-space: nowrap;
+}
+html body nav.navbar.lp-nav .lp-nav-info-btn:hover { background: #f5f0e8 !important; }
+html body nav.navbar.lp-nav .lp-nav-info-btn.is-primary { background: #1e1b18 !important; border-color: #1e1b18; color: #fff !important; }

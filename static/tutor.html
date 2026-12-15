@@ -2248,8 +2248,20 @@
         }
     </style>
     <link rel="stylesheet" href="/static/css/navbar.css">
+    <link rel="stylesheet" href="/static/css/app-sidebar.css">
 </head>
 <body>
+    <script>
+      /* Sidebar layout on every page (no top link bar): reserve its space before anything lays out. */
+      (function () {
+        try {
+          document.body.classList.add("lp-app");
+          if (!localStorage.getItem("token")) document.body.classList.add("lp-guest");
+          if (localStorage.getItem("lucidpie-side-collapsed") === "1" || /^\/lucidnotes\/classic/.test(location.pathname)) document.body.classList.add("lp-side-collapsed");
+        } catch (e) { /* ignore */ }
+      })();
+    </script>
+
     <script>(function(){var v=localStorage.getItem('lucidpie-dark-mode');if(v==='1')document.body.classList.add('dark-mode');})();</script>
     <!-- Standard Navbar matching other pages -->
     <nav class="navbar">
@@ -6976,6 +6988,7 @@ out += placeholderPrefix + (mathBlocks.length - 1) + placeholderSuffix;
         function addDebugLog(_message, _type) {}
         function updateLastAction(_action) {}
     </script>
+    <script src="/static/js/app-sidebar.js"></script>
     <script src="/static/js/navbar.js"></script>
 </body>
 </html>

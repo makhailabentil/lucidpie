@@ -180,8 +180,31 @@
       }
       setSheet(!links.classList.contains("active"));
     });
+    // Sign-in pages: just the logo, no navigation (like ChatGPT's auth screens).
+    if (/^\/(login|signup|forgot-password|reset-password|verify-email)(\/|$)/.test(location.pathname)) {
+      nav.classList.add("is-min");
+    }
+    // About / Terms / Privacy: logo + a way into the app, no tab bar (like Claude's "Learn more" pages).
+    if (/^\/(about|terms|privacy)(\/|$)/.test(location.pathname)) {
+      nav.classList.add("is-min", "is-info");
+      const go = document.createElement("div");
+      go.className = "lp-nav-info";
+      const back = encodeURIComponent(location.pathname);
+      go.innerHTML = signedIn()
+        ? '<a class="lp-nav-info-btn is-primary" href="/">Open LucidPie</a>'
+        : '<a class="lp-nav-info-btn" href="/login?return=' + back + '">Log in</a><a class="lp-nav-info-btn is-primary" href="/signup?return=' + back + '">Sign up free</a>';
+      box.appendChild(go);
+    }
     if (document.body.classList.contains("lp-app")) {
       nav.classList.add("is-app");
+      nav.classList.toggle("is-guest", !signedIn());
+      if (!signedIn()) {
+        const lg = document.createElement("a");
+        lg.className = "lp-nav-guestbtn";
+        lg.href = "/login?return=" + encodeURIComponent(location.pathname + location.search);
+        lg.textContent = "Log in";
+        right.appendChild(lg);
+      }
       box.insertBefore(ham, box.firstChild);
       ham.setAttribute("aria-label", "Open sidebar");
       const nb = document.createElement("button");
@@ -192,7 +215,7 @@
       nb.addEventListener("click", () => {
         const nc = document.getElementById("ltNewChat");
         if (nc) nc.click();
-        else location.href = "/live-tutor";
+        else location.href = "/";
       });
       right.appendChild(nb);
     }

@@ -8,8 +8,15 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;700;900&display=swap" rel="stylesheet">
-    <title>Live Tutor — Handwritten AI Explanations | LucidPie</title>
-    <meta name="description" content="Attach your slides, homework photos, or syllabus, then watch LucidPie's AI tutor work it out stroke by stroke in your class's own notation.">
+    <title>LucidPie: AI tutor that teaches on a handwritten whiteboard</title>
+    <meta name="description" content="Ask anything and watch Graham, LucidPie's AI tutor, explain it stroke by stroke on a notebook page, with drawings, voice and quick checks. Bring your slides, homework or lecture notes.">
+    <link rel="canonical" href="https://lucidpie.com/">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://lucidpie.com/">
+    <meta property="og:title" content="LucidPie: AI tutor that teaches on a handwritten whiteboard">
+    <meta property="og:description" content="Ask anything and watch Graham explain it stroke by stroke, with drawings, voice and quick checks.">
+    <meta property="og:image" content="https://lucidpie.com/static/favicon.png">
+    <meta name="twitter:card" content="summary_large_image">
     <link rel="stylesheet" href="/static/styles.css">
     <link rel="stylesheet" href="/static/css/live-tutor.css">
     <link rel="stylesheet" href="/static/css/quickcheck-clarify.css">
@@ -30,15 +37,16 @@
 </head>
 <body class="lt-live-tutor lt-boot">
     <script>
-      /* App pages: reserve the sidebar space before anything lays out (no jump, board sized once). */
+      /* Sidebar layout on every page (no top link bar): reserve its space before anything lays out. */
       (function () {
         try {
-          if (!localStorage.getItem("token")) return;
           document.body.classList.add("lp-app");
-          if (localStorage.getItem("lucidpie-side-collapsed") === "1") document.body.classList.add("lp-side-collapsed");
+          if (!localStorage.getItem("token")) document.body.classList.add("lp-guest");
+          if (localStorage.getItem("lucidpie-side-collapsed") === "1" || /^\/lucidnotes\/classic/.test(location.pathname)) document.body.classList.add("lp-side-collapsed");
         } catch (e) { /* ignore */ }
       })();
     </script>
+
     <script>
       (function () {
         var v = localStorage.getItem("lucidpie-dark-mode");
@@ -508,6 +516,7 @@
         }
       })();
     </script>
+    <script src="/static/js/usage.js"></script>
     <script src="/static/js/app-sidebar.js"></script>
     <script src="/static/js/navbar.js"></script>
 </body>

@@ -154,6 +154,18 @@ MARKER_SEMANTIC_ALIASES = {
 }
 
 
+
+def _mbind(fn):
+    """Carry the metered user into executor threads (see usage_meter.bind)."""
+    try:
+        from lucidpie import usage_meter
+    except ImportError:  # pragma: no cover
+        try:
+            import usage_meter  # type: ignore
+        except ImportError:
+            return fn
+    return usage_meter.bind(fn)
+
 def normalize_marker_color(value: Any) -> Optional[str]:
     """Return a canonical marker color id, or None (meaning default/ink)."""
     if value is None:
@@ -2251,7 +2263,7 @@ async def stream_live_tutor_events(
             loop.call_soon_threadsafe(queue.put_nowait, SENTINEL)
 
     try:
-        prod_future = loop.run_in_executor(None, _producer)
+        prod_future = loop.run_in_executor(None, _mbind(_producer))
         while True:
             item = await queue.get()
             if item is SENTINEL:
@@ -2397,7 +2409,7 @@ async def _late_picture(bc: Any, guard: Any, resolver: Any, question: str, emitt
             st["lines"] = list(st.get("lines") or [])[:1]
             return finalize(st, index) or st
 
-        step = await loop.run_in_executor(None, build)
+        step = await loop.run_in_executor(None, _mbind(build))
         if step:
             logger.info("late picture: %r sent after %.0fs", subject[:60], time.monotonic() - t_start)
         return step
@@ -2480,9 +2492,9 @@ async def _stream_structured_lesson(
             st = bc.to_engine_step(raw, idx, question=question, regenerate=regenerate, state=guard.state)
             return guard.apply(st) if st else None
 
-        return await loop.run_in_executor(None, work)
+        return await loop.run_in_executor(None, _mbind(work))
 
-    fut = loop.run_in_executor(None, _producer)
+    fut = loop.run_in_executor(None, _mbind(_producer))
     try:
         while True:
             item = await queue.get()

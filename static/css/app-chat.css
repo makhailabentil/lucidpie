@@ -236,3 +236,30 @@ body.lp-app .lt-ask-box:focus-within { border-color: #d6cdbf; box-shadow: 0 4px 
 @media (min-width: 960px) {
   body.lp-app:has(.lt-layout.is-chat-min) .lp-app-tr #ltChatMinBtn svg { transform: none; }
 }
+
+/* Low allowance note above the chat box, and the weekly-limit message in the chat. */
+.lp-usage-note { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 4px 6px; padding: 7px 12px;
+  border-radius: 12px; background: #fff4ea; border: 1px solid #f3dcc6; color: #7a4a1e; font: 700 0.8rem "Lato", system-ui, sans-serif; }
+.lp-usage-note[hidden] { display: none; }
+.lp-usage-note a { color: #a4501a; text-decoration: none; white-space: nowrap; }
+.lp-usage-note a:hover { text-decoration: underline; }
+.lt-limit-card { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1px solid #f3dcc6; border-radius: 16px;
+  background: #fffaf4; color: #1e1b18; }
+.lt-limit-card img { flex: none; margin-top: 2px; }
+.lt-limit-card b { display: block; font: 900 0.98rem/1.35 "Lato", system-ui, sans-serif; }
+.lt-limit-card p { margin: 4px 0 10px; font: 600 0.88rem/1.5 "Lato", system-ui, sans-serif; color: #5d534a; }
+.lt-limit-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.lt-limit-btns a { display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid #e3ddd3;
+  background: #fff; color: #1e1b18; font: 800 0.84rem "Lato", system-ui, sans-serif; text-decoration: none; }
+.lt-limit-btns a:hover { background: #f4efe8; }
+.lt-limit-btns a.is-primary { background: #1e1b18; border-color: #1e1b18; color: #fff; }
+.lt-limit-btns a.is-quiet { border-color: transparent; background: transparent; color: #8a5a2b; }
+
+#lpLimitSlot { margin: 0 4px 8px; }
+#lpLimitSlot[hidden] { display: none; }
+#lpLimitSlot .lt-limit-card { position: relative; box-shadow: 0 6px 20px rgba(30, 27, 24, 0.08); padding-right: 36px; }
+.lt-limit-x { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent;
+  color: #8a7e72; font-size: 1.2rem; line-height: 1; cursor: pointer; }
+.lt-limit-x:hover { background: #f4efe8; color: #1e1b18; }
+.lp-usage-note.is-extra { background: #f6f3ee; border-color: #e6dfd4; color: #4b433b; }
+.lp-usage-note.is-extra a { color: #6b6055; }

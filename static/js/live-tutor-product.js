@@ -331,8 +331,8 @@
   function setNewLessonUrl(push) {
     if (!lessonIdFromUrl()) return;
     try {
-      if (push) history.pushState({ lt: null }, "", "/live-tutor");
-      else history.replaceState({ lt: null }, "", "/live-tutor");
+      if (push) history.pushState({ lt: null }, "", "/");
+      else history.replaceState({ lt: null }, "", "/");
     } catch (_) { /* ignore */ }
     setTimeout(emitLessons, 0);
   }

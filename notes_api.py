@@ -46,13 +46,29 @@ _MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 _SECTION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 
 
+def _meter_bind(fn):
+    try:
+        from lucidpie import usage_meter
+
+        return usage_meter.bind(fn)
+    except Exception:  # noqa: BLE001
+        return fn
+
+
 def _user_id(authorization: Optional[str]) -> str:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Authentication required")
     payload = verify_token(authorization.replace("Bearer ", "", 1).strip())
     if not payload or not payload.get("user_id"):
         raise HTTPException(status_code=401, detail="Invalid or expired token")
-    return str(payload["user_id"])
+    uid = str(payload["user_id"])
+    try:  # attribute this request's model calls (note organizing) to the user
+        from lucidpie import usage_meter
+
+        usage_meter.set_user(uid)
+    except Exception:  # noqa: BLE001
+        pass
+    return uid
 
 
 def _safe_filename(name: str) -> str:
@@ -250,10 +266,17 @@ async def compose_note(
     elif not text:
         raise HTTPException(status_code=400, detail="Paste a lecture, notes, or a chapter first.")
 
-    if not use_credit(user_id):
+    # Organizing a note costs credits (plans.CREDIT_COSTS["note"]), from the same weekly credits as the tutor.
+    try:
+        from lucidpie import plans as lp_plans, usage_meter
+
+        _ok = usage_meter.spend(user_id, lp_plans.plan_for_user(user_id), lp_plans.CREDIT_COSTS["note"], "note")
+    except Exception:  # noqa: BLE001
+        _ok = use_credit(user_id)
+    if not _ok:
         raise HTTPException(
             status_code=402,
-            detail="Insufficient credits. Please purchase more credits.",
+            detail="You're out of credits for this week. See Plans to get more.",
         )
 
     source_label = _safe_filename(filename) if filename else ""
@@ -267,7 +290,7 @@ async def compose_note(
         return compose_note_document(kind, title, text, source_label)
 
     try:
-        note = await loop.run_in_executor(None, _build)
+        note = await loop.run_in_executor(None, _meter_bind(_build))
     except Exception as exc:
         raise HTTPException(status_code=500, detail="Couldn't organize that into a note. Try again.") from exc
 
