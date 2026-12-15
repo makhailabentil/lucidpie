@@ -237,7 +237,7 @@
     const ex = document.createElement("button");
     ex.type = "button"; ex.id = "ltObExpandBtn"; ex.className = "lt-icon-btn";
     ex.setAttribute("aria-label", "Show chat"); ex.title = "Show chat";
-    ex.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/></svg>';
+    ex.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 12l6-6 6 6M6 19l6-6 6 6"/></svg>'; // opens the chat sheet upward
     ex.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); if (chatCollapsed) setChatCollapsed(false); });
     $("ltBoardStage").appendChild(ex);
     btn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); setChatCollapsed(!chatCollapsed); });
