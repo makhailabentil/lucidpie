@@ -1,0 +1,81 @@
+{
+ "match": [
+  "pythagor"
+ ],
+ "prompt": "Prove the Pythagorean theorem with a right triangle",
+ "expect": "geometry",
+ "structured": {
+  "steps": [
+   {
+    "narration": "Take a right triangle with legs a and b and hypotenuse c, the side across from the right angle.",
+    "say": "Legs a, b; hypotenuse c",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "heading",
+      "text": "Pythagorean theorem",
+      "color": "ink",
+      "mark": "none",
+      "note": "",
+      "note_color": "orange"
+     }
+    ],
+    "visual": {
+     "type": "geometry",
+     "shape": "right_triangle",
+     "vertices": [
+      "C",
+      "B",
+      "A"
+     ],
+     "sides": [
+      "a",
+      "b",
+      "c (hypotenuse)"
+     ],
+     "angles": [
+      "",
+      "θ",
+      ""
+     ],
+     "n_sides": 3
+    },
+    "check_in": null
+   },
+   {
+    "narration": "The theorem says the squares on the legs add up to the square on the hypotenuse.",
+    "say": "a² + b² = c²",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "equation",
+      "text": "a² + b² = c²",
+      "color": "red",
+      "mark": "circle",
+      "note": "",
+      "note_color": "orange"
+     }
+    ],
+    "visual": null,
+    "check_in": null
+   },
+   {
+    "narration": "For a 3-4-5 triangle: nine plus sixteen is twenty-five, which is five squared.",
+    "say": "3-4-5 check",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "equation",
+      "text": "3^2 + 4^2 = 9 + 16 = 25 = 5^2",
+      "color": "blue",
+      "mark": "check",
+      "note": "",
+      "note_color": "orange"
+     }
+    ],
+    "visual": null,
+    "check_in": null
+   }
+  ]
+ }
+}

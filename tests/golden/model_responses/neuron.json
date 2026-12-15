@@ -1,0 +1,74 @@
+{
+ "match": [
+  "neuron"
+ ],
+ "prompt": "Label the parts of a neuron",
+ "expect": "illustration",
+ "structured": {
+  "steps": [
+   {
+    "narration": "A neuron receives signals on its dendrites, adds them up in the cell body, and sends a signal down the axon.",
+    "say": "Dendrites in, axon out",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "heading",
+      "text": "Neuron",
+      "color": "ink",
+      "mark": "none",
+      "note": "",
+      "note_color": "orange"
+     }
+    ],
+    "visual": {
+     "type": "illustration",
+     "subject": "neuron",
+     "parts": [
+      {
+       "label": "Dendrites",
+       "note": "receive"
+      },
+      {
+       "label": "Soma",
+       "note": "integrates"
+      },
+      {
+       "label": "Axon",
+       "note": "sends"
+      },
+      {
+       "label": "Myelin sheath",
+       "note": "speeds it up"
+      },
+      {
+       "label": "Axon terminals",
+       "note": "release"
+      },
+      {
+       "label": "Glial pal",
+       "note": ""
+      }
+     ]
+    },
+    "check_in": null
+   },
+   {
+    "narration": "Myelin wraps the axon so the signal jumps between gaps, which makes it much faster.",
+    "say": "Myelin = faster",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "saltatory conduction",
+      "color": "blue",
+      "mark": "none",
+      "note": "jumps gaps",
+      "note_color": "teal"
+     }
+    ],
+    "visual": null,
+    "check_in": null
+   }
+  ]
+ }
+}

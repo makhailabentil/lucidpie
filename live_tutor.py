@@ -2080,7 +2080,11 @@ def build_structured_messages(
     teach = teach.replace('emit a non-null "diagram" and/or "draw_notebook_sketch" (never text-only here)', 'emit a non-null "visual" (never text-only here)')
     teach = teach.replace("sketch a simple reasoning map", "use a steps visual as the reasoning map")
     teach = teach.replace('If a step has a diagram, put labels on the diagram', 'If a step has a visual, put labels in the visual')
-    msgs[0] = {"role": "system", "content": teach + "\n" + BOARD_CONTRACT_PROMPT}
+    try:
+        from lucidpie.board_contract import plan_prompt  # type: ignore
+    except Exception:  # noqa: BLE001
+        from board_contract import plan_prompt  # type: ignore
+    msgs[0] = {"role": "system", "content": teach + "\n" + BOARD_CONTRACT_PROMPT + plan_prompt(question)}
     msgs[-1] = {
         "role": "user",
         "content": (
@@ -2134,7 +2138,10 @@ async def stream_live_tutor_events(
         if mat_list:
             attached = attach_material_citations([step], mat_list)
             step = attached[0] if attached else step
-        step = _maybe_enrich_illustration(step, question)
+        if not (isinstance(step, dict) and (step.get("contract") or contract_mode)):
+            # Contract steps are drawn only from their compiled visual; the legacy notebook-sketch /
+            # Wikimedia enrichment layered a second, older drawing underneath (a double neuron).
+            step = _maybe_enrich_illustration(step, question)
         if step_has_visual(step):
             visual_count += 1
         if isinstance(step, dict) and step.get("check_in"):
@@ -2151,6 +2158,10 @@ async def stream_live_tutor_events(
             # Contract lessons: the old question-keyword "upgrade" must not paste a second
             # picture (a duplicate molecule / graph) onto the Quick Check step.
             normed["diagram"] = None
+            # ...and must not ask the client for a topic sketch (that drew a second neuron).
+            normed["draw"] = "draw_vector"
+            normed["tier"] = 1
+            normed.pop("sketch_subject", None)
         step = _finalize_step(normed, index)
         if not step:
             return None
@@ -2378,7 +2389,7 @@ async def _stream_structured_lesson(
     async def _convert(raw: Dict[str, Any], idx: int) -> Optional[Dict[str, Any]]:
         # Repair / regeneration may make a short blocking model call: keep it off the loop.
         def work():
-            st = bc.to_engine_step(raw, idx, question=question, regenerate=regenerate)
+            st = bc.to_engine_step(raw, idx, question=question, regenerate=regenerate, state=guard.state)
             return guard.apply(st) if st else None
 
         return await loop.run_in_executor(None, work)

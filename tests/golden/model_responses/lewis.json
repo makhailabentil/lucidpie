@@ -1,0 +1,78 @@
+{
+ "match": [
+  "lewis",
+  "co2"
+ ],
+ "prompt": "Draw the Lewis structure of CO2",
+ "expect": "lewis",
+ "structured": {
+  "steps": [
+   {
+    "narration": "Carbon dioxide has sixteen valence electrons: four from carbon and six from each oxygen.",
+    "say": "16 valence electrons",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "heading",
+      "text": "Lewis: CO₂",
+      "color": "ink",
+      "mark": "none",
+      "note": "",
+      "note_color": "orange"
+     },
+     {
+      "kind": "equation",
+      "text": "4 + 2×6 = 16 e⁻",
+      "color": "blue",
+      "mark": "check",
+      "note": "",
+      "note_color": "orange"
+     }
+    ],
+    "visual": null,
+    "check_in": null
+   },
+   {
+    "narration": "Carbon makes a double bond to each oxygen, and each oxygen keeps two lone pairs, so every atom has an octet.",
+    "say": "Two double bonds, octets everywhere",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "text",
+      "text": "O=C=O, linear",
+      "color": "red",
+      "mark": "none",
+      "note": "octets ✓",
+      "note_color": "green"
+     }
+    ],
+    "visual": {
+     "type": "lewis",
+     "formula": "CO2",
+     "atoms": [
+      {
+       "el": "C",
+       "x": 0,
+       "y": 0,
+       "lone_pairs": 2
+      },
+      {
+       "el": "O",
+       "x": 1,
+       "y": 0,
+       "lone_pairs": 2
+      }
+     ],
+     "bonds": [
+      {
+       "a": 0,
+       "b": 1,
+       "order": 2
+      }
+     ]
+    },
+    "check_in": null
+   }
+  ]
+ }
+}

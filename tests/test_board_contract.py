@@ -25,7 +25,8 @@ REPLAYS = {p.stem: json.loads(p.read_text()) for p in sorted(GOLDEN.glob("*.json
 
 ENGINE_TYPE = {"fraction_bars": "fraction_bars", "area_model": "area", "number_line": "number_line",
                "graph": "graph", "cycle": "cycle", "steps": "flow", "table": "table",
-               "timeline": "timeline", "labeled_diagram": "labeled_diagram", "molecule": "molecule"}
+               "timeline": "timeline", "labeled_diagram": "labeled_diagram", "molecule": "molecule",
+               **{t: t for t in ("network", "tree", "geometry", "forces", "circuit", "lewis", "illustration")}}
 
 
 def steps_for(name):
@@ -76,7 +77,7 @@ def test_golden_prompt_chooses_the_right_visual_early(name):
     expected = bc.expected_visual_types(r["prompt"])
     assert r["expect"] in expected, (name, expected)
     steps = steps_for(name)
-    first_two = [(s["diagram"] or {}).get("type") for s in steps[:2]]
+    first_two = [bc.engine_type_of(s["diagram"]) for s in steps[:2]]
     assert ENGINE_TYPE[r["expect"]] in first_two or any(ENGINE_TYPE[t] in first_two for t in expected), (name, first_two)
 
 
@@ -93,8 +94,10 @@ def test_no_freehand_and_only_contract_types(name):
     for s in steps_for(name):
         d = s["diagram"]
         if d:
-            assert d["type"] in allowed, d["type"]
-            assert "items" not in d  # no freehand sketch items ever reach the board
+            assert bc.engine_type_of(d) in allowed, d["type"]
+            assert d["type"] != "sketch"  # no freehand model sketches ever reach the board
+            if d["type"] == "figure":  # figures are compiled on the server from named parts
+                assert d["w"] > 0 and d["h"] > 0 and all("t" in it for it in d["items"])
 
 
 @pytest.mark.parametrize("name", sorted(REPLAYS))
@@ -343,7 +346,7 @@ def test_real_model_golden_prompts(name):
     frames = asyncio.run(_collect(live_tutor.stream_live_tutor_events(question=r["prompt"], processor=proc)))
     steps = [f["step"] for f in frames if f["type"] == "step"]
     assert steps and steps[0]["new_page"]
-    types = [(s.get("diagram") or {}).get("type") for s in steps[:3]]
+    types = [bc.engine_type_of(s.get("diagram")) for s in steps[:3]]
     assert any(ENGINE_TYPE[t] in types for t in bc.expected_visual_types(r["prompt"])), types
     if name == "parabola":
         g = next(s["diagram"] for s in steps if (s.get("diagram") or {}).get("type") == "graph")
@@ -364,6 +367,9 @@ def test_saved_notebook_keeps_contract_visuals():
             if not d:
                 continue
             assert k and k["type"] == d["type"], name
+            if d["type"] == "figure":
+                assert k["items"] == d["items"] and k.get("kind") == d.get("kind"), name
+                continue
             for key in ("bars", "nodes", "headers", "events", "atoms", "parts", "boxes"):
                 if key in d:
                     assert k.get(key) == d[key][:16], (name, key)
@@ -379,3 +385,84 @@ def test_fallback_quick_check_is_marked_as_contract_step():
     assert steps[-1].get("check_in") and steps[-1].get("contract") == bc.CONTRACT_VERSION
     assert all(s.get("contract") == bc.CONTRACT_VERSION for s in steps)
     assert steps[-1].get("diagram") is None  # no duplicate molecule pasted onto the Quick Check
+
+
+# ---------------------------------------------------------------- lesson planner
+
+@pytest.mark.parametrize("q,concept,primary", [
+    ("Label the parts of a neuron", "structure", "illustration"),
+    ("How does the kidney filter blood?", "process", "steps"),
+    ("Explain the water cycle", "process", "cycle"),
+    ("Compare mitosis and meiosis in a table", "comparison", "table"),
+    ("Graph y = x^2", "relationship", "graph"),
+    ("Why did the Roman Empire fall?", "causal", "steps"),
+    ("Give me a timeline of the American Revolution", "chronology", "timeline"),
+    ("Draw the forces on a block sliding down a 30° incline", "spatial", "forces"),
+    ("What is 17 × 24?", "calculation", None),
+])
+def test_planner_decides_the_picture_without_being_asked(q, concept, primary):
+    p = bc.lesson_plan(q)
+    assert p["concept"] == concept and p["primary"] == primary
+
+
+def test_plan_is_in_the_model_brief():
+    msgs = live_tutor.build_structured_messages("Label the parts of a neuron")
+    assert "LESSON PLAN" in msgs[0]["content"] and '"illustration"' in msgs[0]["content"]
+
+
+@pytest.mark.parametrize("name", sorted(REPLAYS))
+def test_lessons_mix_words_and_pictures(name):
+    r = REPLAYS[name]
+    g = bc.LessonGuard(r["prompt"])
+    for i, raw in enumerate(r["structured"]["steps"]):
+        st = bc.to_engine_step(raw, i, question=r["prompt"], state=g.state)
+        if st:
+            g.apply(st)
+    sm = g.summary()
+    assert sm["visual_steps"] >= 1, "never a wall of text"
+    if sm["steps"] >= 4:
+        assert 0.3 <= sm["ratio"], sm
+
+
+def test_wall_of_text_gets_the_planned_picture():
+    q = "Insert 5, 3, 8, 1, 4 into a binary search tree"
+    g = bc.LessonGuard(q)
+    words = {"narration": "n", "say": "s", "new_page": False, "visual": None, "check_in": None,
+             "lines": [{"kind": "text", "text": "smaller keys go left", "color": "ink", "mark": "none", "note": "", "note_color": "orange"}]}
+    out = [g.apply(bc.to_engine_step(dict(words), i, question=q, state=g.state)) for i in range(5)]
+    assert any(bc.engine_type_of(s["diagram"]) == "tree" for s in out)
+
+
+def test_plain_oval_upgrades_to_real_drawing():
+    q = "What are the parts of a neuron?"
+    g = bc.LessonGuard(q)
+    raw = {"narration": "n", "say": "s", "new_page": False, "lines": [], "check_in": None,
+           "visual": {"type": "labeled_diagram", "center": "Neuron", "parts": [{"label": "Axon", "note": ""}, {"label": "Dendrites", "note": ""}]}}
+    st = g.apply(bc.to_engine_step(raw, 0, question=q, state=g.state))
+    assert bc.engine_type_of(st["diagram"]) == "illustration"
+
+
+def test_network_builds_up_on_the_same_drawing():
+    steps = steps_for("plexus")
+    assert steps[0]["diagram"]["id"] == "plexus"
+    assert all(s["diagram"]["anchor"] == "plexus" and s["diagram"]["delta"] for s in steps[1:])
+    last = steps[-1]["diagram"]
+    assert last["trace"] == ["c7", "middle", "posterior", "radial"]
+    assert any(it.get("color") == "orange" and it["t"] == "poly" for it in last["delta"])  # the traced path
+
+
+def test_live_stream_builds_network_progressively():
+    r = REPLAYS["plexus"]
+    client = _FakeClient(json.dumps(r["structured"]))
+    frames = asyncio.run(_collect(live_tutor.stream_live_tutor_events(question=r["prompt"], processor=_Proc(client))))
+    steps = [f["step"] for f in frames if f["type"] == "step"]
+    assert steps[0]["diagram"]["id"] == "plexus" and steps[1]["diagram"].get("anchor") == "plexus"
+
+
+def test_contract_steps_get_no_legacy_sketch_layer():
+    r = REPLAYS["neuron"]
+    client = _FakeClient(json.dumps(r["structured"]))
+    frames = asyncio.run(_collect(live_tutor.stream_live_tutor_events(question=r["prompt"], processor=_Proc(client))))
+    for f in frames:
+        if f["type"] == "step":
+            assert not f["step"].get("notebook_sketch") and f["step"]["draw"] == "draw_vector"

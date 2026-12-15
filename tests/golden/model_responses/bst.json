@@ -1,0 +1,83 @@
+{
+ "match": [
+  "binary search tree"
+ ],
+ "prompt": "Insert 5, 3, 8, 1, 4 into a binary search tree",
+ "expect": "tree",
+ "structured": {
+  "steps": [
+   {
+    "narration": "In a binary search tree, smaller keys go left and bigger keys go right.",
+    "say": "Smaller left, bigger right",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "heading",
+      "text": "Binary search tree",
+      "color": "ink",
+      "mark": "none",
+      "note": "",
+      "note_color": "orange"
+     },
+     {
+      "kind": "text",
+      "text": "left < node < right",
+      "color": "blue",
+      "mark": "none",
+      "note": "every node",
+      "note_color": "teal"
+     }
+    ],
+    "visual": {
+     "type": "tree",
+     "root": "5",
+     "edges": [
+      {
+       "parent": "5",
+       "child": "3",
+       "label": "<"
+      },
+      {
+       "parent": "5",
+       "child": "8",
+       "label": ">"
+      },
+      {
+       "parent": "3",
+       "child": "1",
+       "label": ""
+      },
+      {
+       "parent": "3",
+       "child": "4",
+       "label": ""
+      },
+      {
+       "parent": "9",
+       "child": "7",
+       "label": ""
+      }
+     ]
+    },
+    "check_in": null
+   },
+   {
+    "narration": "Searching for 4: start at 5, go left to 3, go right to 4. Three comparisons.",
+    "say": "Search 4: 5 -> 3 -> 4",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "equation",
+      "text": "search(4): 5 -> 3 -> 4",
+      "color": "ink",
+      "mark": "circle",
+      "note": "",
+      "note_color": "orange"
+     }
+    ],
+    "visual": null,
+    "check_in": null
+   }
+  ]
+ }
+}

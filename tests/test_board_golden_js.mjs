@@ -79,7 +79,8 @@ function checkScript(sc, label) {
       if (overlaps(labs[i], labs[j], 3)) fail(`${label}: labels "${labs[i].text}" and "${labs[j].text}" overlap`);
 }
 
-const visualTypes = { fraction_bars: "fraction_bars", graph: "graph", cycle: "cycle", table: "table", timeline: "timeline", molecule: "molecule", steps: "flow" };
+const visualTypes = { fraction_bars: "fraction_bars", graph: "graph", cycle: "cycle", table: "table", timeline: "timeline", molecule: "molecule", steps: "flow",
+  network: "network", tree: "tree", geometry: "geometry", forces: "forces", circuit: "circuit", lewis: "lewis", illustration: "illustration" };
 
 for (const [name, g] of Object.entries(golden)) {
   for (const [dev, opts] of Object.entries(DEVICES)) {

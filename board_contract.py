@@ -42,7 +42,15 @@ VISUAL_TYPES = [
     "timeline",
     "labeled_diagram",
     "molecule",
+    "network",
+    "tree",
+    "geometry",
+    "forces",
+    "circuit",
+    "lewis",
+    "illustration",
 ]
+FIGURE_TYPES = {"network", "tree", "geometry", "forces", "circuit", "lewis", "illustration"}
 
 MAX_LINES = 4
 MAX_LINE_CHARS = 60
@@ -93,10 +101,14 @@ VISUAL_SCHEMAS: Dict[str, Dict[str, Any]] = {
         {
             "type": _const("graph"),
             "equation": _S,
+            "more_equations": _arr(_S),
             "x_min": _N,
             "x_max": _N,
             "label_x": _S,
             "label_y": _S,
+            "shade_from": {"type": ["number", "null"]},
+            "shade_to": {"type": ["number", "null"]},
+            "points": _arr(_obj({"x": _N, "y": _N, "label": _S})),
         }
     ),
     "cycle": _obj({"type": _const("cycle"), "stages": _arr(_S)}),
@@ -118,13 +130,64 @@ VISUAL_SCHEMAS: Dict[str, Dict[str, Any]] = {
             "bonds": _arr(_obj({"a": _I, "b": _I, "order": _I})),
         }
     ),
+    "network": _obj(
+        {
+            "type": _const("network"),
+            "id": _S,
+            "columns": _arr(_obj({"label": _S, "nodes": _arr(_S)})),
+            "edges": _arr(_obj({"from": _S, "to": _S})),
+            "show_columns": _I,
+            "trace": _arr(_S),
+        }
+    ),
+    "tree": _obj({"type": _const("tree"), "root": _S, "edges": _arr(_obj({"parent": _S, "child": _S, "label": _S}))}),
+    "geometry": _obj(
+        {
+            "type": _const("geometry"),
+            "shape": {"type": "string", "enum": ["triangle", "right_triangle", "circle", "rectangle", "square", "polygon"]},
+            "vertices": _arr(_S),
+            "sides": _arr(_S),
+            "angles": _arr(_S),
+            "n_sides": _I,
+        }
+    ),
+    "forces": _obj(
+        {
+            "type": _const("forces"),
+            "object": _S,
+            "incline_deg": _N,
+            "forces": _arr(_obj({"label": _S, "angle_deg": _N, "size": _N})),
+        }
+    ),
+    "circuit": _obj(
+        {
+            "type": _const("circuit"),
+            "source_label": _S,
+            "series": _arr(_obj({"kind": {"type": "string", "enum": ["resistor", "bulb", "switch", "capacitor", "ammeter", "voltmeter"]}, "label": _S})),
+            "parallel": _arr(_obj({"kind": {"type": "string", "enum": ["resistor", "bulb", "switch", "capacitor", "ammeter", "voltmeter"]}, "label": _S})),
+            "current_label": _S,
+        }
+    ),
+    "lewis": _obj(
+        {
+            "type": _const("lewis"),
+            "formula": _S,
+            "atoms": _arr(_obj({"el": _S, "x": _N, "y": _N, "lone_pairs": _I})),
+            "bonds": _arr(_obj({"a": _I, "b": _I, "order": _I})),
+        }
+    ),
+    "illustration": _obj({"type": _const("illustration"), "subject": _S, "parts": _arr(_obj({"label": _S, "note": _S}))}),
 }
 
+NOTE_COLORS = ["orange", "teal", "green", "red", "purple", "blue"]
 LINE_SCHEMA = _obj(
     {
         "kind": {"type": "string", "enum": ["text", "heading", "equation"]},
         "text": _S,
         "color": {"type": "string", "enum": LINE_COLORS},
+        "mark": {"type": "string", "enum": ["none", "circle", "underline", "highlight", "strike", "check"]},
+        "note": _S,
+        "note_color": {"type": "string", "enum": NOTE_COLORS},
     }
 )
 
@@ -170,7 +233,10 @@ Return ONE JSON object {"steps":[...]} that matches the schema. Each step:
 - "narration": the warm spoken teacher script (2–5 sentences). Never read the board aloud word for word.
 - "say": one short caption (6–14 words).
 - "new_page": true only for the first step of the main worked board when a lesson needs a second page.
-- "lines": 0–3 short board lines (each under 48 characters).
+- "lines": 0–3 short board lines (each under 48 characters). Annotate like a real teacher:
+    mark: "circle" the final answer, "underline" a key term, "check" a verified step, "strike" a wrong move,
+    "highlight" a rule, else "none". note: a short margin note beside the line ("don't skip!", "outside = sin"),
+    else "" (note_color usually "orange" or "teal").
     kind "heading" = a short title; "text" = shorthand; "equation" = math on ONE line.
     Equations use plain ASCII math: x^2, x^(n+1), a_1, sqrt(x), pi, 3/4 ÷ 1/2, ->. No LaTeX, no $, no unicode superscripts.
     color: "ink" by default; "red" for the key result or a watch-out; "blue" for worked steps; "green" for checks.
@@ -185,14 +251,31 @@ Return ONE JSON object {"steps":[...]} that matches the schema. Each step:
     table {headers:[...], rows:[[...]]} — comparisons. 2–4 columns, at most 6 rows, every row has one cell per header.
     timeline {events:[{when, label}]} — dates / history, in time order. 2–6 events.
     labeled_diagram {center, parts:[{label, note}]} — a structure with named parts (cell, heart, a system). 2–6 parts.
-    molecule {formula, atoms:[{el, x, y}], bonds:[{a, b, order}]} — molecules; atoms use small relative coords.
+    molecule {formula, atoms:[{el, x, y}], bonds:[{a, b, order}]} — molecule shape; atoms use small relative coords.
+    lewis {formula, atoms:[{el, x, y, lone_pairs}], bonds:[{a, b, order}]} — Lewis / dot structures with lone pairs.
+    tree {root, edges:[{parent, child, label}]} — BSTs, heaps, decision trees, hierarchies, parse trees.
+    network {id, columns:[{label, nodes}], edges:[{from, to}], show_columns, trace} — layered maps (brachial plexus,
+        pathways, neural networks). BUILD IT UP: repeat the SAME id on later steps with a larger show_columns (one new
+        column per step), and use trace (node names in order) on a later step to highlight a path in orange.
+    geometry {shape, vertices, sides, angles, n_sides} — triangles (sides[i] is opposite vertices[i]), right triangles,
+        circles (sides = [radius label, area/circumference note]), rectangles, polygons.
+    forces {object, incline_deg, forces:[{label, angle_deg, size}]} — free-body diagrams. angle_deg: 0 = right, 90 = up,
+        -90 = down; size 0.5–1.5 is the relative arrow length. incline_deg 0 for flat ground.
+    circuit {source_label, series:[{kind, label}], parallel:[{kind, label}], current_label} — DC circuits.
+    illustration {subject, parts:[{label, note}]} — a drawn structure to label: neuron, animal cell, plant cell,
+        heart, atom (Bohr model), DNA. Use the usual part names (e.g. "Myelin sheath", "Left ventricle").
+  graph also takes more_equations (up to 2 extra curves), shade_from/shade_to (shade the area under the first
+  curve, else null) and points [{x, y, label}] (marked points such as a vertex or intercept).
   Labels are short (under 24 characters). Never describe a picture in text that you did not put in "visual".
 - "check_in": null, or {prompt, choices (3–4), answer (exactly one of the choices), hint}. Never reveal the answer earlier.
 
 Visual rules (non-negotiable):
 - A visual in the first 2 steps, and a visual on every mechanism / worked-example step.
 - Match the type to the question: fractions → fraction_bars or area_model; "graph"/"plot" → graph; a cycle → cycle;
-  "compare"/"table" → table; history / dates → timeline; molecules → molecule; clinical vignette → steps (reasoning map) or table.
+  "compare"/"table" → table; history / dates → timeline; molecules → molecule; Lewis → lewis; trees → tree;
+  layered anatomy / pathways → network (built up step by step); triangles / circles / angles → geometry;
+  forces / inclines → forces; circuits → circuit; cells / organs / neurons / atoms / DNA → illustration;
+  clinical vignette → steps (reasoning map) or table.
 - Build a lesson of 5–12 steps. Text-only steps are fine for the hook and the recap only.
 """
 
@@ -278,7 +361,7 @@ _SUB = {"₀": "0", "₁": "1", "₂": "2", "₃": "3", "₄": "4", "₅": "5", 
         "₊": "+", "₋": "-", "ₐ": "a", "ₑ": "e", "ₓ": "x", "ᵢ": "i", "ₙ": "n"}
 _VULGAR = {"½": "1/2", "⅓": "1/3", "⅔": "2/3", "¼": "1/4", "¾": "3/4", "⅕": "1/5", "⅛": "1/8"}
 _PLAIN = {"–": "-", "—": "-", "−": "-", "“": '"', "”": '"', "‘": "'", "’": "'", "…": "...", "\u00a0": " ",
-          "⋅": "·", "∙": "·", "⟶": "->", "⇒": "=>", "➝": "->"}
+          "⋅": "·", "∙": "·", "⟶": "->", "⇒": "=>", "➝": "->", "✔": "✓"}
 
 
 def _group(run: str, mark: str) -> str:
@@ -688,6 +771,20 @@ def expected_visual_types(question: str) -> List[str]:
     q = normalize_board_text(question).lower()
     if _is_clinical(q):
         return ["steps", "table", "labeled_diagram"]
+    if re.search(r"plexus|neural network|food web|signal(ing)? pathway|metabolic pathway", q):
+        return ["network"]
+    if re.search(r"binary (search )?tree|\bbst\b|\bheap\b|decision tree|family tree|tree traversal|parse tree", q):
+        return ["tree"]
+    if re.search(r"lewis|lone pairs?|dot structure|valence electrons", q):
+        return ["lewis"]
+    if re.search(r"free[- ]body|incline|\bramp\b|friction|tension|normal force|net force|forces? (on|acting)", q):
+        return ["forces"]
+    if re.search(r"circuit|resistors?\b|ohm'?s law|in series|in parallel", q):
+        return ["circuit"]
+    if re.search(r"area under|shade|between the curves", q):
+        return ["graph"]
+    if re.search(r"pythagor|triangle|hypotenuse|\bangles?\b|circumference|area of a (circle|rectangle|square)|polygon", q):
+        return ["geometry"]
     if re.search(r"\b(graph|plot|parabola|sketch the curve)\b", q) or re.search(r"\by\s*=\s*[-\dx(]", q):
         return ["graph"]
     if len(fractions_in(q)) >= 1 and re.search(r"visual|model|bar|area|draw|show|÷|divid|times|multipl|fraction", q):
@@ -700,6 +797,8 @@ def expected_visual_types(question: str) -> List[str]:
         return ["cycle"]
     if molecule_in_question(q) or re.search(r"\bmolecul|lewis structure|bond angle|vsepr", q):
         return ["molecule"]
+    if _figures().illustration_subject(q) and re.search(r"label|parts?|draw|structure|diagram|anatomy|what does|explain|show", q):
+        return ["illustration", "labeled_diagram"]
     return []
 
 
@@ -757,13 +856,15 @@ def division_answer(fracs: List[Tuple[int, int]]) -> Optional[Fraction]:
     return None
 
 
-def repair_visual(v: Any, question: str = "") -> Dict[str, Any]:
+def repair_visual(v: Any, question: str = "", state: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Return an engine diagram dict, or raise VisualError when it cannot be trusted."""
     if not isinstance(v, dict):
         raise VisualError("visual is not an object")
     t = v.get("type")
     if t not in VISUAL_SCHEMAS:
         raise VisualError(f"unknown visual type {t!r}")
+    if t in FIGURE_TYPES:
+        return compile_figure(v, question, state)
 
     if t == "fraction_bars":
         bars = []
@@ -817,6 +918,8 @@ def repair_visual(v: Any, question: str = "") -> Dict[str, Any]:
     if t == "graph":
         eq = v.get("equation") or ""
         g = build_graph(eq, v.get("x_min"), v.get("x_max"), v.get("label_x") or "x", v.get("label_y") or "y")
+        if g:
+            extend_graph(g, v)
         if not g:
             # Try the equation written in the question itself.
             m = re.search(r"([yf]\s*(?:\(x\))?\s*=\s*[^,?;]+)", normalize_board_text(question))
@@ -919,6 +1022,69 @@ def repair_visual(v: Any, question: str = "") -> Dict[str, Any]:
     raise VisualError("unhandled")
 
 
+def extend_graph(g: Dict[str, Any], v: Dict[str, Any]) -> None:
+    """Second/third curves, a shaded area, and marked points on an existing graph."""
+    for eq in (v.get("more_equations") or [])[:2]:
+        parsed = parse_function(eq)
+        if parsed:
+            disp, f = parsed
+            pts = [p for p in graph_points(f, g["xmin"], g["xmax"]) if g["ymin"] - 1e-9 <= p[1] <= g["ymax"] + 1e-9]
+            if len(pts) >= 4:
+                g["series"].append({"points": pts, "label": disp})
+    a, b = v.get("shade_from"), v.get("shade_to")
+    try:
+        if a is not None and b is not None and math.isfinite(float(a)) and math.isfinite(float(b)) and float(a) != float(b):
+            g["shade"] = {"x0": max(g["xmin"], min(float(a), float(b))), "x1": min(g["xmax"], max(float(a), float(b)))}
+    except (TypeError, ValueError):
+        pass
+    pts = []
+    for p in (v.get("points") or [])[:4]:
+        if isinstance(p, dict):
+            x, y = _num(p.get("x"), float("nan")), _num(p.get("y"), float("nan"))
+            if math.isfinite(x) and math.isfinite(y):
+                pts.append({"x": x, "y": y, "label": _short(p.get("label"), 14)})
+    if pts:
+        g["points"] = pts
+
+
+def _figures():
+    try:
+        from lucidpie import board_figures as F  # type: ignore
+    except Exception:  # noqa: BLE001
+        import board_figures as F  # type: ignore
+    return F
+
+
+def compile_figure(v: Dict[str, Any], question: str = "", state: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    F = _figures()
+    t = v.get("type")
+    try:
+        if t == "network":
+            v = dict(v)
+            v["edges"] = [[e.get("from"), e.get("to")] if isinstance(e, dict) else e for e in (v.get("edges") or [])]
+            nid = _short(v.get("id"), 24) or "network"
+            reg = state.setdefault("networks", {}) if state is not None else {}
+            prev = reg.get(nid)
+            full = F.compile_network(v)
+            if prev and prev.get("columns") == [c.get("label") for c in (v.get("columns") or [])][: len(prev.get("columns"))]:
+                delta = F.compile_network(v, drawn_cols=prev["shown"], prev_trace=prev.get("trace"))
+                reg[nid] = {"shown": full["shown"], "trace": full["trace"], "columns": [c.get("label") for c in (v.get("columns") or [])]}
+                full.update({"anchor": nid, "delta": delta["items"], "full": full["items"]})
+                return full
+            reg[nid] = {"shown": full["shown"], "trace": full["trace"], "columns": [c.get("label") for c in (v.get("columns") or [])]}
+            full["id"] = nid
+            return full
+        if t == "circuit":
+            v = dict(v, source={"label": v.get("source_label") or ""})
+        return F.COMPILERS[t](v)
+    except F.FigureError as err:
+        if t == "illustration":
+            # No drawing for this subject: a clean labeled diagram of the same parts.
+            parts = [p for p in (v.get("parts") or []) if isinstance(p, dict) and str(p.get("label") or "").strip()]
+            return repair_visual({"type": "labeled_diagram", "center": v.get("subject") or "", "parts": parts}, question)
+        raise VisualError(str(err)) from err
+
+
 def deterministic_visual_for(question: str, vtype: str) -> Optional[Dict[str, Any]]:
     """Build a correct visual straight from the question when the model could not."""
     q = normalize_board_text(question)
@@ -936,7 +1102,66 @@ def deterministic_visual_for(question: str, vtype: str) -> Optional[Dict[str, An
         return molecule_from_formula(f) if f else None
     if vtype == "cycle" and re.search(r"water cycle", q, re.I):
         return {"type": "cycle", "nodes": list(WATER_CYCLE)}
+    F = _figures()
+    if vtype == "tree":
+        nums = [int(n) for n in re.findall(r"-?\d+", q)][:9]
+        if len(nums) >= 3 and re.search(r"insert|bst|binary search", q, re.I):
+            # Build the binary search tree exactly as inserting those keys would.
+            root, edges, kids = nums[0], [], {}
+            for n in nums[1:]:
+                cur = root
+                while True:
+                    side = 0 if n < cur else 1
+                    nxt = kids.get((cur, side))
+                    if nxt is None:
+                        kids[(cur, side)] = n
+                        edges.append([str(cur), str(n), ""])
+                        break
+                    cur = nxt
+            return F.compile_tree({"root": str(root), "edges": edges})
+    if vtype == "lewis":
+        m = re.search(r"\b([A-Z][a-z]?\d?(?:[A-Z][a-z]?\d?)+|O2|N2)\b", normalize_board_text(question).replace("_", ""))
+        f = m.group(1) if m else molecule_in_question(q)
+        if f:
+            try:
+                return F.compile_lewis({"formula": f})
+            except F.FigureError:
+                return None
+    if vtype == "geometry" and re.search(r"pythagor|right triangle|hypotenuse", q, re.I):
+        return F.compile_geometry({"shape": "right_triangle", "vertices": ["C", "B", "A"], "sides": ["a", "b", "c"], "angles": []})
+    if vtype == "forces":
+        m = re.search(r"(\d{1,2})\s*(?:°|deg|degree)", q)
+        if m and re.search(r"incline|ramp|slope", q, re.I):
+            ang = float(m.group(1))
+            return F.compile_forces({"object": "m", "incline_deg": ang, "forces": [
+                {"label": "mg", "angle_deg": -90, "size": 1.2},
+                {"label": "N", "angle_deg": 90 + ang, "size": 1.0},
+                {"label": "f", "angle_deg": ang, "size": 0.7}]})
+    if vtype in ("illustration", "labeled_diagram"):
+        subj = F.illustration_subject(q)
+        if subj:
+            parts = [{"label": k, "note": ""} for k in DEFAULT_PARTS.get(subj, [])]
+            try:
+                return F.compile_illustration({"subject": subj, "parts": parts})
+            except F.FigureError:
+                return None
     return None
+
+
+DEFAULT_PARTS = {
+    "neuron": ["Dendrites", "Soma", "Nucleus", "Axon", "Myelin sheath", "Axon terminals"],
+    "nerve cell": ["Dendrites", "Soma", "Axon", "Myelin sheath", "Axon terminals"],
+    "animal cell": ["Nucleus", "Cell membrane", "Mitochondria", "Golgi apparatus", "Ribosomes", "Cytoplasm"],
+    "cell": ["Nucleus", "Cell membrane", "Mitochondria", "Golgi apparatus", "Ribosomes", "Cytoplasm"],
+    "eukaryotic cell": ["Nucleus", "Cell membrane", "Mitochondria", "Golgi apparatus", "Ribosomes"],
+    "plant cell": ["Cell wall", "Cell membrane", "Nucleus", "Chloroplasts", "Central vacuole"],
+    "heart": ["Right atrium", "Left atrium", "Right ventricle", "Left ventricle", "Aorta", "Vena cava"],
+    "human heart": ["Right atrium", "Left atrium", "Right ventricle", "Left ventricle", "Aorta"],
+    "atom": ["Nucleus", "Protons", "Neutrons", "Electrons", "Electron shell"],
+    "bohr model": ["Nucleus", "Electrons", "Electron shell"],
+    "dna": ["Sugar phosphate backbone", "Base pairs", "Hydrogen bond", "Double helix"],
+    "double helix": ["Sugar phosphate backbone", "Base pairs", "Hydrogen bond"],
+}
 
 
 # ---------------------------------------------------------------------------
@@ -960,12 +1185,32 @@ def repair_lines(lines: Any) -> List[Any]:
             text = from_live.correct_equation_text(text)
         if len(text) > MAX_LINE_CHARS and kind != "equation":
             text = _short(text, MAX_LINE_CHARS)
-        if kind == "heading":
-            # The underline cue uses "_" so a subscript inside a heading (H_2O) is written as H2O.
+        text = text.replace(" * ", " × ")  # "*" is the circle cue on the board
+        mark = ln.get("mark") if ln.get("mark") in ("circle", "underline", "highlight", "strike", "check") else "none"
+        if kind == "heading" or mark == "underline":
+            # The underline cue uses "_" so a subscript inside it (H_2O) is written as H2O.
             text = re.sub(r"_\{?(\w+)\}?", r"\1", text.strip("_*~= "))
             text = "_" + text + "_"
+        elif mark == "circle" and "*" not in text and len(text) <= 22:
+            text = "*" + text + "*"
+        elif mark == "circle" and "==" not in text:
+            text = "==" + text + "=="  # a long line circled looks like a scribble; highlight it
+        elif mark == "highlight" and "==" not in text:
+            text = "==" + text + "=="
+        elif mark == "strike" and "~" not in text:
+            text = "~" + text + "~"
         color = ln.get("color") if ln.get("color") in LINE_COLORS else "ink"
-        out.append(text if color == "ink" else {"text": text, "color": color})
+        note = _short(ln.get("note"), 26) if str(ln.get("note") or "").strip() else ""
+        if note or mark == "check":
+            item = {"text": text, "color": color if color != "ink" else None}
+            if note:
+                item["note"] = note
+                item["note_color"] = ln.get("note_color") if ln.get("note_color") in NOTE_COLORS else "orange"
+            if mark == "check":
+                item["check"] = True
+            out.append({k: v for k, v in item.items() if v is not None})
+        else:
+            out.append(text if color == "ink" else {"text": text, "color": color})
         if len(out) >= MAX_LINES:
             break
     return out
@@ -986,7 +1231,8 @@ def _live():
 
 def to_engine_step(raw: Dict[str, Any], index: int, *, question: str = "",
                    regenerate: Optional[Callable[[str, Dict[str, Any], str], Optional[Dict[str, Any]]]] = None,
-                   report: Optional[List[Dict[str, Any]]] = None) -> Optional[Dict[str, Any]]:
+                   report: Optional[List[Dict[str, Any]]] = None,
+                   state: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
     """Validate + repair one structured step and return the engine step dict."""
     if not isinstance(raw, dict):
         return None
@@ -1000,7 +1246,7 @@ def to_engine_step(raw: Dict[str, Any], index: int, *, question: str = "",
     note = {"index": index, "visual_in": vtype, "action": "ok"}
     if visual is not None:
         try:
-            diagram = repair_visual(visual, question)
+            diagram = repair_visual(visual, question, state)
         except VisualError as err:
             note["action"] = "invalid"
             note["error"] = str(err)
@@ -1011,7 +1257,7 @@ def to_engine_step(raw: Dict[str, Any], index: int, *, question: str = "",
                 again = regenerate(vtype, visual, str(err))
                 if again:
                     try:
-                        diagram, note["action"] = repair_visual(again, question), "regenerated"
+                        diagram, note["action"] = repair_visual(again, question, state), "regenerated"
                     except VisualError as err2:
                         note["error2"] = str(err2)
             if diagram is None:
@@ -1048,6 +1294,70 @@ def to_engine_step(raw: Dict[str, Any], index: int, *, question: str = "",
     return step
 
 
+# ---------------------------------------------------------------------------
+# Lesson planner: what kind of idea is this, and what should the board look like?
+# ---------------------------------------------------------------------------
+
+CONCEPTS = [
+    ("clinical", None),  # uses _is_clinical
+    ("comparison", r"\b(compare|comparison|difference|differ|vs\.?|versus|similarit|pros and cons|advantages)"),
+    ("spatial", r"\b(triangle|angle|circle|geometry|polygon|forces?|incline|vector|free[- ]body|circuit|tree\b|lewis|bond)"),
+    ("structure", r"\b(parts? of|label|anatomy|structure of|organelle|organ|cell\b|neuron|heart|atom|dna|plexus|layers? of|components? of|made of|what does .* look like|shape of|draw (a|the)|diagram of)"),
+    ("process", r"\b(how does|how do|process|cycle|steps? (of|in|to)|stages?|phases?|pathway|mechanism|works?\b|happens when|krebs|mitosis|meiosis|photosynthesis|respiration)"),
+    ("relationship", r"\b(graph|plot|y\s*=|f\(x\)|function|slope|rate of change|derivative|integral|area under|proportional|supply and demand|depends on|vs\.? time)"),
+    ("chronology", r"\b(timeline|history|chronolog|when did|era|century|revolution|war\b|dynasty|evolution of)"),
+    ("calculation", r"(\d\s*[-+×x*/÷^]\s*\d|\bsolve\b|\bcalculate\b|\bcompute\b|\bsimplify\b|\bevaluate\b|\bfind\b|how many|how much|probability)"),
+    ("causal", r"\b(why|cause|effect|leads? to|results? in|because|consequence|impact)"),
+]
+
+PLAN_GUIDE = {
+    "clinical": ("steps", "Open with the vignette; the main picture is a reasoning map (steps: findings -> diagnosis -> next step), then a do/avoid table."),
+    "structure": ("illustration", "This is a STRUCTURE question: lead with a labeled drawing (illustration if the subject is a neuron, cell, plant cell, heart, atom or DNA; otherwise labeled_diagram or network), then zoom into parts with short lines + margin notes."),
+    "process": ("steps", "This is a PROCESS question: lead with the whole process as a cycle (if it repeats) or steps (if it ends), then one step per stage with short lines."),
+    "relationship": ("graph", "This is a RELATIONSHIP question: lead with a graph (mark key points / shade areas), then the algebra as equation lines with the result circled."),
+    "comparison": ("table", "This is a COMPARISON question: lead with a table, then one line per key difference with margin notes."),
+    "chronology": ("timeline", "This is a TIMELINE question: lead with a timeline, then cause -> effect steps."),
+    "spatial": ("geometry", "This is a SPATIAL question: lead with the figure (geometry, forces, circuit, tree or lewis as fits), then the reasoning as equation lines."),
+    "calculation": (None, "This is a CALCULATION: mostly worked equation lines (one move per line, circle the answer, margin notes on the tricky move) plus ONE supporting visual model early (fraction_bars, area_model, number_line or graph as fits)."),
+    "causal": ("steps", "This is a WHY question: lead with a cause -> effect chain (steps), then the reasoning in short lines with notes."),
+    "definition": (None, "Short definition lines, then one picture that shows the idea (labeled_diagram, steps or table as fits)."),
+}
+
+
+def classify_concept(question: str) -> str:
+    q = normalize_board_text(question).lower()
+    if _is_clinical(q):
+        return "clinical"
+    for name, rx in CONCEPTS[1:]:
+        if re.search(rx, q):
+            return name
+    return "definition"
+
+
+def lesson_plan(question: str) -> Dict[str, Any]:
+    concept = classify_concept(question)
+    primary, guide = PLAN_GUIDE[concept]
+    specific = expected_visual_types(question)
+    if specific:
+        primary = specific[0]
+    if concept == "structure" and _figures().illustration_subject(question):
+        primary = "illustration"
+    if concept == "process" and not specific and re.search(r"cycle|krebs|loop|recycl", normalize_board_text(question), re.I):
+        primary = "cycle"
+    return {"concept": concept, "primary": primary, "guide": guide}
+
+
+def plan_prompt(question: str) -> str:
+    p = lesson_plan(question)
+    lead = f' The main picture should be a "{p["primary"]}".' if p["primary"] else ""
+    return (
+        "\nLESSON PLAN FOR THIS QUESTION (decided from the question; the student never has to ask for a picture):\n- "
+        + p["guide"] + lead
+        + "\n- Mix words and pictures: pictures on roughly half the teaching steps — never a wall of text, never a picture on every step."
+        + "\n- Text-only steps still look like a teacher's notes: circle results, check verified lines, add a short margin note where a student would slip.\n"
+    )
+
+
 class LessonGuard:
     """Lesson-level rules applied while streaming (expected type, fresh first page)."""
 
@@ -1060,14 +1370,69 @@ class LessonGuard:
         self.has_expected = not self.expected
         self.has_visual = False
         self.injected = False
+        self.state: Dict[str, Any] = {}  # progressive drawings (network build-up, traces)
+        self.plan = lesson_plan(self.question)
+        if not self.expected and self.plan.get("primary") and deterministic_visual_for(self.question, self.plan["primary"]):
+            self.expected = [self.plan["primary"]]
+            self.has_expected = False
+        self.visual_steps = 0
+        self.text_run = 0
+        self.last_type: Optional[str] = None
+
+    def has_visual_recent(self) -> bool:
+        return self.text_run == 0
+
+    def summary(self) -> Dict[str, Any]:
+        n = max(1, self.count)
+        return {"steps": self.count, "visual_steps": self.visual_steps, "ratio": self.visual_steps / n,
+                "plan": self.plan, "has_expected": self.has_expected}
 
     def apply(self, step: Dict[str, Any]) -> Dict[str, Any]:
+        step = self._apply(step)
+        d = step.get("diagram")
+        t = engine_type_of(d)
+        if t:
+            self.visual_steps += 1
+            self.text_run = 0
+        else:
+            self.text_run += 1
+        self.last_type = t
+        return step
+
+    def _apply(self, step: Dict[str, Any]) -> Dict[str, Any]:
         i = self.count
         self.count += 1
+        d0 = step.get("diagram")
+        t0 = engine_type_of(d0)
+        # Too many pictures: the same plain visual twice in a row adds nothing — keep the words.
+        if (t0 and t0 == self.last_type and t0 in ("flow", "table", "labeled_diagram") and i >= 2
+                and self.visual_steps / max(1, i) > 0.6 and not (isinstance(d0, dict) and d0.get("anchor"))):
+            step["diagram"] = None
+        # A plain labeled oval when a real drawing of that subject exists: use the drawing.
+        if t0 == "labeled_diagram" and isinstance(d0, dict):
+            F = _figures()
+            subj = F.illustration_subject(d0.get("center")) or F.illustration_subject(self.question)
+            if subj:
+                try:
+                    step["diagram"] = F.compile_illustration({"subject": subj, "parts": d0.get("parts") or []})
+                except F.FigureError:
+                    pass
+        # A long run of words with no picture: add the planned picture if it can be built exactly.
+        if (step.get("diagram") is None and self.text_run >= 2 and i >= 3 and not self.has_visual_recent()
+                and self.plan.get("primary") and not step.get("check_in")):
+            built = deterministic_visual_for(self.question, self.plan["primary"]) if not self.has_expected else None
+            if built is not None:
+                step["diagram"] = built
+                self.has_expected = True
         if i == 0:
             step["new_page"] = True  # every answer starts on a fresh page
+        dd = step.get("diagram")
+        if isinstance(dd, dict) and dd.get("anchor"):
+            # Like the plexus demo: build-up steps add to the drawing in place. Their board
+            # lines would push the next part onto another page, so they stay in the caption.
+            step["lines"] = []
         d = step.get("diagram")
-        dtype = d.get("type") if isinstance(d, dict) else None
+        dtype = engine_type_of(d)
         engine_expected = {_ENGINE_TYPE.get(t, t) for t in self.expected}
         if dtype:
             self.has_visual = True
@@ -1082,7 +1447,7 @@ class LessonGuard:
                 raw = self.regenerate_for_type(want)
                 if raw:
                     try:
-                        built = repair_visual(raw, self.question)
+                        built = repair_visual(raw, self.question, self.state)
                     except VisualError:
                         built = None
             if built is not None:
@@ -1094,6 +1459,15 @@ class LessonGuard:
 
 
 _ENGINE_TYPE = {"area_model": "area", "steps": "flow"}
+
+
+def engine_type_of(diagram: Optional[Dict[str, Any]]) -> Optional[str]:
+    """Visual type a drawn diagram counts as (figures report their compiled kind)."""
+    if not isinstance(diagram, dict):
+        return None
+    if diagram.get("type") == "figure":
+        return diagram.get("kind")
+    return diagram.get("type")
 
 
 # ---------------------------------------------------------------------------
@@ -1144,7 +1518,7 @@ def structured_steps_from_text(text: str, question: str = "") -> List[Dict[str, 
     guard = LessonGuard(question)
     out = []
     for raw in raws:
-        st = to_engine_step(raw, len(out), question=question)
+        st = to_engine_step(raw, len(out), question=question, state=guard.state)
         if st:
             out.append(guard.apply(st))
     return out

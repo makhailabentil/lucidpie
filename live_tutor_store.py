@@ -251,6 +251,15 @@ def _trim_diagram(diagram: Any) -> Optional[Dict[str, Any]]:
         if isinstance(diagram.get("box"), list):
             out["box"] = diagram.get("box")[:4]
         return out
+    if dtype == "figure":
+        # Server-compiled figure: keep the drawing (bounded) so saved notebooks redraw it.
+        for key in ("kind", "w", "h", "id", "anchor", "subject"):
+            if diagram.get(key) is not None:
+                out[key] = diagram.get(key)
+        for key in ("items", "delta", "full"):
+            if isinstance(diagram.get(key), list):
+                out[key] = diagram.get(key)[:600]
+        return out
     if dtype == "graph":
         series = []
         for ser in (diagram.get("series") or [])[:3]:
@@ -263,7 +272,7 @@ def _trim_diagram(diagram: Any) -> Optional[Dict[str, Any]]:
         "levels", "boxes", "items", "box", "label_x", "label_y", "annotate",
         "bars", "caption", "rows", "cols", "shaded_count", "label", "min", "max", "ticks", "marks",
         "xmin", "xmax", "ymin", "ymax", "equation", "origin_axes", "nodes", "headers", "events",
-        "center", "parts", "atoms", "bonds", "formula",
+        "center", "parts", "atoms", "bonds", "formula", "shade", "points",
     ):
         if key in diagram and key not in out:
             val = diagram.get(key)

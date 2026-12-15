@@ -28,6 +28,14 @@ GOLDEN_PROMPTS = [
     ("timeline", "Give me a timeline of the American Revolution"),
     ("molecule", "Draw a water molecule and explain its shape"),
     ("vignette", "A 58-year-old man has crushing chest pain, ST elevation in II, III, aVF and BP 84/50. Next step?"),
+    ("plexus", "Trace the brachial plexus to the radial nerve"),
+    ("bst", "Insert 5, 3, 8, 1, 4 into a binary search tree"),
+    ("lewis", "Draw the Lewis structure of CO2"),
+    ("pythagoras", "Prove the Pythagorean theorem with a right triangle"),
+    ("incline", "Draw the forces on a block sliding down a 30° incline"),
+    ("circuit", "Explain a series circuit with a 9 V battery and two resistors"),
+    ("area", "Find the area under y = x^2 from 0 to 2"),
+    ("neuron", "Label the parts of a neuron"),
 ]
 
 FIXTURES = ["notebook", "quickcheck", "onboarding"]

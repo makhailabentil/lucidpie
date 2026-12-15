@@ -201,6 +201,8 @@ const GLYPHS = {
   "#": [5.4, "1.8,1.5 1.2,7.5 | 4,1.5 3.4,7.5 | 0.6,3.4 5,3.4 | 0.4,5.6 4.8,5.6"],
   "∫": [3.6, "3.2,0.8 2.6,0.4 2,0.9 1.8,4 1.6,10.9 1,11.4 0.4,11"],
   "∑": [5.2, "4.6,0.6 0.6,0.6 2.8,4.3 0.6,8 4.6,8"],
+  "✓": [5.2, "0.5,4.8 1.9,7.8 4.9,0.8"],
+  "Ω": [5.6, "0.6,8 2.0,8 2.0,7.2 0.9,5.6 0.8,3.4 1.6,1.4 2.8,0.6 4.0,1.4 4.8,3.4 4.7,5.6 3.6,7.2 3.6,8 5.0,8"],
 };
 
 
@@ -557,6 +559,9 @@ const toAtoms = (chs) => {
         while (e < chs.length && /[0-9]/.test(chs[e].ch)) e++;
         grp = chs.slice(i + 1, e);
         j = e;
+      } else if (up && /[+\-]/.test(at(1)) && !/[0-9A-Za-z(]/.test(at(2))) {
+        grp = [chs[i + 1]]; // e^-, Na^+ (ion charges)
+        j = i + 2;
       } else if (up && isL(at(1)) && !isL(at(2))) {
         grp = [chs[i + 1]];
         j = i + 2;
@@ -2156,6 +2161,72 @@ function buildFromTutorSteps(steps, styleId, options) {
     [x0, y0], [x1, y0], [x1, y0], [x1, y1], [x1, y1], [x0, y1], [x0, y1], [x0, y0],
   ];
 
+  /**
+   * Server-compiled figure (tree, circuit, free-body, geometry, Lewis, network, illustration):
+   * items in figure-local units, centred and scaled to the margins. Returns the transform so
+   * later steps can add to the same drawing (progressive build, traces).
+   */
+  const figAnchors = Object.create(null);
+  const drawFigureItems = (items, T, mo) => {
+    const X = (x) => T.x0 + x * T.sc, Y = (y) => T.y0 + y * T.sc;
+    const mk = (c) => ({ marker: c && MARKERS[c] ? c : (mo && mo.marker) || null });
+    (items || []).forEach((it) => {
+      if (!it || !it.t) return;
+      const m = mk(it.color);
+      if (it.t === "line") {
+        poly([[X(it.a[0]), Y(it.a[1])], [X(it.b[0]), Y(it.b[1])]], Object.assign({ kind: 0, w: it.w || 2.4, wob: 0.5, pre: 0.05, v: 600 }, m));
+      } else if (it.t === "arrow") {
+        arrow(X(it.a[0]), Y(it.a[1]), X(it.b[0]), Y(it.b[1]), it.bend || 0, Object.assign({ kind: 0, head: (it.head || 12) * Math.max(0.7, T.sc), w: 2.4 }, m));
+      } else if (it.t === "poly") {
+        const pts = (it.pts || []).map((p) => [X(p[0]), Y(p[1])]);
+        if (pts.length < 2) return;
+        if (it.tint && pts.length >= 3) fill(pts, it.tint);
+        if (it.stroke === false) return; // wash only (edges are drawn as separate sharp lines)
+        poly(it.closed ? pts.concat([pts[0]]) : pts, Object.assign({ kind: 0, w: 2.5, wob: 0.7, pre: 0.08 }, m));
+      } else if (it.t === "ellipse") {
+        const cx = X(it.x), cy = Y(it.y), rx = it.rx * T.sc, ry = (it.ry || it.rx) * T.sc;
+        if (it.tint) {
+          const w0 = [];
+          for (let k = 0; k < 36; k++) w0.push([cx + Math.cos((k / 36) * 6.2832) * (rx - 2), cy + Math.sin((k / 36) * 6.2832) * (ry - 2)]);
+          fill(w0, it.tint);
+        }
+        ellipse(cx, cy, rx, ry, Object.assign({ kind: 0, w: 2.5, wob: 0.6, pre: 0.08 }, m));
+      } else if (it.t === "dot") {
+        const r = (it.r || 4) * Math.max(0.75, T.sc);
+        ellipse(X(it.x), Y(it.y), r * 0.5, r * 0.5, Object.assign({ kind: 0, w: r * 1.3, wob: 0, pre: 0.03, v: 260 }, m));
+      } else if (it.t === "label") {
+        // Figure labels keep the compiler's size: spacing between a label and its note is
+        // laid out for it (the phone label scale would push them into each other).
+        const s0 = (it.size || 4) * T.sc;
+        const w = (it.maxW || 120) * T.sc;
+        const x = X(it.x), y = Y(it.y);
+        const align = it.align || "center";
+        const box = align === "left" ? { x0: x - 2, x1: x + w } : align === "right" ? { x0: x - w, x1: x + 2 } : { x0: x - w / 2, x1: x + w / 2 };
+        box.y0 = y - 8.1 * s0; box.y1 = y + 3.6 * s0;
+        const ax = align === "center" ? x : align === "left" ? box.x0 + 4 : box.x1 - 4;
+        if (align === "center") placeLabel(String(it.text), ax, y, s0, box, m);
+        else {
+          const res = text(String(it.text), ax, y, s0, Object.assign({ align: align, maxX: box.x1 - 2, minX: box.x0 + 2, fit: true, minSize: 1.6 }, m));
+          layout.push({ kind: "label", text: String(it.text), x0: res.x0, y0: y - 8.1 * (res.s || s0), x1: res.x1, y1: y + 3.6 * (res.s || s0), boxX0: box.x0, boxX1: box.x1, boxY0: box.y0, boxY1: box.y1 });
+        }
+      }
+    });
+  };
+  const drawFigure = (diagram, topY, mo) => {
+    const avail = Math.max(200, maxX - marginX);
+    const w = Math.max(40, Number(diagram.w) || 600);
+    const h = Math.max(40, Number(diagram.h) || 300);
+    // Never taller than a page body; never wider than the margins.
+    let sc = Math.min(1, avail / w, (PAGE_H - topY0 - 70) / h);
+    // Shrink a little (down to 70%) to use the room left on this page instead of flipping.
+    const room = pageFloor() - (topY + 12) - 8;
+    if (h * sc > room && h * sc * 0.7 <= room) sc = room / h;
+    const T = { x0: marginX + (avail - w * sc) / 2, y0: topY + 12, sc: sc, page: pageIndex };
+    drawFigureItems(diagram.items, T, mo);
+    if (diagram.id) figAnchors[diagram.id] = T;
+    return { bottom: T.y0 + h * sc + 8, T: T };
+  };
+
   const drawDiagram = (diagram, topY, defaultMarker) => {
     if (!diagram || !diagram.type) return topY;
     const marker = diagram.color && MARKERS[diagram.color] ? diagram.color : (defaultMarker || null);
@@ -2554,6 +2625,24 @@ function buildFromTutorSteps(steps, styleId, options) {
         if (run.length) runs.push(run);
         runs.forEach((r) => { if (r.length >= 2) poly(r, Object.assign({ kind: si === 0 ? 0 : 1, w: 2.9, wob: 0.5, pre: 0.08, v: 420 }, si === 0 ? { marker: "blue" } : mo)); });
       });
+      // Shaded region under the first curve between two x values (area / integral lessons).
+      if (diagram.shade && prepared[0] && isFinite(diagram.shade.x0) && isFinite(diagram.shade.x1)) {
+        const s0 = Math.max(minX, Math.min(diagram.shade.x0, diagram.shade.x1));
+        const s1 = Math.min(maxXp, Math.max(diagram.shade.x0, diagram.shade.x1));
+        const under = prepared[0].pts.filter((p) => p[0] >= s0 - 1e-9 && p[0] <= s1 + 1e-9 && p[1] >= minY && p[1] <= maxY);
+        if (under.length >= 2) {
+          const base = Math.max(minY, Math.min(maxY, 0));
+          const pts = under.map((p) => [xAt(p[0]), yAt(p[1])]);
+          pts.push([xAt(under[under.length - 1][0]), yAt(base)], [xAt(under[0][0]), yAt(base)]);
+          fill(pts, "orange");
+        }
+      }
+      (Array.isArray(diagram.points) ? diagram.points : []).slice(0, 4).forEach((pt) => {
+        if (!pt || !isFinite(pt.x) || !isFinite(pt.y) || pt.y < minY || pt.y > maxY) return;
+        const px = xAt(pt.x), py = yAt(pt.y);
+        ellipse(px, py, 6, 6, Object.assign({ kind: 0, w: 3, wob: 0.1, pre: 0.04 }, { marker: "red" }));
+        if (pt.label) placeLabel(String(pt.label), px + 80, py - 14, 3.2 * LS, { x0: px + 10, y0: py - 14 - 8.1 * 3.2 * LS, x1: px + 170, y1: py - 14 + 3.6 * 3.2 * LS }, { marker: "red" });
+      });
       const eq = diagram.equation || (prepared[0] && prepared[0].label) || "";
       if (eq) {
         placeLabel(String(eq), plotR + 10, plotT + 26, 4.0 * LS, { x0: Math.max(plotL + gw * 0.55, plotR - 180), y0: plotT - 4, x1: Math.min(W - 30, plotR + 150), y1: plotT + 44 }, Object.assign({}, mo, { marker: "blue" }));
@@ -2668,6 +2757,9 @@ function buildFromTutorSteps(steps, styleId, options) {
         ellipse(px, py, 6, 6, Object.assign({ kind: 1, w: 2.6, wob: 0.4, pre: 0.1 }, mo));
       }
       return oy + 40;
+    }
+    if (diagram.type === "figure") {
+      return drawFigure(diagram, topY, mo).bottom;
     }
     return topY;
   };
@@ -2837,11 +2929,15 @@ function buildFromTutorSteps(steps, styleId, options) {
     ((st && st.lines) || []).forEach((line) => {
       let textStr = "";
       let lineMarker = stepMarker;
+      let note = "", noteMarker = "orange", check = false;
       if (typeof line === "string") {
         textStr = line;
       } else if (line && typeof line === "object") {
         textStr = String(line.text || line.line || line.content || "");
         lineMarker = normalizeMarker(line.color) || stepMarker;
+        note = String(line.note || "").trim();
+        noteMarker = normalizeMarker(line.note_color) || "orange";
+        check = !!line.check;
       } else {
         textStr = String(line);
       }
@@ -2859,14 +2955,28 @@ function buildFromTutorSteps(steps, styleId, options) {
       ensureRoom(pitch);
       let res = null;
       const placed = placeBlock(() => {
+        // Leave room on the right for a margin note (like the demos' "outside = sin").
+        const noteS = (pitch / 11.4) * 0.66;
+        const noteW = note ? Math.min((maxX - marginX) * 0.42, labelWidthOf(note, noteS) + 10) : 0;
         res = text(textStr, marginX, cursorY, pitch / 11.4, {
           wrap: !eq,
           step: pitch,
-          maxX: maxX,
+          maxX: (note ? maxX - noteW - 40 : maxX) - (check ? 64 : 0),
           marker: lineMarker,
           maxLines: eq ? 1 : 3,
         });
-        return cursorY + (res.lines - 1) * pitch;
+        const lastBase = cursorY + (res.lines - 1) * pitch;
+        let endX = res.x1;
+        if (check) {
+          const cx = res.x1 + 26, cy = lastBase - 0.25 * pitch;
+          poly([[cx, cy], [cx + 12, cy + 14], [cx + 34, cy - 20]], { kind: 0, w: 3, wob: 0.3, pre: 0.15, v: 520, marker: "green" });
+          endX = cx + 34;
+        }
+        if (note) {
+          const nx = Math.max(endX + 36, maxX - noteW);
+          text(note, nx, cursorY - 6, noteS, { align: "left", maxX: maxX, fit: true, minSize: 2.4, marker: noteMarker });
+        }
+        return lastBase;
       });
       recordBlock("line", placed.box, idx, textStr);
       layout.push(Object.assign({ kind: "line", text: textStr }, placed.box || {}));
@@ -2888,7 +2998,23 @@ function buildFromTutorSteps(steps, styleId, options) {
         // Same diagram already inked on this page (interrupted rebuilds used to write it twice).
       } else {
         lastDiagramKey = dKey;
-        if (diagram.keep_cursor) {
+        if (diagram.type === "figure" && diagram.anchor && Array.isArray(diagram.full) &&
+            !(figAnchors[diagram.anchor] && figAnchors[diagram.anchor].page === pageIndex)) {
+          // The first part of this drawing is on an earlier page: redraw it whole here.
+          diagram = Object.assign({}, diagram, { items: diagram.full, id: diagram.anchor, anchor: null, delta: null });
+        }
+        const anchorT = diagram.type === "figure" && diagram.anchor ? figAnchors[diagram.anchor] : null;
+        if (anchorT && anchorT.page === pageIndex && Array.isArray(diagram.delta)) {
+          // Progressive build: add the new parts onto the drawing already on this page.
+          const sn = snapshot();
+          drawFigureItems(diagram.delta, anchorT, { marker: stepMarker });
+          const box = inkBoxSince(sn);
+          const parent = blocks.find((bk) => bk.kind === "diagram" && bk.anchor === diagram.anchor && bk.page === pageIndex);
+          if (parent && box) {
+            parent.x0 = Math.min(parent.x0, box.x0); parent.y0 = Math.min(parent.y0, box.y0);
+            parent.x1 = Math.max(parent.x1, box.x1); parent.y1 = Math.max(parent.y1, box.y1);
+          }
+        } else if (diagram.keep_cursor) {
           // keep_cursor: margin notes / callouts placed at absolute board coords
           // must not push the next written line off the ruling.
           drawDiagram(diagram, cursorY, stepMarker);
@@ -2905,7 +3031,8 @@ function buildFromTutorSteps(steps, styleId, options) {
             placed = placeBlock(() => drawDiagram(diagram, top(), stepMarker));
           }
           LS = LS0;
-          recordBlock("diagram", placed.box, idx, diagram.type);
+          recordBlock("diagram", placed.box, idx, diagram.type === "figure" ? (diagram.kind || "figure") : diagram.type);
+          if (diagram.type === "figure" && diagram.id) blocks[blocks.length - 1].anchor = diagram.id;
           // Next baseline clears the real ink (labels can sit below the template's own bottom).
           cursorY = onRule(placed.bottom + pitch * 0.8);
         }

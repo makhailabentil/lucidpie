@@ -1,0 +1,74 @@
+{
+ "match": [
+  "incline"
+ ],
+ "prompt": "Draw the forces on a block sliding down a 30° incline",
+ "expect": "forces",
+ "structured": {
+  "steps": [
+   {
+    "narration": "Draw the block on the ramp first, then every force acting on it.",
+    "say": "Free-body diagram",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "heading",
+      "text": "Block on a 30° incline",
+      "color": "ink",
+      "mark": "none",
+      "note": "",
+      "note_color": "orange"
+     }
+    ],
+    "visual": {
+     "type": "forces",
+     "object": "m",
+     "incline_deg": 30,
+     "forces": [
+      {
+       "label": "mg",
+       "angle_deg": -90,
+       "size": 1.3
+      },
+      {
+       "label": "N",
+       "angle_deg": 120,
+       "size": 1
+      },
+      {
+       "label": "friction f",
+       "angle_deg": 30,
+       "size": 0.7
+      }
+     ]
+    },
+    "check_in": null
+   },
+   {
+    "narration": "Split gravity along the slope: mg sine theta pulls it down the ramp, mg cosine theta presses into the ramp.",
+    "say": "Components of gravity",
+    "new_page": false,
+    "lines": [
+     {
+      "kind": "equation",
+      "text": "along: mg sin30°  into: mg cos30°",
+      "color": "blue",
+      "mark": "none",
+      "note": "",
+      "note_color": "orange"
+     },
+     {
+      "kind": "equation",
+      "text": "N = mg cos30°",
+      "color": "red",
+      "mark": "circle",
+      "note": "",
+      "note_color": "orange"
+     }
+    ],
+    "visual": null,
+    "check_in": null
+   }
+  ]
+ }
+}
