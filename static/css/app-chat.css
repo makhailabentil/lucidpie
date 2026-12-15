@@ -290,3 +290,13 @@ body.lp-app .lt-ask-box:focus-within { border-color: #d6cdbf; box-shadow: 0 4px 
 @media (min-width: 960px) {
   body.lp-app #ltChatMinBtn { display: none !important; }
 }
+
+/* Export notes lives in the lesson menu now (with Rename, Move and Delete), like Share/Export in ChatGPT. */
+body.lp-app #ltNbExport { display: none !important; }
+/* Laptop: the tutor picker sits top-left, before the lesson title, like ChatGPT's model picker. */
+@media (min-width: 960px) {
+  body.lp-app .lt-hero .lp-tutor-pick { flex: none; margin-right: 4px; }
+  body.lp-app .lt-hero .lp-tutor-btn { border-color: transparent; background: transparent; font-size: 1rem; height: 38px; padding: 0 8px 0 4px; }
+  body.lp-app .lt-hero .lp-tutor-btn:hover, body.lp-app .lt-hero .lp-tutor-btn[aria-expanded="true"] { background: #efe9e0; }
+  body.lp-app .lt-hero .lp-tutor-btn img { width: 40px; height: 30px; }
+}

@@ -9,6 +9,19 @@
  * Graham -> am_puck, Ginger -> af_heart (Kokoro) / onyx|nova (OpenAI fallback).
  */
 (function (global) {
+  /** Run fn every ms (setTimeout chain); returns a stop function. */
+  function repeatEvery(ms, fn) {
+    let on = true;
+    let id = 0;
+    const loop = () => {
+      if (!on) return;
+      try { fn(); } catch (_) { /* ignore */ }
+      if (on) id = setTimeout(loop, ms);
+    };
+    id = setTimeout(loop, ms);
+    return () => { on = false; clearTimeout(id); };
+  }
+
   "use strict";
 
   const SPEED_SPEECH = {
@@ -406,8 +419,28 @@
           state.onVisemeStart(text, () => ((performance.now() - t0) / 1000) * speechRate());
         } catch (_) { /* ignore */ }
       }
+      let stopGuard = () => {};
       await new Promise((resolve) => {
+        // Some browsers never fire "end" for speech (or stop mid-sentence): give up after the time the
+        // sentence should take, plus a margin, so the voice and the lesson never hang.
+        const words = String(text || "").split(/\s+/).filter(Boolean).length;
+        const budget = (Math.max(2, words * 0.45) / Math.max(0.5, speechRate()) + 4) * 1000;
+        let spent = 0;
+        let lastTick = performance.now();
+        stopGuard = repeatEvery(500, () => {
+          const now = performance.now();
+          if (!state.paused) spent += now - lastTick;
+          lastTick = now;
+          if (gen !== state.gen) { stopGuard(); return; }
+          if (spent > budget) {
+            stopGuard();
+            try { global.speechSynthesis.cancel(); } catch (_) { /* ignore */ }
+            if (u.onend) u.onend();
+          }
+        });
         u.onend = () => {
+          stopGuard();
+          u.onend = null;
           if (gen === state.gen) state.currentKey = null;
           if (state.onVisemeEnd) {
             try {
@@ -417,6 +450,7 @@
           resolve();
         };
         u.onerror = () => {
+          stopGuard();
           if (gen === state.gen) state.currentKey = null;
           if (state.onVisemeEnd) {
             try {
@@ -541,9 +575,12 @@
           }
         };
 
+        let stopWd = () => {};
+        let fellBack = false;
         await Promise.race([
           new Promise((resolve) => {
             el.onended = () => {
+              stopWd();
               if (state.objectUrl === url) {
                 try {
                   URL.revokeObjectURL(url);
@@ -560,6 +597,7 @@
               resolve();
             };
             el.onerror = () => {
+              stopWd();
               if (state.objectUrl === url) {
                 try {
                   URL.revokeObjectURL(url);
@@ -582,11 +620,33 @@
             }
 
             startVisemes();
+            // Never let a stalled sound hang the voice (and the lesson behind it): if playback stops moving
+            // for a while without pausing on purpose, or reaches its end without an "ended" event, finish it.
+            {
+              let lastT = -1;
+              let lastMove = performance.now();
+              stopWd = repeatEvery(500, () => {
+                if (gen !== state.gen || fellBack) { stopWd(); return; }
+                if (state.paused) { lastMove = performance.now(); return; }
+                let ct = 0;
+                try { ct = el.currentTime || 0; } catch (_) { /* ignore */ }
+                const dur = isFinite(el.duration) && el.duration > 0 ? el.duration : 0;
+                if (dur && ct >= dur - 0.05) { stopWd(); if (el.onended) el.onended(); return; }
+                if (ct !== lastT) { lastT = ct; lastMove = performance.now(); return; }
+                if (performance.now() - lastMove > 6000) {
+                  stopWd();
+                  try { el.pause(); } catch (_) { /* ignore */ }
+                  if (el.onended) el.onended();
+                }
+              });
+            }
             const p = el.play();
             if (p && typeof p.then === "function") {
               p.then(() => {
                 notifyPlayStarted();
               }).catch(() => {
+                fellBack = true;
+                stopWd();
                 // Autoplay blocked — fall back to browser TTS
                 if (state.objectUrl === url) {
                   try {
