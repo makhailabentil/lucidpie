@@ -16,7 +16,7 @@ from playwright.sync_api import sync_playwright
 HERE = Path(__file__).resolve().parent
 
 
-def render(steps, stem: str, width: int = 1000, phone: bool = False) -> int:
+def render(steps, stem: str, width: int = 1000, phone: bool = False, paper: str = "") -> int:
     page_h = int(width * 720 / 1200)
     with sync_playwright() as p:
         b = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"))
@@ -28,6 +28,8 @@ def render(steps, stem: str, width: int = 1000, phone: bool = False) -> int:
         pg.evaluate(f"document.documentElement.style.setProperty('--w','{width}px');document.documentElement.style.setProperty('--h','{page_h}px')")
         pg.wait_for_timeout(200)
         opts = {"board": {"labelScale": 1.45}} if phone else {}
+        if paper:
+            opts["paper"] = paper
         info = pg.evaluate("([s,o]) => renderSteps(s,o)", [steps, opts])
         pg.wait_for_timeout(400)
         n = int(info.get("pages") or 1)

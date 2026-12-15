@@ -400,7 +400,7 @@ def test_fallback_quick_check_is_marked_as_contract_step():
 @pytest.mark.parametrize("q,concept,primary", [
     ("Label the parts of a neuron", "structure", "sketch"),
     ("How does the kidney filter blood?", "structure", "sketch"),
-    ("Explain the water cycle", "process", "cycle"),
+    ("Explain the water cycle", "process", "sketch"),  # the drawn water cycle leads; the cycle template stays an option
     ("Compare mitosis and meiosis in a table", "comparison", "table"),
     ("Graph y = x^2", "relationship", "graph"),
     ("Why did the Roman Empire fall?", "causal", "steps"),

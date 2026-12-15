@@ -1467,6 +1467,9 @@ const renderFrame = (E) => {
   // Notebook / product: hide the pencil whenever we are not actively writing so a parked
   // diagonal nib cannot look like a stray stroke on top of equations.
   if (E.hideIdleNib && !E.playing) { E.nibY = null; return; }
+  // Drawing finished (nothing more streaming in): put the pen away. A parked pen on a finished
+  // drawing reads as part of the picture.
+  if (sc.total > 0 && t >= sc.total - 1e-3 && !E.awaitingMore) { E.nibY = null; E.activeMarker = null; return; }
 
   const n = sc.strokes.length;
   if (n === 0) {
@@ -1901,9 +1904,11 @@ function buildFromTutorSteps(steps, styleId, options) {
     const ink = [];
     const color = [];
     const edge = [];
+    const wash = [];
     sketchPayload.strokes.forEach((raw) => {
       if (!raw || !Array.isArray(raw.pts) || raw.pts.length < 2) return;
       if (raw.phase === "edge") edge.push(raw);
+      else if (raw.phase === "wash") { if (raw.pts.length >= 3) wash.push(raw); }
       else (raw.phase === "color" ? color : ink).push(raw);
     });
     const emitPhase = (list, isColor) => {
@@ -1937,6 +1942,9 @@ function buildFromTutorSteps(steps, styleId, options) {
     emitPhase(ink, false);
     // Brief lift between ink and color (pen rises; no pixels elsewhere).
     pend = Math.max(pend, 0.18);
+    // Traced illustrations: Balanced Field watercolor washes, two translucent glazes of diagonal / curved
+    // swipes per region (largest first, so smaller washes glaze on top).
+    wash.forEach((raw) => fill(raw.pts.map((p) => [mapX(p[0]), mapY(p[1])]), raw.color || TINTS.blue));
     emitPhase(color, true);
     // Hand-drawn starter sketches: a quick fine re-ink so the pencil never greys out the line work.
     if (edge.length) emitPhase(edge, "edge");

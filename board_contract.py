@@ -781,6 +781,16 @@ def _is_clinical(q: str) -> bool:
 
 
 def expected_visual_types(question: str) -> List[str]:
+    """Visual types that answer this question, best first. A starter-set drawing leads when one fits
+    (water cycle, Lewis CO2, the heart...), with the matching template kept as an alternative."""
+    base = _expected_templates(question)
+    if "table" not in base[:1] and _pipeline()[1].match_topic(question):
+        rest = [t for t in base if t not in ("sketch", "labeled_diagram")]
+        return ["sketch"] + rest + ["labeled_diagram"]
+    return base
+
+
+def _expected_templates(question: str) -> List[str]:
     q = normalize_board_text(question).lower()
     if _is_clinical(q):
         return ["steps", "table", "labeled_diagram"]
@@ -810,8 +820,6 @@ def expected_visual_types(question: str) -> List[str]:
         return ["cycle"]
     if molecule_in_question(q) or re.search(r"\bmolecul|lewis structure|bond angle|vsepr", q):
         return ["molecule"]
-    if _pipeline()[1].match_topic(q):
-        return ["sketch", "labeled_diagram"]
     if re.search(dict(CONCEPTS)["scene"], q) or re.search(dict(CONCEPTS)["structure"], q):
         return ["sketch", "labeled_diagram"]
     return []

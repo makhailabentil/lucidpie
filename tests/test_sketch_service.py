@@ -105,7 +105,7 @@ def test_procedural_reference_subjects_have_ink_before_color():
         phases = [s["phase"] for s in payload["strokes"]]
         assert "ink" in phases and "color" in phases
         # ink, then colour, then the fine re-ink: never ink after colour has started
-        order = {"ink": 0, "color": 1, "edge": 2}
+        order = {"ink": 0, "wash": 1, "color": 1, "edge": 2}
         assert [order[p] for p in phases] == sorted(order[p] for p in phases), subj
 
 

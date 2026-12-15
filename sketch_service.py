@@ -800,12 +800,13 @@ def trace_image_to_strokes(
 
 def _enforce_stroke_order(strokes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Ink first, then coloured pencil, then the fine re-ink ("edge") of hand-drawn sketches."""
-    ink = [s for s in strokes if s.get("phase") not in ("color", "edge")]
+    ink = [s for s in strokes if s.get("phase") not in ("color", "edge", "wash")]
+    wash = [s for s in strokes if s.get("phase") == "wash"]
     color = [s for s in strokes if s.get("phase") == "color"]
     edge = [s for s in strokes if s.get("phase") == "edge"]
     for s in ink:
         s["phase"] = "ink"
-    return ink + color + edge
+    return ink + wash + color + edge
 
 
 def validate_stroke_payload(payload: Dict[str, Any]) -> List[str]:
@@ -821,9 +822,9 @@ def validate_stroke_payload(payload: Dict[str, Any]) -> List[str]:
             errors.append(f"stroke[{i}] not object")
             continue
         phase = st.get("phase")
-        if phase not in ("ink", "color", "edge"):
+        if phase not in ("ink", "color", "edge", "wash"):
             errors.append(f"stroke[{i}] bad phase")
-        if phase in ("color", "edge"):
+        if phase in ("color", "edge", "wash"):
             seen_color = True
         elif seen_color and phase == "ink":
             errors.append("ink stroke after color (order violation)")

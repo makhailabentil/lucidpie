@@ -20,6 +20,7 @@
     const canvas = document.getElementById("ltCanvas");
     if (!window._eng) window._eng = LucidHandwriting.createEngine(canvas, wrap);
     const script = LucidHandwriting.buildFromTutorSteps(steps, "neat", Object.assign({ pitch: 80, topY: 100, stepGap: 0 }, opts.board || {}));
+    if (opts.paper) window._eng.setPaper(opts.paper);
     window._eng.setScript(script, { autoplay: false });
     window._eng.scrub(1);
     return { pages: script.pages || 1, blocks: (script.blocks || []).length };
