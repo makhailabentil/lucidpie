@@ -72,6 +72,12 @@
             if (count) count.textContent = boot.brownie + " Brownie Pts";
             if (score) score.textContent = String(boot.brownie);
           }
+          if (boot && typeof boot.streak === "number") {
+            var fireN = document.getElementById("ltBpFireN");
+            var fire = document.getElementById("ltBpFire");
+            if (fireN) fireN.textContent = String(boot.streak);
+            if (fire && boot.streak > 0) fire.classList.remove("is-cold");
+          }
           if (boot && boot.returning && boot.chips && boot.chips.length && !document.getElementById("ltObChips")) {
             var chips = document.createElement("div");
             chips.id = "ltObChips";
@@ -146,6 +152,8 @@
                 <button type="button" class="lt-bp-pill" id="ltBpPill" aria-label="Brownie Points" aria-haspopup="dialog" aria-expanded="false" aria-controls="ltBpPop">
                     <img class="lt-bp-icon" src="/static/images/brownie-final.svg" alt="" width="22" height="22" decoding="async">
                     <span class="lt-bp-count" id="ltBpCount">0 Brownie Pts</span>
+                    <span class="lt-bp-sep" aria-hidden="true"></span>
+                    <span class="lt-bp-fire is-cold" id="ltBpFire" title="Daily streak"><img src="/static/images/flame-final.svg" alt="" width="18" height="18" decoding="async"><b id="ltBpFireN">0</b></span>
                 </button>
                 <span class="lt-bp-float" id="ltBpFloat" hidden aria-hidden="true"></span>
                 <button type="button" class="lt-bp-backdrop" id="ltBpBackdrop" hidden aria-label="Close Brownie Points"></button>
@@ -153,7 +161,7 @@
                     <div class="lt-bp-pop-head">
                         <img class="lt-bp-icon" src="/static/images/brownie-final.svg" alt="" width="34" height="34" decoding="async">
                         <div class="lt-bp-score"><strong id="ltBpScore">0</strong><span>Brownie Points</span></div>
-                        <span class="lt-bp-streak" id="ltBpStreak">0-day streak</span>
+                        <span class="lt-bp-streak is-cold" id="ltBpStreakWrap"><img src="/static/images/flame-final.svg" alt="" width="16" height="16" decoding="async"><span id="ltBpStreak">0-day streak</span></span>
                     </div>
                     <div class="lt-bp-goal-row"><span id="ltBpGoalLabel">Midterm Ready</span><span id="ltBpGoalMeta">0 / 250 Brownie Points</span></div>
                     <div class="lt-bp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="ltBpBar"><i id="ltBpBarFill" style="width:0%"></i></div>

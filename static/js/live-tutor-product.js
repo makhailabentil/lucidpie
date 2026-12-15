@@ -2634,6 +2634,8 @@
     lessonId = null;
     clearLessonSubject();
     if (!S) return;
+    S.noGreetVoice = false;
+    S.greetVoiceLast = null;
     S.tutorSessionId = null;
     S.steps = [];
     S.history = [];
@@ -2813,7 +2815,15 @@
     return { u: w / 1200, h: Math.max(PAGE * 0.6, (h * 1200) / w) };
   }
 
-  let greetWords = ["Hi! I'm Graham.", "What do you want", "to learn?"];
+  // Returning students are greeted as returning from the first frame (the board used to say
+  // "Hi! I'm Graham" first and then switch to "Welcome back").
+  let greetWords = (function () {
+    try {
+      const b = JSON.parse(localStorage.getItem("lucidpie-lt-boot") || "null");
+      if (b && b.returning) return ["Welcome back!", "What should we", "dig into next?"];
+    } catch (_) { /* ignore */ }
+    return ["Hi! I'm Graham.", "What do you want", "to learn?"];
+  })();
 
   function greetLayout() {
     const v = viewUnits();
@@ -2956,6 +2966,7 @@
     // Do not hold the page on the pen: the shell is revealed right away and the
     // greeting writes itself while the student can already type.
     writeSteps(greetSteps(), { fresh: true, rate: 3.2 }).catch(() => {});
+    if (api.sayGreeting) api.sayGreeting(greetWords.join(" "));
   }
 
   // ---------- pinned Quick Check from real check_in ----------
@@ -3208,6 +3219,9 @@
     api = demoApi;
     S = api.state;
     desk = isDesktop();
+    // Reopening a lesson (its own address) never plays the "Hi! I'm Graham" greeting, not even for the
+    // moment before the lesson is back on the board.
+    S.noGreetVoice = !!lessonIdFromUrl();
     // Reuse fixture layout CSS (hero hide, bottom bar hide, chat chrome) without demoMode.
     document.body.classList.add(
       "lt-live-product",
@@ -3299,6 +3313,7 @@
       const snap = readSnapshot(urlLesson);
       restored = restoreActiveLessonSnapshot(snap || (await fetchLessonData(urlLesson)) || {});
       if (!restored) {
+        S.noGreetVoice = false;
         setNewLessonUrl(false);
         if (api.setStatus) {
           api.setStatus(lastLessonGone
