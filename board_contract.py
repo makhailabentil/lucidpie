@@ -1237,7 +1237,10 @@ def make_resolver(client: Any, model: str, question: str, reports: Optional[List
                     response_format={"type": "json_schema", "json_schema": {"name": "needs_drawing", "strict": True, "schema": schema}})
                 data = json.loads(resp.choices[0].message.content or "{}")
             except Exception:  # noqa: BLE001
+                logger.warning("drawing classifier failed for %r", question[:80], exc_info=True)
                 return
+            logger.info("drawing classifier: %r -> needs_drawing=%s subject=%r kind=%s", question[:80],
+                        data.get("needs_drawing"), str(data.get("subject") or "")[:80], data.get("kind"))
             if data.get("needs_drawing") and str(data.get("subject") or "").strip():
                 hints["wants"] = True
                 hints["subject"] = str(data["subject"]).strip()[:120]
