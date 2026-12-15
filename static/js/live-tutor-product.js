@@ -229,7 +229,7 @@
   const LS_ACTIVE_LESSON = "lucidpie-lt-active-lesson";
 
   function snapshotActiveLesson() {
-    if (!S || !getToken()) return;
+    if (!S) return;
     // The intro greeting is not a lesson: saving it made a reload "restore" a bare greeting
     // with no Graham, no caption and an empty chat.
     if (!S.steps || !S.steps.some((st) => st && st.id !== "greet")) {
@@ -268,7 +268,9 @@
     const shown = data.chatShownSteps || {};
     const steps = S.steps || [];
     let si = 0;
-    hist.forEach((turn) => {
+    let lastTutor = -1;
+    hist.forEach((turn, i) => { if (turn && turn.role !== "user" && turn.content) lastTutor = i; });
+    hist.forEach((turn, ti) => {
       if (!turn || !turn.content) return;
       if (turn.role === "user") {
         api.appendChatUser(turn.content);
@@ -285,35 +287,93 @@
           any = true;
         }
         si++;
-        if (si < steps.length && steps[si] && steps[si].new_page) break;
+        // The last answer owns every remaining step (it may span several notebook pages).
+        if (ti !== lastTutor && si < steps.length && steps[si] && steps[si].new_page) break;
       }
       if (!any) api.appendChatTutorTurn(String(turn.content).slice(0, 600), []);
     });
   }
 
-  function restoreActiveLessonSnapshot() {
-    if (!S || !getToken() || !api) return false;
+  // ---------- lesson URLs (like ChatGPT): /live-tutor is a new lesson, /live-tutor/lesson/<id> reopens one ----------
+  const LESSON_PATH = /^\/live-tutor\/lesson\/([A-Za-z0-9_-]{3,64})\/?$/;
+
+  function lessonIdFromUrl() {
+    const m = LESSON_PATH.exec(location.pathname);
+    return m ? m[1] : null;
+  }
+
+  /** Point the address bar at the lesson being taught (push when it is a different lesson). */
+  function setLessonUrl(id) {
+    if (!id || !history || typeof history.replaceState !== "function") return;
+    const cur = lessonIdFromUrl();
+    if (cur === id) return;
+    const url = "/live-tutor/lesson/" + encodeURIComponent(id);
+    try {
+      if (cur) history.pushState({ lt: id }, "", url);
+      else history.replaceState({ lt: id }, "", url);
+    } catch (_) { /* ignore */ }
+  }
+
+  function setNewLessonUrl(push) {
+    if (!lessonIdFromUrl()) return;
+    try {
+      if (push) history.pushState({ lt: null }, "", "/live-tutor");
+      else history.replaceState({ lt: null }, "", "/live-tutor");
+    } catch (_) { /* ignore */ }
+  }
+
+  function readSnapshot(expectId) {
     let raw = null;
     try {
       raw = sessionStorage.getItem(LS_ACTIVE_LESSON);
     } catch (_) {
-      return false;
+      return null;
     }
-    if (!raw) return false;
+    if (!raw) return null;
     let data = null;
     try {
       data = JSON.parse(raw);
     } catch (_) {
-      return false;
+      return null;
     }
+    if (!data || !Array.isArray(data.steps)) return null;
+    if (expectId && data.tutorSessionId !== expectId) return null;
+    return data;
+  }
+
+  /** Server copy of a saved lesson, shaped like a snapshot (opened at its end, chat fully shown). */
+  async function fetchLessonData(id) {
+    const token = getToken();
+    if (!token) return null;
+    try {
+      const res = await fetch("/api/live-tutor/sessions/" + encodeURIComponent(id), { headers: { Authorization: "Bearer " + token } });
+      if (!res.ok) return null;
+      const session = ((await res.json()) || {}).session || {};
+      const steps = Array.isArray(session.steps) ? session.steps : [];
+      if (!steps.length) return null;
+      const shown = {};
+      steps.forEach((_, i) => { shown[i] = true; });
+      return {
+        steps: steps,
+        history: Array.isArray(session.messages) ? session.messages : [],
+        tutorSessionId: session.id || id,
+        chatShownSteps: shown,
+        spokenStepKeys: {},
+        t: 1e9,
+        atEnd: true,
+        activeCourseId: session.course_id || null,
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function restoreActiveLessonSnapshot(given) {
+    if (!S || !api) return false;
+    const data = given || readSnapshot(null);
     if (!data || !Array.isArray(data.steps)) return false;
     data.steps = data.steps.filter((st) => st && st.id !== "greet");
     if (!data.steps.length) return false;
-    // Ignore stale snapshots older than 6 hours.
-    if (data.savedAt && Date.now() - data.savedAt > 6 * 60 * 60 * 1000) {
-      clearActiveLessonSnapshot();
-      return false;
-    }
     try {
       S.steps = data.steps;
       S.history = Array.isArray(data.history) ? data.history : [];
@@ -341,9 +401,19 @@
       }
       // Re-paint the conversation right away (it used to wait for the pen, 35 s+).
       repaintChatFromLesson(data);
-      if (S.engine && typeof S.engine.resume === "function") S.engine.resume();
-      else if (S.engine && typeof S.engine.play === "function") S.engine.play();
-      if (api.setStatus) api.setStatus("Picking up where you left off");
+      // Everything already written stays reachable on the lesson bar.
+      const st = S.engine && S.engine.getState ? S.engine.getState() : null;
+      S.tbarMaxT = Math.max(S.tbarMaxT || 0, (st && st.t) || 0, data.atEnd && st && st.total ? st.total : 0);
+      if (!data.atEnd) {
+        if (S.engine && typeof S.engine.resume === "function") S.engine.resume();
+        else if (S.engine && typeof S.engine.play === "function") S.engine.play();
+      }
+      // Graham's caption speaks for this lesson, not the empty-page prompt.
+      const lastSay = steps.slice().reverse().map((x) => x && (x.say || x.narration)).find(Boolean);
+      if (lastSay && typeof api.setCaption === "function") api.setCaption(String(lastSay).slice(0, 220));
+      setLessonUrl(S.tutorSessionId);
+      snapshotActiveLesson();
+      if (api.setStatus) api.setStatus(data.atEnd ? "Lesson reopened" : "Picking up where you left off");
       return true;
     } catch (_) {
       return false;
@@ -1802,7 +1872,10 @@
       else if (api && typeof api.stopVoice === "function") api.stopVoice();
     } catch (_) { /* ignore */ }
     clearActiveLessonSnapshot();
+    setNewLessonUrl(true);
+    lessonId = null;
     if (!S) return;
+    S.tutorSessionId = null;
     S.steps = [];
     S.history = [];
     S.chatShownSteps = Object.create(null);
@@ -1826,7 +1899,10 @@
       else if (api && typeof api.stopVoice === "function") api.stopVoice();
     } catch (_) { /* ignore */ }
     clearActiveLessonSnapshot();
+    setNewLessonUrl(true);
+    lessonId = null;
     if (!S) return;
+    S.tutorSessionId = null;
     S.steps = [];
     S.history = [];
     S.chatShownSteps = Object.create(null);
@@ -2482,8 +2558,23 @@
       if (nb) nb.refresh();
     });
 
-    // Mid-lesson refresh: restore the in-progress board/chat before empty greeting.
-    const restored = restoreActiveLessonSnapshot();
+    // The address decides: /live-tutor is always a new lesson; /live-tutor/lesson/<id> reopens that
+    // lesson (this tab's live copy first, so a refresh resumes mid-lesson, else the saved one).
+    const urlLesson = lessonIdFromUrl();
+    let restored = false;
+    if (urlLesson) {
+      const snap = readSnapshot(urlLesson);
+      restored = restoreActiveLessonSnapshot(snap || (await fetchLessonData(urlLesson)) || {});
+      if (!restored) {
+        setNewLessonUrl(false);
+        if (api.setStatus) api.setStatus("That lesson could not be opened, so here is a fresh page");
+      }
+    } else {
+      clearActiveLessonSnapshot();
+      if (S) S.tutorSessionId = null;
+      lessonId = null;
+    }
+    window.addEventListener("popstate", () => location.reload());
     // Returning / hydrated sessions can remount the board — re-assert phone board-first layout.
     if (!desk) {
       try {
@@ -2724,6 +2815,7 @@
     mount,
     exportNotes,
     freshStart,
+    setLessonUrl,
     greetingLine,
     endWelcome,
     welcome,

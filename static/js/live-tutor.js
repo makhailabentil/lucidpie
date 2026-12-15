@@ -1701,16 +1701,21 @@
     // about the current lesson keeps building on it.
     if (document.body.classList.contains("lt-live-product") && !leavingWelcome && !opts.freshPage && isNewTopic(question)) {
       opts.freshPage = true;
+      // A new topic is a new lesson with its own address (like a new ChatGPT conversation): save the
+      // current one as it stands, then start clean. Back (or its URL) reopens the old lesson.
+      const P = window.LucidLiveTutorProduct;
+      if (P && typeof P.persistLesson === "function") P.persistLesson();
+      state.tutorSessionId = "lt_" + Date.now().toString(36);
       state.history = [];
       state.chatShownSteps = Object.create(null);
       state.tbarMaxT = 0;
       const list = $("ltChat");
-      if (list && list.querySelector(".lt-msg-user")) {
-        const div = document.createElement("div");
-        div.className = "lt-topic-divider";
-        div.textContent = "New topic";
-        list.appendChild(div);
-      }
+      if (list) list.querySelectorAll(".lt-msg-tutor, .lt-msg-user, .lt-topic-divider, .lt-qc-card").forEach((m) => m.remove());
+    }
+
+    // The address bar follows the lesson (refresh reopens it; /live-tutor is a new one).
+    if (window.LucidLiveTutorProduct && typeof window.LucidLiveTutorProduct.setLessonUrl === "function") {
+      window.LucidLiveTutorProduct.setLessonUrl(state.tutorSessionId);
     }
 
     // First send (and fresh-page): clear the board so the lesson starts on clean page 1.
