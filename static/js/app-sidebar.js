@@ -397,7 +397,7 @@
     const head = document.querySelector("#ltChatPanel .lt-chat-head");
     if (!tr || !head) return;
     const toTop = document.body.classList.contains("lp-app") && desk();
-    ["ltChatMinBtn", "ltNbExport"].forEach((id) => {
+    ["ltChatMinBtn", "ltNbExport", "lpTutorPick"].forEach((id) => {
       const el = document.getElementById(id);
       if (!el) return;
       if (toTop) {
@@ -408,10 +408,14 @@
         if (id === "ltChatMinBtn") { el.setAttribute("aria-label", "Minimize chat"); el.title = "Minimize chat"; }
       }
     });
-    // Keep the order: hide chat, export, then the points pill.
+    // Keep the order: tutor, hide chat, export, then the points pill.
     const min = document.getElementById("ltChatMinBtn"), ex = document.getElementById("ltNbExport");
+    const tp = document.getElementById("lpTutorPick");
     if (toTop && min && min.parentNode === tr) tr.insertBefore(min, tr.firstChild);
     if (toTop && ex && ex.parentNode === tr && min && min.parentNode === tr) tr.insertBefore(ex, min.nextSibling);
+    if (toTop && tp && tp.parentNode === tr) tr.insertBefore(tp, tr.firstChild);
+    const head2 = document.querySelector("#ltChatPanel .lt-chat-head");
+    if (!toTop && tp && head2 && tp.parentNode === head2) head2.insertBefore(tp, head2.firstChild);
   }
 
   /* ---- Top bar of the Live Tutor: "Subject / Lesson title ⌄" (like ChatGPT's project / chat title) ---- */
