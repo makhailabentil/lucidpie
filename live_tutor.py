@@ -18,6 +18,7 @@ import logging
 import math
 import os
 import re
+import time
 from fractions import Fraction
 from pathlib import Path
 from typing import Any, AsyncIterator, Dict, Iterable, List, Optional
@@ -2329,6 +2330,81 @@ async def stream_live_tutor_events(
 
 _STRUCTURED_UNSUPPORTED = object()
 
+LATE_PICTURE_WAIT_S = float(os.getenv("LT_LATE_PICTURE_WAIT_S", "45"))
+
+
+def _lesson_has_picture(steps: List[Dict[str, Any]]) -> bool:
+    for st in steps:
+        d = st.get("diagram") if isinstance(st, dict) else None
+        if isinstance(d, dict) and any(isinstance(it, dict) and it.get("t") == "photo" for it in (d.get("items") or [])):
+            return True
+        if isinstance(st, dict) and st.get("notebook_sketch"):
+            return True
+    return False
+
+
+def _label_candidates(steps: List[Dict[str, Any]]) -> List[str]:
+    """Part names the lesson already used (its diagrams' labels): good labels for the late picture."""
+    out: List[str] = []
+    for st in steps:
+        d = st.get("diagram") if isinstance(st, dict) else None
+        for p in ((d or {}).get("parts") or []) if isinstance(d, dict) else []:
+            lab = p.get("label") if isinstance(p, dict) else p
+            lab = str(lab or "").strip()
+            if lab and lab.lower() not in {x.lower() for x in out}:
+                out.append(lab)
+    return out[:6]
+
+
+async def _late_picture(bc: Any, guard: Any, resolver: Any, question: str, emitted: List[Dict[str, Any]],
+                        index: int, finalize: Any, cancel: Any, t_start: float) -> Optional[Dict[str, Any]]:
+    import asyncio
+
+    try:
+        if _lesson_has_picture(emitted) or not getattr(resolver, "wants", lambda: False)():
+            return None
+        subject = resolver.subject()
+        while not cancel.is_set() and not resolver.ready(subject, question):
+            settled = getattr(resolver, "settled", None)
+            if settled is not None and settled():
+                if not resolver.ready(subject, question):
+                    return None  # the drawing was tried and did not pass: no picture, no waiting
+            if time.monotonic() - t_start > LATE_PICTURE_WAIT_S:
+                logger.info("late picture: %r not ready after %.0fs, lesson ends without it", subject[:60], LATE_PICTURE_WAIT_S)
+                return None
+            await asyncio.sleep(0.4)
+        if cancel.is_set():
+            return None
+        loop = asyncio.get_event_loop()
+
+        def build() -> Optional[Dict[str, Any]]:
+            built = bc.compile_notebook({"subject": subject, "parts": [{"label": x} for x in _label_candidates(emitted)]},
+                                        question, guard.state)
+            if bc.engine_type_of(built) != "notebook_sketch":
+                return None  # only a real picture is worth sending late
+            title = str(subject).strip()
+            title = title[:1].upper() + title[1:]
+            raw = {"narration": f"Here's a sketch of {subject} to tie it together.", "say": f"Here's {subject}.",
+                   "new_page": True, "lines": [title[:48]], "check_in": None, "visual": None}
+            st = bc.to_engine_step(raw, index, question=question, state=guard.state)
+            if not st:
+                return None
+            nb = built.pop("_notebook_sketch", None)
+            if nb:
+                bc.attach_notebook_sketch(st, nb)
+            st["diagram"] = built
+            st["new_page"] = True
+            st["lines"] = list(st.get("lines") or [])[:1]
+            return finalize(st, index) or st
+
+        step = await loop.run_in_executor(None, build)
+        if step:
+            logger.info("late picture: %r sent after %.0fs", subject[:60], time.monotonic() - t_start)
+        return step
+    except Exception:  # noqa: BLE001
+        logger.warning("late picture failed", exc_info=True)
+        return None
+
 
 async def _stream_structured_lesson(
     *,
@@ -2379,6 +2455,8 @@ async def _stream_structured_lesson(
         logger.debug("drawing prefetch did not start", exc_info=True)
     extractor = bc.StepArrayExtractor()
     cancel = threading.Event()
+    emitted: List[Dict[str, Any]] = []
+    t_start = time.monotonic()
     loop = asyncio.get_event_loop()
     queue: asyncio.Queue = asyncio.Queue()
     sentinel = object()
@@ -2423,9 +2501,17 @@ async def _stream_structured_lesson(
                 step = finalize(step, index) if step else None
                 if not step:
                     continue
+                emitted.append(step)
                 yield _sse({"type": "step", "index": index, "step": step})
                 index += 1
         await fut
+        # The lesson called for a picture that was still being drawn while the words streamed (a new
+        # drawing takes ~15-25 s, the words ~10 s): wait for it and send it as the next thing the pen
+        # draws, so pictures come without the student asking for them.
+        late = await _late_picture(bc, guard, resolver, question, emitted, index, finalize, cancel, t_start)
+        if late is not None:
+            yield _sse({"type": "step", "index": index, "step": late, "insert": "next"})
+            index += 1
         yield index
     finally:
         # Client aborted (new question) or we are done: stop pulling tokens upstream.

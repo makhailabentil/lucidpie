@@ -212,16 +212,27 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path in ("/live-tutor", "/live-tutor/") or path.startswith("/live-tutor/lesson/"):
             return self._file(STATIC / "live-tutor.html")
+        page = {"/": "index.html"}.get(path) or (path.strip("/") + ".html" if path.count("/") == 1 else None)
+        if page and (STATIC / page).exists() and not path.startswith("/api/"):
+            return self._file(STATIC / page)
         if path.startswith("/static/"):
             rel = path[len("/static/"):]
             from urllib.parse import unquote
 
             return self._file(STATIC / unquote(rel))
         if path.startswith("/api/live-tutor/sketch-image/"):
-            import sketch_service as ss
+            try:
+                from lucidpie import sketch_service as ss  # type: ignore
+            except Exception:  # noqa: BLE001
+                import sketch_service as ss  # type: ignore
 
             key = path.rsplit("/", 1)[-1].replace(".png", "")
-            p = ss.image_path(key)
+            if key.endswith("-ink"):
+                p = ss.ink_path(key[:-4])
+            elif key.endswith("-cut"):
+                p = ss.cut_path(key[:-4])
+            else:
+                p = ss.image_path(key)
             if p is None:
                 return self._json({"detail": "not found"}, 404)
             return self._file(p)
