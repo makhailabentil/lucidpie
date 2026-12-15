@@ -26,6 +26,7 @@ _MAX_LOG = 24
 _MAX_NOTES = 80000
 _MAX_STEPS = 240
 _AWARD_CAP = 40
+_SUBJECT_COLORS = {"mint", "peach", "butter", "sky", "lavender", "rose", "sage", "sand"}
 
 
 def _now() -> str:
@@ -182,15 +183,17 @@ def save_profile(
                 if not label or not cid or cid in seen:
                     continue
                 seen.add(cid)
-                clean.append(
-                    {
-                        "id": cid,
-                        "label": label,
-                        "where": str(item.get("where") or "")[:80],
-                        "created_at": item.get("created_at") or _now(),
-                        "updated_at": _now(),
-                    }
-                )
+                entry = {
+                    "id": cid,
+                    "label": label,
+                    "where": str(item.get("where") or "")[:80],
+                    "created_at": item.get("created_at") or _now(),
+                    "updated_at": _now(),
+                }
+                color = str(item.get("color") or "")
+                if color in _SUBJECT_COLORS:
+                    entry["color"] = color
+                clean.append(entry)
             row["courses"] = clean
             # A deleted subject's lessons stay, without a subject (like chats leaving a deleted project).
             ids = {c["id"] for c in clean}
