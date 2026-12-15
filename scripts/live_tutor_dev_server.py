@@ -210,7 +210,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
-        if path in ("/live-tutor", "/live-tutor/"):
+        if path in ("/live-tutor", "/live-tutor/") or path.startswith("/live-tutor/lesson/"):
             return self._file(STATIC / "live-tutor.html")
         if path.startswith("/static/"):
             rel = path[len("/static/"):]

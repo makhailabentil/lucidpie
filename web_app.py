@@ -1163,6 +1163,12 @@ async def lucidnotes_page():
     )
 
 
+@app.get("/live-tutor/lesson/{lesson_id}")
+async def live_tutor_lesson_page(lesson_id: str):
+    """A lesson's own address (like a ChatGPT conversation URL): the page reopens that lesson."""
+    return await live_tutor_page()
+
+
 @app.get("/live-tutor")
 async def live_tutor_page():
     """Serve the Live Handwritten AI Tutor whiteboard page."""
