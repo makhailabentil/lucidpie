@@ -32,20 +32,24 @@ INK_HEX = "#1E1B18"
 NEAR_BLACK_LUMA = 34
 THIN_LINE_MAX_PX = 5
 
-NOTEBOOK_SKETCH_PROMPT_TEMPLATE = """Draw a simple educational notebook sketch of: {subject}
+NOTEBOOK_SKETCH_PROMPT_TEMPLATE = """Hand-drawn educational notebook illustration of: {subject}
+{people}
+LOCKED HOUSE STYLE (non-negotiable):
+- Linework "Original Field": fountain-pen observational ink in near-black {ink} on plain cream paper {paper}.
+  Draw the ink outlines first: confident, varied nib weight (thicker contours, finer interior lines), light
+  hatching only where form needs it. High ink contrast against the cream.
+- Colour "Balanced Field": sparse, translucent artist-watercolor spot fills inside the outlines (earth tones,
+  cobalt / denim blues, honey, ochre, terra, slate; red only where meaning needs it, e.g. oxygen-rich blood).
+  Leave cream paper showing where a teacher would leave it blank. No gradients, no 3D render, no photorealism.
+- Background: plain flat cream paper only. No ruled lines, no page edges, no shadows, no texture, no frame.
+- ABSOLUTELY NO text, letters, numbers, labels, arrows, captions or watermarks anywhere in the image
+  (labels are added later by the tutor).
+- Composition: one single centered subject filling most of the square, clear silhouette, nothing cut off.
+  Prefer 1-2 large faces or iconic objects over many small ones, so likenesses and shapes survive tracing.
+{simpler}"""
 
-LOCKED STYLE (non-negotiable — match LucidPie teacher notebook aesthetic):
-- Medium: dark charcoal / black fineliner ink outlines FIRST, then light colored-pencil or watercolor SPOT fills only.
-- Complexity: one step up from stick figures — a real teacher's quick notebook / whiteboard sketch, NOT a polished textbook plate, NOT 3D shading, NOT photorealism.
-- Background: plain warm cream paper {paper} only. No shadows under the page, no photo texture, no UI chrome.
-- Outlines: thin, slightly irregular hand-drawn strokes. Do not over-detail.
-- Color: sparse functional washes (earth tones, greens, reds/blues for blood flow callouts). Leaves unfilled cream where a teacher would leave blank paper.
-- No text labels, no arrows, no captions in the image (labels are drawn later as vector overlays).
-- Single centered subject, clear silhouette, high ink contrast against cream.
-- Square-ish composition suitable for a classroom whiteboard inset.
-
-Subject: {subject}
-"""
+SIMPLER_RULES = """- SIMPLER: fewer, bolder, continuous outlines; big clear shapes; at most 6 colour areas; no fine texture,
+  no crowd, no background scenery."""
 
 DRAW_MODES = frozenset({"draw_vector", "draw_notebook_sketch"})
 DEFAULT_DRAW_MODE = "draw_vector"
@@ -79,10 +83,18 @@ def subject_cache_key(subject: str, style_version: str = STYLE_VERSION) -> str:
     return f"{style_version}_{digest}"
 
 
-def locked_notebook_prompt(subject: str) -> str:
+def locked_notebook_prompt(subject: str, *, people: Sequence[str] = (), simpler: bool = False, reference: bool = False) -> str:
+    who = ""
+    if people:
+        who = ("Real people / places shown (name them, keep true likeness): " + "; ".join(str(p)[:80] for p in people[:4]) + ".")
+        if reference:
+            who += " Use the attached reference photo for likeness and proportions only; redraw it in the house style."
     return NOTEBOOK_SKETCH_PROMPT_TEMPLATE.format(
         subject=(subject or "educational diagram").strip()[:200],
         paper=PAPER_HEX,
+        ink=INK_HEX,
+        people=who,
+        simpler=SIMPLER_RULES if simpler else "",
     )
 
 
@@ -225,18 +237,20 @@ def image_gen_provider() -> Optional[str]:
     return None
 
 
-def generate_notebook_sketch_image(subject: str) -> Optional[bytes]:
+def generate_notebook_sketch_image(subject: str, *, people: Sequence[str] = (), reference: Optional[bytes] = None,
+                                   simpler: bool = False) -> Optional[bytes]:
     """
     Call the first available image API. Returns PNG/JPEG bytes or None.
     Never raises to callers — tutoring must continue without images.
+    With a reference photo (real people / landmarks), OpenAI's image edit endpoint redraws it in house style.
     """
     provider = image_gen_provider()
     if not provider:
         return None
-    prompt = locked_notebook_prompt(subject)
+    prompt = locked_notebook_prompt(subject, people=people, simpler=simpler, reference=bool(reference))
     try:
         if provider == "openai":
-            return _generate_openai_image(prompt)
+            return _generate_openai_image(prompt, reference=reference)
         if provider == "gemini":
             return _generate_gemini_image(prompt)
         if provider == "xai":
@@ -246,26 +260,24 @@ def generate_notebook_sketch_image(subject: str) -> Optional[bytes]:
     return None
 
 
-def _generate_openai_image(prompt: str) -> Optional[bytes]:
+def _generate_openai_image(prompt: str, reference: Optional[bytes] = None) -> Optional[bytes]:
     from openai import OpenAI
 
     client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
     model = os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-1")
-    # Prefer images API; fall back to older shape if needed.
-    try:
-        result = client.images.generate(
-            model=model,
-            prompt=prompt,
-            size=os.getenv("OPENAI_IMAGE_SIZE", "1024x1024"),
-            n=1,
-        )
-    except Exception:
-        result = client.images.generate(
-            prompt=prompt,
-            size="1024x1024",
-            n=1,
-            response_format="b64_json",
-        )
+    size = os.getenv("OPENAI_IMAGE_SIZE", "1024x1024")
+    result = None
+    if reference:
+        try:
+            result = client.images.edit(model=model, image=("reference.png", reference, "image/png"), prompt=prompt, size=size, n=1)
+        except Exception:  # noqa: BLE001
+            logger.warning("image edit with reference failed; generating without it", exc_info=True)
+            result = None
+    if result is None:
+        try:
+            result = client.images.generate(model=model, prompt=prompt, size=size, n=1)
+        except Exception:
+            result = client.images.generate(prompt=prompt, size="1024x1024", n=1, response_format="b64_json")
     data = (result.data or [None])[0]
     if data is None:
         return None
@@ -278,6 +290,17 @@ def _generate_openai_image(prompt: str) -> Optional[bytes]:
     if url:
         return _http_get_bytes(url)
     return None
+
+
+def save_reference_image(key: str, data: bytes) -> Optional[str]:
+    """Keep the generated reference next to its strokes (re-trace without paying again; side-by-side QA)."""
+    try:
+        d = _ensure_cache_dir()
+        path = d / f"ref_{STYLE_VERSION}_{hashlib.sha256(key.encode()).hexdigest()[:24]}.png"
+        path.write_bytes(data)
+        return str(path)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _generate_gemini_image(prompt: str) -> Optional[bytes]:

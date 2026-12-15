@@ -43,6 +43,8 @@ ARROW_COLORS = ["blue", "red", "green", "orange", "teal", "purple"]
 ASPECTS = {"wide": (900.0, 540.0), "square": (680.0, 600.0), "tall": (560.0, 680.0)}
 MAX_PARTS = 16
 MAX_LABELS = 10
+BOARD_AVAIL_W = 1040.0  # the board is 1200 units wide on every device; minus margins
+BOARD_AVAIL_H = 560.0   # a page body below a heading
 LABEL_SIZE = 4.3
 CHAR_W = 5.0  # handwriting advance per character (x label size): measured 4.1 avg, up to 5.9 for wide words
 LINE_H = (8.1 + 3.6) * LABEL_SIZE + 8  # vertical room one label needs
@@ -684,7 +686,53 @@ def traced_ok(payload: Dict[str, Any]) -> Tuple[bool, List[str]]:
     return (not reasons), reasons
 
 
-def image_drawing(subject: str, report: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
+def _tracer():
+    try:
+        from lucidpie import sketch_trace as ST  # type: ignore
+    except Exception:  # noqa: BLE001
+        try:
+            import sketch_trace as ST  # type: ignore
+        except Exception:  # noqa: BLE001
+            return None
+    return ST if ST.available() else None
+
+
+def _reference_photo(entities: Sequence[str]) -> Optional[bytes]:
+    """Free Wikimedia Commons / Wikipedia photo of the first real person / landmark (likeness reference)."""
+    if not entities:
+        return None
+    try:
+        try:
+            from lucidpie import illustration_service as IS  # type: ignore
+            from lucidpie import sketch_service as ss  # type: ignore
+        except Exception:  # noqa: BLE001
+            import illustration_service as IS  # type: ignore
+            import sketch_service as ss  # type: ignore
+        ref = IS.lookup_wikimedia_reference(str(entities[0]))
+        url = (ref or {}).get("thumburl") or (ref or {}).get("url")
+        if not url:
+            return None
+        raw = ss._http_get_bytes(url, timeout=6.0)
+        if not raw:
+            return None
+        from io import BytesIO
+
+        from PIL import Image
+
+        im = Image.open(BytesIO(raw)).convert("RGB")
+        im.thumbnail((1024, 1024))
+        out = BytesIO()
+        im.save(out, "PNG")
+        return out.getvalue()
+    except Exception:  # noqa: BLE001
+        logger.debug("reference photo lookup failed", exc_info=True)
+        return None
+
+
+def image_drawing(subject: str, report: Optional[Dict[str, Any]] = None, entities: Sequence[str] = ()) -> Optional[Dict[str, Any]]:
+    """Tier 2: locked-style image (with a reference photo for real people / landmarks) -> traced into ink +
+    watercolor washes -> QA. A messy trace is regenerated once with a simpler prompt; still messy -> None
+    (the caller falls back to a clean vector diagram). A student never sees a muddy image."""
     try:
         from lucidpie import sketch_service as ss  # type: ignore
     except Exception:  # noqa: BLE001
@@ -693,50 +741,84 @@ def image_drawing(subject: str, report: Optional[Dict[str, Any]] = None) -> Opti
     if not ss.image_gen_provider():
         report["image"] = "no image provider configured"
         return None
-    img = ss.generate_notebook_sketch_image(subject)
-    if not img:
-        report["image"] = "image generation failed"
-        return None
-    traced = ss.trace_image_to_strokes(img)
-    ok, reasons = traced_ok(traced)
-    report["image"] = "ok" if ok else reasons
-    if not ok:
-        return None
-    traced["strokes"] = ss.assign_stroke_timing(traced["strokes"])
-    traced.update({"coord_space": "pixel", "source": "generated", "provider": ss.image_gen_provider(), "subject": subject,
-                   "parts": {}, "part_order": [], "flows": {}, "fixed": []})
-    return traced
+    ST = _tracer()
+    ref = _reference_photo(entities) if entities else None
+    report["reference"] = bool(ref)
+    for attempt, simpler in enumerate((False, True)):
+        img = ss.generate_notebook_sketch_image(subject, people=list(entities), reference=ref, simpler=simpler)
+        if not img:
+            report.setdefault("image_attempts", []).append("generation failed")
+            continue
+        ss.save_reference_image(canonical_subject(subject) + (":simple" if simpler else ""), img)
+        if ST is not None:
+            traced = ST.trace(img)
+            ok, reasons = ST.qa(traced)
+        else:  # no numpy/opencv: the old tracer, gated on coverage
+            traced = ss.trace_image_to_strokes(img)
+            traced.update({"coord_space": "pixel"})
+            ok, reasons = traced_ok(traced)
+        report.setdefault("image_attempts", []).append({"simpler": simpler, "ok": ok, "reasons": reasons,
+                                                         "metrics": traced.get("metrics")})
+        if ok:
+            traced["strokes"] = ss.assign_stroke_timing(traced["strokes"])
+            traced.update({"source": "generated", "provider": ss.image_gen_provider(), "subject": subject,
+                           "parts": {}, "part_order": [], "flows": {}, "fixed": []})
+            report["image"] = "ok"
+            return traced
+    report["image"] = "trace failed QA twice" if report.get("image_attempts") else "generation failed"
+    return None
 
 
 SCENE_HINT = re.compile(r"\b(scene|battle|assassination|signing|march|protest|landscape|portrait|street|city|village|ceremony|riot|"
                         r"revolution|war of|treaty of|landing|speech|meeting of)\b", re.I)
 
 
+ORGANIC_HINT = re.compile(r"\b(anatomy|organ|heart|lung|kidney|nephron|liver|brain|eye|ear|skin|bone|skeleton|muscle|tooth|cell|"
+                          r"neuron|plant|flower|leaf|tree|animal|insect|bird|fish|volcano|mountain|landscape|river|map|"
+                          r"person|people|portrait|face|king|queen|president|scene|battle|city|building|landmark|statue)\b", re.I)
+
+
 def resolve(subject: str, question: str = "", *, client: Any = None, model: str = "gpt-4o-mini",
-            allow_ai: bool = True, allow_image: bool = True, report: Optional[Dict[str, Any]] = None) -> Optional[Dict[str, Any]]:
-    """The drawing for a subject, or None (caller uses a structured template). See module docstring."""
+            allow_ai: bool = True, allow_image: bool = True, report: Optional[Dict[str, Any]] = None,
+            tier: Optional[str] = None, entities: Sequence[str] = ()) -> Optional[Dict[str, Any]]:
+    """The drawing for a subject, or None (caller uses a clean structured diagram). Order:
+
+    cache (instant, free) ->
+      tier 2 'illustration' (organic / recognisable: anatomy, people, scenes, maps, landscapes):
+        generated image traced to ink + washes (QA, one simpler retry) -> procedural seed -> AI vector strokes
+      tier 1 'diagram' (structural): AI vector strokes (gated) -> procedural seed
+    -> None.
+    """
     report = report if report is not None else {}
     t0 = time.time()
     topic = SL.match_topic(question) or SL.match_topic(subject)
-    if topic:
-        report["route"] = "library:" + topic
-        return SL.sketch_payload(topic)
     keys = [k for k in dict.fromkeys([canonical_subject(subject), canonical_subject(question)]) if k and k != "sketch"]
+    if topic:
+        keys = ["topic " + topic]  # every phrasing of a common topic shares one cached drawing
     for k in keys:
         hit = _cache_get(k)
         if hit:
             report["route"] = "cache"
             return hit
+    if tier not in ("illustration", "diagram"):
+        tier = "illustration" if (SCENE_HINT.search(subject or "") or SCENE_HINT.search(question or "") or entities
+                                  or ORGANIC_HINT.search(subject or "") or ORGANIC_HINT.search(question or "")
+                                  or (topic and not topic.startswith("lewis_"))) else "diagram"
+    report["tier"] = tier
     payload = None
-    scene = bool(SCENE_HINT.search(subject or "") or SCENE_HINT.search(question or ""))
-    if allow_ai and client is not None and not scene:
+    simple_seed = bool(topic and topic.startswith("lewis_"))  # simple diagrams stay vector
+    if tier == "illustration" and allow_image and not simple_seed:
+        payload = image_drawing(subject or question, report, entities)
+        if payload:
+            report["route"] = "image"
+    if payload is None and topic:
+        report["route"] = "seed:" + topic
+        report["seconds"] = round(time.time() - t0, 2)
+        return SL.sketch_payload(topic)  # hand-coded seed: no image key, or the image failed QA
+    if payload is None and allow_ai and client is not None and not SCENE_HINT.search(subject or ""):
         payload = ai_drawing(client, model, subject or question, question, report)
         if payload:
             report["route"] = "ai_strokes"
-    if payload is None and allow_image and (scene or report.get("too_complex") or allow_ai):
-        payload = image_drawing(subject or question, report)
-        if payload:
-            report["route"] = "image"
     report["seconds"] = round(time.time() - t0, 2)
     if payload:
         for k in keys:
@@ -817,71 +899,118 @@ def _clear(box, taken, pad=6.0) -> bool:
     return all(box[2] + pad <= t[0] or t[2] + pad <= box[0] or box[3] + pad <= t[1] or t[3] + pad <= box[1] for t in taken)
 
 
+def _layout_mod():
+    try:
+        from lucidpie import label_layout as LL  # type: ignore
+    except Exception:  # noqa: BLE001
+        import label_layout as LL  # type: ignore
+    return LL
+
+
 def figure_for(payload: Dict[str, Any], *, parts: Sequence[str] = (), flows: Sequence[str] = (), highlight: Sequence[str] = (),
                renames: Optional[Dict[str, str]] = None, state: Optional[Dict[str, Any]] = None, key: str = "") -> Dict[str, Any]:
-    """Engine figure for a notebook sketch. First call: the drawing + its first labels (id = anchor);
-    later calls with the same key: only the new labels / flows / circles (anchor + delta)."""
+    """Engine figure for a notebook sketch. First call: the drawing + its first labels (id = anchor); later
+    calls with the same key: only the new labels / flows / circles (anchor + delta).
+
+    Labels come from the layout engine (label_layout): aligned columns beside the drawing's real ink, leader
+    lines to points on the parts, no overlaps, nothing outside the frame, never on top of the drawing. The
+    layout for every part the drawing has is computed once, so the frame never moves between steps."""
+    LL = _layout_mod()
     renames = renames or {}
-    W, H = float(payload.get("w") or 100), float(payload.get("h") or 100)
-    if payload.get("coord_space") == "pixel":  # traced image: keep its proportions
-        W, H = 760.0, 760.0 * float(payload.get("height") or 1) / max(1.0, float(payload.get("width") or 1))
+    W = float(payload.get("w") or 0) or 760.0
+    H = float(payload.get("h") or 0) or (760.0 * float(payload.get("height") or 1) / max(1.0, float(payload.get("width") or 1)))
     reg_all = state.setdefault("sketches", {}) if state is not None else {}
     key = key or str(payload.get("topic") or payload.get("subject") or "sketch")
     reg = reg_all.get(key)
     first = reg is None
-    if first:
-        reg = reg_all[key] = {"labels": [], "boxes": [], "flows": [], "hl": []}
     pdata = payload.get("parts") or {}
+    fdata = payload.get("flows") or {}
+    if first:
+        reg = reg_all[key] = {"labels": [], "flows": [], "hl": []}
+        # Labels stay at full readable size; the DRAWING is scaled so drawing + label columns fit the board
+        # (the engine would otherwise shrink everything, labels included, and the readability floor would
+        # then push them past the layout).
+        k = 1.0
+        for _ in range(4):
+            Wk, Hk = W * k, H * k
+            grid = LL.occupancy(payload, Wk, Hk)
+            for f in payload.get("fixed") or []:  # text that is part of the drawing (atom symbols)
+                fb = _lbox(dict(_label_item(f["text"], f["x"] * k, f["y"] * k, f.get("align") or "center"), size=max(LABEL_SIZE, f.get("size", LABEL_SIZE) * k)))
+                LL.mark(grid, (max(0.0, fb[0]), max(0.0, fb[1]), min(Wk, fb[2]), min(Hk, fb[3])))
+            items = [{"id": pid, "text": _short(renames.get(pid) or p.get("label") or pid, 26), "anchor": [p["anchor"][0] * k, p["anchor"][1] * k]}
+                     for pid, p in pdata.items()]
+            items += [{"id": "flow:" + fid, "text": f["label"], "anchor": [(f["a"][0] + f["b"][0]) / 2 * k, (f["a"][1] + f["b"][1]) / 2 * k]}
+                      for fid, f in fdata.items() if f.get("label")]
+            # Demo look first: labels in the free paper right around the drawing; whatever does not fit
+            # near its part goes to aligned columns beside it.
+            widest = max([LL.text_w(i["text"]) for i in items] + [0.0])
+            mx = min(widest + 40, max(120.0, (BOARD_AVAIL_W - Wk) / 2))
+            my = 70.0
+            pos, unplaced, frame = LL.layout_near(items, Wk, Hk, grid, margin_x=mx, margin_y=my)
+            if unplaced:
+                rest = [i for i in items if i["id"] in unplaced]
+                g2 = [row[:] for row in grid]
+                for v in pos.values():  # placed labels are now obstacles for the columns too
+                    b = _lbox(_label_item("x" * 1, v["x"], v["y"], v["align"]))
+                pos2, frame2 = LL.layout(rest, Wk, Hk, g2)
+                taken = [_lbox(_label_item(next(i["text"] for i in items if i["id"] == pid), v["x"], v["y"], v["align"])) for pid, v in pos.items()]
+                for pid, v in pos2.items():
+                    it = _label_item(next(i["text"] for i in items if i["id"] == pid), v["x"], v["y"], v["align"])
+                    _step_clear(it, taken)
+                    taken.append(_lbox(it))
+                    pos[pid] = dict(v, y=it["y"])
+                frame = (min(frame[0], frame2[0]), min(frame[1], frame2[1]), max(frame[2], frame2[2]), max(frame[3], frame2[3]))
+            fw, fh = frame[2] - frame[0], frame[3] - frame[1]
+            limit = min(BOARD_AVAIL_W / fw, BOARD_AVAIL_H / fh)
+            if limit >= 0.995 or k < 0.35:
+                break
+            cols = fw - Wk  # room the labels take; only the drawing shrinks
+            k = max(0.35, min(k * limit, (BOARD_AVAIL_W - cols) / W if BOARD_AVAIL_W > cols else k * limit))
+        rows = [i for i, r in enumerate(grid) if any(r)]
+        top = rows[0] * 6.0 if rows else 0.0
+        bot = (rows[-1] + 1) * 6.0 if rows else Hk
+        reg.update({"pos": pos, "frame": frame, "ext": LL.ink_extent(grid, 6.0, top, bot) or (0.0, Wk), "top": top, "bot": bot, "k": k})
+    k = reg["k"]
+    W, H = W * k, H * k
+    pdata = {pid: dict(p, anchor=[p["anchor"][0] * k, p["anchor"][1] * k]) for pid, p in pdata.items()}
+    fdata = {fid: dict(f, a=[f["a"][0] * k, f["a"][1] * k], b=[f["b"][0] * k, f["b"][1] * k]) for fid, f in fdata.items()}
     want = [pid for pid in (dict.fromkeys(_find_part(payload, n) for n in parts)) if pid] if parts else []
     if first and not want and not flows:
         want = list(payload.get("part_order") or [])[:4]
+    # Parts that arrived after the first layout (e.g. located on a traced image later) join the columns.
+    late = [pid for pid in want if pid in pdata and pid not in reg["pos"]]
+    if late:
+        reg["pos"] = LL.add_labels(reg["pos"], [{"id": pid, "text": pdata[pid].get("label") or pid, "anchor": pdata[pid]["anchor"]} for pid in late],
+                                   reg["frame"], reg["ext"], reg["top"], reg["bot"], {})
     new_items: List[Dict[str, Any]] = []
-    taken = list(reg["boxes"])
-    fixed = [dict(_label_item(f["text"], f["x"], f["y"], f.get("align") or "center", None, f.get("color")),
-                  size=f.get("size", LABEL_SIZE), maxW=len(f["text"]) * 6.4 * f.get("size", LABEL_SIZE) + 24) for f in (payload.get("fixed") or [])]
-    if first:
-        taken += [_lbox(f) for f in fixed]  # atom symbols etc. are part of the drawing: labels keep off them
     for pid in want:
-        if pid in reg["labels"] or pid not in pdata:
+        if pid in reg["labels"] or pid not in pdata or pid not in reg["pos"]:
             continue
-        p = pdata[pid]
-        text = _short(renames.get(pid) or p.get("label") or pid, 26)
-        it = _label_item(text, p["lx"], p["ly"], p.get("align") or "left", p["anchor"], "orange" if pid in highlight else None)
-        _step_clear(it, taken)
-        taken.append(_lbox(it))
+        L = reg["pos"][pid]
+        text = _short(renames.get(pid) or pdata[pid].get("label") or pid, 26)
+        new_items.append(_label_item(text, L["x"], L["y"], L["align"], L["pointer"], "orange" if pid in highlight else None))
         reg["labels"].append(pid)
-        new_items.append(it)
     for name in flows:
-        fid = name if name in (payload.get("flows") or {}) else _find_flow(payload, name)
+        fid = name if name in fdata else _find_flow(payload, name)
         if not fid or fid in reg["flows"]:
             continue
-        f = payload["flows"][fid]
+        f = fdata[fid]
         col = f.get("color") if f.get("color") in ARROW_COLORS else "red"
         new_items.append({"t": "arrow", "a": f["a"], "b": f["b"], "bend": f.get("bend", 0), "head": 13, "color": col})
-        if f.get("label"):
-            it = _label_item(f["label"], f["lx"], f["ly"], f.get("align") or "left", None, col)
-            _step_clear(it, taken)
-            taken.append(_lbox(it))
-            new_items.append(it)
+        L = reg["pos"].get("flow:" + fid)
+        if f.get("label") and L:
+            new_items.append(_label_item(f["label"], L["x"], L["y"], L["align"], L["pointer"], col))
         reg["flows"].append(fid)
-    for pid in highlight:
-        pid = _find_part(payload, pid)
+    for name in highlight:
+        pid = _find_part(payload, name)
         if pid and pid in pdata and pid not in reg["hl"]:
             ax, ay = pdata[pid]["anchor"]
             new_items.append({"t": "ellipse", "x": ax, "y": ay, "rx": 34, "ry": 26, "color": "orange", "hand": True})
             reg["hl"].append(pid)
-    reg["boxes"] = taken
-
-    # Frame: the drawing plus room for every label it could ever carry (fixed across steps, so the
-    # anchor never moves): saved label spots + flow labels.
-    if "frame" not in reg:
-        boxes = [(0.0, 0.0, W, H)]
-        for p in pdata.values():
-            boxes.append(_lbox(_label_item(p.get("label") or "", p["lx"], p["ly"], p.get("align") or "left")))
-        for f in (payload.get("flows") or {}).values():
-            if f.get("label"):
-                boxes.append(_lbox(_label_item(f["label"], f["lx"], f["ly"], f.get("align") or "left")))
-        reg["frame"] = (min(b[0] for b in boxes) - 6, min(b[1] for b in boxes) - 6, max(b[2] for b in boxes) + 6, max(b[3] for b in boxes) + 6)
+    # Text that is part of the drawing (atom symbols) scales with the drawing.
+    fixed = [dict(_label_item(f["text"], f["x"] * k, f["y"] * k, f.get("align") or "center", None, f.get("color")),
+                  size=max(LABEL_SIZE, f.get("size", LABEL_SIZE) * k), maxW=len(f["text"]) * 6.4 * f.get("size", LABEL_SIZE) + 24)
+             for f in (payload.get("fixed") or [])]
     fx0, fy0, fx1, fy1 = reg["frame"]
 
     def shift(items):

@@ -56,6 +56,14 @@ def occupancy(payload: Dict[str, Any], W: float, H: float, cell: float = 6.0) ->
     return grid
 
 
+def mark(grid: List[List[bool]], box: Tuple[float, float, float, float], cell: float = 6.0) -> None:
+    """Mark a box (e.g. atom symbols written as part of the drawing) as occupied."""
+    for yy in range(max(0, int(box[1] / cell)), min(len(grid), int(box[3] / cell) + 1)):
+        row = grid[yy]
+        for xx in range(max(0, int(box[0] / cell)), min(len(row), int(box[2] / cell) + 1)):
+            row[xx] = True
+
+
 def ink_extent(grid: List[List[bool]], cell: float, y0: float, y1: float) -> Optional[Tuple[float, float]]:
     """Leftmost / rightmost ink x within a horizontal band (None if the band is empty)."""
     lo, hi = None, None
@@ -189,3 +197,102 @@ def add_labels(existing: Dict[str, Dict[str, Any]], new: List[Dict[str, Any]], f
         out[l["id"]] = {"x": round(x, 1), "y": round(y, 1), "align": "right" if a == "left" else "left",
                         "pointer": [round(l["anchor"][0], 1), round(l["anchor"][1], 1)]}
     return out
+
+
+# ---------------------------------------------------------------------------
+# Near placement (the demo look): labels in the free paper right around the drawing, close to their parts.
+def _seg_cross(p1, p2, p3, p4) -> bool:
+    def o(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    d1, d2, d3, d4 = o(p3, p4, p1), o(p3, p4, p2), o(p1, p2, p3), o(p1, p2, p4)
+    return (d1 > 0) != (d2 > 0) and (d3 > 0) != (d4 > 0)
+
+
+def _box_hits_grid(box, grid, cell, pad=4.0) -> bool:
+    x0, y0, x1, y1 = box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad
+    for yy in range(max(0, int(y0 / cell)), min(len(grid), int(y1 / cell) + 1)):
+        row = grid[yy]
+        for xx in range(max(0, int(x0 / cell)), min(len(row), int(x1 / cell) + 1)):
+            if row[xx]:
+                return True
+    return False
+
+
+def _seg_box(a, b, box) -> bool:
+    x0, y0, x1, y1 = box
+    if max(a[0], b[0]) < x0 or min(a[0], b[0]) > x1 or max(a[1], b[1]) < y0 or min(a[1], b[1]) > y1:
+        return False
+    corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    if x0 <= a[0] <= x1 and y0 <= a[1] <= y1:
+        return True
+    return any(_seg_cross(a, b, corners[i], corners[(i + 1) % 4]) for i in range(4))
+
+
+def _lbox(x, y, align, text):
+    w = text_w(text)
+    x0 = x if align == "left" else x - w
+    return (x0, y - ASC * LABEL_SIZE, x0 + w, y + DESC * LABEL_SIZE)
+
+
+def _start(box, align, anchor):
+    """Where a leader leaves its label: the side facing the anchor, mid-height."""
+    ym = (box[1] + box[3]) / 2
+    if anchor[0] > box[2]:
+        return (box[2] + 6, ym)
+    if anchor[0] < box[0]:
+        return (box[0] - 6, ym)
+    return ((box[0] + box[2]) / 2, box[3] + 4 if anchor[1] > box[3] else box[1] - 4)
+
+
+def layout_near(labels: List[Dict[str, Any]], W: float, H: float, grid: List[List[bool]], cell: float = 6.0,
+                margin_x: float = 0.0, margin_y: float = 0.0):
+    """Place each label in clear paper near its part (outside the ink), shortest clean leader wins.
+    Returns (positions, unplaced ids, frame)."""
+    rows = [i for i, r in enumerate(grid) if any(r)]
+    top = rows[0] * cell if rows else 0.0
+    bot = (rows[-1] + 1) * cell if rows else H
+    ext = ink_extent(grid, cell, top, bot) or (0.0, W)
+    cx, cy = (ext[0] + ext[1]) / 2, (top + bot) / 2
+    fx0, fy0, fx1, fy1 = -margin_x, -margin_y, W + margin_x, H + margin_y
+    placed: Dict[str, Dict[str, Any]] = {}
+    boxes: List[Tuple] = []
+    leaders: List[Tuple] = []
+    unplaced: List[str] = []
+    # hardest first: anchors deep inside the drawing (furthest from the paper) need the best spots
+    order = sorted(labels, key=lambda l: -min(abs(l["anchor"][0] - ext[0]), abs(ext[1] - l["anchor"][0]), abs(l["anchor"][1] - top), abs(bot - l["anchor"][1])))
+    for l in order:
+        ax, ay = l["anchor"]
+        base = math.atan2(ay - cy, ax - cx) if (ax, ay) != (cx, cy) else 0.0
+        best = None
+        for dang in (0, 0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.57, -1.57, math.pi):
+            ang = base + dang
+            ux, uy = math.cos(ang), math.sin(ang)
+            for dist in range(36, 520, 14):
+                px, py = ax + ux * dist, ay + uy * dist
+                align = "left" if ux >= 0 else "right"
+                y = py + ASC * LABEL_SIZE * 0.45
+                box = _lbox(px + (10 if align == "left" else -10), y, align, l["text"])
+                if box[0] < fx0 or box[2] > fx1 or box[1] < fy0 or box[3] > fy1:
+                    continue
+                if _box_hits_grid(box, grid, cell):
+                    continue
+                if any(not (box[2] + 8 <= b[0] or b[2] + 8 <= box[0] or box[3] + 6 <= b[1] or b[3] + 6 <= box[1]) for b in boxes):
+                    continue
+                s0 = _start(box, align, (ax, ay))
+                cross = sum(1 for q in leaders if _seg_cross(s0, (ax, ay), q[0], q[1]))
+                through = sum(1 for b in boxes if _seg_box(s0, (ax, ay), b))
+                if through:
+                    continue
+                cost = math.hypot(s0[0] - ax, s0[1] - ay) + 140 * cross + 25 * abs(dang)
+                if best is None or cost < best[0]:
+                    best = (cost, box, align, s0, px + (10 if align == "left" else -10), y)
+                break  # first clear spot along this ray
+        if best is None:
+            unplaced.append(l["id"])
+            continue
+        _, box, align, s0, x, y = best
+        boxes.append(box)
+        leaders.append((s0, (ax, ay)))
+        placed[l["id"]] = {"x": round(x, 1), "y": round(y, 1), "align": align, "pointer": [round(ax, 1), round(ay, 1)]}
+    frame = (fx0, fy0, fx1, fy1)
+    return placed, unplaced, frame

@@ -1178,17 +1178,21 @@ def make_resolver(client: Any, model: str, question: str, reports: Optional[List
     pool = ThreadPoolExecutor(max_workers=2)
     futures: Dict[str, Any] = {}
 
+    hints: Dict[str, Any] = {}
+
     def _run(subject: str, q: str):
         rep: Dict[str, Any] = {"subject": subject}
-        out = SP.resolve(subject, q, client=client, model=model, report=rep)
+        out = SP.resolve(subject, q, client=client, model=model, report=rep,
+                         tier=hints.get("kind"), entities=hints.get("real_entities") or ())
         if reports is not None:
             reports.append(rep)
         logger.info("live tutor drawing %s -> %s", subject[:60], rep.get("route"))
         return out
 
     def prefetch(subject: str) -> None:
-        if SL.match_topic(subject):
-            return
+        t = SL.match_topic(subject)
+        if t and t.startswith("lewis_"):
+            return  # simple vector seed: instant
         k = SP.canonical_subject(subject)
         if k not in futures:
             futures[k] = pool.submit(_run, subject, question)
@@ -1197,13 +1201,17 @@ def make_resolver(client: Any, model: str, question: str, reports: Optional[List
         """Cheap classification at lesson start: does this answer need a drawing, and of what? If so the
         drawing is generated in parallel with the lesson stream."""
         topic = SL.match_topic(question)
-        if topic or client is None:
+        if client is None or (topic and topic.startswith("lewis_")):
+            return
+        if topic:
+            futures["__start__"] = pool.submit(_run, question, question)  # common topic: cached image, or draw it now
             return
         if classify_concept(question) in ("calculation", "relationship", "comparison", "chronology"):
             return  # worked math, graphs, tables, timelines: the lesson's own templates, no drawing call
 
         def classify():
-            schema = _obj({"needs_drawing": {"type": "boolean"}, "subject": _S})
+            schema = _obj({"needs_drawing": {"type": "boolean"}, "subject": _S,
+                           "kind": {"type": "string", "enum": ["illustration", "diagram"]}, "real_entities": _arr(_S)})
             try:
                 resp = client.chat.completions.create(
                     model=model, temperature=0, max_tokens=60,
@@ -1211,13 +1219,18 @@ def make_resolver(client: Any, model: str, question: str, reports: Optional[List
                                "textbook drawing of a physical thing or setup (organ, anatomy, cell, machine, apparatus, geology, map, "
                                "molecule model, experiment, scene, labeled cycle like the Krebs cycle, a physiology trace like an action "
                                "potential). Pure math, grammar, definitions of abstract ideas and essays need none. subject = what to draw, "
-                               "a short noun phrase."},
+                               "a short noun phrase. kind = illustration for organic or recognisable things (anatomy, people, "
+                               "historical scenes, maps, landscapes, animals, landmarks), diagram for structural ones (cycles, "
+                               "apparatus schematics, processes, traces). real_entities = named real people or landmarks to "
+                               "depict (full names), else []."},
                               {"role": "user", "content": question}],
                     response_format={"type": "json_schema", "json_schema": {"name": "needs_drawing", "strict": True, "schema": schema}})
                 data = json.loads(resp.choices[0].message.content or "{}")
             except Exception:  # noqa: BLE001
                 return
             if data.get("needs_drawing") and str(data.get("subject") or "").strip():
+                hints["kind"] = data.get("kind")
+                hints["real_entities"] = [str(e)[:80] for e in (data.get("real_entities") or [])][:3]
                 return _run(str(data["subject"]).strip(), question)
             return None
 
@@ -1226,8 +1239,9 @@ def make_resolver(client: Any, model: str, question: str, reports: Optional[List
         futures["__start__"] = pool.submit(classify)
 
     def resolve(subject: str, q: str):
-        if SL.match_topic(subject) or SL.match_topic(q):
-            return SL.sketch_payload(SL.match_topic(subject) or SL.match_topic(q))
+        t = SL.match_topic(subject) or SL.match_topic(q)
+        if t and t.startswith("lewis_"):
+            return SL.sketch_payload(t)
         k = SP.canonical_subject(subject)
         fut = futures.get(k) or futures.get(SP.canonical_subject(q))
         if fut is None:

@@ -58,11 +58,15 @@ def test_subject_normalization_and_cache_key_stable():
 
 def test_locked_prompt_matches_notebook_aesthetic():
     prompt = locked_notebook_prompt("human heart")
-    assert "#FCFBF7" in prompt
-    assert "fineliner" in prompt.lower() or "charcoal" in prompt.lower()
-    assert "stick figure" in prompt.lower() or "stick figures" in prompt.lower()
-    assert "human heart" in prompt.lower()
-    assert "No text labels" in prompt or "no text labels" in prompt.lower()
+    low = prompt.lower()
+    assert "#FCFBF7" in prompt and "#1E1B18" in prompt  # cream paper, house ink
+    assert "fountain-pen" in low and "watercolor" in low and "ink outlines first" in low
+    assert "human heart" in low
+    assert "no text" in low and "labels" in low and "arrows" in low
+    assert "1-2 large faces or iconic objects" in prompt  # likenesses survive tracing
+    people = locked_notebook_prompt("signing of the declaration", people=["Thomas Jefferson"], reference=True)
+    assert "Thomas Jefferson" in people and "reference photo" in people
+    assert "SIMPLER" in locked_notebook_prompt("x", simpler=True) and "SIMPLER" not in prompt
 
 
 def test_cache_hit_miss_and_normalization(tmp_path, monkeypatch):
