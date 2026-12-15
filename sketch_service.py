@@ -99,7 +99,8 @@ STYLE_CANDIDATES: Dict[str, Dict[str, str]] = {
     },
 }
 DEFAULT_STYLE_ID = "notebook"
-STYLE_LAB_SUBJECTS = ("plant vs animal cell", "subduction and volcano")
+STYLE_LAB_SUBJECTS = ("plant vs animal cell", "subduction and volcano", "the human heart", "photosynthesis in a leaf",
+                      "the water cycle", "how bees make honey")
 
 
 def style_version(style_id: Optional[str] = None) -> str:
