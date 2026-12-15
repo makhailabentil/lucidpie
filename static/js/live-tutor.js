@@ -126,6 +126,13 @@
     tutorSessionId: null,
     spokenStepKeys: {},
     voicePausedByUser: false,
+    // Lesson bar: the student paused (pen + voice), the furthest point drawn (DVR live edge),
+    // a seek that still needs the voice re-synced on play, and a one-step play that must stop.
+    userPaused: false,
+    tbarMaxT: 0,
+    tbarResync: false,
+    tbarDragging: false,
+    stepHoldIdx: null,
     voicePausedByCollapse: false,
     enginePausedByCollapse: false,
     voicePausedByHide: false,
@@ -1619,7 +1626,16 @@
       if (typeof state.engine.cancelHold === "function") state.engine.cancelHold();
       if (typeof state.engine.pause === "function") state.engine.pause();
       state.engine.setAwaitingMore(false);
+      // If the student had dragged back to review, return to the live edge first so the
+      // steps already drawn are never mistaken for unwritten ones and dropped.
+      const st0 = state.engine.getState();
+      if (st0 && st0.total && state.tbarMaxT > st0.t + 0.05) {
+        state.engine.scrub(Math.min(1, state.tbarMaxT / st0.total));
+      }
     }
+    state.userPaused = false;
+    state.tbarResync = false;
+    state.stepHoldIdx = null;
     state.streaming = false;
     // Drop the old answer's steps the pen has not started yet: they must never be written
     // after (or on top of) the new answer. A step already in progress is kept and finishes
@@ -2005,6 +2021,8 @@
   function syncPageNav(info) {
     const pages = (info && info.pages) || (state.engine && state.engine.getPage().pages) || 1;
     const page = info && typeof info.page === "number" ? info.page : state.engine ? state.engine.getPage().page : 0;
+    const tbPage = $("ltTbPage");
+    if (tbPage) tbPage.textContent = page + 1 + "/" + pages;
     const nav = $("ltPageNav");
     if (!nav) return;
     nav.hidden = pages < 2;
@@ -2073,6 +2091,13 @@
     state.engine.setInk(state.ink);
     applyRate();
     state.engine.on("playing", (playing) => {
+      // A paused lesson stays paused: late sketches, streamed steps and speech holds never restart it.
+      if (playing && (state.userPaused || state.capturing)) {
+        // While notes are being captured, remember that the pen wanted to move and let it after.
+        if (state.capturing) state.captureWantedPlay = true;
+        state.engine.pause();
+        return;
+      }
       updatePlayButton(playing);
       if (!state.narrator) return;
       // Board holds (narration pacing, check-ins) must not pause speech.
@@ -2747,8 +2772,362 @@
     });
   }
 
+  /* ---------- Lesson bar (rewind · play/pause · step · DVR progress · mute · save · fullscreen) ---------- */
+
+  const TB_PLAY = '<path d="M8 5.5v13l10-6.5z"/>';
+  const TB_PAUSE = '<path d="M9 6v12M15 6v12"/>';
+  const TB_VOL = '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>';
+  const TB_MUTE = '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>';
+
+  function lessonState() {
+    return state.engine && state.engine.getState ? state.engine.getState() : null;
+  }
+
+  /** Index of the step the playhead is in (same rule the engine uses for its step events). */
+  function stepIndexAt(t) {
+    const s = lessonState();
+    const steps = (s && s.steps) || [];
+    let idx = 0;
+    for (let i = 0; i < steps.length; i++) if (steps[i].start < t - 1e-6) idx = i;
+    return idx;
+  }
+
+  /** Say step i from the top; the pen waits at the end of the step until the sentence is done. */
+  function speakStepAt(i, opts) {
+    opts = opts || {};
+    const s = lessonState();
+    const step = s && s.steps && s.steps[i];
+    if (!step) return;
+    const narr = stepNarrationText(step);
+    if (step.cap) setCaption(step.cap);
+    const spoken = narr ? speakNarration(narr, "step-" + i) : Promise.resolve();
+    if (typeof state.engine.holdUntil !== "function" || typeof step.end !== "number") return;
+    if (opts.stopAfter) {
+      // One-step play: the pen stops at the end of this step and waits for the student.
+      state.stepHoldIdx = i;
+      state.engine.holdUntil(step.end, new Promise(() => {}));
+      Promise.resolve(spoken).then(() => {
+        if (state.stepHoldIdx === i) state.stepSpeechDone = true;
+      });
+    } else if (narr) {
+      state.engine.holdUntil(step.end, spoken);
+    }
+  }
+
+  /** Jump pen and voice to time t and keep teaching from there. */
+  function resumeAt(t, opts) {
+    const s = lessonState();
+    if (!s || !s.steps || !s.steps.length) return;
+    stopVoice();
+    hideCheckIn();
+    state.userPaused = false;
+    state.tbarResync = false;
+    state.stepHoldIdx = null;
+    state.stepSpeechDone = false;
+    const tt = Math.max(0, Math.min(t, s.total));
+    state.engine.scrub(s.total ? tt / s.total : 0);
+    state.engine.resume();
+    if (state.narrator) state.narrator.resume();
+    speakStepAt(stepIndexAt(tt), opts);
+  }
+
+  /** Move the playhead without playing (paused review); the voice re-syncs on play. */
+  function seekPausedTo(t) {
+    const s = lessonState();
+    if (!s || !s.total) return;
+    stopVoice();
+    hideCheckIn();
+    state.userPaused = true;
+    state.voicePausedByUser = true;
+    state.tbarResync = true;
+    state.stepHoldIdx = null;
+    state.engine.scrub(Math.max(0, Math.min(1, t / s.total)));
+  }
+
+  function hasLesson() {
+    const s = lessonState();
+    return !!(s && s.steps && s.steps.length && s.total > 0);
+  }
+
+  function lessonAtEnd(s) {
+    return !!(s && s.total && s.t >= s.total - 0.01 && !state.streaming);
+  }
+
+  function pauseLesson() {
+    if (!state.engine) return;
+    state.userPaused = true;
+    state.voicePausedByUser = true;
+    if (state.narrator) state.narrator.pause();
+    state.engine.pause();
+    updatePlayButton(false);
+  }
+
+  function playLesson() {
+    if (!state.engine || !hasLesson()) return;
+    const s = lessonState();
+    if (lessonAtEnd(s)) {
+      resumeAt(0.001);
+      return;
+    }
+    if (state.stepHoldIdx != null) {
+      // After a one-step play, carry on with the next step (never re-say the one just heard).
+      const held = s.steps[state.stepHoldIdx];
+      const next = s.steps[state.stepHoldIdx + 1];
+      if (held && s.t >= held.end - 0.02) {
+        if (next) resumeAt(next.start + 0.002);
+        else resumeAt(0.001);
+      } else {
+        resumeAt(s.t);
+      }
+      return;
+    }
+    if (state.tbarResync) {
+      resumeAt(s.t);
+      return;
+    }
+    state.userPaused = false;
+    state.voicePausedByUser = false;
+    if (typeof state.engine.resume === "function") state.engine.resume();
+    else state.engine.play();
+    if (state.narrator) state.narrator.resume();
+  }
+
+  function togglePlayback() {
+    if (state.narrator) {
+      state.narrator.noteGesture();
+      state.narrator.unlock();
+    }
+    if (tbarShowsPlaying()) pauseLesson();
+    else playLesson();
+  }
+
+  /** What the play button should show: pause while the pen moves or the tutor is still talking. */
+  function tbarShowsPlaying() {
+    const s = lessonState();
+    if (!s || !hasLesson() || state.userPaused) return false;
+    if (lessonAtEnd(s)) return false;
+    if (state.stepHoldIdx != null && state.stepSpeechDone && !s.playing) return false;
+    return true;
+  }
+
+  function rewindStep() {
+    const s = lessonState();
+    if (!s || !hasLesson()) return;
+    const steps = s.steps;
+    let i = stepIndexAt(s.t);
+    // Near the start of a step: go to the one before it; otherwise restart this one.
+    if (i > 0 && s.t - steps[i].start < 1.5) i -= 1;
+    const target = steps[i].start + 0.002;
+    if (state.userPaused) seekPausedTo(target);
+    else resumeAt(target);
+  }
+
+  function stepOnce() {
+    const s = lessonState();
+    if (!s || !hasLesson()) return;
+    if (state.narrator) {
+      state.narrator.noteGesture();
+      state.narrator.unlock();
+    }
+    const steps = s.steps;
+    let i = stepIndexAt(s.t);
+    // Mid-step: finish this one. At (or past) its end: play the next one.
+    if (s.t >= (steps[i].end || 0) - 0.02 || state.stepHoldIdx === i) i += 1;
+    if (i >= steps.length) return;
+    resumeAt(steps[i].start + 0.002, { stopAfter: true });
+  }
+
+  /** Start of the step that holds the live edge: "Latest" lands there so pen and voice line up. */
+  function liveStepStart() {
+    const s = lessonState();
+    if (!s || !s.steps || !s.steps.length) return 0;
+    const i = stepIndexAt(state.tbarMaxT);
+    return Math.min(state.tbarMaxT, s.steps[i].start + 0.002);
+  }
+
+  function waitFrames(n) {
+    return new Promise((resolve) => {
+      const tick = () => (n-- <= 0 ? resolve() : requestAnimationFrame(tick));
+      requestAnimationFrame(tick);
+    });
+  }
+
+  async function saveNotesFromBar(btn) {
+    const api = window.LucidLiveTutorProduct;
+    if (!api || typeof api.exportNotes !== "function") return;
+    const s = lessonState();
+    // Save the whole board: if the student is reviewing an earlier point, draw to the live edge first.
+    const behind = s && s.total && state.tbarMaxT > s.t + 0.05;
+    const backTo = s ? s.t : 0;
+    const penMoving = !!(s && s.playing);
+    // Freeze the pen for the capture so the notes show ink only (no nib mid-stroke).
+    state.capturing = true;
+    state.captureWantedPlay = false;
+    if (penMoving) state.engine.pause();
+    if (typeof state.engine.setHideIdleNib === "function") state.engine.setHideIdleNib(true);
+    if (behind) state.engine.scrub(Math.min(1, state.tbarMaxT / s.total));
+    await waitFrames(3);
+    let result = "error";
+    try {
+      result = await api.exportNotes();
+    } catch (_) { /* ignore */ }
+    if (typeof state.engine.setHideIdleNib === "function") state.engine.setHideIdleNib(false);
+    if (behind) state.engine.scrub(Math.min(1, backTo / s.total));
+    state.capturing = false;
+    const resume = penMoving || state.captureWantedPlay || (behind && !state.userPaused);
+    state.captureWantedPlay = false;
+    if (resume && !state.userPaused && typeof state.engine.resume === "function") state.engine.resume();
+    if (btn) {
+      const ok = result === "saved";
+      btn.classList.toggle("is-done", ok);
+      btn.setAttribute("aria-label", ok ? "Notes saved" : "Nothing to save yet");
+      btn.title = ok ? "Notes saved" : "Nothing to save yet";
+      setStatus(ok ? "Notes saved" : "Nothing to save yet");
+      setTimeout(() => {
+        btn.classList.remove("is-done");
+        btn.setAttribute("aria-label", "Save notes");
+        btn.title = "Save notes";
+      }, 2200);
+    }
+  }
+
+  function wireTbar() {
+    const bar = $("ltTbar");
+    if (!bar) return;
+    const playBtn = $("ltTbPlay");
+    const playIcon = $("ltTbPlayIcon");
+    const seek = $("ltTbSeek");
+    const live = $("ltTbLive");
+    const mute = $("ltTbMute");
+    const muteIcon = $("ltTbMuteIcon");
+    const save = $("ltTbSave");
+
+    if (playBtn) playBtn.addEventListener("click", () => togglePlayback());
+    const rew = $("ltTbRew");
+    if (rew) rew.addEventListener("click", () => rewindStep());
+    const stepBtn = $("ltTbStep");
+    if (stepBtn) stepBtn.addEventListener("click", () => stepOnce());
+    if (live) {
+      live.addEventListener("click", () => {
+        if (state.userPaused) seekPausedTo(liveStepStart());
+        else resumeAt(liveStepStart());
+      });
+    }
+    if (mute) {
+      mute.addEventListener("click", () => {
+        if (state.narrator) {
+          state.narrator.noteGesture();
+          state.narrator.unlock();
+        }
+        const turningOn = !state.voice;
+        setVoiceEnabled(turningOn);
+        // Unmuted mid-lesson: pick the voice back up at the step the pen is on.
+        if (turningOn && tbarShowsPlaying()) {
+          const s = lessonState();
+          if (s) speakStepAt(stepIndexAt(s.t));
+        }
+      });
+    }
+    if (save) save.addEventListener("click", () => saveNotesFromBar(save));
+    const full = $("ltTbFull");
+    if (full) full.addEventListener("click", () => toggleFullscreen());
+
+    if (seek) {
+      let wasPlaying = false;
+      const edge = () => {
+        const s = lessonState();
+        return s && s.total ? Math.floor((state.tbarMaxT / s.total) * 1000) : 0;
+      };
+      const begin = () => {
+        if (state.tbarDragging) return;
+        state.tbarDragging = true;
+        wasPlaying = tbarShowsPlaying();
+        stopVoice();
+        hideCheckIn();
+      };
+      seek.addEventListener("pointerdown", begin);
+      seek.addEventListener("input", () => {
+        begin();
+        // DVR rule: never ahead of the furthest point the tutor has drawn.
+        if (+seek.value > edge()) seek.value = String(edge());
+        const s = lessonState();
+        if (state.engine && s && s.total) state.engine.scrub(+seek.value / 1000);
+      });
+      seek.addEventListener("change", () => {
+        const s = lessonState();
+        state.tbarDragging = false;
+        if (!s || !s.total) return;
+        const t = (Math.min(+seek.value, edge()) / 1000) * s.total;
+        if (wasPlaying) resumeAt(t);
+        else seekPausedTo(t);
+      });
+      ["pointerup", "pointercancel"].forEach((ev) =>
+        seek.addEventListener(ev, () => {
+          // Some browsers skip "change" when the value did not move; never leave a drag open.
+          setTimeout(() => {
+            if (state.tbarDragging) seek.dispatchEvent(new Event("change"));
+          }, 0);
+        })
+      );
+    }
+
+    let shownPlaying = null;
+    let shownVoice = null;
+    const frame = () => {
+      const s = lessonState();
+      if (s) {
+        const total = s.total || 0;
+        if (!state.tbarDragging) {
+          // A replaced or truncated lesson (new chat, new question) pulls the live edge back.
+          if (state.tbarMaxT > total + 0.01) state.tbarMaxT = s.t;
+          if (s.t > state.tbarMaxT) state.tbarMaxT = s.t;
+        }
+        // A one-step play has finished once the pen reached the end and the sentence is done.
+        if (state.stepHoldIdx != null && state.stepSpeechDone && !s.playing) {
+          const st = s.steps[state.stepHoldIdx];
+          if (st && s.t >= st.end - 0.02) {
+            state.userPaused = true;
+            state.voicePausedByUser = true;
+          }
+        }
+        if (seek && total) {
+          const p = Math.min(100, (s.t / total) * 100);
+          const r = Math.min(100, (state.tbarMaxT / total) * 100);
+          if (!state.tbarDragging) seek.value = String(Math.round(p * 10));
+          seek.style.setProperty("--p", (state.tbarDragging ? (+seek.value / 10) : p) + "%");
+          seek.style.setProperty("--r", r + "%");
+        } else if (seek) {
+          seek.value = "0";
+          seek.style.setProperty("--p", "0%");
+          seek.style.setProperty("--r", "0%");
+        }
+        if (live) live.hidden = !(total && s.t < liveStepStart() - 0.05 && !state.tbarDragging);
+      }
+      const playing = tbarShowsPlaying();
+      if (playing !== shownPlaying && playBtn && playIcon) {
+        shownPlaying = playing;
+        playIcon.innerHTML = playing ? TB_PAUSE : TB_PLAY;
+        playBtn.setAttribute("aria-label", playing ? "Pause" : "Play");
+        playBtn.title = playing ? "Pause" : "Play";
+      }
+      if (state.voice !== shownVoice && mute && muteIcon) {
+        shownVoice = state.voice;
+        muteIcon.innerHTML = state.voice ? TB_VOL : TB_MUTE;
+        mute.classList.toggle("is-on", !state.voice);
+        mute.setAttribute("aria-pressed", state.voice ? "false" : "true");
+        mute.setAttribute("aria-label", state.voice ? "Mute the tutor" : "Unmute the tutor");
+        mute.title = state.voice ? "Mute" : "Unmute";
+      }
+      const has = hasLesson();
+      bar.classList.toggle("is-empty", !has);
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
   function wireControls() {
     wireComposer();
+    wireTbar();
 
     const playBtn = $("ltPlay");
     if (playBtn) {

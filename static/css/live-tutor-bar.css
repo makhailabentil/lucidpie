@@ -1,0 +1,138 @@
+/* Lesson control bar under the board: rewind · play/pause · step · DVR progress line · page · mute · save · fullscreen.
+   The progress line works like live-TV DVR: drag back over anything already drawn, never ahead of the tutor. */
+.lt-tbar { display: none; }
+body.lt-live-product .lt-tbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 8px 0 0;
+  padding: 4px 8px;
+  border: 1px solid var(--lt-border-warm, #e6dfd3);
+  border-radius: 999px;
+  background: var(--lt-panel, #fff);
+  color: var(--lt-ink, #1e1b18);
+  flex: none;
+}
+.lt-tbar-row { display: contents; }
+.lt-tb {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: inherit;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex: none;
+  padding: 0;
+}
+.lt-tb svg {
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.lt-tb:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.lt-tb:focus-visible, .lt-tbar-live:focus-visible, .lt-tbar-seek:focus-visible { outline: 2px solid #e07a2e; outline-offset: 1px; }
+.lt-tb:disabled { opacity: 0.35; cursor: default; }
+.lt-tb.lt-tb-play { background: var(--lt-ink, #1e1b18); color: var(--lt-panel, #fff); }
+.lt-tb.lt-tb-play:hover { opacity: 0.9; }
+.lt-tb.is-on { color: #e07a2e; }
+.lt-tb.is-done { color: #15803d; }
+
+.lt-tbar-seek {
+  order: 0;
+  flex: 1 1 auto;
+  min-width: 60px;
+  height: 40px;
+  margin: 0 8px;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+  --p: 0%;
+  --r: 0%;
+}
+/* Three shades: where you are (ink), what has been drawn (grey), what has not happened yet (faint). */
+.lt-tbar-seek::-webkit-slider-runnable-track {
+  height: 5px;
+  border-radius: 3px;
+  background: linear-gradient(90deg,
+    var(--lt-ink, #1e1b18) 0 var(--p),
+    color-mix(in srgb, var(--lt-ink, #1e1b18) 35%, transparent) var(--p) var(--r),
+    color-mix(in srgb, var(--lt-ink, #1e1b18) 10%, transparent) var(--r));
+}
+.lt-tbar-seek::-moz-range-track {
+  height: 5px;
+  border-radius: 3px;
+  background: linear-gradient(90deg,
+    var(--lt-ink, #1e1b18) 0 var(--p),
+    color-mix(in srgb, var(--lt-ink, #1e1b18) 35%, transparent) var(--p) var(--r),
+    color-mix(in srgb, var(--lt-ink, #1e1b18) 10%, transparent) var(--r));
+}
+.lt-tbar-seek::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5.5px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--lt-ink, #1e1b18);
+}
+.lt-tbar-seek::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; border: 0; background: var(--lt-ink, #1e1b18); }
+
+.lt-tbar-live {
+  appearance: none;
+  border: 0;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: #e07a2e;
+  color: #fff;
+  font: 700 12px/1 inherit;
+  cursor: pointer;
+  flex: none;
+}
+.lt-tbar-live[hidden] { display: none; }
+.lt-tbar-page { font-size: 13px; color: var(--lt-muted, #5c5c66); padding: 0 6px; white-space: nowrap; flex: none; }
+
+/* Desktop: one row, the progress line sits between step and the page count. */
+@media (min-width: 701px) {
+  body.lt-live-product .lt-tbar #ltTbRew { order: 1; }
+  body.lt-live-product .lt-tbar #ltTbPlay { order: 2; }
+  body.lt-live-product .lt-tbar #ltTbStep { order: 3; }
+  body.lt-live-product .lt-tbar .lt-tbar-seek { order: 4; }
+  body.lt-live-product .lt-tbar #ltTbLive { order: 5; }
+  body.lt-live-product .lt-tbar .lt-tbar-page { order: 6; }
+  body.lt-live-product .lt-tbar #ltTbMute { order: 7; }
+  body.lt-live-product .lt-tbar #ltTbSave { order: 8; }
+  body.lt-live-product .lt-tbar #ltTbFull { order: 9; }
+}
+
+/* Phone: the progress line gets its own full-width row above the buttons, so it is wide enough to drag. */
+@media (max-width: 700px) {
+  body.lt-live-product .lt-tbar {
+    flex-wrap: wrap;
+    border-radius: 20px;
+    padding: 2px 6px 4px;
+    margin-top: 6px;
+  }
+  body.lt-live-product .lt-tbar .lt-tbar-seek { flex: 1 0 calc(100% - 16px); max-width: calc(100% - 16px); margin: 2px 8px 0; height: 30px; }
+  .lt-tbar-row { display: flex; align-items: center; width: 100%; gap: 0; }
+  .lt-tbar-page { margin-left: auto; }
+  .lt-tb { width: 42px; height: 42px; }
+}
+
+/* Fullscreen: keep the bar with the board. */
+.lt-board-panel.lt-fs-active .lt-tbar,
+.lt-board-panel:fullscreen .lt-tbar,
+.lt-board-panel:-webkit-full-screen .lt-tbar { display: flex !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lt-tb, .lt-tbar-live { transition: none !important; }
+}

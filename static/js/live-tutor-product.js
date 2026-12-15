@@ -612,11 +612,14 @@
     const vv = window.visualViewport;
     const stageTop = stage.getBoundingClientRect().top - (vv ? vv.offsetTop : 0);
     const comp = $("ltComposer") ? $("ltComposer").getBoundingClientRect().height : 64;
-    const h = Math.max(180, Math.round(viewportH() - Math.max(0, stageTop) - comp - 10));
+    // Leave room under the board for the lesson bar (rewind · play/pause · progress · save).
+    const tbar = $("ltTbar");
+    const tbarH = tbar && tbar.offsetParent ? Math.ceil(tbar.getBoundingClientRect().height + 6) : 0;
+    const h = Math.max(180, Math.round(viewportH() - Math.max(0, stageTop) - comp - 10 - tbarH));
     stage.style.setProperty("height", h + "px", "important");
-    if ($("ltBoardMain")) $("ltBoardMain").style.setProperty("height", h + "px", "important");
+    if ($("ltBoardMain")) $("ltBoardMain").style.setProperty("height", h + tbarH + "px", "important");
     const body = document.querySelector(".lt-board-body");
-    if (body) body.style.setProperty("height", h + "px", "important");
+    if (body) body.style.setProperty("height", h + tbarH + "px", "important");
     if ($("ltFsRoot")) $("ltFsRoot").style.setProperty("height", "auto", "important");
     if (heroOn) wrap.setAttribute("data-hero", "1");
     else wrap.removeAttribute("data-hero");
@@ -2567,6 +2570,34 @@
     return result;
   }
 
+  /** Save the board as notes (PDF of every page, illustrations included). Returns "saved" or "empty". */
+  async function exportNotes() {
+    const hasInk = !!(S && S.steps && S.steps.some((st) => st && st.id !== "greet"));
+    if (!hasInk && !(S && S.history && S.history.length)) return "empty";
+    const saved = await persistLesson();
+    const r = exportNotebookPdf();
+    if (!r && saved && lessonId && getToken()) {
+      try {
+        const res = await fetch("/api/live-tutor/sessions/" + encodeURIComponent(lessonId) + "/export", {
+          headers: { Authorization: "Bearer " + getToken() },
+        });
+        if (res.ok) {
+          const blob = await res.blob();
+          const a = document.createElement("a");
+          const url = URL.createObjectURL(blob);
+          a.href = url;
+          a.download = (lessonTitle() || "notes").replace(/[^\w\-]+/g, "_").slice(0, 48) + ".md";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+        }
+      } catch (_) { /* ignore */ }
+    }
+    if (!r && !saved) return "empty";
+    return "saved";
+  }
+
   function ensureExportChip() {
     if ($("ltNbExport")) return;
     const head = document.querySelector(".lt-chat-head");
@@ -2578,51 +2609,18 @@
     btn.textContent = "Export notes";
     btn.title = "Download this board as a PDF";
     btn.addEventListener("click", async () => {
-      const hasInk = !!(S && S.steps && S.steps.some((st) => st && st.id !== "greet"));
-      if (!hasInk && !(S && S.history && S.history.length)) {
-        btn.textContent = "Nothing to export";
-        setTimeout(() => {
-          btn.textContent = "Export notes";
-        }, 1800);
-        return;
-      }
-      const saved = await persistLesson();
-      const r = exportNotebookPdf();
-      if (!r && saved && lessonId && getToken()) {
-        try {
-          const res = await fetch("/api/live-tutor/sessions/" + encodeURIComponent(lessonId) + "/export", {
-            headers: { Authorization: "Bearer " + getToken() },
-          });
-          if (res.ok) {
-            const blob = await res.blob();
-            const a = document.createElement("a");
-            const url = URL.createObjectURL(blob);
-            a.href = url;
-            a.download = (lessonTitle() || "notes").replace(/[^\w\-]+/g, "_").slice(0, 48) + ".md";
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 1500);
-          }
-        } catch (_) { /* ignore */ }
-      }
-      if (!r && !saved) {
-        btn.textContent = "Nothing to export";
-        setTimeout(() => {
-          btn.textContent = "Export notes";
-        }, 1800);
-        return;
-      }
-      btn.textContent = "Saved";
+      const r = await exportNotes();
+      btn.textContent = r === "saved" ? "Saved" : "Nothing to export";
       setTimeout(() => {
         btn.textContent = "Export notes";
-      }, 2200);
+      }, r === "saved" ? 2200 : 1800);
     });
     head.appendChild(btn);
   }
 
   global.LucidLiveTutorProduct = {
     mount,
+    exportNotes,
     greetingLine,
     endWelcome,
     welcome,
