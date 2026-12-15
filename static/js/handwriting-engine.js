@@ -1363,12 +1363,16 @@ const loadPhoto = (src) => {
   entry.img.onerror = () => {
     // One retry (cold cache disk / deploy race), then report it so it shows up in the console.
     if (entry.tries++ < 1) { setTimeout(() => { entry.img.src = src + (src.indexOf("?") < 0 ? "?" : "&") + "r=" + Date.now(); }, 1500); return; }
+    entry.failed = true;
+    ENGINES.forEach((E) => { E.layerDirty = true; E.dirty = true; });
     if (typeof console !== "undefined") console.warn("[LucidPie] illustration failed to load:", src);
   };
   entry.img.src = src;
 };
 const drawPhotoStroke = (ctx, st, frac) => {
-  const entry = PHOTOS[st.photo.src];
+  let entry = PHOTOS[st.photo.src];
+  // Ink layer missing or failed: fall back to revealing the colour image along the lines.
+  if ((!entry || !entry.ok) && st.photo.fallback && entry && entry.failed) entry = PHOTOS[st.photo.fallback];
   if (!entry || !entry.ok) return;
   const img = entry.img;
   const d = st.photo.dest;
@@ -2256,6 +2260,11 @@ function buildFromTutorSteps(steps, styleId, options) {
         const dest = [X(it.box[0]), Y(it.box[1]), it.box[2] * T.sc, it.box[3] * T.sc];
         loadPhoto(it.src);
         const photo = { src: it.src, dest: dest, crop: it.crop };
+        // Sketch, then colour: the pen first reveals only the black line art (a transparent ink layer cut
+        // from the same image), then the colour is brushed in, then the full image. Without the ink layer
+        // (older payloads) the pen reveals the colour image as before.
+        if (it.ink) loadPhoto(it.ink);
+        const inkPhoto = it.ink ? { src: it.ink, dest: dest, crop: it.crop, fallback: it.src } : photo;
         const P = (p) => [dest[0] + (p[0] / 100) * dest[2], dest[1] + (p[1] / 100) * dest[3]];
         const lines = ((it.reveal && it.reveal.ink) || []).map((l) => l.map(P)).filter((l) => l.length >= 2);
         const lenOf = (l) => l.reduce((a, p, i) => (i ? a + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0);
@@ -2263,7 +2272,7 @@ function buildFromTutorSteps(steps, styleId, options) {
         const inkLen = lines.reduce((a, l) => a + lenOf(l), 0);
         const vInk = Math.max(700, inkLen / 7);
         const band = Math.max(14, dest[2] / 42);
-        lines.forEach((l) => poly(l, { kind: 0, w: band, wob: 0, pre: 0.012, v: vInk, photo: photo }));
+        lines.forEach((l) => poly(l, { kind: 0, w: band, wob: 0, pre: 0.012, v: vInk, photo: inkPhoto }));
         // 2) colour: two glazes of broad diagonal brush swipes across the illustration (~4 s)
         const swipes = [];
         [[40, 8], [-32, 6]].forEach(([deg, n], g) => {

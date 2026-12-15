@@ -518,7 +518,9 @@ def figure_for(payload: Dict[str, Any], *, parts: Sequence[str] = (), flows: Seq
     box = [round(-fx0, 1), round(-fy0, 1), round(W, 1), round(H, 1)]
     if payload.get("kind") == "photo":
         # The real generated image, revealed on the board by the pen (ink lines) then brush swipes (colour).
-        sketch_item = {"t": "photo", "box": box, "src": payload["image_url"], "crop": payload.get("crop"),
+        url = payload["image_url"]
+        sketch_item = {"t": "photo", "box": box, "src": url, "crop": payload.get("crop"),
+                       "ink": url[:-4] + "-ink.png" if url.endswith(".png") else None,
                        "size": payload.get("image_size"), "reveal": payload.get("reveal") or {}}
     else:
         sketch_item = {"t": "sketch", "box": box, "ref": "notebook_sketch", "key": key}
