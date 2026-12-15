@@ -952,8 +952,8 @@ def _ellipse_pts(cx: float, cy: float, rx: float, ry: float, n: int = 24) -> Lis
 # ---------------------------------------------------------------------------
 
 def seed_reference_sketches() -> int:
-    """The starter set is built in memory from sketch_library; nothing to seed. Returns its size."""
-    return len(_library().TOPICS)
+    """Retired: illustrations are real generated images (cached on first use). Nothing is seeded."""
+    return 0
 
 
 def resolve_notebook_sketch(

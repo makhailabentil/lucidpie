@@ -109,21 +109,9 @@ def test_image_route_retries_simpler_then_falls_back(monkeypatch, tmp_path):
     rep = {}
     p = SP.resolve("portrait of Ada Lovelace", "who was Ada Lovelace?", report=rep, tier="illustration")
     assert calls == [False, True]  # messy first draw -> one simpler retry
-    assert p and rep["route"] == "image" and p["tracer"] == "v3"
-    assert not rep["image_attempts"][0]["ok"] and rep["image_attempts"][1]["ok"]
+    assert p and rep["route"] == "image" and p["kind"] == "photo" and p["reveal"]["ink"]
+    assert not rep["image_attempts"][0].get("qa") == "ok" and rep["image_attempts"][1]["qa"] == "ok"
     # cached: the next student pays nothing
     calls.clear()
     again = SP.resolve("Ada Lovelace portrait", "who was Ada Lovelace?", report=(r2 := {}), tier="illustration")
     assert again and r2["route"] == "cache" and not calls
-
-    # both attempts messy -> no muddy picture: falls back (template when nothing else fits)
-    def always_noise(subject, people=(), reference=None, simpler=False):
-        calls.append(simpler)
-        return _png(noise)
-
-    for mod in (ss, ss2):
-        monkeypatch.setattr(mod, "generate_notebook_sketch_image", always_noise)
-    calls.clear()
-    rep3 = {}
-    assert SP.resolve("the battle of hastings", "what happened at hastings?", report=rep3, tier="illustration") is None
-    assert calls == [False, True] and rep3["route"] == "template"

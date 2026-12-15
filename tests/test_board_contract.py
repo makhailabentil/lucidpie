@@ -447,8 +447,8 @@ def test_plain_oval_upgrades_to_real_drawing():
     raw = {"narration": "n", "say": "s", "new_page": False, "lines": [], "check_in": None,
            "visual": {"type": "labeled_diagram", "center": "Neuron", "parts": [{"label": "Axon", "note": ""}, {"label": "Dendrites", "note": ""}]}}
     st = g.apply(bc.to_engine_step(raw, 0, question=q, state=g.state))
-    assert bc.engine_type_of(st["diagram"]) == "notebook_sketch"
-    assert st["draw"] == "draw_notebook_sketch" and st["notebook_sketch"]["topic"] == "neuron"
+    # No image key in tests: never a code-drawn picture, the clean labeled diagram stays.
+    assert bc.engine_type_of(st["diagram"]) == "labeled_diagram"
 
 
 def test_network_builds_up_on_the_same_drawing():
@@ -469,14 +469,14 @@ def test_live_stream_builds_network_progressively():
 
 
 def test_contract_steps_get_no_legacy_sketch_layer():
-    """One drawing, sent once: the starter-set neuron rides on the first step that shows it; the legacy
-    enrich path never adds a second sketch layer (the old double-neuron bug)."""
+    """Illustrations ride on the board figure (a real image); no step ever gets a legacy sketch layer
+    (the old double-neuron bug) or code-drawn strokes."""
     r = REPLAYS["neuron"]
     client = _FakeClient(json.dumps(r["structured"]))
     frames = asyncio.run(_collect(live_tutor.stream_live_tutor_events(question=r["prompt"], processor=_Proc(client))))
-    with_strokes = [f["step"] for f in frames if f["type"] == "step" and f["step"].get("notebook_sketch")]
-    assert len(with_strokes) == 1 and with_strokes[0]["notebook_sketch"]["topic"] == "neuron"
-    assert with_strokes[0]["draw"] == "draw_notebook_sketch"
+    steps = [f["step"] for f in frames if f["type"] == "step"]
+    assert steps and not any(s.get("notebook_sketch") for s in steps)
+    assert all(s["draw"] == "draw_vector" for s in steps)
 
 
 
@@ -493,29 +493,6 @@ def test_selection_order(q, primary):
     assert bc.lesson_plan(q)["primary"] == primary
 
 
-def test_sketch_uses_the_demo_pipeline_and_labels_by_located_points():
-    from lucidpie import board_figures as F
-
-    calls = []
-
-    def locate(payload, labels):
-        calls.append(labels)
-        assert F.rasterize_sketch(payload)[:4] == b"\x89PNG"
-        return {"magma chamber": (50, 80), "vent": (52, 20)}
-
-    f = F.compile_sketch({"subject": "subduction zone volcano cross section", "parts": [{"label": "Magma chamber", "note": ""}, {"label": "Vent", "note": "out"}]}, locate=locate)
-    assert calls and f["kind"] == "sketch"
-    assert f["items"][0]["t"] == "sketch" and len(f["items"][0]["payload"]["strokes"]) >= 5
-    assert sum(1 for it in f["items"] if it["t"] == "line") == 2  # one leader line per located part
-
-
-def test_sketch_without_positions_uses_a_legend_not_guessed_leaders():
-    from lucidpie import board_figures as F
-
-    f = F.compile_sketch({"subject": "subduction zone volcano cross section", "parts": [{"label": "Magma chamber", "note": ""}]})
-    assert not any(it["t"] == "line" for it in f["items"]) and any(it["t"] == "label" for it in f["items"])
-
-
 def test_no_fake_picture_when_no_sketch_exists():
     st = bc.to_engine_step({"narration": "n", "say": "s", "new_page": False, "lines": [], "check_in": None,
                             "visual": {"type": "sketch", "subject": "the boston tea party",
@@ -524,9 +501,3 @@ def test_no_fake_picture_when_no_sketch_exists():
     assert st["diagram"]["type"] == "labeled_diagram"  # generic placeholder never drawn
 
 
-def test_library_beats_generation_for_known_subjects():
-    st = bc.to_engine_step({"narration": "n", "say": "s", "new_page": False, "lines": [], "check_in": None,
-                            "visual": {"type": "sketch", "subject": "human heart", "parts": [{"label": "Aorta", "note": ""}, {"label": "Left ventricle", "note": ""}]}},
-                           0, question="Label the heart")
-    assert st["diagram"]["kind"] == "notebook_sketch" and st["notebook_sketch"]["topic"] == "heart"
-    assert st["notebook_sketch"]["source"] == "procedural"  # the saved strokes, no model call
