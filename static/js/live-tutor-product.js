@@ -950,12 +950,15 @@
   function initCollapse() {
     const btn = $("ltChatMinBtn");
     if (!btn) return;
-    if (desk) {
+    // Both layouts are wired up front (each handler checks the layout when clicked), so a window
+    // resized from laptop to phone size (or back) still has working chat buttons.
+    {
       // Desktop: use existing is-chat-min strip via live-tutor setChatMin (already wired).
       // Ensure » toggles rather than only minimizing, then refill the cream board.
       btn.addEventListener(
         "click",
         (e) => {
+          if (!isDesktop()) return;
           e.preventDefault();
           e.stopImmediatePropagation();
           if (api && typeof api.toggleDesktopChat === "function") api.toggleDesktopChat();
@@ -970,7 +973,6 @@
       if (strip) {
         strip.addEventListener("click", () => afterDesktopChatToggle());
       }
-      return;
     }
     // Phone expand control: chevron only (same expand/minimize language as desktop »/«).
     // Do NOT label this "Chat" — that was a regression; LucidNotes has its own Chat drawer.
@@ -995,6 +997,7 @@
     btn.addEventListener(
       "click",
       (e) => {
+        if (isDesktop()) return;
         e.preventDefault();
         e.stopImmediatePropagation();
         setChatCollapsed(!chatCollapsed);

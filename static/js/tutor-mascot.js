@@ -349,6 +349,20 @@
         rest();
         return;
       }
+      // The voice clock stopped moving (audio paused, blocked by the browser, or cut off without an
+      // end event): close the mouth instead of freezing on a half-said sound. Resumes if the voice does.
+      const now = performance.now();
+      if (t !== state.lastT) {
+        state.lastT = t;
+        state.lastMove = now;
+      } else if (now - (state.lastMove || now) > 450) {
+        if (state.vis !== "REST") {
+          state.shown = -1;
+          setViseme("REST", state.wi);
+        }
+        state.raf = requestAnimationFrame(tick);
+        return;
+      }
       while (state.idx > 0 && state.idx < evs.length && evs[state.idx].t0 > t) state.idx--;
       while (state.idx < evs.length - 1 && evs[state.idx].t0 + evs[state.idx].d <= t) state.idx++;
       if (state.idx !== state.shown && state.idx < evs.length) {
@@ -365,6 +379,8 @@
       state.idx = 0;
       state.shown = -1;
       state.talking = true;
+      state.lastT = -1;
+      state.lastMove = performance.now();
       state.getTime = typeof getTime === "function" ? getTime : null;
       paint();
       if (state.raf) cancelAnimationFrame(state.raf);
