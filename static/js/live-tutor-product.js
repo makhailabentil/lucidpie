@@ -2158,8 +2158,9 @@
     } else {
       head = '<button type="button" class="lt-lib-x" data-act="close" aria-label="Back to chat">' + LIB_ICON.back +
         '</button><b class="lt-lib-title">' + LIB_PIE + '<span>Lessons</span></b><span class="lt-lib-hint">Everything auto-saves</span>';
-      body += '<button type="button" class="lt-lib-new" data-act="new">' + LIB_ICON.plus + "<span>New lesson</span></button>";
+      // Each "new" button heads its own section: New subject under Subjects, New lesson under Lessons.
       body += '<div class="lt-lib-sec">Subjects</div>';
+      body += '<button type="button" class="lt-lib-addsub" data-act="new-subject">' + LIB_ICON.plus + "<span>New subject</span></button>";
       body += courses
         .map((c) => {
           const n = libLessons(c.id).length;
@@ -2173,9 +2174,9 @@
             courseMenuHtml(c, m);
         })
         .join("");
-      body += '<button type="button" class="lt-lib-addsub" data-act="new-subject">' + LIB_ICON.plus + "<span>New subject</span></button>";
       const all = libLessons(undefined);
-      body += '<div class="lt-lib-sec">Recent lessons</div>';
+      body += '<div class="lt-lib-sec">Lessons</div>';
+      body += '<button type="button" class="lt-lib-new" data-act="new">' + LIB_ICON.plus + "<span>New lesson</span></button>";
       body += all.length ? libLessonList(all, true, true) : '<p class="lt-lib-empty">Your lessons show up here so you can go back to them.</p>';
       const tn = ((serverTrash && serverTrash.sessions) || []).filter((x) => !x.deleted_with).length + ((serverTrash && serverTrash.courses) || []).length;
       body += '<button type="button" class="lt-lib-trash" data-act="trash">' + LIB_ICON.trash + "<span>Recently deleted</span>" +
