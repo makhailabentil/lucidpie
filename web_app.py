@@ -820,6 +820,47 @@ async def startup_event():
     """Initialize background services on startup."""
     task_queue = get_task_queue()
     print(f"Background task queue initialized (max concurrent: {task_queue.max_concurrent})")
+    _start_illustration_prewarm()
+
+
+def _start_illustration_prewarm() -> None:
+    """Draw the reference illustrations once (plant vs animal cell, subduction and volcano) in the background,
+    so they are cached on the disk and the logs prove the image pipeline works after every deploy.
+    Cached subjects cost nothing; set LT_PREWARM_ILLUSTRATIONS=0 to turn it off."""
+    import threading
+
+    if os.getenv("LT_PREWARM_ILLUSTRATIONS", "1") == "0":
+        return
+
+    def run() -> None:
+        log = _logging.getLogger("lucidpie.live_tutor")
+        try:
+            try:
+                from lucidpie import sketch_pipeline as sp, sketch_service as ss  # type: ignore
+            except Exception:  # noqa: BLE001
+                import sketch_pipeline as sp  # type: ignore
+                import sketch_service as ss  # type: ignore
+            if not ss.image_gen_provider():
+                log.warning("illustration prewarm skipped: no image API key")
+                return
+            client = None
+            try:
+                from openai import OpenAI
+
+                client = OpenAI(api_key=os.getenv("OPENAI_API_KEY")) if os.getenv("OPENAI_API_KEY") else None
+            except Exception:  # noqa: BLE001
+                client = None
+            for subject in ("plant vs animal cell", "subduction and volcano"):
+                rep: Dict[str, Any] = {}
+                out = sp.resolve(subject, subject, client=client, model="gpt-4o-mini", report=rep)
+                log.info("illustration prewarm: %s -> %s (models %s) %s", subject, rep.get("route"),
+                         ",".join(ss.openai_image_models()), json.dumps({k: v for k, v in rep.items() if k != "subject"})[:600])
+                if not out:
+                    log.error("illustration prewarm FAILED for %r: %s", subject, getattr(ss, "LAST_ERROR", ""))
+        except Exception:  # noqa: BLE001
+            _logging.getLogger("lucidpie.live_tutor").exception("illustration prewarm crashed")
+
+    threading.Thread(target=run, name="illustration-prewarm", daemon=True).start()
 
 # Security
 security = HTTPBearer(auto_error=False)
@@ -9453,7 +9494,7 @@ async def live_tutor_illustration_status():
         pass
     return {
         "image_provider": ss.image_gen_provider(),
-        "image_model": os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-1") if ss.image_gen_provider() == "openai" else None,
+        "image_model": (ss.openai_image_models() or [None])[0] if ss.image_gen_provider() == "openai" else None,
         "image_models_tried": ss.openai_image_models() if ss.image_gen_provider() == "openai" else [],
         "image_models_refused": sorted(getattr(ss, "_REFUSED_MODELS", {}).keys()),
         "last_image_error": getattr(ss, "LAST_ERROR", ""),
