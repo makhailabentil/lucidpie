@@ -320,3 +320,9 @@ body.lt-lib-on #ltObChips, body.lt-lib-on #ltObCard { display: none !important; 
 .lt-lib-swatchbtn:focus-visible { outline: 2px solid #1E1B18; outline-offset: 2px; }
 .lt-lib-dlg-btns button.is-primary { background: #1E1B18; border-color: #1E1B18; color: #fff; }
 .lt-lib-head .lt-lib-tile .lt-lib-pie { width: 32px; height: 32px; }
+/* "None": a plain tile; its swatch is a white circle with a slash */
+.lt-lib-pie.is-none { box-shadow: inset 0 0 0 1.5px #e3d9cc; }
+.lt-lib-swatchbtn span.is-none { background: #fff; box-shadow: inset 0 0 0 1.5px #cfc6ba; overflow: hidden; }
+.lt-lib-swatchbtn span.is-none::before { content: ""; position: absolute; left: 50%; top: 3px; bottom: 3px; width: 1.5px; background: #b9aea1; transform: translateX(-50%) rotate(45deg); }
+.lt-lib-swatchbtn.is-on span.is-none::before { display: none; }
+.lt-lib-swatches { grid-template-columns: repeat(5, minmax(0, 1fr)); }
