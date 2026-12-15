@@ -1,0 +1,886 @@
+/**
+ * LucidNotes study library.
+ * A place to keep organized notes, search them, and review before an exam.
+ * The Live Tutor is a separate conversation, opened from one section at a time.
+ */
+(function () {
+  "use strict";
+
+  const EXAMPLE = {
+    id: "example",
+    title: "Photosynthesis",
+    source_kind: "paste",
+    source_label: "Example lecture",
+    summary:
+      "Photosynthesis turns light energy into chemical energy. The light reactions in the thylakoid make ATP and NADPH and release oxygen from water. The Calvin cycle in the stroma fixes carbon dioxide into sugar.",
+    key_terms: [
+      { term: "Chlorophyll", definition: "The green pigment that captures photons in the light reactions." },
+      { term: "Photosystem II", definition: "The complex that splits water first and starts the electron flow." },
+      { term: "Rubisco", definition: "The enzyme that fixes carbon dioxide onto RuBP in the Calvin cycle." },
+      { term: "G3P", definition: "The sugar precursor that leaves the Calvin cycle." },
+    ],
+    remember: [
+      "Oxygen comes from water, not from CO2.",
+      "It takes six turns of the Calvin cycle to make one glucose.",
+    ],
+    sections: [
+      {
+        id: "s1",
+        heading: "Light reactions",
+        summary: "Light-driven reactions in the thylakoid membrane produce ATP, NADPH, and oxygen.",
+        points: [
+          "Chlorophyll absorbs light and water is split.",
+          "Electrons move from Photosystem II toward Photosystem I.",
+          "ATP is made as protons flow back across the thylakoid.",
+        ],
+        detail: "Oxygen released here is the oxygen we breathe. NADPH carries reducing power to the Calvin cycle.",
+      },
+      {
+        id: "s2",
+        heading: "Calvin cycle",
+        summary: "Carbon fixation in the stroma builds sugar from CO2, using ATP and NADPH.",
+        points: [
+          "Rubisco attaches CO2 to RuBP.",
+          "The cycle's output is G3P, not a finished glucose molecule each turn.",
+          "The cycle does not require light directly, but it needs the products of the light reactions.",
+        ],
+        detail: "",
+      },
+    ],
+    created_with: "organizer",
+  };
+
+  const EXAMPLE_REVIEW = {
+    flashcards: [
+      { id: "c1", front: "Chlorophyll", back: "The green pigment that captures photons in the light reactions.", section_id: "" },
+      { id: "c2", front: "Explain: Light reactions", back: "Light-driven reactions in the thylakoid produce ATP, NADPH, and oxygen.", section_id: "s1" },
+      { id: "c3", front: "Before the exam", back: "Oxygen comes from water, not from CO2.", section_id: "" },
+    ],
+    quiz: [
+      {
+        id: "q1",
+        prompt: "In your notes, what is Rubisco?",
+        choices: [
+          "The enzyme that fixes carbon dioxide onto RuBP in the Calvin cycle.",
+          "The green pigment that captures photons.",
+          "The sugar precursor that leaves the Calvin cycle.",
+          "The complex that splits water first.",
+        ],
+        answer: 0,
+        answer_text: "The enzyme that fixes carbon dioxide onto RuBP in the Calvin cycle.",
+        explain: "From your notes: Rubisco fixes carbon dioxide onto RuBP.",
+      },
+    ],
+  };
+
+  const app = document.getElementById("lnApp");
+  const state = {
+    notes: [],
+    note: null,
+    review: null,
+    classicContent: "",
+    loading: true,
+    error: "",
+    busy: false,
+    confirmDelete: false,
+    renaming: false,
+    composeKind: "paste",
+    draftTitle: "",
+    draftText: "",
+    fileName: "",
+    file: null,
+    cardIndex: 0,
+    flipped: false,
+    quizIndex: 0,
+    quizScore: 0,
+    quizPicked: null,
+    quizDone: false,
+    tab: "cards",
+  };
+
+  function $(id) { return document.getElementById(id); }
+
+  function getToken() {
+    return localStorage.getItem("token") || "";
+  }
+
+  function esc(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function params() {
+    return new URLSearchParams(window.location.search);
+  }
+
+  function authHeaders(json) {
+    const headers = { Authorization: "Bearer " + getToken() };
+    if (json) headers["Content-Type"] = "application/json";
+    return headers;
+  }
+
+  function requireLogin(returnTo) {
+    const back = returnTo || (window.location.pathname + window.location.search);
+    window.location.href = "/login?return=" + encodeURIComponent(back);
+  }
+
+  function initNav() {
+    const token = getToken();
+    let user = null;
+    try { user = JSON.parse(localStorage.getItem("user") || "null"); } catch (_) {}
+    const login = $("loginLink");
+    const signup = $("signupLink");
+    const profile = $("profileContainer");
+    const circle = $("profileCircle");
+    if (token && user) {
+      if (login) login.style.setProperty("display", "none", "important");
+      if (signup) signup.style.setProperty("display", "none", "important");
+      if (profile) profile.style.setProperty("display", "block", "important");
+      if (circle) circle.textContent = (user.name || user.email || "U").charAt(0).toUpperCase();
+      const nav = document.querySelector(".nav-container");
+      if (nav) {
+        nav.classList.add("logged-in");
+        nav.classList.remove("logged-out");
+      }
+    }
+  }
+
+  function kindLabel(kind) {
+    return {
+      paste: "Pasted notes",
+      upload: "File",
+      chapter: "Chapter",
+      classic: "Classic editor",
+    }[kind] || "Notes";
+  }
+
+  function formatWhen(iso) {
+    if (!iso) return "";
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return "";
+    return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  }
+
+  function masteryKey(id) {
+    return "lucidnotes-mastery:" + id;
+  }
+
+  function loadMastery(id) {
+    try {
+      return JSON.parse(localStorage.getItem(masteryKey(id)) || "{}") || {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function saveMastery(id, data) {
+    try { localStorage.setItem(masteryKey(id), JSON.stringify(data || {})); } catch (_) {}
+  }
+
+  function knownCount(id, cards) {
+    const mastery = loadMastery(id);
+    return (cards || []).filter((card) => mastery[card.id] === "know").length;
+  }
+
+  function tutorHref(sessionId, section) {
+    const question = "Explain this part of my notes: " + (section.heading || "this section");
+    if (sessionId && sessionId !== "example") {
+      const query = new URLSearchParams({
+        session_id: sessionId,
+        section: section.id,
+        q: question,
+      });
+      return "/live-tutor?" + query.toString();
+    }
+    const bits = [section.summary || "", ...(section.points || [])].filter(Boolean).join(" ");
+    const query = new URLSearchParams({
+      q: question,
+      context: ("Section: " + section.heading + "\n" + bits).slice(0, 1500),
+    });
+    const url = "/live-tutor?" + query.toString();
+    if (!getToken()) return "/login?return=" + encodeURIComponent(url);
+    return url;
+  }
+
+  function libraryHref() {
+    const query = params();
+    const next = new URLSearchParams();
+    if (query.get("q")) next.set("q", query.get("q"));
+    if (query.get("kind")) next.set("kind", query.get("kind"));
+    const suffix = next.toString();
+    return suffix ? "/lucidnotes?" + suffix : "/lucidnotes";
+  }
+
+  async function loadLibrary() {
+    if (!getToken()) {
+      state.notes = [];
+      state.loading = false;
+      render();
+      return;
+    }
+    state.loading = true;
+    state.error = "";
+    render();
+    const query = params();
+    const search = new URLSearchParams();
+    if (query.get("q")) search.set("q", query.get("q"));
+    if (query.get("kind")) search.set("kind", query.get("kind"));
+    try {
+      const res = await fetch("/api/notes?" + search.toString(), { headers: authHeaders(false) });
+      if (res.status === 401) return requireLogin();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || "Couldn't load your notes");
+      state.notes = data.notes || [];
+    } catch (err) {
+      state.error = err.message || "Couldn't load your notes";
+    } finally {
+      state.loading = false;
+      render();
+    }
+  }
+
+  async function loadNote(sessionId) {
+    if (sessionId === "example") {
+      state.note = EXAMPLE;
+      state.review = EXAMPLE_REVIEW;
+      state.classicContent = "";
+      state.loading = false;
+      state.error = "";
+      render();
+      return;
+    }
+    if (!getToken()) return requireLogin();
+    state.loading = true;
+    state.error = "";
+    render();
+    try {
+      const res = await fetch("/api/notes/" + encodeURIComponent(sessionId), { headers: authHeaders(false) });
+      if (res.status === 401) return requireLogin();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || "Note not found");
+      state.note = data.note;
+      state.review = data.review || { flashcards: [], quiz: [] };
+      state.classicContent = data.content || "";
+      state.noteTitle = data.title;
+      state.classic = !!data.classic;
+      if (data.classic && !data.note) {
+        state.note = {
+          title: data.title || "Classic note",
+          source_kind: "classic",
+          source_label: "Classic editor",
+          summary: "",
+          key_terms: [],
+          remember: [],
+          sections: [],
+        };
+      }
+      document.title = (state.note.title || "Note") + " · LucidNotes";
+    } catch (err) {
+      state.error = err.message || "Note not found";
+      state.note = null;
+    } finally {
+      state.loading = false;
+      render();
+    }
+  }
+
+  function resetReviewPosition() {
+    state.cardIndex = 0;
+    state.flipped = false;
+    state.quizIndex = 0;
+    state.quizScore = 0;
+    state.quizPicked = null;
+    state.quizDone = false;
+    state.tab = "cards";
+    state.confirmDelete = false;
+    state.renaming = false;
+  }
+
+  function render() {
+    const query = params();
+    const sessionId = query.get("note") || (query.get("example") ? "example" : "");
+    const reviewMode = query.get("review") === "1";
+    const composing = query.get("new") === "1";
+    if (state.loading && !state.note && !composing) {
+      app.innerHTML = '<p class="ln-status">Opening your library…</p>';
+      return;
+    }
+    if (composing) return renderComposer();
+    if (sessionId && reviewMode && state.note) return renderReview(sessionId);
+    if (sessionId && state.note) return renderNote(sessionId);
+    if (sessionId && state.error) {
+      app.innerHTML = '<p class="ln-error">' + esc(state.error) + '</p><p><a class="ln-back" href="/lucidnotes">Back to library</a></p>';
+      return;
+    }
+    renderLibrary();
+  }
+
+  function renderLibrary() {
+    const query = params();
+    const q = query.get("q") || "";
+    const kind = query.get("kind") || "all";
+    const signedIn = !!getToken();
+    const chips = [
+      ["all", "All"],
+      ["paste", "Pasted"],
+      ["upload", "Files"],
+      ["chapter", "Chapters"],
+      ["classic", "Classic"],
+    ].map(([id, label]) => {
+      const next = new URLSearchParams();
+      if (q) next.set("q", q);
+      if (id !== "all") next.set("kind", id);
+      const href = next.toString() ? "/lucidnotes?" + next.toString() : "/lucidnotes";
+      return '<a class="ln-chip' + (kind === id ? " is-on" : "") + '" href="' + href + '">' + label + "</a>";
+    }).join("");
+
+    let body;
+    if (!signedIn) {
+      body = emptyBlock(
+        "A library for the notes you keep",
+        "Sign in to save a lecture, a PDF, or a chapter. You can search it later and quiz yourself before the exam.",
+        '<a class="ln-btn ln-btn-primary" href="/login?return=' + encodeURIComponent("/lucidnotes") + '">Sign in</a> <a class="ln-btn" href="/lucidnotes?example=1">See an example note</a>'
+      );
+    } else if (state.error) {
+      body = '<p class="ln-error">' + esc(state.error) + "</p>";
+    } else if (!state.notes.length) {
+      const filtered = !!(q || (kind && kind !== "all"));
+      body = filtered
+        ? emptyBlock("No notes match that search", "Try a different word, or clear the filter and look through the whole library.", '<a class="ln-btn" href="/lucidnotes">Clear search</a>')
+        : emptyBlock(
+          "Nothing saved yet",
+          "Paste a lecture, upload a PDF, or name a chapter. LucidNotes organizes it into a note that stays in this library.",
+          '<a class="ln-btn ln-btn-primary" href="/lucidnotes?new=1">New note</a> <a class="ln-btn" href="/lucidnotes?example=1">See an example note</a>'
+        );
+    } else {
+      body = '<div class="ln-grid">' + state.notes.map(cardHtml).join("") + "</div>";
+    }
+
+    app.innerHTML =
+      '<header class="ln-hero">' +
+        '<p class="ln-kicker">Study library</p>' +
+        "<h1>LucidNotes</h1>" +
+        '<p class="ln-lead">Bring a lecture, a PDF, or a chapter. Leave with notes you can search, revisit, and quiz yourself on before an exam.</p>' +
+        '<p class="ln-distinction">LucidNotes keeps the material you bring (lectures, PDFs, chapters) as notes you can search and review. Your <a href="/live-tutor">Live Tutor</a> lessons are kept separately, under Lessons in the tutor. From any section, one tap has Graham explain just that part.</p>' +
+      "</header>" +
+      '<div class="ln-toolbar">' +
+        '<form class="ln-search" id="searchForm" action="/lucidnotes" method="get">' +
+          (kind && kind !== "all" ? '<input type="hidden" name="kind" value="' + esc(kind) + '">' : "") +
+          '<input type="search" name="q" value="' + esc(q) + '" placeholder="Search your notes" aria-label="Search your notes">' +
+        "</form>" +
+        '<a class="ln-btn ln-btn-primary" href="' + (signedIn ? "/lucidnotes?new=1" : "/login?return=" + encodeURIComponent("/lucidnotes?new=1")) + '">New note</a>' +
+        '<a class="ln-btn ln-btn-quiet" href="/lucidnotes/classic">Classic editor</a>' +
+      "</div>" +
+      '<div class="ln-chips" role="tablist">' + chips + "</div>" +
+      body;
+  }
+
+  function emptyBlock(title, copy, actions) {
+    return '<div class="ln-empty"><h2>' + esc(title) + "</h2><p>" + esc(copy) + "</p><div class=\"ln-toolbar\">" + actions + "</div></div>";
+  }
+
+  function cardHtml(card) {
+    const href = card.classic && !card.section_count
+      ? "/lucidnotes?note=" + encodeURIComponent(card.session_id)
+      : "/lucidnotes?note=" + encodeURIComponent(card.session_id);
+    const when = formatWhen(card.updated_at);
+    const bits = [];
+    if (card.section_count) bits.push(card.section_count + (card.section_count === 1 ? " section" : " sections"));
+    if (card.term_count) bits.push(card.term_count + (card.term_count === 1 ? " term" : " terms"));
+    if (card.card_count) {
+      const known = knownCount(card.session_id, fakeCards(card.card_count, card.session_id));
+      bits.push(known ? known + " of " + card.card_count + " cards known" : card.card_count + " cards");
+    }
+    if (when) bits.push(when);
+    return (
+      '<a class="ln-card" href="' + href + '">' +
+        '<span class="ln-pill">' + esc(card.source_label || kindLabel(card.source_kind)) + "</span>" +
+        "<h2>" + esc(card.title) + "</h2>" +
+        "<p>" + esc(card.summary || "") + "</p>" +
+        '<div class="ln-meta">' + bits.map((bit) => "<span>" + esc(bit) + "</span>").join("") + "</div>" +
+      "</a>"
+    );
+  }
+
+  function fakeCards(count) {
+    const cards = [];
+    for (let i = 0; i < count; i++) cards.push({ id: "c" + (i + 1) });
+    return cards;
+  }
+
+  function renderComposer() {
+    const kind = state.composeKind;
+    const fields =
+      kind === "upload"
+        ? '<label class="ln-drop" for="noteFile"><strong>Upload a lecture file</strong><span>PDF, Word, PowerPoint, or text. The organized note is what stays in your library.</span>' +
+          (state.fileName ? "<span>" + esc(state.fileName) + "</span>" : "") +
+          '</label><input id="noteFile" name="file" type="file" accept=".pdf,.docx,.pptx,.txt,.md,.markdown,.text" hidden>'
+        : kind === "chapter"
+          ? '<label class="ln-field"><span>Chapter or topic from your course</span><input id="noteTitle" name="title" value="' + esc(state.draftTitle) + '" placeholder="e.g. Krebs cycle"></label>' +
+            '<label class="ln-field"><span>Paste any of the chapter you already have (optional)</span><textarea id="noteText" name="text" placeholder="Optional. A title alone becomes an outline you can fill in.">' + esc(state.draftText) + "</textarea></label>"
+          : '<label class="ln-field"><span>Title (optional)</span><input id="noteTitle" name="title" value="' + esc(state.draftTitle) + '" placeholder="Leave blank to title it from the lecture"></label>' +
+            '<label class="ln-field"><span>Lecture, transcript, or notes</span><textarea id="noteText" name="text" placeholder="Paste the lecture or the passage you want to keep." required>' + esc(state.draftText) + "</textarea></label>";
+
+    app.innerHTML =
+      '<a class="ln-back" href="/lucidnotes">← Library</a>' +
+      '<section class="ln-panel">' +
+        "<h2>Add to your library</h2>" +
+        '<p class="ln-help">This saves a note you can come back to. It does not start a tutor conversation. Organizing a note uses one credit, the same as other note generation.</p>' +
+        '<div class="ln-kinds" role="group" aria-label="What are you adding?">' +
+          kindButton("paste", "Paste") +
+          kindButton("upload", "Upload") +
+          kindButton("chapter", "Chapter") +
+        "</div>" +
+        (state.error ? '<p class="ln-error">' + formatError(state.error) + "</p>" : "") +
+        '<form id="composeForm">' +
+          fields +
+          '<div class="ln-toolbar"><button class="ln-btn ln-btn-primary" type="submit"' + (state.busy ? " disabled" : "") + ">" +
+            (state.busy ? "Organizing…" : "Organize and save") +
+          "</button></div>" +
+          '<p class="ln-status">' + (state.busy ? "Organizing your material into a note you can keep." : "") + "</p>" +
+        "</form>" +
+      "</section>";
+  }
+
+  function kindButton(id, label) {
+    return '<button type="button" class="ln-chip' + (state.composeKind === id ? " is-on" : "") + '" data-action="kind" data-kind="' + id + '">' + label + "</button>";
+  }
+
+  function formatError(message) {
+    const text = esc(message);
+    if (/credit/i.test(message)) {
+      return text + ' <a href="/pricing">Get more credits</a>';
+    }
+    return text;
+  }
+
+  function renderNote(sessionId) {
+    const note = state.note;
+    const example = sessionId === "example";
+    const classic = state.classic && !(note.sections && note.sections.length);
+    const actions = classic
+      ? '<a class="ln-btn ln-btn-primary" href="/lucidnotes/classic?session=' + encodeURIComponent(sessionId) + '">Open in classic editor</a>' +
+        '<button type="button" class="ln-btn" data-action="organize-classic">Organize into a study note</button>'
+      : '<a class="ln-btn ln-btn-primary" href="/lucidnotes?note=' + encodeURIComponent(sessionId) + '&review=1">Review before the exam</a>' +
+        (example ? "" : '<button type="button" class="ln-btn" data-action="rename">Rename</button>') +
+        (example ? "" : '<a class="ln-btn" href="/lucidnotes/classic?session=' + encodeURIComponent(sessionId) + '">Classic editor</a>') +
+        (example ? "" : '<button type="button" class="ln-btn" data-action="delete">' + (state.confirmDelete ? "Delete forever" : "Delete") + "</button>");
+
+    const titleBlock = state.renaming
+      ? '<form id="renameForm" class="ln-field" style="flex:1 1 220px"><span>Title</span><input class="ln-title-input" id="renameTitle" value="' + esc(note.title) + '" maxlength="80"></form>'
+      : "<h1>" + esc(note.title || "Untitled") + "</h1>";
+
+    let main;
+    if (classic) {
+      main = '<article class="ln-sheet"><div class="ln-block-title">Classic note</div>' + simpleMarkdown(state.classicContent) + "</article>";
+    } else {
+      const terms = (note.key_terms || []).map((term) =>
+        "<li><strong>" + esc(term.term) + "</strong><span>" + esc(term.definition) + "</span></li>"
+      ).join("");
+      const remember = (note.remember || []).map((item) => "<li>" + esc(item) + "</li>").join("");
+      const sections = (note.sections || []).map((section, index) => sectionHtml(sessionId, section, index)).join("");
+      main =
+        '<div class="ln-read">' +
+          '<section class="ln-summary ln-sheet"><div class="ln-block-title">Summary</div><p>' + esc(note.summary || "") + "</p></section>" +
+          '<aside class="ln-margin">' +
+            (remember
+              ? '<div class="ln-remember"><div class="ln-script">remember</div><ul>' + remember + "</ul></div>"
+              : "") +
+            '<a class="ln-btn ln-btn-primary" href="/lucidnotes?note=' + encodeURIComponent(sessionId) + '&review=1">Review before the exam</a>' +
+          "</aside>" +
+          (terms
+            ? '<section class="ln-terms ln-sheet"><div class="ln-block-title">Key terms</div><ul class="ln-term-list">' + terms + "</ul></section>"
+            : '<section class="ln-terms"></section>') +
+          '<section class="ln-sections ln-sheet">' + sections + "</section>" +
+        "</div>";
+    }
+
+    app.innerHTML =
+      '<a class="ln-back" href="' + libraryHref() + '">← Library</a>' +
+      (state.error ? '<p class="ln-error">' + formatError(state.error) + "</p>" : "") +
+      '<header class="ln-top">' +
+        '<div class="ln-title-row">' + titleBlock +
+          '<div class="ln-actions">' + actions + "</div>" +
+        "</div>" +
+        '<p class="ln-source">' + esc(note.source_label || kindLabel(note.source_kind)) +
+          (example ? " · This example is not saved" : "") +
+          (state.confirmDelete ? " · This removes the note from your library." : "") +
+        "</p>" +
+      "</header>" +
+      main;
+  }
+
+  function sectionHtml(sessionId, section, index) {
+    const points = (section.points || []).map((point) => "<li>" + esc(point) + "</li>").join("");
+    return (
+      '<article class="ln-section" id="' + esc(section.id) + '">' +
+        '<p class="ln-sec-kicker">' + (index + 1) + "</p>" +
+        "<h3>" + esc(section.heading) + "</h3>" +
+        (section.summary ? '<p class="ln-summary-line">' + esc(section.summary) + "</p>" : "") +
+        (points ? '<ul class="ln-points">' + points + "</ul>" : "") +
+        (section.detail ? "<p>" + esc(section.detail) + "</p>" : "") +
+        '<div class="ln-ask">' +
+          '<a class="ln-btn" href="' + esc(tutorHref(sessionId, section)) + '">Ask the tutor about this</a>' +
+          "<small>Opens the Live Tutor on this section only. Your note stays in the library.</small>" +
+        "</div>" +
+      "</article>"
+    );
+  }
+
+  function simpleMarkdown(markdown) {
+    const lines = String(markdown || "").split(/\r?\n/);
+    const html = [];
+    let list = false;
+    function closeList() {
+      if (list) { html.push("</ul>"); list = false; }
+    }
+    lines.forEach((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) { closeList(); return; }
+      if (/^#{1,3}\s+/.test(trimmed)) {
+        closeList();
+        html.push("<h3>" + esc(trimmed.replace(/^#{1,3}\s+/, "")) + "</h3>");
+      } else if (/^[-*]\s+/.test(trimmed)) {
+        if (!list) { html.push('<ul class="ln-points">'); list = true; }
+        html.push("<li>" + esc(trimmed.replace(/^[-*]\s+/, "").replace(/\*\*/g, "")) + "</li>");
+      } else {
+        closeList();
+        html.push("<p>" + esc(trimmed) + "</p>");
+      }
+    });
+    closeList();
+    return html.join("") || "<p>This note is empty.</p>";
+  }
+
+  function renderReview(sessionId) {
+    const note = state.note;
+    const review = state.review || { flashcards: [], quiz: [] };
+    const cards = review.flashcards || [];
+    const quiz = review.quiz || [];
+    const mastery = loadMastery(sessionId);
+    const known = cards.filter((card) => mastery[card.id] === "know").length;
+    const tabs =
+      '<div class="ln-tabs">' +
+        '<button type="button" class="ln-chip' + (state.tab === "cards" ? " is-on" : "") + '" data-action="tab" data-tab="cards">Cards</button>' +
+        '<button type="button" class="ln-chip' + (state.tab === "quiz" ? " is-on" : "") + '" data-action="tab" data-tab="quiz">Quiz</button>' +
+      "</div>";
+
+    let panel;
+    if (state.tab === "quiz") panel = quizHtml(quiz);
+    else panel = cardsHtml(sessionId, cards, known);
+
+    app.innerHTML =
+      '<a class="ln-back" href="/lucidnotes?note=' + encodeURIComponent(sessionId) + '">← ' + esc(note.title || "Note") + "</a>" +
+      '<header class="ln-top"><p class="ln-kicker">Review</p><h1>' + esc(note.title || "Note") + "</h1>" +
+        '<p class="ln-lead">Cards and questions come from this note, so you are reviewing what you saved, not starting a new conversation.</p>' +
+      "</header>" +
+      tabs +
+      panel;
+  }
+
+  function cardsHtml(sessionId, cards, known) {
+    if (!cards.length) {
+      return '<div class="ln-empty"><h2>No cards yet</h2><p>This note does not have enough terms or sections to review. Add more of the lecture and organize it again.</p></div>';
+    }
+    const index = Math.min(state.cardIndex, cards.length - 1);
+    const card = cards[index];
+    const mark = loadMastery(sessionId)[card.id];
+    return (
+      '<p class="ln-progress">' + (index + 1) + " of " + cards.length + " · " + known + " known</p>" +
+      '<div class="ln-flip' + (state.flipped ? " is-flipped" : "") + '">' +
+        '<div class="ln-flip-inner">' +
+          '<button type="button" class="ln-face" data-action="flip"><small>Prompt</small><strong>' + esc(card.front) + "</strong><span>Tap to show the answer</span></button>" +
+          '<button type="button" class="ln-face ln-face-back" data-action="flip"><small>From your notes</small><strong>' + esc(card.back) + "</strong></button>" +
+        "</div>" +
+      "</div>" +
+      '<div class="ln-review-nav">' +
+        '<button type="button" class="ln-btn" data-action="mark" data-mark="learn">Still learning</button>' +
+        '<button type="button" class="ln-btn ln-btn-primary" data-action="mark" data-mark="know">Know it</button>' +
+        (mark ? '<span class="ln-status">' + (mark === "know" ? "Marked known" : "Marked still learning") + "</span>" : "") +
+      "</div>"
+    );
+  }
+
+  function quizHtml(quiz) {
+    if (!quiz.length) {
+      return '<div class="ln-empty"><h2>No quiz for this note yet</h2><p>Quizzes are built from key terms or from section headings. A fuller lecture produces more questions.</p></div>';
+    }
+    if (state.quizDone) {
+      return (
+        '<div class="ln-sheet"><p class="ln-score">' + state.quizScore + " / " + quiz.length + "</p>" +
+        "<p>That score is from this note. The cards are still there if you want another pass.</p>" +
+        '<div class="ln-toolbar"><button type="button" class="ln-btn ln-btn-primary" data-action="tab" data-tab="cards">Practice cards</button>' +
+        '<button type="button" class="ln-btn" data-action="quiz-reset">Try the quiz again</button></div></div>'
+      );
+    }
+    const index = Math.min(state.quizIndex, quiz.length - 1);
+    const item = quiz[index];
+    const picked = state.quizPicked;
+    const choices = (item.choices || []).map((choice, choiceIndex) => {
+      let cls = "ln-choice";
+      if (picked != null && choiceIndex === item.answer) cls += " is-right";
+      else if (picked != null && choiceIndex === picked) cls += " is-wrong";
+      return '<button type="button" class="' + cls + '" data-action="choice" data-index="' + choiceIndex + '"' +
+        (picked != null ? " disabled" : "") + ">" + esc(choice) + "</button>";
+    }).join("");
+    return (
+      '<p class="ln-progress">Question ' + (index + 1) + " of " + quiz.length + "</p>" +
+      '<div class="ln-sheet"><h2>' + esc(item.prompt) + "</h2>" + choices +
+        (picked != null ? '<p class="ln-help">' + esc(item.explain || "") + "</p>" : "") +
+        (picked != null
+          ? '<button type="button" class="ln-btn ln-btn-primary" data-action="quiz-next">' +
+            (index + 1 >= quiz.length ? "See score" : "Next") + "</button>"
+          : "") +
+      "</div>"
+    );
+  }
+
+  async function submitCompose(event) {
+    event.preventDefault();
+    if (!getToken()) return requireLogin("/lucidnotes?new=1");
+    const titleEl = $("noteTitle");
+    const textEl = $("noteText");
+    const fileEl = $("noteFile");
+    if (titleEl) state.draftTitle = titleEl.value;
+    if (textEl) state.draftText = textEl.value;
+    if (fileEl && fileEl.files && fileEl.files[0]) state.file = fileEl.files[0];
+    state.error = "";
+    state.busy = true;
+    render();
+    try {
+      let res;
+      if (state.composeKind === "upload") {
+        const file = state.file;
+        if (!file) throw new Error("Choose a PDF, Word, PowerPoint, or text file.");
+        const body = new FormData();
+        body.set("kind", "upload");
+        body.set("title", state.draftTitle || "");
+        body.set("file", file);
+        res = await fetch("/api/notes/compose", { method: "POST", headers: authHeaders(false), body });
+      } else {
+        const text = (state.draftText || "").trim();
+        const title = (state.draftTitle || "").trim();
+        if (state.composeKind === "paste" && text.length < 1) throw new Error("Paste a lecture or some notes first.");
+        if (state.composeKind === "chapter" && !title && !text) throw new Error("Name the chapter, or paste some of it.");
+        res = await fetch("/api/notes/compose", {
+          method: "POST",
+          headers: authHeaders(true),
+          body: JSON.stringify({ kind: state.composeKind, title: title, text: text }),
+        });
+      }
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) return requireLogin("/lucidnotes?new=1");
+      if (!res.ok) {
+        const detail = data.detail;
+        throw new Error(typeof detail === "string" ? detail : "Couldn't organize that into a note.");
+      }
+      state.draftText = "";
+      state.draftTitle = "";
+      state.fileName = "";
+      window.location.href = "/lucidnotes?note=" + encodeURIComponent(data.session_id);
+    } catch (err) {
+      state.error = err.message || "Couldn't organize that into a note.";
+      state.busy = false;
+      render();
+    }
+  }
+
+  function advanceCard(sessionId, mark) {
+    const cards = (state.review && state.review.flashcards) || [];
+    if (!cards.length) return;
+    const card = cards[Math.min(state.cardIndex, cards.length - 1)];
+    const mastery = loadMastery(sessionId);
+    mastery[card.id] = mark;
+    saveMastery(sessionId, mastery);
+    state.flipped = false;
+    state.cardIndex = (state.cardIndex + 1) % cards.length;
+    render();
+  }
+
+  async function renameNote(sessionId, title) {
+    const res = await fetch("/api/notes/" + encodeURIComponent(sessionId), {
+      method: "PATCH",
+      headers: authHeaders(true),
+      body: JSON.stringify({ title: title }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || "Couldn't rename the note");
+    if (state.note) state.note.title = data.title || title;
+    state.renaming = false;
+    render();
+  }
+
+  async function deleteNote(sessionId) {
+    if (!state.confirmDelete) {
+      state.confirmDelete = true;
+      render();
+      return;
+    }
+    const res = await fetch("/api/notes/" + encodeURIComponent(sessionId), {
+      method: "DELETE",
+      headers: authHeaders(false),
+    });
+    if (res.status === 401) return requireLogin();
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      state.error = data.detail || "Couldn't delete the note";
+      state.confirmDelete = false;
+      render();
+      return;
+    }
+    window.location.href = "/lucidnotes";
+  }
+
+  async function organizeClassic(sessionId) {
+    if (!getToken()) return requireLogin();
+    state.busy = true;
+    state.error = "";
+    render();
+    try {
+      const res = await fetch("/api/notes/compose", {
+        method: "POST",
+        headers: authHeaders(true),
+        body: JSON.stringify({
+          kind: "paste",
+          title: (state.note && state.note.title) || "",
+          text: state.classicContent || "",
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Couldn't organize that note");
+      window.location.href = "/lucidnotes?note=" + encodeURIComponent(data.session_id);
+    } catch (err) {
+      state.error = err.message;
+      state.busy = false;
+      render();
+    }
+  }
+
+  app.addEventListener("click", (event) => {
+    const trigger = event.target.closest("[data-action]");
+    if (!trigger) return;
+    const action = trigger.getAttribute("data-action");
+    const query = params();
+    const sessionId = query.get("note") || (query.get("example") ? "example" : "");
+    if (action === "kind") {
+      state.composeKind = trigger.getAttribute("data-kind") || "paste";
+      state.error = "";
+      render();
+      return;
+    }
+    if (action === "flip") {
+      state.flipped = !state.flipped;
+      render();
+      return;
+    }
+    if (action === "mark" && sessionId) {
+      advanceCard(sessionId, trigger.getAttribute("data-mark") || "learn");
+      return;
+    }
+    if (action === "tab") {
+      state.tab = trigger.getAttribute("data-tab") || "cards";
+      state.flipped = false;
+      render();
+      return;
+    }
+    if (action === "choice") {
+      if (state.quizPicked != null) return;
+      const quiz = (state.review && state.review.quiz) || [];
+      const item = quiz[state.quizIndex];
+      if (!item) return;
+      const picked = Number(trigger.getAttribute("data-index"));
+      state.quizPicked = picked;
+      if (picked === item.answer) state.quizScore += 1;
+      render();
+      return;
+    }
+    if (action === "quiz-next") {
+      const quiz = (state.review && state.review.quiz) || [];
+      if (state.quizIndex + 1 >= quiz.length) state.quizDone = true;
+      else {
+        state.quizIndex += 1;
+        state.quizPicked = null;
+      }
+      render();
+      return;
+    }
+    if (action === "quiz-reset") {
+      state.quizIndex = 0;
+      state.quizScore = 0;
+      state.quizPicked = null;
+      state.quizDone = false;
+      state.tab = "quiz";
+      render();
+      return;
+    }
+    if (action === "rename") {
+      state.renaming = true;
+      state.confirmDelete = false;
+      render();
+      const input = $("renameTitle");
+      if (input) input.focus();
+      return;
+    }
+    if (action === "delete" && sessionId && sessionId !== "example") {
+      deleteNote(sessionId);
+      return;
+    }
+    if (action === "organize-classic" && sessionId) {
+      organizeClassic(sessionId);
+    }
+  });
+
+  app.addEventListener("input", (event) => {
+    if (event.target.id === "noteText") state.draftText = event.target.value;
+    if (event.target.id === "noteTitle") state.draftTitle = event.target.value;
+  });
+
+  app.addEventListener("change", (event) => {
+    if (event.target.id === "noteFile" && event.target.files && event.target.files[0]) {
+      state.file = event.target.files[0];
+      state.fileName = state.file.name;
+      render();
+    }
+  });
+
+  app.addEventListener("submit", (event) => {
+    if (event.target.id === "composeForm") {
+      submitCompose(event);
+      return;
+    }
+    if (event.target.id === "renameForm") {
+      event.preventDefault();
+      const sessionId = params().get("note");
+      const title = ($("renameTitle") && $("renameTitle").value || "").trim();
+      if (!sessionId || !title) return;
+      renameNote(sessionId, title).catch((err) => {
+        state.error = err.message;
+        render();
+      });
+    }
+  });
+
+  function boot() {
+    initNav();
+    const query = params();
+    const sessionId = query.get("note") || (query.get("example") ? "example" : "");
+    resetReviewPosition();
+    if (query.get("new") === "1") {
+      state.loading = false;
+      if (!getToken()) return requireLogin("/lucidnotes?new=1");
+      render();
+      return;
+    }
+    if (sessionId) loadNote(sessionId);
+    else loadLibrary();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
+})();

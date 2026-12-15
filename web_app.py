@@ -805,6 +805,10 @@ app.add_middleware(
 # Request logging - add last so it runs first (outermost); confirms request reached the app
 app.add_middleware(RequestLoggingMiddleware)
 
+from lucidpie.notes_api import router as notes_router  # noqa: E402
+
+app.include_router(notes_router)
+
 # Create directories with error handling
 try:
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -1147,7 +1151,21 @@ async def terms_page():
 
 @app.get("/lucidnotes")
 async def lucidnotes_page():
-    """Serve the LucidNotes page (main study UI, formerly tutor page)."""
+    """Serve the LucidNotes study library (durable notes, search, and review)."""
+    html_path = _static_dir / "notes.html"
+    if html_path.exists():
+        html_content = html_path.read_text(encoding="utf-8")
+    else:
+        html_content = "<html><body><h1>Error: notes.html not found</h1></body></html>"
+    return HTMLResponse(
+        content=html_content,
+        headers={"Cache-Control": "no-cache, no-store, must-revalidate, max-age=0", "Pragma": "no-cache", "Expires": "0"},
+    )
+
+
+@app.get("/lucidnotes/classic")
+async def lucidnotes_classic_page():
+    """Classic LucidNotes document editor. The library at /lucidnotes is the primary experience."""
     html_path = _static_dir / "tutor.html"
     if html_path.exists():
         html_content = html_path.read_text(encoding="utf-8")
@@ -9008,6 +9026,21 @@ async def live_tutor_stream(
     history = body.get("conversation_history") or body.get("history") or []
     context = (body.get("context") or body.get("notes") or "").strip()
     session_id = body.get("session_id")
+    section_id = (body.get("section") or "").strip()
+
+    # A section handoff from LucidNotes explains only that part of a saved note.
+    if session_id and section_id:
+        try:
+            from lucidpie.notes_studio import section_context as _section_context
+
+            generation = get_generation_by_session_id(user_id, session_id)
+            studio = (generation or {}).get("studio_note")
+            if isinstance(studio, dict):
+                focused = _section_context(studio, section_id)
+                if focused:
+                    context = focused
+        except Exception as e:  # noqa: BLE001
+            print(f"[live-tutor] failed to load section context: {e}")
     web_search = bool(body.get("web_search") or body.get("webSearch"))
     course_label = str(body.get("course_label") or body.get("courseLabel") or "").strip()[:80]
     learning_style_raw = body.get("learning_style") or body.get("learningStyle") or []

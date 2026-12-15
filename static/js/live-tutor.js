@@ -848,6 +848,7 @@
   async function loadContextFromQuery() {
     const params = new URLSearchParams(window.location.search);
     state.sessionId = params.get("session_id") || params.get("session") || null;
+    state.sectionId = params.get("section") || null;
     const q = params.get("q") || params.get("question") || "";
     const contextParam = params.get("context");
     if (contextParam) {
@@ -855,6 +856,31 @@
         state.context = decodeURIComponent(contextParam);
       } catch (_) {
         state.context = contextParam;
+      }
+    }
+    // "Ask the tutor about this" from a LucidNotes section: just that section as context.
+    if (state.sessionId && state.sectionId) {
+      try {
+        const res = await fetch(
+          `/api/notes/${encodeURIComponent(state.sessionId)}/sections/${encodeURIComponent(state.sectionId)}`,
+          { headers: { Authorization: `Bearer ${getToken()}` } }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          state.context = data.context || state.context;
+          state.focusHeading = data.heading || "";
+          const badge = $("ltContextBadge");
+          if (badge) {
+            badge.hidden = false;
+            badge.textContent = state.focusHeading ? `From your notes: ${state.focusHeading}` : "From your LucidNotes";
+          }
+          if (!q && data.question) {
+            const box = $("ltQuestion");
+            if (box) box.value = data.question;
+          }
+        }
+      } catch (e) {
+        console.warn("Could not load note section", e);
       }
     }
     if (state.sessionId && !state.context) {
@@ -1820,6 +1846,7 @@
           context: contextForAsk,
           materials: materialsForAsk,
           session_id: state.sessionId || null,
+          section: state.sectionId || null,
           web_search: state.webSearch || undefined,
           course_label: (function () {
             const lab = $("ltCourseLabel");
