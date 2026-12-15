@@ -250,3 +250,37 @@ body.lt-lib-on #ltObChips, body.lt-lib-on #ltObCard { display: none !important; 
 .lt-lib-subj { grid-template-columns: 32px 1fr 18px; }
 .lt-lib-menu button .lt-lib-pie { width: 22px; height: 22px; border-radius: 7px; }
 .lt-lib-menu button .lt-lib-pie img { width: 12px; height: 12px; }
+/* Recently deleted, delete dialog, undo toast */
+.lt-lib-trash { appearance: none; width: 100%; display: flex; align-items: center; gap: 10px; margin-top: 18px; padding: 10px 8px; border: 0; border-top: 1px solid #f0ebe3; background: transparent; color: #6b6055; font: 800 0.88rem "Lato", system-ui, sans-serif; cursor: pointer; border-radius: 0; }
+.lt-lib-trash svg { width: 18px; height: 18px; }
+.lt-lib-trash small { margin-left: auto; min-width: 22px; padding: 1px 7px; border-radius: 999px; background: #f3ede5; font-size: 0.76rem; text-align: center; }
+.lt-lib-title > svg { width: 20px; height: 20px; color: #6b6055; }
+.lt-lib-note { margin: 4px 6px 10px; font-size: 0.82rem; font-weight: 600; color: #8c7f70; }
+.lt-lib-trow { display: grid; grid-template-columns: 32px 1fr auto auto; gap: 8px; align-items: center; padding: 8px 6px; border-radius: 12px; }
+.lt-lib-trow:hover { background: #faf6f0; }
+.lt-lib-trow b { display: block; font-size: 0.9rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lt-lib-trow small { display: block; font-size: 0.76rem; font-weight: 600; color: #8c7f70; }
+.lt-lib-trow > span:nth-child(2) { min-width: 0; }
+.lt-lib-tico { width: 32px; height: 32px; display: grid; place-items: center; color: #9a4410; }
+.lt-lib-tico svg { width: 18px; height: 18px; }
+.lt-lib-tbtn { appearance: none; border: 1px solid #e8dfd3; background: #fff; color: #1E1B18; border-radius: 999px; padding: 6px 11px; font: 800 0.8rem "Lato", system-ui, sans-serif; cursor: pointer; display: inline-flex; align-items: center; }
+.lt-lib-tbtn svg { width: 16px; height: 16px; }
+.lt-lib-tbtn.is-danger { color: #b42318; border-color: #f3c7c2; padding: 6px 8px; }
+.lt-lib-addsub.is-danger { margin-top: 14px; color: #b42318; border-color: #f3c7c2; background: #fff; }
+.lt-lib-scrim { position: absolute; inset: 0; background: rgba(30, 27, 24, 0.32); z-index: 2; }
+.lt-lib-dialog { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(360px, calc(100% - 28px)); z-index: 3; background: #fff; border-radius: 16px; box-shadow: 0 18px 48px rgba(30, 27, 24, 0.25); padding: 18px 18px 14px; }
+.lt-lib-dialog h3 { margin: 0 0 6px; font: 900 1.05rem "Lato", system-ui, sans-serif; color: #1E1B18; overflow-wrap: anywhere; }
+.lt-lib-dialog p { margin: 0 0 12px; font: 600 0.9rem/1.4 "Lato", system-ui, sans-serif; color: #4d443b; overflow-wrap: anywhere; }
+.lt-lib-choice { border: 1px solid #eee5d9; border-radius: 12px; margin: 0 0 14px; padding: 8px 12px 10px; }
+.lt-lib-choice legend { padding: 0 4px; font: 800 0.8rem "Lato", system-ui, sans-serif; color: #6b6055; }
+.lt-lib-choice label { display: flex; gap: 8px; align-items: center; padding: 5px 0; font: 700 0.9rem "Lato", system-ui, sans-serif; color: #1E1B18; cursor: pointer; }
+.lt-lib-choice input { width: 18px; height: 18px; accent-color: #1E1B18; }
+.lt-lib-dlg-btns { display: flex; justify-content: flex-end; gap: 8px; }
+.lt-lib-dlg-btns button { appearance: none; border: 1px solid #e8dfd3; background: #fff; color: #1E1B18; border-radius: 10px; padding: 9px 14px; font: 800 0.9rem "Lato", system-ui, sans-serif; cursor: pointer; }
+.lt-lib-dlg-btns button.is-danger { background: #b42318; border-color: #b42318; color: #fff; }
+.lt-lib-dlg-btns button:focus-visible, .lt-lib-tbtn:focus-visible { outline: 2px solid #1E1B18; outline-offset: 2px; }
+.lt-lib-toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 16px); z-index: 9999; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px); padding: 11px 12px 11px 16px; border-radius: 12px; background: #1E1B18; color: #fff; font: 700 0.9rem "Lato", system-ui, sans-serif; box-shadow: 0 10px 30px rgba(0,0,0,0.25); opacity: 0; transition: opacity 0.18s ease, transform 0.18s ease; pointer-events: none; }
+.lt-lib-toast.is-on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.lt-lib-toast[hidden] { display: none; }
+.lt-lib-toast span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lt-lib-toast button { appearance: none; border: 0; background: transparent; color: #ffcf9a; font: 900 0.9rem "Lato", system-ui, sans-serif; cursor: pointer; padding: 4px 6px; }

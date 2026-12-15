@@ -9164,6 +9164,10 @@ async def live_tutor_get_session(session_id: str, authorization: Optional[str] =
 
     session = get_session(user_id, session_id)
     if not session:
+        from lucidpie.live_tutor_store import is_session_deleted
+
+        if is_session_deleted(user_id, session_id):
+            raise HTTPException(status_code=410, detail="This lesson is in Recently deleted")
         raise HTTPException(status_code=404, detail="Lesson notes not found")
     return JSONResponse({"session": session})
 
@@ -9189,13 +9193,72 @@ async def live_tutor_update_session(session_id: str, request: Request, authoriza
 
 
 @app.delete("/api/live-tutor/sessions/{session_id}")
-async def live_tutor_delete_session(session_id: str, authorization: Optional[str] = Header(None)):
+async def live_tutor_delete_session(session_id: str, permanent: int = 0, authorization: Optional[str] = Header(None)):
+    """Move a lesson to Recently deleted (restorable for 30 days); ?permanent=1 deletes it for good."""
     user_id = _live_tutor_user_id(authorization)
-    from lucidpie.live_tutor_store import delete_session
+    from lucidpie import live_tutor_store as lts
 
-    if not delete_session(user_id, session_id):
+    if not lts.delete_session(user_id, session_id, permanent=bool(permanent)):
         raise HTTPException(status_code=404, detail="Lesson not found")
-    return JSONResponse({"ok": True})
+    return JSONResponse({"ok": True, "trash": lts.get_trash(user_id)})
+
+
+@app.post("/api/live-tutor/sessions/{session_id}/restore")
+async def live_tutor_restore_session(session_id: str, authorization: Optional[str] = Header(None)):
+    user_id = _live_tutor_user_id(authorization)
+    from lucidpie import live_tutor_store as lts
+
+    out = lts.restore_session(user_id, session_id)
+    if not out:
+        raise HTTPException(status_code=404, detail="Lesson not in Recently deleted")
+    return JSONResponse({"session": out, "trash": lts.get_trash(user_id)})
+
+
+@app.post("/api/live-tutor/courses/{course_id}/delete")
+async def live_tutor_delete_course(course_id: str, request: Request, authorization: Optional[str] = Header(None)):
+    """Move a subject to Recently deleted; {"lessons": "keep"} (default) or {"lessons": "delete"}."""
+    user_id = _live_tutor_user_id(authorization)
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        body = {}
+    from lucidpie import live_tutor_store as lts
+
+    out = lts.delete_course(user_id, course_id, with_lessons=(isinstance(body, dict) and body.get("lessons") == "delete"))
+    if not out:
+        raise HTTPException(status_code=404, detail="Subject not found")
+    return JSONResponse({"course": out, "state": lts.get_state(user_id)})
+
+
+@app.post("/api/live-tutor/courses/{course_id}/restore")
+async def live_tutor_restore_course(course_id: str, authorization: Optional[str] = Header(None)):
+    user_id = _live_tutor_user_id(authorization)
+    from lucidpie import live_tutor_store as lts
+
+    out = lts.restore_course(user_id, course_id)
+    if not out:
+        raise HTTPException(status_code=404, detail="Subject not in Recently deleted")
+    return JSONResponse({"course": out, "state": lts.get_state(user_id)})
+
+
+@app.delete("/api/live-tutor/courses/{course_id}")
+async def live_tutor_purge_course(course_id: str, authorization: Optional[str] = Header(None)):
+    """Delete a subject from Recently deleted for good."""
+    user_id = _live_tutor_user_id(authorization)
+    from lucidpie import live_tutor_store as lts
+
+    if not lts.purge_course(user_id, course_id):
+        raise HTTPException(status_code=404, detail="Subject not in Recently deleted")
+    return JSONResponse({"ok": True, "state": lts.get_state(user_id)})
+
+
+@app.post("/api/live-tutor/trash/empty")
+async def live_tutor_empty_trash(authorization: Optional[str] = Header(None)):
+    user_id = _live_tutor_user_id(authorization)
+    from lucidpie import live_tutor_store as lts
+
+    n = lts.empty_trash(user_id)
+    return JSONResponse({"removed": n, "state": lts.get_state(user_id)})
 
 
 @app.get("/api/live-tutor/sessions/{session_id}/export")

@@ -232,6 +232,8 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/live-tutor/sessions/"):
             sid = path.rsplit("/", 1)[-1]
             s = store.get_session(USER_ID, sid)
+            if not s and store.is_session_deleted(USER_ID, sid):
+                return self._json({"detail": "This lesson is in Recently deleted"}, 410)
             return self._json({"session": s} if s else {"detail": "not found"}, 200 if s else 404)
         if path == "/api/live-tutor/tts/status":
             return self._json({"backend": "browser", "available": False})
@@ -281,15 +283,30 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"ok": True})
 
     def do_DELETE(self):
-        path = urlparse(self.path).path
+        u = urlparse(self.path)
+        path = u.path
         if path.startswith("/api/live-tutor/sessions/"):
-            ok = store.delete_session(USER_ID, path.rsplit("/", 1)[-1])
-            return self._json({"ok": ok}, 200 if ok else 404)
+            ok = store.delete_session(USER_ID, path.rsplit("/", 1)[-1], permanent="permanent=1" in (u.query or ""))
+            return self._json({"ok": ok, "trash": store.get_trash(USER_ID)}, 200 if ok else 404)
+        if path.startswith("/api/live-tutor/courses/"):
+            ok = store.purge_course(USER_ID, path.rsplit("/", 1)[-1])
+            return self._json({"ok": ok, "state": store.get_state(USER_ID)}, 200 if ok else 404)
         self._json({"ok": True})
 
     def do_POST(self):
         path = urlparse(self.path).path
         body = self._body()
+        if path.endswith("/restore") and path.startswith("/api/live-tutor/sessions/"):
+            out = store.restore_session(USER_ID, path.split("/")[-2])
+            return self._json({"session": out, "trash": store.get_trash(USER_ID)} if out else {"detail": "nf"}, 200 if out else 404)
+        if path.startswith("/api/live-tutor/courses/") and path.endswith("/delete"):
+            out = store.delete_course(USER_ID, path.split("/")[-2], with_lessons=body.get("lessons") == "delete")
+            return self._json({"course": out, "state": store.get_state(USER_ID)} if out else {"detail": "nf"}, 200 if out else 404)
+        if path.startswith("/api/live-tutor/courses/") and path.endswith("/restore"):
+            out = store.restore_course(USER_ID, path.split("/")[-2])
+            return self._json({"course": out, "state": store.get_state(USER_ID)} if out else {"detail": "nf"}, 200 if out else 404)
+        if path == "/api/live-tutor/trash/empty":
+            return self._json({"removed": store.empty_trash(USER_ID), "state": store.get_state(USER_ID)})
         if path == "/api/live-tutor/brownie":
             b = store.award_brownie(USER_ID, body.get("amount") or 0, str(body.get("label") or "Brownie Points"))
             return self._json({"brownie": b})
