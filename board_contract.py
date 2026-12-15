@@ -1596,6 +1596,7 @@ class LessonGuard:
         # counts as "the expected picture" -- a table or labeled oval alone must not satisfy it.
         self.sketch_first = bool(self.expected) and self.expected[0] in ("sketch", "illustration")
         self.has_sketch = False
+        self.deferred: Optional[Dict[str, Any]] = None  # the model's own early visual, moved after the picture
 
     def has_visual_recent(self) -> bool:
         return self.text_run == 0
@@ -1666,36 +1667,59 @@ class LessonGuard:
                 self.has_expected = True
         # Illustration-led lesson without its drawing yet: put it on the first step that has room
         # (a text-only step), early, keeping any table the model wrote for the comparison.
+        # The model's visual that the picture displaced goes on the next free step (nothing is lost).
+        if self.deferred is not None and step.get("diagram") is None and not step.get("check_in") and self.has_sketch:
+            step["diagram"] = self.deferred
+            self.deferred = None
+
+        def room_for_picture() -> bool:
+            if step.get("check_in"):
+                return False
+            d = step.get("diagram")
+            if d is None:
+                return True
+            # The picture leads: on the first two steps it displaces a plain visual, which moves later --
+            # only when the picture is already made (never re-pays for a drawing that failed).
+            res = self.state.get("resolver")
+            ready = (res is not None and hasattr(res, "ready")
+                     and res.ready(res.subject() if hasattr(res, "subject") else self.question, self.question))
+            return (ready and i <= 1 and self.deferred is None and isinstance(d, dict) and not d.get("anchor")
+                    and not d.get("id") and engine_type_of(d) != "notebook_sketch")
+
+        def place_picture(built: Dict[str, Any]) -> None:
+            d = step.get("diagram")
+            if isinstance(d, dict):
+                self.deferred = d
+            nb = built.pop("_notebook_sketch", None)
+            if nb:
+                attach_notebook_sketch(step, nb)
+            step["diagram"] = built
+
         resolver = self.state.get("resolver")
         drawing_pending = (i < 3 and resolver is not None and hasattr(resolver, "ready")
                            and not resolver.ready(self.question, self.question))
         # Any other lesson the drawing classifier picked (the water cycle, a battle, a machine...): show the
         # real illustration on the first free step once it is ready. Never waits: no picture -> no stall.
-        if (not self.sketch_first and not self.has_sketch and i <= 6 and step.get("diagram") is None
-                and not step.get("check_in") and resolver is not None and hasattr(resolver, "wants")
+        if (not self.sketch_first and not self.has_sketch and i <= 6 and room_for_picture()
+                and resolver is not None and hasattr(resolver, "wants")
                 and resolver.wants() and resolver.ready(resolver.subject(), self.question)):
             try:
                 built = compile_notebook({"subject": resolver.subject(), "parts": []}, self.question, self.state)
-                nb = built.pop("_notebook_sketch", None)
-                if nb:
-                    attach_notebook_sketch(step, nb)
-                step["diagram"] = built
+                place_picture(built)
                 self.has_sketch = engine_type_of(built) == "notebook_sketch"
                 self.has_visual = True
                 self.injected = True
             except VisualError:
                 pass
-        if (self.sketch_first and not self.has_expected and i <= 3 and step.get("diagram") is None
-                and not step.get("check_in") and not drawing_pending):
+        if (self.sketch_first and not self.has_expected and i <= 3 and room_for_picture()
+                and not drawing_pending):
             # (A drawing still being generated lands on the next free step; by step 4 we wait for it.)
             try:
                 built = compile_notebook({"subject": self.question, "parts": []}, self.question, self.state)
-                nb = built.pop("_notebook_sketch", None)
-                if nb:
-                    attach_notebook_sketch(step, nb)
-                step["diagram"] = built
+                place_picture(built)
                 if engine_type_of(built) == "notebook_sketch":
                     self.has_expected = True
+                    self.has_sketch = True
                 self.has_visual = True
                 self.injected = True
             except VisualError:
