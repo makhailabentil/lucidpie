@@ -340,8 +340,21 @@
         /* Pagination and history links use global inverted styles from styles.css */
     </style>
     <link rel="stylesheet" href="/static/css/navbar.css">
+    <link rel="stylesheet" href="/static/css/app-sidebar.css">
+    <link rel="stylesheet" href="/static/css/dashboard-app.css">
 </head>
 <body>
+    <script>
+      /* App pages: reserve the sidebar space before anything lays out (no jump, board sized once). */
+      (function () {
+        try {
+          if (!localStorage.getItem("token")) return;
+          document.body.classList.add("lp-app");
+          if (localStorage.getItem("lucidpie-side-collapsed") === "1") document.body.classList.add("lp-side-collapsed");
+        } catch (e) { /* ignore */ }
+      })();
+    </script>
+
     <script>(function(){var v=localStorage.getItem('lucidpie-dark-mode');if(v==='1')document.body.classList.add('dark-mode');})();</script>
     <nav class="navbar">
         <div class="nav-container">
@@ -493,7 +506,7 @@
         </div>
 
         <!-- Help & Support Section -->
-        <div class="dashboard-card">
+        <div class="dashboard-card" id="help" style="scroll-margin-top: 24px;">
             <h3 class="section-title">Help & Support</h3>
             <div class="help-section">
                 <a href="/about" class="help-link">About LucidPie</a>
@@ -1135,6 +1148,7 @@
             });
         }
     </script>
+    <script src="/static/js/app-sidebar.js"></script>
     <script src="/static/js/navbar.js"></script>
 </body>
 </html>
