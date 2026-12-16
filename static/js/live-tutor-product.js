@@ -421,6 +421,7 @@
     };
     document.addEventListener("keydown", onKey, true);
     const afterContinue = () => {
+      resumeAfterChoice();
       if (api.setStatus) api.setStatus("Ask a follow-up to keep going");
       if (isDesktop()) {
         const q = $("ltQuestion");
@@ -435,6 +436,7 @@
       if (!b) return;
       const choice = b.getAttribute("data-wb");
       close();
+      if (choice === "recap") pendingResume = false;
       if (choice === "recap" && typeof api.askQuestion === "function") {
         api.askQuestion(
           "Give me a short recap of what we covered in this lesson so far: the main ideas in a few quick steps, " +
@@ -451,7 +453,17 @@
     }, 0);
   }
 
-  function restoreActiveLessonSnapshot(given) {
+  let pendingResume = false;
+  /** Carry on a reloaded mid-lesson once the student has chosen (Continue / closed the card). */
+  function resumeAfterChoice() {
+    if (!pendingResume) return;
+    pendingResume = false;
+    if (S && S.engine && typeof S.engine.resume === "function") S.engine.resume();
+    else if (S && S.engine && typeof S.engine.play === "function") S.engine.play();
+  }
+
+  function restoreActiveLessonSnapshot(given, opts) {
+    opts = opts || {};
     if (!S || !api) return false;
     const data = given || readSnapshot(null);
     if (!data || !Array.isArray(data.steps)) return false;
@@ -494,7 +506,8 @@
       const st = S.engine && S.engine.getState ? S.engine.getState() : null;
       S.tbarMaxT = Math.max(S.tbarMaxT || 0, (st && st.t) || 0, data.atEnd && st && st.total ? st.total : 0);
       if (!data.atEnd) {
-        if (S.engine && typeof S.engine.resume === "function") S.engine.resume();
+        if (opts.holdForChoice) pendingResume = true;
+        else if (S.engine && typeof S.engine.resume === "function") S.engine.resume();
         else if (S.engine && typeof S.engine.play === "function") S.engine.play();
       }
       // Graham's caption speaks for this lesson, not the empty-page prompt.
@@ -3580,9 +3593,20 @@
     if (urlLesson) {
       const snap = readSnapshot(urlLesson);
       const saved = snap ? null : await fetchLessonData(urlLesson);
-      restored = restoreActiveLessonSnapshot(snap || saved || {});
-      // Coming back to a lesson from another day / device: let the student choose how to pick it up.
-      if (restored && saved) setTimeout(() => showWelcomeBack(saved), 350);
+      // Reopening or reloading a lesson always offers Recap / Continue; the lesson waits for the choice.
+      restored = restoreActiveLessonSnapshot(snap || saved || {}, { holdForChoice: true });
+      if (restored) {
+        const info = saved || {
+          history: snap.history || [],
+          title: (typeof lessonTitle === "function" && lessonTitle()) || "",
+          updatedAt: snap.savedAt ? new Date(snap.savedAt).toISOString() : "",
+        };
+        setTimeout(() => {
+          showWelcomeBack(info);
+          // Nothing to choose (no question asked yet): carry straight on.
+          if (!$("ltWb")) resumeAfterChoice();
+        }, 350);
+      }
       if (!restored) {
         S.noGreetVoice = false;
         setNewLessonUrl(false);
