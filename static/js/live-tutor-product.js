@@ -55,6 +55,7 @@
   /** Greeting hero up/down. Phones show one Graham at a time: the board greeting, or the strip during lessons. */
   function setHero(on) {
     heroOn = !!on;
+    document.documentElement.classList.remove("lt-boot");
     if (document.body) document.body.classList.toggle("lt-hero-on", heroOn);
     if (!desk) setTimeout(() => { try { layoutCollapsedBoard(); } catch (_) { /* ignore */ } }, 0);
   }
@@ -3361,14 +3362,27 @@
       requestAnimationFrame(hold);
     };
     requestAnimationFrame(hold);
-    const tickFor = (d) => {
+    let tickRun = 0;
+    let lastAt = -1;
+    let lastAtMove = 0;
+    const tickFor = (d, silent) => {
       const t0 = performance.now();
+      const run = ++tickRun;
+      lastAt = -1;
+      lastAtMove = t0;
       const tick = () => {
-        if (my !== penSync) return;
+        if (my !== penSync || run !== tickRun) return;
         const at = Number(d.getTime && d.getTime()) || 0;
+        if (!silent) {
+          // The voice stopped moving (a phone holding sound until the first tap, or a stalled download):
+          // the pen carries on at a natural speaking pace from where it is.
+          const now = performance.now();
+          if (at !== lastAt) { lastAt = at; lastAtMove = now; }
+          else if (at > 0 && now - lastAtMove > 700) { fallback(true); return; }
+        }
         if (at <= 0) {
           // Sound has not started yet (still loading, or held until a click): wait a moment, then just write.
-          if (performance.now() - t0 > 800 && started !== 2) { fallback(); return; }
+          if (performance.now() - t0 > 800 && started !== 2) { fallback(true); return; }
           steer(0);
           frame = requestAnimationFrame(tick);
           return;
@@ -3412,9 +3426,12 @@
       };
       frame = requestAnimationFrame(tick);
     };
-    const fallback = () => {
-      if (my !== penSync || started) return;
+    const fallback = (force) => {
+      if (my !== penSync || started === 2 || (started && !force)) return;
       started = 2;
+      clearTimeout(fallbackTimer);
+      document.removeEventListener("lp:speech", onSpeech);
+      global.removeEventListener("lp:speech-held", onHeld);
       // No voice: pace the lines like speech (about 0.33 s a word, a short breath between lines), then the hint.
       let clock = 0;
       const words = [];
@@ -3423,10 +3440,19 @@
         ws.forEach((w) => { words.push([w, clock, clock + 0.33]); clock += 0.33; });
         clock += 0.25;
       });
-      const t0 = performance.now();
-      tickFor({ text: text, getTime: () => (performance.now() - t0) / 1000, getDur: () => clock, getPauses: () => ({ words: words }) });
+      // Pick up from the ink already on the page (the voice may have started and then stalled).
+      let from = 0;
+      try { from = Math.max(0, Math.min(1, eng.getState().t / Math.max(1e-6, linesEnd))) * clock; } catch (_) { /* ignore */ }
+      const t0 = performance.now() - from * 1000;
+      tickFor({ text: text, getTime: () => (performance.now() - t0) / 1000, getDur: () => clock, getPauses: () => ({ words: words }) }, true);
     };
-    const fallbackTimer = setTimeout(fallback, 800);
+    const onHeld = (e) => {
+      const d = e && e.detail;
+      if (my !== penSync || !d || String(d.text || "").trim() !== text.trim()) return;
+      fallback(true);
+    };
+    global.addEventListener("lp:speech-held", onHeld);
+    const fallbackTimer = setTimeout(() => fallback(false), 800);
     const onSpeech = (e) => {
       const d = e && e.detail;
       if (my !== penSync || !d || String(d.text || "").trim() !== text.trim()) return;
@@ -3436,7 +3462,7 @@
     };
     document.addEventListener("lp:speech", onSpeech);
     // Stop listening after a while (a lesson may have started).
-    setTimeout(() => { document.removeEventListener("lp:speech", onSpeech); if (frame && my !== penSync) cancelAnimationFrame(frame); }, 20000);
+    setTimeout(() => { document.removeEventListener("lp:speech", onSpeech); global.removeEventListener("lp:speech-held", onHeld); if (frame && my !== penSync) cancelAnimationFrame(frame); }, 20000);
   }
 
   // ---------- pinned Quick Check from real check_in ----------
@@ -3918,6 +3944,7 @@
       greetReturning = false;
       greetWords = greetFor(false);
       welcome(greetingLine(false), chipsFromSessions([], courseLabel));
+      setHero(true); // first visit is the intro too (the player bar showed under it, and resizing didn't re-center)
       await startBoardGreeting();
     }
     } else {
