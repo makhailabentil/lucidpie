@@ -802,6 +802,7 @@
   function endWelcome() {
     penSync++; // a lesson is starting: the greeting pen stops following the voice
     penActive = false;
+    hideGate();
     greetPhase = "idle";
     const empty = $("ltChatEmpty");
     if (empty) empty.hidden = true;
@@ -3238,6 +3239,14 @@
     // Deterministic: re-run the layout for the current board size (resize / collapse).
     if (!heroOn) return;
     if (greetPhase === "idle") return; // not started yet: never show a finished greeting first
+    if (greetPhase === "gate") {
+      // The start button follows the board size (drawn complete, no re-drawing on every resize).
+      S.steps = gateSteps();
+      api.rebuildScript({ preserveTime: false, autoplay: false });
+      if (S.engine) S.engine.scrub(1);
+      placeGateButton();
+      return;
+    }
     const g0 = greetLayout();
     const sig = greetKind(g0) + "|" + (g0.lines || []).map((l) => Math.round(l.x || 0) + "," + Math.round(l.y || 0) + "," + Math.round((l.size || 0) * 10)).join(";");
     if (penActive && sig === greetSig) {
@@ -3299,14 +3308,161 @@
         if (r) r();
       });
     }
-    // Do not hold the page on the pen: the shell is revealed right away and the
-    // greeting writes itself while the student can already type.
+    // Phones (and first visits on some computers) block sound until the visitor taps. Then Graham draws a
+    // "tap me to start!" button instead, and the greeting starts on the tap with his voice and pen together.
+    if (!gateDone && (await soundBlocked())) {
+      showStartGate();
+      return;
+    }
+    beginGreeting();
+  }
+
+  // Do not hold the page on the pen: the shell is revealed right away and the
+  // greeting writes itself while the student can already type.
+  function beginGreeting() {
     greetPhase = "writing";
     { const g0 = greetLayout(); greetSig = greetKind(g0) + "|" + (g0.lines || []).map((l) => Math.round(l.x || 0) + "," + Math.round(l.y || 0) + "," + Math.round((l.size || 0) * 10)).join(";"); }
     writeSteps(greetSteps(), { fresh: true, rate: 3.2 }).catch(() => {});
     { const g = greetLayout(); lastGreetKind = greetKind(g); }
     followVoiceWithPen(greetWords.slice());
     if (api.sayGreeting) api.sayGreeting(greetWords.join(" "));
+  }
+
+  // ---------- "tap me to start!" (sound blocked until a tap) ----------
+  let gateDone = false;
+  let gateBtn = null;
+
+  /** True when this page may not play sound yet. Ask the browser with a silent clip (the real answer). */
+  function soundBlocked() {
+    try {
+      if (api.getVoiceEnabled && api.getVoiceEnabled() === false) return Promise.resolve(false); // voice off: just write
+      const ua = global.navigator && global.navigator.userActivation;
+      if (ua && ua.hasBeenActive) return Promise.resolve(false); // they already tapped this page
+    } catch (_) { /* ignore */ }
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (v) => { if (!done) { done = true; resolve(v); } };
+      setTimeout(() => finish(false), 700); // no answer: greet as usual (the pen never waits on a silent voice)
+      try {
+        const sr = 8000, n = 80;
+        const buf = new ArrayBuffer(44 + n * 2);
+        const dv = new DataView(buf);
+        const w = (o, t) => { for (let i = 0; i < t.length; i++) dv.setUint8(o + i, t.charCodeAt(i)); };
+        w(0, "RIFF"); dv.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt ");
+        dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+        dv.setUint32(24, sr, true); dv.setUint32(28, sr * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+        w(36, "data"); dv.setUint32(40, n * 2, true);
+        const url = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+        const a = new Audio();
+        a.setAttribute("playsinline", "true");
+        a.src = url;
+        const p = a.play();
+        const tidy = () => { try { a.pause(); URL.revokeObjectURL(url); } catch (_) { /* ignore */ } };
+        if (p && p.then) {
+          p.then(() => { tidy(); finish(false); }).catch((err) => { tidy(); finish(!!err && err.name === "NotAllowedError"); });
+        } else {
+          tidy();
+          finish(false);
+        }
+      } catch (_) {
+        finish(false);
+      }
+    });
+  }
+
+  /** The button Graham draws: a pill outlined in ink, colored in after, a play triangle and the words. */
+  function gateGeometry() {
+    const g = greetLayout();
+    const l0 = g.lines[1] || g.lines[0];
+    const sz = Math.max(3, l0.size) * 0.88;
+    const text = "tap me to start!";
+    const tw = text.length * 5.0 * sz, th = 15 * sz;
+    const padX = 9 * sz, padY = 7 * sz;
+    const w = tw + padX * 2 + 14 * sz, h = th + padY * 2;
+    const cx = l0.align === "left" ? l0.x + w / 2 - padX : l0.x;
+    const cy = l0.y - th * 0.18;
+    return { g: g, l0: l0, sz: sz, text: text, x0: cx - w / 2, y0: cy - h / 2, w: w, h: h, cy: cy, padX: padX };
+  }
+
+  function gateSteps() {
+    const q = gateGeometry();
+    const r = q.h / 2;
+    const pts = [];
+    for (let k = 0; k <= 10; k++) { const a = -Math.PI / 2 + (Math.PI * k) / 10; pts.push([q.x0 + q.w - r + r * Math.cos(a), q.y0 + r + r * Math.sin(a)]); }
+    for (let k = 0; k <= 10; k++) { const a = Math.PI / 2 + (Math.PI * k) / 10; pts.push([q.x0 + r + r * Math.cos(a), q.y0 + r + r * Math.sin(a)]); }
+    const tx = q.x0 + q.padX + 1.5 * q.sz;
+    const tri = [[tx, q.cy - 4 * q.sz], [tx + 7 * q.sz, q.cy], [tx, q.cy + 4 * q.sz]];
+    const items = [
+      { t: "polygon", pts: pts, tint: "#f5a25d", colorAfter: true },
+      { t: "polygon", pts: tri, tint: "#7a3410" },
+      lab(q.text, q.x0 + q.padX + 13 * q.sz, q.l0.y, q.sz, null, { align: "left" }),
+    ];
+    placeHero(q.g);
+    return [{ say: "", diagram: marks(0, items), id: "greet", tap: false }];
+  }
+
+  /** A real (invisible) button over the drawn one, so taps, keyboards and screen readers all work. */
+  function placeGateButton() {
+    if (!gateBtn) return;
+    const q = gateGeometry();
+    const u = viewUnits().u;
+    const pad = 6;
+    gateBtn.style.left = q.x0 * u - pad + "px";
+    gateBtn.style.top = q.y0 * u - pad + "px";
+    gateBtn.style.width = q.w * u + pad * 2 + "px";
+    gateBtn.style.height = q.h * u + pad * 2 + "px";
+    // Short boards (a phone held sideways): make sure the button itself is in view.
+    const wrap = $("ltCanvasWrap");
+    if (wrap) {
+      const top = q.y0 * u - pad, bottom = top + q.h * u + pad * 2;
+      if (bottom > wrap.scrollTop + wrap.clientHeight || top < wrap.scrollTop) {
+        wrap.scrollTop = Math.max(0, bottom - wrap.clientHeight + 8);
+      }
+    }
+  }
+
+  // A tap anywhere on the board (the pie included) starts it too; the drawn button is just the invitation.
+  function onGateBoardTap(e) {
+    if (greetPhase !== "gate") return;
+    if (e && e.target && e.target.closest && e.target.closest("button, a, input, textarea, select") && e.target !== gateBtn) return;
+    startFromGate();
+  }
+
+  function hideGate() {
+    if (gateBtn) { gateBtn.remove(); gateBtn = null; }
+    const wrap = $("ltCanvasWrap");
+    if (wrap) {
+      wrap.classList.remove("lt-gate-on");
+      wrap.removeEventListener("click", onGateBoardTap);
+    }
+  }
+
+  function showStartGate() {
+    greetPhase = "gate";
+    S.steps = [];
+    writeSteps(gateSteps(), { fresh: true, rate: 3.2 }).then(() => { if (greetPhase === "gate") placeGateButton(); }).catch(() => {});
+    const wrap = $("ltCanvasWrap");
+    if (!wrap) return;
+    gateBtn = document.createElement("button");
+    gateBtn.type = "button";
+    gateBtn.className = "lt-gate-btn";
+    const name = api && api.getTutor && api.getTutor() === "ginger" ? "Ginger" : "Graham";
+    gateBtn.setAttribute("aria-label", "Tap to start: " + name + " says hello out loud");
+    gateBtn.addEventListener("click", startFromGate);
+    wrap.appendChild(gateBtn);
+    wrap.classList.add("lt-gate-on");
+    wrap.addEventListener("click", onGateBoardTap);
+    placeGateButton();
+  }
+
+  // The tap is what lets the phone play sound: start the greeting now, voice and pen together.
+  function startFromGate() {
+    if (greetPhase !== "gate") return;
+    gateDone = true;
+    hideGate();
+    try { if (api.unlockVoice) api.unlockVoice(); } catch (_) { /* ignore */ }
+    S.steps = [];
+    beginGreeting();
   }
 
   /**
@@ -4480,6 +4636,16 @@
       // A fresh page greets with the new tutor's name.
       if (heroOn && !(S && S.history || []).some((m) => m && m.role === "user")) {
         const next = greetFor(greetReturning);
+        if (greetPhase === "gate") {
+          // Picking a tutor was a tap, so sound works now: the new tutor greets out loud.
+          gateDone = true;
+          hideGate();
+          greetWords = next;
+          if (api.stopVoice) { try { api.stopVoice(); } catch (_) { /* ignore */ } }
+          S.steps = [];
+          beginGreeting();
+          return;
+        }
         if (next.join(" ") !== greetWords.join(" ")) {
           greetWords = next;
           // Stop the previous tutor mid-sentence, then the new one says and writes theirs together.
