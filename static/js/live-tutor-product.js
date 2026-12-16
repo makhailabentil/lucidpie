@@ -800,6 +800,7 @@
 
   function endWelcome() {
     penSync++; // a lesson is starting: the greeting pen stops following the voice
+    penActive = false;
     const empty = $("ltChatEmpty");
     if (empty) empty.hidden = true;
     const chips = $("ltObChips");
@@ -3013,6 +3014,7 @@
       (his "Hi!" sounded odd in his voice); Ginger keeps hers. Kept in sync with sample_lessons.FIXED_LINES. */
   let greetReturning = false;
   let penSync = 0;
+  let penActive = false; // the greeting is being written in step with the voice
   function greetFor(returning) {
     if (tutorName() === "Graham") return ["Hey, it's Graham.", "What are we", "working on today?"];
     if (returning) return ["Welcome back!", "What should we", "dig into next?"];
@@ -3229,6 +3231,12 @@
     // Deterministic: re-run the layout for the current board size (resize / collapse).
     if (!heroOn) return;
     S.steps = greetSteps();
+    if (penActive) {
+      // Mid-greeting: keep the pen where it is and keep going (jumping to the end flashed the whole greeting, and
+      // the stop it announced paused the voice).
+      api.rebuildScript({ preserveTime: true, autoplay: true });
+      return;
+    }
     api.rebuildScript({ preserveTime: false, autoplay: false });
     if (S.engine) S.engine.scrub(1);
   }
@@ -3267,7 +3275,7 @@
    */
   function followVoiceWithPen(lines) {
     const eng = S.engine;
-    if (!eng || typeof eng.getScript !== "function" || typeof eng.scrub !== "function") return;
+    if (!eng || typeof eng.getScript !== "function" || typeof eng.getState !== "function") return;
     const my = ++penSync;
     const text = lines.join(" ");
     const sc = eng.getScript() || {};
@@ -3282,72 +3290,60 @@
     let acc = 0;
     const inkAt = lineCost.map((c) => { const a = acc; acc += c; return [a / all * T, acc / all * T]; });
     const linesEnd = acc / all * T;
-    eng.pause();
+    // The pen keeps moving smoothly; only its speed changes (0 while the voice pauses). Never jump or pause the
+    // engine every frame: that redraws the board and flickers.
+    const steer = (target) => {
+      const st = eng.getState();
+      if (st.t > target + 0.5) {
+        // Something (a resize) jumped the board ahead: put it back once.
+        try {
+          if (typeof eng.seekQuiet === "function") eng.seekQuiet(target / T);
+        } catch (_) { /* ignore */ }
+        return;
+      }
+      eng.setRate(Math.max(0, Math.min(30, (target - st.t) / 0.12)));
+      if (!st.playing) eng.resume();
+    };
+    eng.setRate(0); // wait for the voice with an empty page (still "playing", so nothing toggles)
+    penActive = true;
     let started = 0;
     let frame = 0;
-    const fallback = () => {
-      if (my !== penSync || started) return;
-      started = 2;
-      // No voice: pace the lines like speech (about 0.33 s a word, a short breath between lines), then the hint.
-      let clock = 0;
-      const est = lines.map((ln) => {
-        const n = String(ln).split(/\s+/).filter(Boolean).length;
-        const span = ["x", clock, clock + n * 0.33];
-        clock += n * 0.33 + 0.25;
-        return span;
-      });
-      const t0 = performance.now();
-      const fake = {
-        text: text,
-        getTime: () => (performance.now() - t0) / 1000,
-        getDur: () => clock,
-        getPauses: () => ({ words: est.flatMap((sp, k) => String(lines[k]).split(/\s+/).filter(Boolean).map((w, i, arr) => {
-          const len = (sp[2] - sp[1]) / arr.length;
-          return [w, sp[1] + i * len, sp[1] + (i + 1) * len];
-        })) }),
-      };
-      follow(fake);
-    };
-    const fallbackTimer = setTimeout(fallback, 800);
-    // While waiting for the voice, keep the page blank (a resize must not jump the board to the finished greeting).
+    const done = () => { if (my === penSync) penActive = false; };
+    // Until the voice (or the no-voice pace) starts, keep the page empty without announcing anything.
     const hold = () => {
       if (my !== penSync || started) return;
-      try { eng.scrub(0); } catch (_) { /* ignore */ }
+      try {
+        const st = eng.getState();
+        if (st.t > 0.01 && typeof eng.seekQuiet === "function") eng.seekQuiet(0);
+        eng.setRate(0);
+        if (!st.playing) eng.resume();
+      } catch (_) { /* ignore */ }
       requestAnimationFrame(hold);
     };
     requestAnimationFrame(hold);
-    const onSpeech = (e) => {
-      const d = e && e.detail;
-      if (my !== penSync || !d || String(d.text || "").trim() !== text.trim()) return;
-      if (started === 2) return; // already writing at the estimated pace
-      document.removeEventListener("lp:speech", onSpeech);
-      follow(d);
-    };
-    const follow = (d) => {
+    const tickFor = (d) => {
       const t0 = performance.now();
       const tick = () => {
         if (my !== penSync) return;
         const at = Number(d.getTime && d.getTime()) || 0;
-        const info = (d.getPauses && d.getPauses()) || null;
-        const W = (info && Array.isArray(info.words) ? info.words : []).filter((w) => /\w/.test(String(w[0])));
         if (at <= 0) {
           // Sound has not started yet (still loading, or held until a click): wait a moment, then just write.
-          if (performance.now() - t0 > 800 && started !== 2) { started = 0; fallback(); return; }
-          try { eng.scrub(0); } catch (_) { /* ignore */ }
+          if (performance.now() - t0 > 800 && started !== 2) { fallback(); return; }
+          steer(0);
           frame = requestAnimationFrame(tick);
           return;
         }
         if (!started) started = 1;
         clearTimeout(fallbackTimer);
-        // Which spoken line are we in, and how far through it?
+        const info = (d.getPauses && d.getPauses()) || null;
+        const W = (info && Array.isArray(info.words) ? info.words : []).filter((w) => /\w/.test(String(w[0])));
         let wi = 0;
-        const spans = [];
-        lines.forEach((ln) => {
+        const spans = lines.map((ln) => {
           const n = String(ln).split(/\s+/).filter(Boolean).length;
           const first = W[wi];
           const last = W[Math.min(W.length - 1, wi + n - 1)];
-          spans.push(first && last ? [Number(first[1]), Number(last[2])] : null);
           wi += n;
+          return first && last ? [Number(first[1]), Number(last[2])] : null;
         });
         let target = 0;
         if (!W.length || spans.some((x) => !x)) {
@@ -3359,26 +3355,48 @@
             const [ia, ib] = inkAt[k];
             if (at < a) { target = ia; break; }
             // A line's ink finishes a touch before its last word ends (writing leads speech slightly, like a teacher).
-            const f = Math.min(1, (at - a) / Math.max(0.2, (b - a) * 0.9));
-            target = ia + (ib - ia) * f;
+            target = ia + (ib - ia) * Math.min(1, (at - a) / Math.max(0.2, (b - a) * 0.9));
             if (at <= b) break;
           }
         }
-        eng.scrub(Math.min(1, target / T));
         const spokenEnd = spans.length && spans[spans.length - 1] ? spans[spans.length - 1][1] : Number(d.getDur && d.getDur()) || 0;
         if (at >= spokenEnd - 0.02 || target >= linesEnd - 1e-3) {
           // Lines done with the voice: the orange hint writes on its own.
           eng.setRate(4);
-          eng.resume();
+          if (!eng.getState().playing) eng.resume();
+          done();
           return;
         }
+        steer(target);
         frame = requestAnimationFrame(tick);
       };
       frame = requestAnimationFrame(tick);
     };
+    const fallback = () => {
+      if (my !== penSync || started) return;
+      started = 2;
+      // No voice: pace the lines like speech (about 0.33 s a word, a short breath between lines), then the hint.
+      let clock = 0;
+      const words = [];
+      lines.forEach((ln) => {
+        const ws = String(ln).split(/\s+/).filter(Boolean);
+        ws.forEach((w) => { words.push([w, clock, clock + 0.33]); clock += 0.33; });
+        clock += 0.25;
+      });
+      const t0 = performance.now();
+      tickFor({ text: text, getTime: () => (performance.now() - t0) / 1000, getDur: () => clock, getPauses: () => ({ words: words }) });
+    };
+    const fallbackTimer = setTimeout(fallback, 800);
+    const onSpeech = (e) => {
+      const d = e && e.detail;
+      if (my !== penSync || !d || String(d.text || "").trim() !== text.trim()) return;
+      if (started === 2) return; // already writing at the estimated pace
+      document.removeEventListener("lp:speech", onSpeech);
+      tickFor(d);
+    };
     document.addEventListener("lp:speech", onSpeech);
-    // Stop following if the student starts a lesson or the greeting is redrawn.
-    setTimeout(() => { document.removeEventListener("lp:speech", onSpeech); if (frame) cancelAnimationFrame(frame); }, 20000);
+    // Stop listening after a while (a lesson may have started).
+    setTimeout(() => { document.removeEventListener("lp:speech", onSpeech); if (frame && my !== penSync) cancelAnimationFrame(frame); }, 20000);
   }
 
   // ---------- pinned Quick Check from real check_in ----------
