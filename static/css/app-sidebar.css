@@ -218,3 +218,6 @@ html.lp-resizing *, html.lp-resizing *::before, html.lp-resizing *::after { tran
     box-shadow: 16px 0 40px rgba(30, 27, 24, 0.18); }
   body.lp-app.lp-side-open .lp-side { transform: none; }
 }
+
+/* Page still loading: the side menu and the page around it snap into place, no slide. */
+html.lp-side-boot .lp-side, html.lp-side-boot body.lp-app, html.lp-side-boot .lp-side-scrim { transition: none !important; }

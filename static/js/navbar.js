@@ -8,6 +8,15 @@
 
   const DESK = "(min-width: 960px)";
 
+  // While the page loads, the menus take their place without animating: when the navbar styles
+  // arrive a moment after the page, the phone menu used to fade across the screen once.
+  (function bootNoSlide() {
+    const html = document.documentElement;
+    html.classList.add("lp-nav-boot");
+    const end = () => setTimeout(() => html.classList.remove("lp-nav-boot"), 400);
+    if (document.readyState === "complete") end(); else window.addEventListener("load", end, { once: true });
+  })();
+
   function user() {
     try {
       return JSON.parse(localStorage.getItem("user") || "null") || {};
