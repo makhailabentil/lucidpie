@@ -1390,8 +1390,8 @@ const planBrushSwipes = (box, seed, t0, speed) => {
   const sp0 = speed > 0 ? speed : 1;
   const out = [];
   const defs = [
-    { n: 9, ang: 41, dur: 3.0, bow: 0.2, seed: seed + 11 },
-    { n: 8, ang: 36, dur: 2.7, bow: 0.18, seed: seed + 29 },
+    { n: 9, ang: 41, dur: 1.8, bow: 0.2, seed: seed + 11 },
+    { n: 8, ang: 36, dur: 1.6, bow: 0.18, seed: seed + 29 },
   ];
   let at = t0;
   defs.forEach((d, g) => {
