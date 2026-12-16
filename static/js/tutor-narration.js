@@ -575,6 +575,14 @@
                 } catch (_) {
                   return 0;
                 }
+              }, () => {
+                // Real length of the spoken audio, so word timings stretch to match the voice.
+                try {
+                  const d = el.duration;
+                  return isFinite(d) && d > 0 ? d : 0;
+                } catch (_) {
+                  return 0;
+                }
               });
             } catch (_) { /* ignore */ }
           }

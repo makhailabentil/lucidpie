@@ -340,6 +340,12 @@ html body.dark-mode:not(#q#q#q#q) #ltTbar { background: #26221e !important; bord
 html body.dark-mode:not(#q#q#q#q) #ltTbar .lt-tb.lt-tb-play { background: #f3ede6 !important; color: #26221e !important; }
 html body.dark-mode:not(#q#q#q#q) #ltFsRoot { background: #1f1c19 !important; border-color: #3a332c !important; }
 
+html body.dark-mode:not(#q#q#q#q) #ltObExpandBtn#ltObExpandBtn { background: #26221e !important; border: 1px solid #52483e !important; color: #f3ede6 !important; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35) !important; }
+
+/* Icon buttons light up softly on hover (they used to turn into a darker hole). */
+html body.dark-mode:not(#q#q#q#q) .lt-icon-btn:hover,
+html body.dark-mode:not(#q#q#q#q) .lt-icon-btn:focus-visible { background: rgba(243, 237, 230, 0.09) !important; color: #f3ede6 !important; }
+
 /* Subtitles: white bubble in light mode, dark bubble in dark mode. */
 html body.dark-mode:not(#q#q#q#q) #ltCc .lt-cc-text { background: #24201c !important; color: #f3ede6 !important; border-color: #3d362f !important; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35) !important; }
 html body.dark-mode:not(#q#q#q#q) #ltCc .lt-cc-text .lt-cc-word { background: #5a4518 !important; box-shadow: 0 0 0 2px #5a4518 !important; color: #ffe7a8 !important; }

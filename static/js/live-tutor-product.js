@@ -2005,7 +2005,9 @@
     const free = colors.find((x) => used.indexOf(x.id) < 0);
     return (free || colors[used.length % colors.length]).id;
   }
-  const libPie = (c) => '<span class="lt-lib-pie' + (colorId(c) === "none" ? " is-none" : "") + '" style="background:' + subjectBg(c) + '"><img src="' + LOGO + '" alt="" width="20" height="20" decoding="async"></span>';
+  // A chosen colour shows in both themes (inline !important beats the dark theme's plain tile colour).
+  const pieStyle = (id, bg) => (id === "none" ? "" : ' style="background:' + bg + ' !important"');
+  const libPie = (c) => '<span class="lt-lib-pie' + (colorId(c) === "none" ? " is-none" : "") + '"' + pieStyle(colorId(c), subjectBg(c)) + '><img src="' + LOGO + '" alt="" width="20" height="20" decoding="async"></span>';
   const LIB_PIE = libPie(null);
 
   function libLessons(courseId) {
@@ -2086,7 +2088,7 @@
       return '<div class="lt-lib-scrim" data-act="dialog-cancel"></div>' +
         '<form class="lt-lib-dialog lt-lib-editdlg" data-act="course-edit-save" role="dialog" aria-modal="true" aria-labelledby="ltLibDlgT">' +
         '<h3 id="ltLibDlgT">' + (d.id ? "Edit subject" : "New subject") + "</h3>" +
-        '<div class="lt-lib-preview" aria-hidden="true"><span class="lt-lib-pie' + (cur.id === "none" ? " is-none" : "") + '" style="background:' + cur.bg + '"><img src="' + LOGO +
+        '<div class="lt-lib-preview" aria-hidden="true"><span class="lt-lib-pie' + (cur.id === "none" ? " is-none" : "") + '"' + pieStyle(cur.id, cur.bg) + '><img src="' + LOGO +
         '" alt="" width="22" height="22"></span><b>' + esc(d.name || "Subject name") + "</b></div>" +
         '<label class="lt-lib-field"><span>Name</span><input name="t" maxlength="60" required value="' + esc(d.name || "") +
         '" placeholder="e.g. Biology 101" autocomplete="off"></label>' +
@@ -2530,7 +2532,9 @@
         });
         const pv = lib.querySelector(".lt-lib-preview .lt-lib-pie");
         if (pv) {
-          pv.style.background = (SUBJECT_COLORS.find((x) => x.id === libDialog.color) || SUBJECT_COLORS[0]).bg;
+          const bg = (SUBJECT_COLORS.find((x) => x.id === libDialog.color) || SUBJECT_COLORS[0]).bg;
+          if (libDialog.color === "none") pv.style.removeProperty("background");
+          else pv.style.setProperty("background", bg, "important");
           pv.classList.toggle("is-none", libDialog.color === "none");
         }
         return;
@@ -3848,8 +3852,69 @@
       '<div class="lt-cc-text" id="ltCcText" aria-live="polite"></div>';
     stage.appendChild(box);
     document.body.classList.add("lt-cc-ui");
+    // TV-style subtitles: the exact words being spoken, a short phrase at a time, timed to the voice.
+    let cueTl = null;
+    let cues = [];
+    let cueShown = -1;
+    let wordHideT = 0;
+    const escHtml = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const buildCues = (tl) => {
+      const max = isDesktop() ? 66 : 42;
+      const out = [];
+      let cur = [];
+      let len = 0;
+      const W = tl.words || [];
+      const isEnd = (x) => /[.!?]["')\]]*$/.test(String(x || ""));
+      // Characters left until the sentence ends (so a lone last word like "vent." never gets its own card).
+      const restOfSentence = (i) => {
+        let n = 0;
+        for (let k = i + 1; k < W.length; k++) {
+          n += String(W[k].s || "").length + 1;
+          if (isEnd(W[k].s)) break;
+        }
+        return n;
+      };
+      W.forEach((w, i) => {
+        const word = String(w.s || "");
+        cur.push(i);
+        len += word.length + 1;
+        const nextLen = W[i + 1] ? String(W[i + 1].s || "").length + 1 : 0;
+        const sentenceEnd = isEnd(word);
+        const pauseEnd = /[,;:]["')\]]*$/.test(word) || /[—–]$/.test(word);
+        const shortTail = !sentenceEnd && restOfSentence(i) <= 14 && len + restOfSentence(i) <= max + 16;
+        if (sentenceEnd || (!shortTail && (len + nextLen > max || (pauseEnd && len > max * 0.55)))) {
+          out.push(cur);
+          cur = [];
+          len = 0;
+        }
+      });
+      if (cur.length) out.push(cur);
+      return out;
+    };
+    const onSpokenWord = (word, wi, tl) => {
+      if (!tl || typeof wi !== "number" || muted()) return;
+      if (tl !== cueTl) {
+        cueTl = tl;
+        cues = buildCues(tl);
+        cueShown = -1;
+      }
+      let ci = cues.findIndex((c) => wi >= c[0] && wi <= c[c.length - 1]);
+      if (ci < 0) return;
+      if (ci !== cueShown) {
+        cueShown = ci;
+        text.innerHTML = escHtml(cues[ci].map((k) => tl.words[k].s).join(" "));
+      }
+      box.classList.add("has-text");
+      clearTimeout(wordHideT);
+      clearTimeout(hideT);
+      // Clears shortly after Graham stops talking, like a TV caption.
+      wordHideT = setTimeout(() => box.classList.remove("has-text"), 1400);
+    };
     const mascot = global.LucidTutorMascot
-      ? global.LucidTutorMascot.create($("ltCcHost"), { tutor: api && api.getTutor ? api.getTutor() : "graham" })
+      ? global.LucidTutorMascot.create($("ltCcHost"), {
+          tutor: api && api.getTutor ? api.getTutor() : "graham",
+          onWord: (w, wi, tl) => onSpokenWord(w, wi, tl),
+        })
       : null;
     if (mascot && api && api.addMascot) api.addMascot(mascot);
     document.addEventListener("lp:tutor", (e) => {
@@ -3886,7 +3951,7 @@
       btn.title = muted() && !ccOn ? "Subtitles stay on while muted" : label;
     };
     const copy = () => {
-      if (!src || !text) return;
+      if (!src || !text || !muted()) return;
       const html = src.innerHTML;
       const plain = (src.textContent || "").trim();
       if (!plain || /^Ask (a|\w+ a) question to begin\.?$/i.test(plain)) {

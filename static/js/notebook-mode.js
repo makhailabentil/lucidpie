@@ -271,7 +271,12 @@
     function brandPage(cx, w, top, title, sub, pageNo, np, dateText) {
       const u = w / 1000; // scale everything to the page width
       const hh = Math.round(84 * u);
-      cx.fillStyle = "#FFFFFF"; cx.fillRect(0, 0, w, hh);
+      // Header and footer match the theme the student is in (the board itself stays cream paper).
+      const dark = typeof document !== "undefined" && document.body && document.body.classList.contains("dark-mode");
+      const C = dark
+        ? { band: "#1f1c19", ink: "#f3ede6", sub: "#a99d90", rule: "#3a332c", foot: "#9a8f84" }
+        : { band: "#FFFFFF", ink: "#1E1B18", sub: "#7A6F64", rule: "#EDE6DB", foot: "#9A8F84" };
+      cx.fillStyle = C.band; cx.fillRect(0, 0, w, hh);
       cx.fillStyle = "#E07A2E"; cx.fillRect(0, hh - Math.max(2, Math.round(3 * u)), w, Math.max(2, Math.round(3 * u)));
       const font = (wt, px) => wt + " " + Math.round(px * u) + "px Lato, 'Helvetica Neue', Helvetica, Arial, sans-serif";
       const pad = Math.round(32 * u);
@@ -279,7 +284,7 @@
       let x = pad;
       if (logo.complete && logo.naturalWidth) { cx.drawImage(logo, x, Math.round((hh - ls) / 2) - Math.round(2 * u), ls, ls); x += ls + Math.round(10 * u); }
       cx.textBaseline = "middle";
-      cx.fillStyle = "#1E1B18"; cx.font = font("900", 27);
+      cx.fillStyle = C.ink; cx.font = font("900", 27);
       cx.fillText("LucidPie", x, hh / 2 - Math.round(2 * u));
       const brandEnd = x + cx.measureText("LucidPie").width;
       // Right side: lesson title over "Subject · Page 2 of 3"
@@ -287,17 +292,18 @@
       const maxT = w - pad - brandEnd - Math.round(40 * u);
       let t = String(title || "Notes");
       cx.font = font("700", 20);
+      cx.fillStyle = C.ink;
       while (t.length > 4 && cx.measureText(t).width > maxT) t = t.slice(0, -2);
       if (t !== String(title || "Notes")) t = t.replace(/\s*\S?$/, "") + "…";
       cx.fillText(t, w - pad, hh / 2 - Math.round(12 * u));
-      cx.fillStyle = "#7A6F64"; cx.font = font("400", 15);
+      cx.fillStyle = C.sub; cx.font = font("400", 15);
       cx.fillText((sub ? sub + "  ·  " : "") + "Page " + pageNo + " of " + np, w - pad, hh / 2 + Math.round(15 * u));
       // Footer band
       const fh = Math.round(40 * u);
       const fy = top + 0;
-      cx.fillStyle = "#FFFFFF"; cx.fillRect(0, fy, w, fh);
-      cx.fillStyle = "#EDE6DB"; cx.fillRect(0, fy, w, Math.max(1, Math.round(u)));
-      cx.fillStyle = "#9A8F84"; cx.font = font("400", 14);
+      cx.fillStyle = C.band; cx.fillRect(0, fy, w, fh);
+      cx.fillStyle = C.rule; cx.fillRect(0, fy, w, Math.max(1, Math.round(u)));
+      cx.fillStyle = C.foot; cx.font = font("400", 14);
       cx.textAlign = "left"; cx.fillText(dateText || "", pad, fy + fh / 2);
       cx.textAlign = "right"; cx.fillText("Made with LucidPie  ·  lucidpie.com", w - pad, fy + fh / 2);
       cx.textAlign = "left";
