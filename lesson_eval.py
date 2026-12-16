@@ -13,6 +13,7 @@ goes over budget.
 from __future__ import annotations
 
 import json
+import os
 import re
 import threading
 import time
@@ -31,7 +32,11 @@ PRICES = {
     "gpt-4.1-mini": (0.40, 1.60),
     "gpt-4.1-nano": (0.10, 0.40),
     "gpt-4o": (2.50, 10.00),
+    "gpt-4.1": (2.00, 8.00),
 }
+# The reviewer must be stronger than the planner it grades (a model grading its own lessons missed real errors,
+# e.g. a "violet light is absorbed by ozone" myth scored 5/5 for accuracy). Override with EVAL_JUDGE_MODEL.
+JUDGE_MODEL = os.environ.get("EVAL_JUDGE_MODEL", "gpt-4.1")
 _FALLBACK_PRICE = (2.50, 10.00)
 
 _LOCK = threading.Lock()
@@ -610,7 +615,10 @@ Score each 1-5 (5 = an outstanding human tutor):
 - sounds_like_tutor: warm, natural, talks TO the student
 - explains_why: gives reasons, not just facts
 - example: uses a concrete example or analogy
-- accuracy: 5 = no errors; 1 = a real factual or math mistake
+- accuracy: 5 = no errors; 1 = a real factual or math mistake. Check EVERY board line and every spoken claim one by
+  one as a subject expert would: wrong chemistry or equations, popular myths and misconceptions, oversimplifications
+  that are actually false, wrong numbers or units, a Quick Check whose stated answer is wrong. Any one of these caps
+  accuracy at 2. Do not give 5 unless you checked each claim.
 - board_quality: the board is what a great tutor would write/draw: short, organised, visual (diagrams, schematics,
   arrows, tables, worked steps, circled results, margin notes, a diagram built up step by step), not plain sentences
 - level_fit: right depth for how the question was asked
@@ -619,7 +627,8 @@ Score each 1-5 (5 = an outstanding human tutor):
   1 = no example and only a fact-recall quiz. For memory subjects (history, anatomy names): 5 = the quick check makes
   the student apply or reason with the idea (predict, explain why, sort a new case), 1 = pure recall of a stated fact
 Return JSON: {"sounds_like_tutor":n,"explains_why":n,"example":n,"accuracy":n,"board_quality":n,"level_fit":n,"lesson_shape":n,
-"worst_problem":"<one short sentence, or empty>","error":"<the factual error if any, else empty>"}"""
+"worst_problem":"<one short sentence, or empty>","error":"<the factual error if any, else empty>",
+"errors":["<each factual or math error, quoted briefly, with the correction>"]}"""
 
 
 def judge(client: Any, model: str, question: str, raws: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -638,7 +647,7 @@ def judge(client: Any, model: str, question: str, raws: List[Dict[str, Any]]) ->
             {"role": "system", "content": JUDGE_PROMPT},
             {"role": "user", "content": f"Student asked: {question}\n\nLesson:\n{json.dumps(compact, ensure_ascii=False)}"},
         ],
-        max_tokens=300,
+        max_tokens=700,
         temperature=0,
         response_format={"type": "json_object"},
     )
@@ -666,7 +675,15 @@ def run_one(client: Any, model: str, run: str, tid: str, question: str, *, use_j
     review = None
     if use_judge and lesson["raw"]:
         try:
-            review = judge(client, judge_model or model, question, lesson["raw"])
+            jm = judge_model or JUDGE_MODEL or model
+            try:
+                review = judge(client, jm, question, lesson["raw"])
+                review["judge_model"] = jm
+            except Exception as exc:  # noqa: BLE001
+                # The strong reviewer is unavailable: fall back to the planner model, and say so in the result.
+                review = judge(client, model, question, lesson["raw"])
+                review["judge_model"] = model
+                review["judge_fallback"] = str(exc)[:160]
         except Exception as exc:  # noqa: BLE001
             review = {"error": str(exc)[:200]}
     with _LOCK:
