@@ -2374,6 +2374,10 @@
       tutor: state.tutor,
       audioEl: audioEl,
       onVisemeStart: (text, getTime, getDur, getPauses) => {
+        // Let the board follow the voice (the greeting pen is paced to these word timings).
+        try {
+          document.dispatchEvent(new CustomEvent("lp:speech", { detail: { text: text, getTime: getTime, getDur: getDur, getPauses: getPauses } }));
+        } catch (_) { /* ignore */ }
         state.captionTimeline = null;
         state.captionWordIdx = -1;
         if (state.mascot) state.mascot.speakTimeline(text, getTime, getDur, getPauses);
