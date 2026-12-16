@@ -2607,6 +2607,9 @@ function buildFromTutorSteps(steps, styleId, options) {
         const parts = String(r.eq || "").split("=");
         if (parts.length !== 2) return;
         const mv = String(r.move || "");
+        let noteY = null, noteX = 0;
+        if (ri > 0 && lastR) { noteY = y - pitch * 0.42; noteX = Math.max(lastR.x1, xEq + 140) + 50; }
+        if (ri > 0 && (mv === "expand" || mv === "combine")) { y += pitch * 0.4; noteY = y - pitch * 0.42; }
         if (ri > 0 && mv && mv !== "expand" && mv !== "combine" && lastL && lastR) {
           // the move, small and orange, under each side of the previous line, then a line across
           const ms = sz * 0.72;
@@ -2614,12 +2617,14 @@ function buildFromTutorSteps(steps, styleId, options) {
           text(mv.replace(/^-/, "−"), lastR.x1, y - pitch * 0.42, ms, { align: "right", marker: "orange" });
           poly([[Math.min(lastL.x0, xEq - 40) - 6, y - pitch * 0.3], [Math.max(lastR.x1, xEq + 60) + 8, y - pitch * 0.3]], Object.assign({ kind: 0, w: 1.6, wob: 0.6, pre: 0.08 }, mo));
           y += pitch * 0.55;
-        } else if (ri > 0 && mv) {
-          text(mv, maxX - 8, y - pitch * 0.42, sz * 0.6, { align: "right", marker: "teal" });
         }
         lastL = text(parts[0].trim(), xEq - 26, y, sz, Object.assign({ align: "right" }, mo));
         text("=", xEq, y, sz, mo);
         lastR = text(parts[1].trim(), xEq + 48, y, sz, Object.assign({ align: "left", maxX: maxX }, mo));
+        if (ri > 0 && r.note && noteY != null) {
+          // the move in words beside the step, with a little arrow, like a teacher's side note
+          text("← " + String(r.note), noteX, noteY, sz * 0.62, { align: "left", maxX: maxX, marker: "teal" });
+        }
         if (r.answer) {
           const cx = (lastL.x0 + lastR.x1) / 2, rx = (lastR.x1 - lastL.x0) / 2 + 22;
           ellipse(cx, y - sz * 3.2, rx, sz * 5.2, Object.assign({ kind: 0, w: 2.2, wob: 1.2, pre: 0.1 }, { marker: "red" }));
