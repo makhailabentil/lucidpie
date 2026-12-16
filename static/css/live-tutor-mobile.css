@@ -49,9 +49,9 @@ body.lt-live-product.lt-hero-on .lt-tbar { display: none !important; }
 body.lt-live-product.lt-nb-mobile.lt-ob-chat-collapsed #ltChatPanel { overflow: visible; }
 body.lt-live-product.lt-nb-mobile.lt-ob-chat-collapsed #ltQcx:not([hidden]) {
   display: block !important;
-  max-height: 36vh;
-  max-height: 36dvh;
-  overflow-y: auto;
+  /* Never a scroll inside the Quick Check: the card takes the room it needs and the board above shrinks. */
+  max-height: none;
+  overflow: visible;
   margin: 0 2px 8px;
   box-shadow: 0 6px 18px rgba(30, 27, 24, 0.1);
 }
@@ -111,7 +111,16 @@ body.lt-live-product.lt-nb-mobile.lt-m-sheet #ltChatPanel .lt-chat {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
 }
-body.lt-live-product.lt-nb-mobile.lt-m-sheet #ltChatPanel #ltQcx:not([hidden]) { display: block !important; flex: none; max-height: 40%; overflow-y: auto; }
+body.lt-live-product.lt-nb-mobile.lt-m-sheet #ltChatPanel #ltQcx:not([hidden]) { display: block !important; flex: none; max-height: none; overflow: visible; }
+/* Short phones (iPhone SE and smaller): a tighter card so the board keeps more room. */
+@media (max-height: 700px) {
+  body.lt-live-product.lt-nb-mobile #ltQcx:not([hidden]) { padding: 10px 12px; }
+  body.lt-live-product.lt-nb-mobile #ltQcx .lt-qcx-head { margin-bottom: 4px; }
+  body.lt-live-product.lt-nb-mobile #ltQcx .lt-qcx-prompt { margin: 0 0 6px; font-size: 0.95rem; line-height: 1.3; }
+  body.lt-live-product.lt-nb-mobile #ltQcx .lt-qcx-choices { gap: 5px; }
+  body.lt-live-product.lt-nb-mobile #ltQcx .lt-qcx-choice { padding-top: 7px; padding-bottom: 7px; }
+  body.lt-live-product.lt-nb-mobile #ltQcx .lt-qcx-row { margin-top: 6px; }
+}
 body.lt-live-product.lt-nb-mobile.lt-m-sheet #ltChatPanel .lt-composer {
   flex: none;
   padding-bottom: max(8px, env(safe-area-inset-bottom)) !important;
