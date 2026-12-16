@@ -2476,11 +2476,12 @@ async def _stream_structured_lesson(
             logger.warning("preview variant %s not applied", variant, exc_info=True)
     regenerate, regenerate_for_type = bc.make_regenerator(client, model, question)
     guard = bc.LessonGuard(question, regenerate_for_type=regenerate_for_type)
-    guard.state["locate"] = bc.make_locator(client, model)  # label positions on generated sketches
+    strict_pics = bool(variant)  # owner preview: no pictures for abstract topics, only confident labels
+    guard.state["locate"] = bc.make_locator(client, model, strict=strict_pics)  # label positions on generated sketches
     # Drawings for any subject: starter set -> cache -> AI strokes (quality-gated) -> traced image. The
     # classifier + drawing call start now, in parallel with the lesson stream.
     drawing_reports: List[Dict[str, Any]] = []
-    resolver = bc.make_resolver(client, model, question, drawing_reports)
+    resolver = bc.make_resolver(client, model, question, drawing_reports, strict=strict_pics)
     guard.state["resolver"] = resolver
     try:
         resolver.start()

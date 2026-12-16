@@ -1714,6 +1714,8 @@ function buildFromTutorSteps(steps, styleId, options) {
   const topRaw = options.topY != null ? options.topY : 100;
   const topY0 = 100 + Math.max(0, Math.round((topRaw - 100) / pitch)) * pitch;
   const stepGapMul = options.stepGap != null ? options.stepGap : 0.55;
+  // New page/spacing/diagram sizing rules, on for the owner preview until approved for everyone.
+  const V2 = !!options.layoutV2;
   // Diagram text scale: a phone shows the 1200-unit board ~3x smaller, so labels go up.
   const LS0 = Math.max(1, Math.min(1.6, Number(options.labelScale) || 1));
   let LS = LS0;
@@ -2437,7 +2439,10 @@ function buildFromTutorSteps(steps, styleId, options) {
     const w = Math.max(40, Number(diagram.w) || 600);
     const h = Math.max(40, Number(diagram.h) || 300);
     // Never taller than a page body; never wider than the margins.
-    let sc = Math.min(1, avail / w, (PAGE_H - topY0 - 70) / h);
+    // A picture shares its page with the writing about it: at most ~70% of a page body tall (a full-page
+    // picture used to sit alone on page one with the teaching starting on page two).
+    const capH = V2 && (diagram.sketch_key || diagram.kind === "notebook_sketch") ? 0.7 : 1; // pictures only; labelled maps keep full size
+    let sc = Math.min(1, avail / w, ((PAGE_H - topY0 - 70) * capH) / h);
     // Shrink a little (down to 70%) to use the room left on this page instead of flipping.
     const room = pageFloor() - (topY + 12) - 8;
     // Shrink to use the room left on this page instead of flipping: down to 70% normally, and down to
@@ -2500,10 +2505,10 @@ function buildFromTutorSteps(steps, styleId, options) {
       const gapX = 34;
       const gapY = 26;
       // Readable at a glance: flow labels are written close to the size of the board writing.
-      const size0 = 5.0 * LS;
+      const size0 = (V2 ? 5.0 : 4.1) * LS;
       const widths = labels.map((lab) => {
-        const natural = labelWidthOf(lab, size0) + 34;
-        return Math.max(110, Math.min(rowMax, natural));
+        const natural = labelWidthOf(lab, size0) + (V2 ? 34 : 28);
+        return Math.max(V2 ? 110 : 78, Math.min(rowMax, natural));
       });
       // One row when everything fits with room for the arrows; otherwise a clean vertical
       // column with down-arrows (wrapped rows made arrows cut through neighbouring boxes).
@@ -2527,7 +2532,7 @@ function buildFromTutorSteps(steps, styleId, options) {
         for (let i = 0; i < boxes.length - 1; i++) arrow(boxes[i].x1 + 7, y, boxes[i + 1].x0 - 7, y, 0, am);
         return y + bh / 2 + 10;
       }
-      const colW = Math.min(rowMax, Math.max(rowMax * 0.42, Math.max.apply(null, widths) + 10));
+      const colW = Math.min(rowMax, Math.max(V2 ? rowMax * 0.42 : 0, Math.max.apply(null, widths) + 10));
       const x0 = marginX + (rowMax - colW) / 2;
       const gapV = 30;
       let y = topY + 20;
@@ -2703,7 +2708,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       const cols = Math.max(headers.length, body.reduce((m, r) => Math.max(m, r.length), 0), 1);
       const rowMax = Math.max(200, maxX - marginX);
       const all = [headers.length ? headers : []].concat(body);
-      let size = Math.max(minLabel(), 4.3 * LSt); // readable table text (was hard to read at 3.5)
+      let size = Math.max(minLabel(), (V2 ? 4.3 : 3.5) * LSt); // V2: readable table text
       const colW = [];
       for (let c = 0; c < cols; c++) {
         let w = 48;
@@ -3146,7 +3151,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       // a third full because every section asked for a fresh page).
       const used = (cursorY - pageIndex * PAGE_H) / PAGE_H;
       const firstOfAnswer = idx === 0;
-      if (!(pageIndex === 0 && atPageTop() && idx === 0) && (firstOfAnswer || used > 0.55)) openFreshPage();
+      if (!(pageIndex === 0 && atPageTop() && idx === 0) && (!V2 || firstOfAnswer || used > 0.55)) openFreshPage();
     }
     // Steps continue on the next ruled line (like the notebook demos). An optional
     // stepGap >= 1 skips whole rules; fractional gaps would push baselines off the lines.
@@ -3212,7 +3217,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       // A heading mid-page gets one empty rule above it.
       // Only a real heading (the short first line of a step) gets the gap: underlined key terms and
       // sentences used to each add an empty rule, which left pages a third full.
-      const heading = /^_[^_].*_$/.test(textStr) && lineIdx === 0 && textStr.length <= 36;
+      const heading = /^_[^_].*_$/.test(textStr) && (!V2 || (lineIdx === 0 && textStr.length <= 36));
       if (heading && lastWrittenNorm && !atPageTop()) cursorY += pitch;
       cursorY = onRule(cursorY);
       ensureRoom(pitch);

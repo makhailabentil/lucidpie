@@ -1185,7 +1185,27 @@ def attach_notebook_sketch(step: Dict[str, Any], payload: Dict[str, Any]) -> Non
     step["sketch_status"] = "ready"
 
 
-def make_resolver(client: Any, model: str, question: str, reports: Optional[List[Dict[str, Any]]] = None):
+LOOSE_NO = ("can be drawn side by side. Say no ONLY for pure arithmetic or algebra steps, grammar or spelling rules, "
+            "and code. If in doubt, say yes.")
+STRICT_NO = ("can be drawn side by side. Say no for any math (arithmetic, algebra, equations and methods for solving them, "
+             "fractions, calculus, statistics, probability), money calculations (interest, taxes, budgets), programming "
+             "and computer science concepts, and grammar, writing or spelling skills: a diagram teaches those better "
+             "than a picture. Otherwise, if in doubt, say yes.")
+# Topics with nothing real to picture: a flow, table or graph teaches them; an AI drawing only decorates
+# (a "systems of equations" lesson got colored bars and asterisks).
+ABSTRACT_TOPIC = re.compile(
+    r"\b(equation|equations|algebra|fraction|fractions|decimal|percent|percentage|ratio|proportion|exponent|"
+    r"logarithm|derivative|integral|calculus|limit|matrix|matrices|vector|probability|statistic|statistics|"
+    r"standard deviation|mean|median|mode|variance|p value|theorem|proof|factor|polynomial|quadratic|slope|"
+    r"function|inequalit\w*|permutation|combination|interest|loan|tax|taxes|budget|profit|margin|elasticity|"
+    r"opportunity cost|marginal|gdp|inflation rate|recursion|algorithm|big o|loop|variable|array|linked list|"
+    r"hash|stack|queue|sort|sorting|binary|sql|api|git|object oriented|programming|code|python|java|"
+    r"grammar|semicolon|comma|verb|noun|adjective|tense|conjugat\w*|thesis|essay|paragraph|citation|cite|apa|mla|"
+    r"metaphor|simile|irony|pentameter|parts of speech|subject verb|spelling|vocabulary)\b", re.I)
+
+
+def make_resolver(client: Any, model: str, question: str, reports: Optional[List[Dict[str, Any]]] = None,
+                  strict: bool = False):
     """Drawing resolver for one lesson. prefetch() starts the drawing as soon as the question arrives,
     in parallel with the lesson stream; resolve() joins it when the lesson's sketch step comes in."""
     from concurrent.futures import ThreadPoolExecutor
@@ -1228,6 +1248,8 @@ def make_resolver(client: Any, model: str, question: str, reports: Optional[List
             return
         if classify_concept(question) in ("calculation", "relationship", "clinical"):
             return  # worked math, graphs, clinical vignettes: the lesson's own templates, no picture
+        if strict and ABSTRACT_TOPIC.search(normalize_board_text(question)):
+            return  # math, money formulas, code, grammar: diagrams teach these; an AI picture is decoration
 
         def classify():
             schema = _obj({"needs_drawing": {"type": "boolean"}, "subject": _S,
@@ -1243,8 +1265,7 @@ def make_resolver(client: Any, model: str, question: str, reports: Optional[List
                                "sports and exercise technique, cooking and recipes, how-to skills, literature (draw a scene, the setting "
                                "or the main characters from the book), economics and business ideas that have a picture (a market, a "
                                "supply chain), psychology and social topics (a scene that shows the idea), and comparisons of things that "
-                               "can be drawn side by side. Say no ONLY for pure arithmetic or algebra steps, grammar or spelling rules, "
-                               "and code. If in doubt, say yes. subject = what to draw, a short concrete noun phrase "
+                               + (STRICT_NO if strict else LOOSE_NO) + " subject = what to draw, a short concrete noun phrase "
                                "(e.g. 'the water cycle over mountains and sea', 'plant cell beside animal cell'). kind = illustration for organic or recognisable things (anatomy, people, "
                                "historical scenes, maps, landscapes, animals, landmarks), diagram for structural ones (cycles, "
                                "apparatus schematics, processes, traces). real_entities = named real people or landmarks to "
@@ -1834,11 +1855,11 @@ def make_regenerator(client: Any, model: str, question: str, timeout: float = 12
     return regenerate, regenerate_for_type
 
 
-def make_locator(client: Any, model: str, timeout: float = 15.0):
+def make_locator(client: Any, model: str, timeout: float = 15.0, strict: bool = False):
     """Ask a vision model where each label's part is in a traced sketch (strict JSON, 0-100 coords)."""
     if client is None:
         return None
-    schema = _obj({"parts": _arr(_obj({"label": _S, "found": {"type": "boolean"}, "x": _N, "y": _N}))})
+    schema = _obj({"parts": _arr(_obj({"label": _S, "found": {"type": "boolean"}, "confidence": _N, "x": _N, "y": _N}))})
 
     def locate(payload: Dict[str, Any], labels: List[str]) -> Dict[str, Tuple[float, float]]:
         import base64
@@ -1850,7 +1871,7 @@ def make_locator(client: Any, model: str, timeout: float = 15.0):
         resp = client.chat.completions.create(
             model=model,
             messages=[
-                {"role": "system", "content": "You point at parts of a simple line sketch. Coordinates are percent of the image width/height (0-100) from the top-left. If a part is not visible, found=false."},
+                {"role": "system", "content": "You point at parts of a simple line sketch. Coordinates are percent of the image width/height (0-100) from the top-left, at the CENTER of the part. A part is found only if it is clearly drawn as its own object you can point at; ideas, amounts, rates, totals and processes are not parts (found=false). If a part is not visible, or you are not sure, found=false. confidence = 0-1, how sure you are this exact spot is that part."},
                 {"role": "user", "content": [
                     {"type": "text", "text": f"Sketch of: {payload.get('subject') or ''}. Where is each part? Parts: " + "; ".join(labels)},
                     {"type": "image_url", "image_url": {"url": url}},
@@ -1864,8 +1885,17 @@ def make_locator(client: Any, model: str, timeout: float = 15.0):
         data = json.loads(resp.choices[0].message.content or "{}")
         out = {}
         for p in data.get("parts") or []:
-            if p.get("found") and str(p.get("label") or "").strip():
+            if p.get("found") and str(p.get("label") or "").strip() and (not strict or float(p.get("confidence") or 0) >= 0.6):
                 out[str(p["label"]).strip().lower()] = (float(p.get("x") or 0), float(p.get("y") or 0))
+        # Two labels pointing at the same spot means at least one is wrong: keep neither, never a wrong arrow.
+        keys = list(out)
+        clash = set()
+        for i, a in enumerate(keys):
+            for b in keys[i + 1:]:
+                if abs(out[a][0] - out[b][0]) < 6 and abs(out[a][1] - out[b][1]) < 6:
+                    clash.update((a, b))
+        for k in (clash if strict else ()):
+            out.pop(k, None)
         return out
 
     return locate
