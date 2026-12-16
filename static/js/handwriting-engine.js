@@ -2224,8 +2224,10 @@ function buildFromTutorSteps(steps, styleId, options) {
     const labelSlots = [];
     const seenLabelText = Object.create(null);
     let labelDrawn = 0;
-    const shape = (v, tint, marker, rand) => {
-      if (tint) fill(v, tint);
+    const shape = (v, tint, marker, rand, colorAfter) => {
+      // Usually the wash goes down first; colorAfter draws the outline first and colors it in after
+      // (how a person draws a button: outline, then fill).
+      if (tint && !colorAfter) fill(v, tint);
       const vj = v.map((p) => [p[0] + (rand() - 0.5) * 2.2, p[1] + (rand() - 0.5) * 2.2]);
       const seq = [vj[0]];
       for (let i = 0; i < vj.length; i++) {
@@ -2240,6 +2242,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       }
       seq.push([seq[0][0] + (seq[1][0] - seq[0][0]) * 0.18, seq[0][1] + (seq[1][1] - seq[0][1]) * 0.18]);
       poly(seq, { kind: 0, w: 2.8, wob: 0.8, pre: 0.12, marker: marker });
+      if (tint && colorAfter) fill(v, tint);
     };
     (items || []).forEach((it) => {
       if (!it || !it.t) return;
@@ -2277,7 +2280,7 @@ function buildFromTutorSteps(steps, styleId, options) {
         const v = it.t === "rect"
           ? [P([rx0, ry0]), P([rx0 + (it.w != null ? it.w : 10), ry0]), P([rx0 + (it.w != null ? it.w : 10), ry0 + (it.h != null ? it.h : 10)]), P([rx0, ry0 + (it.h != null ? it.h : 10)])]
           : (it.pts || []).map((p) => P(p));
-        if (v.length >= 3) shape(v, it.tint, marker, rand);
+        if (v.length >= 3) shape(v, it.tint, marker, rand, !!it.colorAfter);
       } else if (it.t === "line" || it.t === "dashed") {
         const a = P(it.from || [0, 0]), c2 = P(it.to || [0, 0]);
         const dx = c2[0] - a[0], dy = c2[1] - a[1], l = Math.hypot(dx, dy) || 1;

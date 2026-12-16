@@ -2242,3 +2242,12 @@ body.lt-sample-done .lt-guest-pill-join { display: flex; }
 
 /* Page still deciding intro vs lesson (see live-tutor.html): no player controls flash. */
 html.lt-boot .lt-tbar { visibility: hidden !important; }
+
+/* "tap me to start!": Graham draws the button on the board; this invisible button sits over it. */
+.lt-canvas-wrap .lt-gate-btn {
+  position: absolute; z-index: 6; margin: 0; padding: 0; border: 0; border-radius: 999px;
+  background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.lt-canvas-wrap .lt-gate-btn:focus-visible { outline: 3px solid rgba(232, 113, 26, 0.6); outline-offset: 2px; }
+.lt-canvas-wrap .lt-gate-btn:active { background: rgba(122, 52, 16, 0.08); }
+.lt-canvas-wrap.lt-gate-on { cursor: pointer; }

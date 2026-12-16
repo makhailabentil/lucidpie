@@ -413,9 +413,13 @@
         const p = a.play();
         const cleanup = () => {
           try {
-            a.pause();
-            a.removeAttribute("src");
-            a.load();
+            // Only tidy up our own silent clip: if Graham's voice was loaded into the shared player meanwhile
+            // (a quick, cached line), pausing/clearing it here silenced him.
+            if (a.src === url) {
+              a.pause();
+              a.removeAttribute("src");
+              a.load();
+            }
             a.volume = 1; // the silent unlock ping must never leave the voice at 1% volume
           } catch (_) { /* ignore */ }
           try {

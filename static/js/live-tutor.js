@@ -3804,6 +3804,13 @@
       removeMascot: function (m) { state.extraMascots = (state.extraMascots || []).filter((x) => x !== m); },
       getTutor: function () { return state.tutor; },
       setTutor: function (t) { setTutor(t); },
+      getVoiceEnabled: () => !!state.voice,
+      unlockVoice: () => {
+        if (state.narrator) {
+          state.narrator.noteGesture();
+          state.narrator.unlock();
+        }
+      },
       sayGreeting: function (text) {
         if (!text || state.noGreetVoice) return;
         if (state.greetVoiceLast && state.greetVoiceLast.text === text && Date.now() - state.greetVoiceLast.at < 15000) return;
