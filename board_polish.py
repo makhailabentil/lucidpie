@@ -229,6 +229,12 @@ def _attach_math(st: Dict[str, Any], state: Dict[str, Any]) -> None:
         rows = mw.solve_steps(t) if "=" in t else None
         if rows and len(rows) >= 2:
             var = re.findall(r"(?<![A-Za-z])[A-Za-z](?![A-Za-z])", t)[0]
+            solved = state.setdefault("solved", {})
+            if solved.get(var) == rows[-1]["eq"]:
+                # the same equation, a few moves later: it is already worked out on the board
+                st["lines"] = [x for j, x in enumerate(lines) if j != i]
+                return
+            solved[var] = rows[-1]["eq"]
             # the model's own working of the same equation on this step is replaced by the computed one
             keep = [x for j, x in enumerate(lines) if j < i or (j > i and not (
                 "=" in _text(x) and re.search(rf"(?<![A-Za-z]){var}(?![A-Za-z])", _text(x))))]

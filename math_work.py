@@ -130,6 +130,8 @@ def solve_steps(equation: str) -> Optional[List[Dict[str, str]]]:
         return None
     if re.search(r"[^0-9A-Za-z\s().+\-*/×÷·=−]", equation):
         return None  # powers, roots, inequalities: not a linear one-variable equation
+    if re.search(r"[A-Za-z]\s*\(", equation):
+        return None  # f(3), F(x): function notation, not a product
     _DEC[0] = "." in equation
     letters = sorted(set(re.findall(r"(?<![A-Za-z])[A-Za-z](?![A-Za-z])", equation)))
     if len(letters) != 1:
@@ -142,6 +144,9 @@ def solve_steps(equation: str) -> Optional[List[Dict[str, str]]]:
         return None
     if a == c:
         return None  # no single solution: leave it to the tutor's words
+    lv, rv = bool(re.search(var, left_s)), bool(re.search(var, right_s))
+    if (left_s.strip() == var and not rv) or (right_s.strip() == var and not lv):
+        return None  # "Z = (130 - 100)/15" is working out a value, not solving: keep the tutor's lines
     rows: List[Dict[str, str]] = [{"eq": f"{left_s} = {right_s}"}]
     expanded = f"{_side(a, b, var)} = {_side(c, d, var)}"
     if re.sub(r"\s+", "", expanded) != re.sub(r"\s+", "", rows[0]["eq"]):
