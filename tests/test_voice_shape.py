@@ -140,3 +140,40 @@ def test_every_word_is_where_its_timing_says_after_processing(kw):
     out, words = d.reshape(mp3, WORDS, kw.get("semitones", 0.0), kw["pauses"], "mp3", kw.get("fx"), kw.get("lift", 0.0))
     levels = _word_db(out, words)
     assert min(levels) > 40, levels  # sound inside every word window (silence would be ~0 dB on this scale)
+
+
+def _voice(words, hz_of, total=1.6, rate=24000):
+    """Tone per word whose frequency follows hz_of(word_index, fraction_through_word); silence between."""
+    import array
+    import math
+    pcm = array.array("h", [0] * int(total * rate))
+    real = [w for w in words if any(ch.isalnum() for ch in w["text"])]
+    for i, w in enumerate(real):
+        a, b = int(w["start"] * rate), min(len(pcm), int(w["end"] * rate))
+        ph = 0.0
+        for n in range(a, b):
+            ph += 2 * math.pi * hz_of(i, (n - a) / max(1, b - a)) / rate
+            pcm[n] = int(8000 * math.sin(ph))
+    return subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "s16le", "-ar", str(rate), "-ac", "1",
+                           "-i", "pipe:0", "-b:a", "96k", "-f", "mp3", "pipe:1"], input=pcm.tobytes(),
+                          capture_output=True).stdout
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg missing")
+def test_mirror_follows_the_lead_rise():
+    follow = _voice(WORDS, lambda i, f: 120.0)
+    lead = _voice(WORDS, lambda i, f: 220.0 * (2 ** (4 * f / 12) if i == 3 else 1.0))  # rises 4 st on "go"
+    pts = d.mirror_contour(follow, WORDS, lead, WORDS, 1.0)
+    assert pts, "no contour"
+    go = [s for t, s in pts if t >= 1.0]
+    rest = [s for t, s in pts if t < 1.0]
+    assert max(go) > 1.5 and go[-1] > go[0]  # follower now rises through "go"
+    assert all(abs(s) < 1.2 for s in rest)  # elsewhere both are flat: (almost) no change
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg missing")
+def test_mirror_contour_applies_and_keeps_words_in_place():
+    follow = _voice(WORDS, lambda i, f: 120.0)
+    out, words = d.reshape(follow, WORDS, 0.0, (0, 0), "mp3", [], 0.0, [(1.1, 2.0), (1.25, 3.0)])
+    assert out != follow and words == WORDS
+    assert min(_word_db(out, words)) > 40
