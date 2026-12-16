@@ -134,6 +134,125 @@ def _lift_cmds(words: List[Dict[str, Any]], lift: float, base_ratio: float) -> s
     return ";".join(cmds)
 
 
+def mirror_for(tutor: str) -> Tuple[str, float]:
+    """Follow another voice's intonation: KOKORO_MIRROR_GRAHAM="af_heart:1.0" (voice : strength 0-1.5)."""
+    n = _named(tutor)
+    raw = (os.getenv("KOKORO_MIRROR_" + n) or "") if n else ""
+    if not raw:
+        return "", 0.0
+    v, _, st = raw.partition(":")
+    try:
+        return v.strip(), max(0.0, min(1.5, float(st or 1.0)))
+    except ValueError:
+        return v.strip(), 1.0
+
+
+def _decode_f32(audio: bytes, rate: int = 24000):
+    import subprocess
+
+    import numpy as np
+
+    out = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-ac", "1", "-ar", str(rate),
+                          "-f", "s16le", "pipe:1"], input=audio, capture_output=True, timeout=12).stdout
+    return np.frombuffer(out, dtype=np.int16).astype(np.float32) / 32768.0
+
+
+def _f0_track(x, rate: int = 24000):
+    """(times, Hz or 0 when unvoiced) every 10 ms by normalised autocorrelation, 60-400 Hz."""
+    import numpy as np
+
+    hop, win = rate // 100, int(rate * 0.04)
+    lo, hi = rate // 400, rate // 60
+    times, f0 = [], []
+    for s0 in range(0, max(0, len(x) - win), hop):
+        fr = x[s0:s0 + win]
+        fr = fr - fr.mean()
+        e = float(np.dot(fr, fr))
+        times.append((s0 + win / 2) / rate)
+        if e < 1e-4 * win:
+            f0.append(0.0)
+            continue
+        n = 1 << (2 * win - 1).bit_length()
+        sp = np.fft.rfft(fr, n)
+        ac = np.fft.irfft(sp * np.conj(sp), n)[:hi + 1]
+        lag = lo + int(np.argmax(ac[lo:hi + 1]))
+        f0.append(rate / lag if ac[lag] > 0.35 * ac[0] else 0.0)
+    return np.array(times), np.array(f0)
+
+
+def _onset(x, rate: int = 24000) -> float:
+    import numpy as np
+
+    idx = np.flatnonzero(np.abs(x) > 400 / 32768.0)
+    return float(idx[0]) / rate if len(idx) else 0.0
+
+
+def _thirds_semitones(times, f0, words, offset: float) -> List[Optional[float]]:
+    """Median pitch (semitones vs the voice's own median) of each third of each real word."""
+    import numpy as np
+
+    voiced = f0[f0 > 0]
+    if not len(voiced):
+        return []
+    ref = float(np.median(voiced))
+    out: List[Optional[float]] = []
+    for w in words:
+        if not re.search(r"\w", str(w.get("text", ""))):
+            continue
+        a, b = float(w["start"]) + offset, float(w["end"]) + offset
+        for k in range(3):
+            lo_t, hi_t = a + (b - a) * k / 3, a + (b - a) * (k + 1) / 3
+            sel = f0[(times >= lo_t) & (times < hi_t) & (f0 > 0)]
+            out.append(12 * float(np.log2(np.median(sel) / ref)) if len(sel) else None)
+    return out
+
+
+def mirror_contour(follow_audio: bytes, follow_words: List[Dict[str, Any]], lead_audio: bytes,
+                   lead_words: List[Dict[str, Any]], strength: float = 1.0) -> List[Tuple[float, float]]:
+    """[(time in the follower's timeline, semitones)]: how much to move the follower so its rises and falls,
+    third of a word by third of a word, follow the lead voice's (each measured against its own usual pitch)."""
+    try:
+        fx, lx = _decode_f32(follow_audio), _decode_f32(lead_audio)
+        ft, ff = _f0_track(fx)
+        lt, lf = _f0_track(lx)
+        fr = [w for w in follow_words if re.search(r"\w", str(w.get("text", "")))]
+        lr = [w for w in lead_words if re.search(r"\w", str(w.get("text", "")))]
+        if not fr or len(fr) != len(lr):
+            return []  # the two voices split the words differently: don't guess
+        f_off = _onset(fx) - float(fr[0]["start"])
+        l_off = _onset(lx) - float(lr[0]["start"])
+        fs = _thirds_semitones(ft, ff, fr, max(0.0, f_off))
+        ls = _thirds_semitones(lt, lf, lr, max(0.0, l_off))
+    except Exception:  # noqa: BLE001
+        return []
+    pts: List[Tuple[float, float]] = []
+    for i, w in enumerate(fr):
+        a, b = float(w["start"]), float(w["end"])
+        for k in range(3):
+            j = i * 3 + k
+            if j >= len(fs) or j >= len(ls) or fs[j] is None or ls[j] is None:
+                continue
+            shift = max(-4.0, min(4.0, strength * (ls[j] - fs[j])))
+            pts.append((a + (b - a) * (k + 0.5) / 3, shift))
+    return pts
+
+
+def _contour_cmds(points: List[Tuple[float, float]], base_ratio: float) -> str:
+    """asendcmd script that glides between the points (small steps every 20 ms), back to base after the last."""
+    if not points:
+        return ""
+    pts = sorted(points)
+    cmds: List[str] = []
+    for (t0, s0), (t1, s1) in zip(pts, pts[1:] + [(pts[-1][0] + 0.12, 0.0)]):
+        steps = max(1, int((t1 - t0) / 0.02))
+        for k in range(steps):
+            t = t0 + (t1 - t0) * k / steps
+            sv = s0 + (s1 - s0) * k / steps
+            cmds.append(f"{t:.3f} rubberband pitch {base_ratio * 2 ** (sv / 12.0):.5f}")
+    cmds.append(f"{pts[-1][0] + 0.12:.3f} rubberband pitch {base_ratio:.5f}")
+    return ";".join(cmds)
+
+
 def fx_for(tutor: str) -> List[str]:
     """Sound polish for a tutor: KOKORO_FX_GRAHAM="denoise,warm" (applied in that order)."""
     n = _named(tutor)
@@ -149,9 +268,10 @@ def voice_signature(tutor: str) -> str:
     sp = speed_for(tutor)
     fx = fx_for(tutor)
     lf = lift_for(tutor)
+    mv, mst = mirror_for(tutor)
     return (voice_for(tutor) + (f"@{p:+.2f}" if p else "") + (f"~{a},{b}" if (a or b) else "")
             + (f"x{sp:.2f}" if sp != 1.0 else "") + ("+" + "+".join(fx) if fx else "")
-            + (f"^{lf:.1f}" if lf else ""))
+            + (f"^{lf:.1f}" if lf else "") + (f"~{mv}:{mst:.2f}" if mv and mst else ""))
 
 
 def shift_pitch(audio: bytes, semitones: float, fmt: str = "mp3") -> bytes:
@@ -267,13 +387,16 @@ def _quiet_spot(pcm: bytes, rate: int, a: float, b: float) -> Optional[int]:
 
 def reshape(audio: bytes, words: List[Dict[str, Any]], semitones: float = 0.0,
             pauses: Tuple[int, int] = (0, 0), fmt: str = "mp3",
-            fx: Optional[List[str]] = None, lift: float = 0.0) -> Tuple[bytes, List[Dict[str, Any]]]:
+            fx: Optional[List[str]] = None, lift: float = 0.0,
+            contour: Optional[List[Tuple[float, float]]] = None) -> Tuple[bytes, List[Dict[str, Any]]]:
     """Pitch and pauses in one pass. Silence is added inside the existing gaps (never inside a word) and every
     later word timing moves by the same amount, so subtitles and the mouth stay exact."""
     spans = _pause_spans(words, *pauses) if words and any(pauses) else []
     plan = [(t, add) for t, add, _a, _b in spans]
     fx = [x for x in (fx or []) if x in FX_CHAINS]
     lift_script = _lift_cmds(words or [], float(lift), 2 ** (float(semitones) / 12.0)) if lift else ""
+    if contour:  # following another voice's intonation replaces the simple lift
+        lift_script = _contour_cmds(contour, 2 ** (float(semitones) / 12.0))
     if (not semitones and not plan and not fx and not lift_script) or fmt != "mp3" or not audio:
         return audio, words
     import subprocess
@@ -297,7 +420,7 @@ def reshape(audio: bytes, words: List[Dict[str, Any]], semitones: float = 0.0,
             pcm = _align(pcm, rate, words or [])
         if dec.returncode != 0 or len(pcm) < 1000:
             if semitones or lift_script:  # this ffmpeg can't shift pitch: everything but the pitch
-                return reshape(audio, words, 0.0, pauses, fmt, fx, 0.0)
+                return reshape(audio, words, 0.0, pauses, fmt, fx, 0.0, None)
             return audio, words
         out = bytearray()
         pos = 0
@@ -330,19 +453,34 @@ def synthesize(text: str, tutor: str = "graham", speed: float = 1.0, fmt: str = 
                timeout: float = 9.0, force: bool = False, pitch: Optional[float] = None,
                pauses: Optional[Tuple[int, int]] = None,
                fx: Optional[List[str]] = None,
-               lift: Optional[float] = None) -> Optional[Tuple[bytes, str, List[Dict[str, Any]]]]:
+               lift: Optional[float] = None,
+               mirror: Optional[Tuple[str, float]] = None) -> Optional[Tuple[bytes, str, List[Dict[str, Any]]]]:
     """Return (audio bytes, media type, words[{text,start,end}]) or None. force=True tries even while resting.
     pitch: semitones; pauses: (sentence ms, comma ms). None = the tutor's configured setting."""
-    got = _synthesize(text, tutor, float(speed or 1.0) * speed_for(tutor), fmt, timeout, force)
+    sp = float(speed or 1.0) * speed_for(tutor)
+    mv, mst = mirror_for(tutor) if mirror is None else mirror
+    lead = None
+    if mv and mst > 0 and fmt == "mp3":
+        import concurrent.futures as _cf
+
+        with _cf.ThreadPoolExecutor(max_workers=2) as ex:
+            f_main = ex.submit(_synthesize, text, tutor, sp, fmt, timeout, force)
+            f_lead = ex.submit(_synthesize, text, mv, 1.0, fmt, timeout, force)
+            got, lead = f_main.result(), f_lead.result()
+    else:
+        got = _synthesize(text, tutor, sp, fmt, timeout, force)
     if not got:
         return got
+    contour = None
+    if lead and got[2] and lead[2]:
+        contour = mirror_contour(got[0], got[2], lead[0], lead[2], mst)
     semis = pitch_for(tutor) if pitch is None else float(pitch)
     pz = pauses_for(tutor) if pauses is None else pauses
     fxs = fx_for(tutor) if fx is None else [x for x in fx if x in FX_CHAINS]
     lf = lift_for(tutor) if lift is None else max(0.0, min(5.0, float(lift)))
-    if semis or any(pz) or fxs or lf:
+    if semis or any(pz) or fxs or lf or contour:
         audio, media, words = got
-        audio, words = reshape(audio, words, semis, pz, fmt, fxs, lf)
+        audio, words = reshape(audio, words, semis, pz, fmt, fxs, lf, contour)
         return audio, media, words
     return got
 
