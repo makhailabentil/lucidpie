@@ -154,7 +154,8 @@
       stepGap: 0,
       // Diagram labels are drawn in 1200-unit board space; on a phone that is ~3x smaller.
       labelScale: w <= 480 ? 1.45 : 1,
-      layoutV2: (function () { try { return !!localStorage.getItem("lucidpie-preview"); } catch (_) { return false; } })(),
+      // Sample lessons (for visitors) were taught with the newest board rules, so they draw with the newest layout.
+      layoutV2: !!state.sampleId || (function () { try { return !!localStorage.getItem("lucidpie-preview"); } catch (_) { return false; } })(),
     };
   }
   refreshBoardOptions();
@@ -177,11 +178,74 @@
     }
   }
 
+  // ---- Sample lessons for visitors: tap an example, watch a real lesson, then sign up to ask your own.
+  let _samplesP = null;
+  function loadSamples() {
+    if (!_samplesP) {
+      _samplesP = fetch("/api/live-tutor/samples")
+        .then((r) => (r.ok ? r.json() : { samples: [] }))
+        .then((d) => (d && Array.isArray(d.samples) ? d.samples : []))
+        .catch(() => []);
+    }
+    return _samplesP;
+  }
+
+  function sampleButtons(list, exceptId) {
+    const wrap = document.createElement("div");
+    wrap.className = "lt-sample-list";
+    list.filter((x) => x.id !== exceptId).forEach((x) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "lt-sample";
+      b.innerHTML = '<span class="lt-sample-kind"></span><span class="lt-sample-q"></span>';
+      b.querySelector(".lt-sample-kind").textContent = x.kind || "";
+      b.querySelector(".lt-sample-q").textContent = x.label || x.question;
+      b.addEventListener("click", () => playSample(x));
+      wrap.appendChild(b);
+    });
+    return wrap;
+  }
+
+  function playSample(x) {
+    const gate = $("ltGuestGate");
+    if (gate) gate.hidden = true;
+    document.querySelectorAll(".lt-sample-end").forEach((n) => n.remove());
+    askQuestion(x.question, { sample: x.id, display: x.label || x.question, freshPage: true });
+  }
+
+  function appendSampleEnd() {
+    const list = $("ltChat");
+    if (!list || getToken()) return;
+    const card = document.createElement("section");
+    card.className = "lt-sample-end";
+    const ret = encodeURIComponent(window.location.pathname + window.location.search);
+    card.innerHTML =
+      "<h3>Now ask your own question</h3>" +
+      "<p>That was a real lesson from your tutor. Make a free account and ask about anything you're studying.</p>" +
+      '<a class="lt-guest-primary" href="/signup?return=' + ret + '">Create a free account</a>' +
+      '<a class="lt-guest-secondary" href="/login?return=' + ret + '">Sign in</a>' +
+      '<div class="lt-sample-more">Or watch another one</div>';
+    loadSamples().then((all) => {
+      if (all.length > 1) card.appendChild(sampleButtons(all, state.sampleId));
+    });
+    list.appendChild(card);
+    try { card.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (_) { /* ignore */ }
+  }
+
   function showGuestGate() {
     const gate = $("ltGuestGate");
     const form = $("ltAskForm");
     if (gate) {
       gate.hidden = false;
+      const slot = $("ltGuestSamples");
+      if (slot && !slot.dataset.filled) {
+        slot.dataset.filled = "1";
+        loadSamples().then((all) => {
+          if (!all.length) return;
+          slot.appendChild(sampleButtons(all, null));
+          slot.hidden = false;
+        });
+      }
       const ret = encodeURIComponent(window.location.pathname + window.location.search);
       const login = $("ltGuestLogin");
       const signup = $("ltGuestSignup");
@@ -1724,14 +1788,18 @@
 
   async function askQuestion(question, opts) {
     opts = opts || {};
-    if (!requireAuth()) return;
+    // A sample lesson (opts.sample) replays a lesson the real tutor taught, for visitors without an account.
+    const sample = opts.sample ? String(opts.sample) : "";
+    state.sampleId = sample;
+    refreshBoardOptions();
+    if (!sample && !requireAuth()) return;
     question = (question || "").trim();
     const hasAttach = state.materials.length > 0;
     if (!question && hasAttach) question = "Walk me through my attached class materials.";
     if (!question) return;
     // Out of questions this week (known from the usage meter): say so here, without clearing the lesson.
     const usageNow = window.LucidUsage && window.LucidUsage.get ? window.LucidUsage.get() : null;
-    if (usageNow && usageNow.allowed === false) {
+    if (!sample && usageNow && usageNow.allowed === false) {
       showLimitCard(usageNow, question);
       return;
     }
@@ -1803,7 +1871,7 @@
       // A new topic is a new lesson with its own address (like a new ChatGPT conversation): save the
       // current one as it stands, then start clean. Back (or its URL) reopens the old lesson.
       const P = window.LucidLiveTutorProduct;
-      if (P && typeof P.persistLesson === "function") P.persistLesson();
+      if (!sample && P && typeof P.persistLesson === "function") P.persistLesson();
       state.tutorSessionId = "lt_" + Date.now().toString(36);
       state.history = [];
       state.chatShownSteps = Object.create(null);
@@ -1813,7 +1881,7 @@
     }
 
     // The address bar follows the lesson (refresh reopens it; /live-tutor is a new one).
-    if (window.LucidLiveTutorProduct && typeof window.LucidLiveTutorProduct.setLessonUrl === "function") {
+    if (!sample && window.LucidLiveTutorProduct && typeof window.LucidLiveTutorProduct.setLessonUrl === "function") {
       window.LucidLiveTutorProduct.setLessonUrl(state.tutorSessionId);
     }
 
@@ -1873,13 +1941,15 @@
     const offerQc = shouldOfferQuickCheck(question);
 
     try {
-      const res = await fetch("/api/live-tutor/stream", {
+      const res = await fetch(sample ? "/api/live-tutor/samples/" + encodeURIComponent(sample) + "/stream" : "/api/live-tutor/stream", {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${getToken()}`,
-          "Content-Type": "application/json",
-          Accept: "text/event-stream",
-        },
+        headers: sample
+          ? { "Content-Type": "application/json", Accept: "text/event-stream" }
+          : {
+              Authorization: `Bearer ${getToken()}`,
+              "Content-Type": "application/json",
+              Accept: "text/event-stream",
+            },
         body: JSON.stringify({
           question,
           conversation_history: state.history.slice(0, -1),
@@ -1918,7 +1988,7 @@
         signal: controller.signal,
       });
 
-      if (res.status === 401) {
+      if (res.status === 401 && !sample) {
         setStatus("Session expired. Please sign in again");
         localStorage.removeItem("token");
         const returnUrl = encodeURIComponent(window.location.pathname + window.location.search);
@@ -1940,7 +2010,7 @@
         const err = await res.json().catch(() => ({}));
         throw new Error(err.detail || `Stream failed (${res.status})`);
       }
-      if (window.LucidUsage) setTimeout(() => window.LucidUsage.refresh(), 600);
+      if (window.LucidUsage && !sample) setTimeout(() => window.LucidUsage.refresh(), 600);
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -2067,12 +2137,14 @@
         if (offerQc && received.length) appendQuickCheckCard();
         if (questionIsAmbiguousStepRef(question)) appendStepOptionChips();
         if (
+          !sample &&
           document.body.classList.contains("lt-live-product") &&
           window.LucidLiveTutorProduct &&
           typeof window.LucidLiveTutorProduct.persistLesson === "function"
         ) {
           window.LucidLiveTutorProduct.persistLesson();
         }
+        if (sample) state.sampleEndPending = true;
       }
     } catch (e) {
       if (e.name !== "AbortError") {
@@ -2334,7 +2406,13 @@
     state.engine.on("checkin", (payload) => showCheckIn(payload));
     state.engine.on("checkin-done", () => hideCheckIn());
     state.engine.on("page", (info) => syncPageNav(info));
-    state.engine.on("ended", () => maybeAwardLessonFinish());
+    state.engine.on("ended", () => {
+      maybeAwardLessonFinish();
+      if (state.sampleEndPending) {
+        state.sampleEndPending = false;
+        appendSampleEnd();
+      }
+    });
     state.engine.on("progress", (p) => {
       const scrub = $("ltScrub");
       if (scrub && document.activeElement !== scrub) scrub.value = String(p);

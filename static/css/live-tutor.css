@@ -2149,6 +2149,35 @@ body.lt-desk-lock #ltStatus { display: none; }
 .lt-guest-primary { background: #1c1917; color: #fff; }
 .lt-guest-secondary { background: #fff; color: #1c1917; border: 1px solid #eadfce; }
 
+/* Visitors: example lessons to watch before signing up */
+body.lt-guest .lt-ob-chips { display: none !important; }
+.lt-guest-samples[hidden] { display: none !important; }
+.lt-guest-samples { width: 100%; margin: 4px 0 6px; }
+.lt-sample-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+@container (max-width: 300px) { .lt-sample-list { grid-template-columns: 1fr; } }
+@media (max-width: 360px) { .lt-sample-list { grid-template-columns: 1fr; } }
+.lt-sample {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  min-width: 0; text-align: left; cursor: pointer;
+  padding: 10px 12px; border-radius: 14px;
+  border: 1px solid #f0d3b0; background: #fff;
+  font: inherit; color: #1c1917;
+  transition: border-color .15s ease, background-color .15s ease, transform .15s ease;
+}
+.lt-sample:hover { border-color: #e08a3c; background: #fff6ec; }
+.lt-sample:active { transform: scale(0.98); }
+.lt-sample:focus-visible { outline: 2px solid #e08a3c; outline-offset: 2px; }
+.lt-sample-kind { font-size: 0.72rem; font-weight: 800; letter-spacing: .02em; color: #b4561b; text-transform: uppercase; }
+.lt-sample-q { font-size: 0.9rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.lt-sample-end {
+  margin: 12px 8px 8px; padding: 16px 14px 14px;
+  border: 1px solid #eadfce; border-radius: 16px; background: #fffaf3;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+}
+.lt-sample-end h3 { margin: 0; font: 800 1.02rem/1.25 "Lato", system-ui, sans-serif; color: #1c1917; }
+.lt-sample-end p { margin: 0; color: #5c5146; font-size: 0.92rem; line-height: 1.4; }
+.lt-sample-more { margin-top: 6px; font-size: 0.8rem; font-weight: 800; color: #8a7c6d; }
+
 
 /* Streak flame next to the Brownie Points (same art style as the brownie, no face) */
 .lt-bp-sep { width: 1px; height: 16px; background: #e8cfae; flex: none; }
