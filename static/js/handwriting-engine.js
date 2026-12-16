@@ -645,7 +645,9 @@ const stackFractions = (atoms) => {
     if (!L || !R) continue;
     const numeric = L.kind === "num" && R.kind === "num";
     const grouped = L.kind === "group" || R.kind === "group";
-    const letters = L.kind === "var" && R.kind === "var" && hasEq; // r/n in a formula; km/h stays inline
+    const b1 = atoms[L.inner[0] - 1], b2 = atoms[L.inner[0] - 2];
+    const unit = !!(b1 && b1.g === " " && b2 && /[0-9)]/.test(b2.g)); // "4 m/s^2": a unit after a number stays inline
+    const letters = L.kind === "var" && R.kind === "var" && hasEq && !unit; // r/n in a formula; km/h stays inline
     const varNum = (L.kind === "var" && R.kind === "num") || (L.kind === "num" && R.kind === "var"); // x/2, 3/x
     if (!(numeric || grouped || letters || varNum)) continue;
     const num = atoms.slice(L.inner[0], L.inner[1]).filter((x) => x.g !== " ").map((x) => Object.assign({}, x, { k: x.k * 0.8, raise: (x.raise || 0) * 0.8 + 4.4 }));
@@ -3504,7 +3506,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     const sd = st && st.diagram;
     if (V2 && sd && BESIDE[sd.type] && !sd.keep_cursor && !sd.id && !sd.anchor && !isNotebook &&
         stepLines.filter((l) => !/^_[^_].*_$/.test(String((l && typeof l === "object" ? l.text : l) || "").trim())).length >= 1 &&
-        stepLines.length <= 3 && !(st && st.brace)) {
+        stepLines.length <= 4 && !(st && st.brace)) {
       const colW = (maxX - marginX) * 0.42;
       const drawBeside = () => {
         const sn = snapshot();

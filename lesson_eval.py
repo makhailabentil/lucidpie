@@ -145,6 +145,11 @@ NOTES ATTACHED TO WHAT THEY EXPLAIN (how real notes look: a note never gets its 
 - A line that follows from the line above can start with a margin "lead": "So", "=>", "Hence", "But", "Then".
 - A thought that continues the line above starts with "↳ " ("↳ ring + pinky fingers can't straighten").
 - "->" means "leads to / means" in shorthand chains ("Shoulder -> anterior -> most common").
+- Make every connection visible. Each letter in a formula is written ON the picture next to the thing it names
+  (a triangle beside a^2 + b^2 = c^2 labels its sides a, b and c). When numbers are plugged in, the picture shows
+  letter AND value ("a = 3", "b = 4", "c = ?") so the student sees which number goes where.
+- After a general formula, work ONE concrete example with real numbers. Its picture carries the same numbers:
+  forces labelled "F = 20 N", "mg = 49 N", the object "cart, m = 5 kg"; the lines then plug those values in.
 - An operation or condition goes ON the arrow: "grams -(÷ molar mass)-> moles", "H2O + light -(chlorophyll)-> O2".
 - A step with a small figure (forces, geometry, molecule, a graph's curve) and 1-3 equations: the board puts the
   figure on the left and the equations beside it, so keep those equations short.

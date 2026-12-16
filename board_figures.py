@@ -286,10 +286,43 @@ def compile_tree(v: Dict[str, Any]) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+def _side_label(a, b, centroid, text, size=4.6, color=None):
+    """A side's label just outside its edge, growing away from the shape so no letter sits on a line."""
+    mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+    ex, ey = b[0] - a[0], b[1] - a[1]
+    nx, ny = -ey, ex
+    if (mx - centroid[0]) * nx + (my - centroid[1]) * ny < 0:
+        nx, ny = -nx, -ny
+    d = math.hypot(nx, ny) or 1
+    nx, ny = nx / d, ny / d
+    ax, ay = mx + nx * 16, my + ny * 16
+    align = "center" if abs(nx) < 0.45 else ("left" if nx > 0 else "right")
+    base = ay - 3 if ny < -0.3 else ay + size * 7.4 if ny > 0.3 else ay + size * 3.6
+    return L(text, ax, base, size, align, est_w(text, size) + 10, color)
+
+
 def _outward_label(p, centroid, text, dist=30, size=4.0, color=None):
     dx, dy = p[0] - centroid[0], p[1] - centroid[1]
     d = math.hypot(dx, dy) or 1
     return L(text, p[0] + dx / d * dist, p[1] + dy / d * dist + size * 2.6, size, "center", est_w(text, size) + 10, color)
+
+
+def _right_triangle_sides(sides: List[str]) -> List[str]:
+    """[hypotenuse, vertical leg, bottom leg] for the drawing (side 0 is opposite the right angle). People list
+    sides as "a = 3, b = 4, c = 5": the side named c / hyp (or with the biggest number) is the hypotenuse."""
+    sides = [x for x in sides if x][:3]
+
+    def num(x: str) -> float:
+        m = re.findall(r"-?\d+(?:\.\d+)?", x)
+        return float(m[-1]) if m else -1.0
+
+    hyp = next((x for x in sides if re.match(r"^\s*(c\b|hyp)", x, re.I)), None)
+    if hyp is None and len(sides) == 3 and all(num(x) >= 0 for x in sides):
+        hyp = max(sides, key=num)
+    if hyp is None:
+        return (sides + ["", "", ""])[:3]  # nothing says which is the long side: keep the given order
+    legs = [x for x in sides if x is not hyp]
+    return [hyp] + (legs + ["", ""])[:2]
 
 
 def compile_geometry(v: Dict[str, Any]) -> Dict[str, Any]:
@@ -311,12 +344,13 @@ def compile_geometry(v: Dict[str, Any]) -> Dict[str, Any]:
         for i, p in enumerate(P):
             if i < len(verts) and verts[i]:
                 items.append(_outward_label(p, cen, verts[i], 36, 4.8))
+        if shape == "right_triangle" and len([x for x in sides if x]) >= 2:
+            sides = _right_triangle_sides(sides)
         # side i is opposite vertex i (a opposite A ...)
         for i in range(3):
             if i < len(sides) and sides[i]:
                 a, b = P[(i + 1) % 3], P[(i + 2) % 3]
-                mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-                items.append(_outward_label(mid, cen, sides[i], 36, 4.6, "blue"))
+                items.append(_side_label(a, b, cen, sides[i], 4.6, "blue"))
         for i, p in enumerate(P):
             if i < len(angles) and angles[i] and not (shape == "right_triangle" and i == 0):
                 a, b = P[(i + 1) % 3], P[(i + 2) % 3]
@@ -418,7 +452,13 @@ def compile_forces(v: Dict[str, Any]) -> Dict[str, Any]:
     items.append(wash(box, "blue"))
     items.extend(edges(box))
     if v.get("object"):
-        items.append(L(_clean(v.get("object"), 8), cx, cy + 12, 3.6, "center", 2 * half - 10))
+        # "cart, m = 5 kg": the name inside the box, the given values beside it (they never fit in the box)
+        name, _, extra = str(v.get("object")).partition(",")
+        items.append(L(_clean(name, 8), cx, cy + 12, 3.6, "center", 2 * half - 10))
+        if extra.strip():
+            leftward = any(math.cos(math.radians(a)) < -0.5 for _l, a, _m in forces)
+            ex = (cx - half - 16, cy + 12) if not leftward else (cx - half - 10, cy + half + 44)
+            items.append(L(_clean(extra.strip(), 16), ex[0], ex[1], 3.8, "right", est_w(extra.strip(), 3.8) + 10, "purple"))
     used = []
     for i, (lab, ang, mag) in enumerate(forces):
         a = math.radians(ang)
@@ -428,13 +468,19 @@ def compile_forces(v: Dict[str, Any]) -> Dict[str, Any]:
         end = (start[0] + ux * length, start[1] + uy * length)
         col = FORCE_COLORS[i % len(FORCE_COLORS)]
         items.append(arr(start, end, col, 0, 14))
-        lx, ly = end[0] + ux * 30, end[1] + uy * 30 + 10
+        # The label starts past the arrowhead and grows away from it, so it never covers the head.
+        if abs(ux) >= 0.5:
+            align = "left" if ux > 0 else "right"
+            lx, ly = end[0] + ux * 14, end[1] + uy * 14 + 12
+        else:
+            align = "center"
+            lx, ly = end[0], (end[1] - 14 if uy < 0 else end[1] + 40)
         # keep force labels apart
         for (ox, oy) in used:
             if abs(ox - lx) < 90 and abs(oy - ly) < 34:
                 ly += 36 if uy >= 0 else -36
         used.append((lx, ly))
-        items.append(L(lab, lx, ly, 4.0, "center", est_w(lab, 4.0) + 10, col))
+        items.append(L(lab, lx, ly, 4.0, align, est_w(lab, 4.0) + 10, col))
     xs = [p[0] for it in items for p in ([it["a"], it["b"]] if "a" in it else it.get("pts", [[it.get("x", 0), it.get("y", 0)]]))]
     ys = [p[1] for it in items for p in ([it["a"], it["b"]] if "a" in it else it.get("pts", [[it.get("x", 0), it.get("y", 0)]]))]
     shift_x, shift_y = 60 - min(xs + [60]), 50 - min(ys + [50])
