@@ -2178,26 +2178,43 @@ body.lt-guest .lt-ob-chips { display: none !important; }
 .lt-sample-end p { margin: 0; color: #5c5146; font-size: 0.92rem; line-height: 1.4; }
 .lt-guest-strip { display: none; }
 body.lt-guest.lt-ob-chat-empty .lt-guest-strip,
-body.lt-guest.lt-sample-done .lt-guest-strip { display: block; padding: 0 2px 8px; }
-.lt-guest-strip-lab {
-  flex: none; align-self: center; white-space: nowrap; padding: 0 2px 0 4px;
-  font-weight: 800; font-size: 0.88rem; line-height: 1; color: #d0601f;
+body.lt-guest.lt-sample-done .lt-guest-strip { display: block; padding: 0 0 10px; }
+.lt-guest-strip-head { font-size: 0.8rem; font-weight: 800; color: #8a7c6d; padding: 0 4px 6px; }
+/* Desktop: suggestion cards in a tidy 2 x 2 grid above the type bar (like ChatGPT's logged-out page) */
+.lt-guest-strip-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lt-guest-pill {
+  display: flex; align-items: flex-start; gap: 10px; min-width: 0; text-align: left; cursor: pointer;
+  font: inherit; color: #1c1917; padding: 10px 12px; border-radius: 14px;
+  border: 1px solid #eadfce; background: #fff;
+  transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
 }
-body.lt-sample-done .lt-guest-strip-lab { display: none; }
-.lt-guest-strip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lt-guest-pill:hover { border-color: #e9b98a; background: #fffaf3; box-shadow: 0 1px 6px rgba(60, 40, 20, 0.06); }
+.lt-guest-pill:focus-visible { outline: 2px solid #e08a3c; outline-offset: 2px; }
+.lt-guest-pill:active { transform: scale(0.985); }
+.lt-gp-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.lt-gp-kind { font-size: 0.72rem; font-weight: 800; color: #b4561b; }
+.lt-gp-q { font-size: 0.88rem; font-weight: 700; line-height: 1.28; overflow-wrap: anywhere; }
+.lt-gp-play {
+  display: none;
+}
+.lt-guest-pill:hover .lt-gp-play, .lt-guest-pill:focus-visible .lt-gp-play { opacity: 1; }
+.lt-guest-pill-join {
+  display: none; grid-column: 1 / -1; justify-content: center; text-decoration: none;
+  background: #1c1917; color: #fff; border-color: #1c1917; font-weight: 800; font-size: 0.9rem;
+}
+.lt-guest-pill-join:hover { background: #000; border-color: #000; }
+body.lt-sample-done .lt-guest-pill-join { display: flex; }
 @media (max-width: 700px) {
-  .lt-guest-strip-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  /* Phones: one swipeable row of compact pills */
+  .lt-guest-strip-head { padding-bottom: 5px; }
+  .lt-guest-strip-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .lt-guest-strip-row::-webkit-scrollbar { display: none; }
-  /* The chat sheet open on a phone: the strip sits in the board view only. */
+  .lt-guest-pill { flex: none; padding: 7px 12px; border-radius: 999px; background: #fff6ec; border-color: #f0d3b0; }
+  .lt-gp-kind, .lt-gp-play { display: none; }
+  .lt-gp-q { color: #9a4614; font-size: 0.86rem; }
+  .lt-guest-pill-join { grid-column: auto; }
   body.lt-m-sheet .lt-guest-strip { display: none !important; }
 }
-.lt-guest-pill {
-  flex: none; white-space: nowrap; cursor: pointer; font: inherit; font-size: 0.86rem; font-weight: 700;
-  padding: 7px 12px; border-radius: 999px; border: 1px solid #f0d3b0; background: #fff6ec; color: #9a4614;
-}
-.lt-guest-pill-join { display: none; background: #1c1917; color: #fff; border-color: #1c1917; text-decoration: none; }
-body.lt-sample-done .lt-guest-pill-join { display: inline-flex; }
-.lt-guest-pill:active { transform: scale(0.97); }
 .lt-sample-more { margin-top: 6px; font-size: 0.8rem; font-weight: 800; color: #8a7c6d; }
 
 

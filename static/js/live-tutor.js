@@ -218,7 +218,7 @@
     const list = $("ltChat");
     if (!list || getToken()) return;
     document.body.classList.add("lt-sample-done");
-    const lab = document.querySelector(".lt-guest-strip-lab");
+    const lab = document.querySelector(".lt-guest-strip-head");
     if (lab) lab.textContent = "Liked it? Ask your own, or watch another";
     const card = document.createElement("section");
     card.className = "lt-sample-end";
@@ -248,7 +248,7 @@
       const strip = document.createElement("div");
       strip.className = "lt-guest-strip";
       strip.id = "ltGuestStrip";
-      strip.innerHTML = '<div class="lt-guest-strip-row"><span class="lt-guest-strip-lab">Try these!<span aria-hidden="true"> \u2192</span></span></div>';
+      strip.innerHTML = '<div class="lt-guest-strip-head">Try these!</div><div class="lt-guest-strip-row"></div>';
       const row = strip.querySelector(".lt-guest-strip-row");
       const join = document.createElement("a");
       join.className = "lt-guest-pill lt-guest-pill-join";
@@ -259,8 +259,12 @@
         const b = document.createElement("button");
         b.type = "button";
         b.className = "lt-guest-pill";
-        b.title = x.kind ? x.kind + " sample lesson" : "Sample lesson";
-        b.textContent = x.label || x.question;
+        b.setAttribute("aria-label", "Watch a sample lesson: " + (x.label || x.question));
+        b.innerHTML =
+          '<span class="lt-gp-text"><span class="lt-gp-kind"></span><span class="lt-gp-q"></span></span>' +
+          '<span class="lt-gp-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg></span>';
+        b.querySelector(".lt-gp-kind").textContent = x.kind || "Sample";
+        b.querySelector(".lt-gp-q").textContent = x.label || x.question;
         b.addEventListener("click", () => playSample(x));
         row.appendChild(b);
       });
