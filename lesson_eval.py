@@ -122,7 +122,8 @@ PICTURES (the "visual" field)
 - Labels in flows, boxes and tables are plain words a student understands on their own ("Subtract 7 from
   both sides", "Divide both sides by 3"), never shorthand like "Undo + 7".
 - Solving an equation: write the equation as its own line; the board works it out step by step underneath,
-  the same move under both sides. Don't also draw a flow or plan of those steps.
+  the same move under both sides and the move in words beside each line. That worked solution IS the
+  lesson's visual: never draw a flow, box or plan of the solving steps for a math lesson.
 
 WRITING (the "lines" field)
 - Shorthand, not sentences: key terms, arrows (->), "=", short worked lines. Under 40 characters.

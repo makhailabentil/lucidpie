@@ -169,7 +169,23 @@ def solve_steps(equation: str) -> Optional[List[Dict[str, str]]]:
         d, a = d / a, Fraction(1)
         rows.append({"move": mv, "eq": f"{var} = {_fmt(d)}"})
     rows[-1]["answer"] = "1"
+    for r in rows[1:]:
+        r["note"] = move_words(r.get("move", ""))
     return rows
+
+
+def move_words(mv: str) -> str:
+    """The note a teacher writes beside the line: "-7" -> "subtract 7 from both sides"."""
+    mv = (mv or "").strip()
+    if mv == "expand":
+        return "expand brackets"
+    if mv == "combine":
+        return "combine like terms"
+    m = re.match(r"^([-+×÷])\(?(.+?)\)?$", mv)
+    if not m:
+        return ""
+    op, val = m.group(1), m.group(2)
+    return {"-": f"subtract {val}", "+": f"add {val}", "×": f"multiply by {val}", "÷": f"divide by {val}"}[op]
 
 
 def _dec(s: str) -> Optional[Tuple[int, int]]:
