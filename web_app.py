@@ -9553,6 +9553,20 @@ async def live_tutor_tts_status():
     """Discover neural TTS (Kokoro-82M optional, else OpenAI). Clients fall back to speechSynthesis."""
     kokoro = _kokoro_status()
     openai_ok = _openai_tts_available()
+    try:
+        from lucidpie import deepinfra_tts as _di
+        deepinfra_ok = _di.available()
+    except Exception:  # noqa: BLE001
+        deepinfra_ok = False
+    if deepinfra_ok:
+        return {
+            "backend": "kokoro-deepinfra",
+            "provider": "kokoro-deepinfra",
+            "available": True,
+            "voices": ["am_puck", "af_heart"],
+            "tutors": {"graham": "am_puck", "ginger": "af_heart"},
+            "backup": "openai" if openai_ok else "browser",
+        }
     if kokoro.get("available"):
         provider = "kokoro"
         available = True
@@ -9661,6 +9675,29 @@ async def live_tutor_tts(
                 )
         except Exception as exc:  # noqa: BLE001
             print(f"[tts] Kokoro unavailable, falling back: {exc}")
+
+    # --- Graham (Puck) / Ginger (Heart) through DeepInfra's hosted Kokoro: real word timings ---
+    try:
+        from lucidpie import deepinfra_tts
+
+        if deepinfra_tts.available():
+            got = await asyncio.to_thread(
+                deepinfra_tts.synthesize, text, voice_raw, tts1_speed, "mp3"
+            )
+            if got:
+                audio, media, words = got
+                headers = {
+                    "Cache-Control": "no-store",
+                    "X-LucidPie-TTS-Provider": "kokoro-deepinfra",
+                    "X-LucidPie-TTS-Voice": deepinfra_tts.voice_for(voice_raw),
+                    "Access-Control-Expose-Headers": "X-LucidPie-Words, X-LucidPie-TTS-Provider",
+                }
+                if words:
+                    headers["X-LucidPie-Words"] = deepinfra_tts.words_header(words)
+                return Response(content=audio, media_type=media, headers=headers)
+            print("[tts] DeepInfra voice unavailable for this sentence; using the backup voice")
+    except Exception as exc:  # noqa: BLE001
+        print(f"[tts] DeepInfra error, using the backup voice: {exc}")
 
     # --- OpenAI neural TTS fallback ---
     if not _openai_tts_available():
