@@ -813,6 +813,8 @@
                 }
                 fellBack = true;
                 stopWd();
+                // Tell the page right away so the pen doesn't wait on a voice that can't start yet.
+                try { global.dispatchEvent(new CustomEvent("lp:speech-held", { detail: { text: text || "", key: key } })); } catch (_) { /* ignore */ }
                 // The browser holds sound until the student clicks or taps (a fresh page load). Never the
                 // robot voice: the real voice plays on their first click/tap, or the line passes quietly.
                 waitForGesture(gen, 45000).then((ok) => {

@@ -337,7 +337,7 @@
       if (busy) return;
       clarifyOpen = false;
       wrap.classList.remove("lt-qcx-clarify");
-      if (ta) ta.placeholder = "Ask Graham about your notes...";
+      if (ta) ta.placeholder = "Ask anything…";
       userMsg("I'm good, give me another one");
       onContinue();
     });

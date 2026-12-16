@@ -12,6 +12,12 @@
     <!-- The greeting pie: fetch its resting pose first so it is ready when the greeting starts on slow phones. -->
     <script>
       (function () {
+        // Until the page knows whether it's the intro or a lesson, keep the player controls out of sight
+        // (they used to flash for a second on reload). Safety net: shown again after 6 s regardless.
+        try {
+          document.documentElement.classList.add("lt-boot");
+          setTimeout(function () { document.documentElement.classList.remove("lt-boot"); }, 6000);
+        } catch (e) { /* ignore */ }
         try {
           var g = localStorage.getItem("lucidpie-tutor-voice") === "ginger";
           var l = document.createElement("link");

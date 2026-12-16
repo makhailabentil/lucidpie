@@ -412,7 +412,7 @@
   function updateComposerPlaceholders() {
     const name = shortName(state.tutor);
     const q = $("ltQuestion");
-    if (q) q.placeholder = `Ask ${name} about your notes...`;
+    if (q) q.placeholder = "Ask anything…"; // one placeholder everywhere (it used to flip mid-load and got cut off on phones)
     const empty = $("ltChatEmpty");
     if (empty) {
       const p = empty.querySelector("p");
