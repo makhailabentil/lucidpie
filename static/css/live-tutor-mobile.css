@@ -49,9 +49,9 @@ body.lt-live-product.lt-hero-on .lt-tbar { display: none !important; }
 body.lt-live-product.lt-nb-mobile.lt-ob-chat-collapsed #ltChatPanel { overflow: visible; }
 body.lt-live-product.lt-nb-mobile.lt-ob-chat-collapsed #ltQcx:not([hidden]) {
   display: block !important;
-  max-height: 36vh;
-  max-height: 36dvh;
-  overflow-y: auto;
+  /* Never a scroll inside the Quick Check: the card takes the room it needs and the board above shrinks. */
+  max-height: none;
+  overflow: visible;
   margin: 0 2px 8px;
   box-shadow: 0 6px 18px rgba(30, 27, 24, 0.1);
 }
@@ -111,7 +111,25 @@ body.lt-live-product.lt-nb-mobile.lt-m-sheet #ltChatPanel .lt-chat {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
 }
-body.lt-live-product.lt-nb-mobile.lt-m-sheet #ltChatPanel #ltQcx:not([hidden]) { display: block !important; flex: none; max-height: 40%; overflow-y: auto; }
+body.lt-live-product.lt-nb-mobile.lt-m-sheet #ltChatPanel #ltQcx:not([hidden]) { display: block !important; flex: none; max-height: none; overflow: visible; }
+/* Phones: a compact Quick Check so the board stays the star. Short choices sit side by side as pills,
+   long ones take the full width; Help / Skip are small text buttons on one line. */
+body.lt-live-product.lt-nb-mobile #ltQcx:not([hidden]) { padding: 8px 10px 8px; border-radius: 14px; }
+body.lt-live-product.lt-nb-mobile #ltQcx .lt-qcx-head { margin-bottom: 2px; }
+body.lt-live-product.lt-nb-mobile #ltQcx .lt-qcx-tag { font-size: 0.72rem; }
+body.lt-live-product.lt-nb-mobile #ltQcx .lt-qcx-pts { font-size: 0.72rem; padding: 1px 7px; }
+body.lt-live-product.lt-nb-mobile #ltQcx .lt-qcx-pts img { width: 13px; height: 13px; }
+body.lt-live-product.lt-nb-mobile #ltQcx .lt-qcx-prompt { margin: 0 0 6px; font-size: clamp(0.84rem, 0.62rem + 0.9vh, 1rem); line-height: 1.28; }
+body.lt-live-product.lt-nb-mobile #ltQcx .lt-qcx-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+body.lt-live-product.lt-nb-mobile #ltQcx .lt-qcx-choice { flex: 1 1 auto; width: auto; min-width: 30%; padding: clamp(5px, 0.8vh, 8px) 10px; font-size: clamp(0.8rem, 0.6rem + 0.8vh, 0.94rem); line-height: 1.25; border-radius: 10px; text-align: center; }
+/* Footer like Duolingo / Khan Academy: the helpful action (hint) on the left as a small pill, the way out
+   (skip) on the right as quiet text, so neither competes with the answer choices. */
+body.lt-live-product.lt-nb-mobile #ltQcx .lt-qcx-row { margin-top: 6px; gap: 12px; justify-content: space-between; align-items: center; }
+body.lt-live-product.lt-nb-mobile #ltQcx .lt-qcx-help.is-soft { background: transparent; border-color: transparent; color: #8a7f73; font-weight: 700; padding-right: 2px; }
+body.lt-live-product.lt-nb-mobile #ltQcx .lt-qcx-row .lt-qcx-help:first-child { margin-left: 0; }
+body.lt-live-product.lt-nb-mobile #ltQcx .lt-qcx-row .lt-qcx-help:last-child { margin-right: 0; }
+body.lt-live-product.lt-nb-mobile #ltQcx .lt-qcx-help { font-size: clamp(0.74rem, 0.6rem + 0.5vh, 0.84rem); padding: 4px 12px; }
+
 body.lt-live-product.lt-nb-mobile.lt-m-sheet #ltChatPanel .lt-composer {
   flex: none;
   padding-bottom: max(8px, env(safe-area-inset-bottom)) !important;
