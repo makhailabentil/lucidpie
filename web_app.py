@@ -9752,9 +9752,17 @@ async def live_tutor_tts(
         from lucidpie import deepinfra_tts
 
         if deepinfra_tts.available():
+            # Graham/Ginger's own voice first, every time: a slow or dropped DeepInfra call is retried
+            # once (with more time for long sentences) before the different-sounding backup voice is used.
+            di_timeout = min(20.0, 8.0 + len(text) / 60.0)
             got = await asyncio.to_thread(
-                deepinfra_tts.synthesize, text, voice_raw, tts1_speed, "mp3"
+                deepinfra_tts.synthesize, text, voice_raw, tts1_speed, "mp3", di_timeout
             )
+            if not got:
+                print("[tts] DeepInfra attempt 1 failed; retrying once")
+                got = await asyncio.to_thread(
+                    deepinfra_tts.synthesize, text, voice_raw, tts1_speed, "mp3", di_timeout + 4.0, True
+                )
             if got:
                 audio, media, words = got
                 headers = {

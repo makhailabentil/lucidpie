@@ -46,6 +46,7 @@ body.lt-nb .lt-canvas-wrap::-webkit-scrollbar { display: none; }
 .lt-nb-titlebar {
   display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
   flex: 0 0 auto; padding: 8px 16px 4px; background: #FCFBF7; color: #6b6259;
+  position: relative; z-index: 1; /* sits over the red margin line: the line starts at the paper, not the title */
   font: 600 0.84rem/1.2 "Lato", system-ui, sans-serif;
 }
 .lt-nb-titlebar .nb { font-weight: 800; color: #3b3025; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

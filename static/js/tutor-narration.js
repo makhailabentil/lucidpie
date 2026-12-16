@@ -420,22 +420,24 @@
       } catch (_) { /* ignore */ }
     }
 
+    // The tutor's real voice is the default. Only an explicit "not available" from the server turns it off;
+    // a failed status check (network blip, sign-in not loaded yet, server waking up) is retried, and the
+    // voice keeps being tried meanwhile, so one hiccup can't switch the whole lesson to the robot voice.
+    let statusTries = 0;
     async function refreshProvider() {
       try {
         const res = await fetch(statusUrl, {
           headers: getToken() ? { Authorization: "Bearer " + getToken() } : {},
         });
-        if (!res.ok) {
-          state.neuralAvailable = false;
-          state.provider = "browser";
-          return;
-        }
+        if (!res.ok) throw new Error("status " + res.status);
         const data = await res.json();
         state.neuralAvailable = !!(data && data.available);
         state.provider = state.neuralAvailable ? data.provider || "openai" : "browser";
+        statusTries = 0;
       } catch (_) {
-        state.neuralAvailable = false;
-        state.provider = "browser";
+        state.neuralAvailable = true; // keep trying the real voice
+        statusTries += 1;
+        if (statusTries <= 4) setTimeout(refreshProvider, 1500 * statusTries);
       }
     }
 
@@ -537,8 +539,8 @@
       // start while a duplicate TTS call is still generating the same line.
       if (state.inflight.has(key)) return state.inflight.get(key);
       const token = getToken();
-      const pending = (async () => {
-        try {
+      const once = async () => {
+        {
           const res = await fetch(ttsUrl, {
             method: "POST",
             headers: {
@@ -554,15 +556,18 @@
               tutor: state.tutor,
             }),
           });
-          if (res.status === 503 || res.status === 501) {
+          if (res.status === 501) {
+            // The server has no voice at all: browser voice for this session.
             state.cache.set(key, "browser");
             state.neuralAvailable = false;
             state.provider = "browser";
             return null;
           }
           if (!res.ok) {
-            state.cache.set(key, "browser");
-            return null;
+            // 5xx / 429 / a waking server: worth another try. Other errors: give up on this line only.
+            const err = new Error("tts " + res.status);
+            err.retry = res.status >= 500 || res.status === 429 || res.status === 408;
+            throw err;
           }
           const ctype = (res.headers.get("Content-Type") || "").toLowerCase();
           if (ctype.indexOf("wav") >= 0) state.mediaType = "audio/wav";
@@ -579,14 +584,32 @@
           } catch (_) { /* ignore */ }
           const buf = await res.arrayBuffer();
           if (!buf || !buf.byteLength) {
-            state.cache.set(key, "browser");
-            return null;
+            const err = new Error("empty audio");
+            err.retry = true;
+            throw err;
           }
           state.cache.set(key, buf);
           analyzePauses(key, buf);
           return buf;
-        } catch (_) {
-          state.cache.set(key, "browser");
+        }
+      };
+      const pending = (async () => {
+        // Up to 3 tries (a dropped connection or a slow server must not switch to the robot voice), and a
+        // failure is never remembered, so the same line asks for the real voice again next time.
+        const waits = [0, 350, 900];
+        try {
+          for (let i = 0; i < waits.length; i++) {
+            if (waits[i]) await new Promise((r) => setTimeout(r, waits[i]));
+            try {
+              return await once();
+            } catch (err) {
+              const retry = err && err.retry !== false;
+              if (!retry || i === waits.length - 1) {
+                try { console.warn("[voice] real voice failed for one line:", err && err.message); } catch (_) { /* ignore */ }
+                return null;
+              }
+            }
+          }
           return null;
         } finally {
           state.inflight.delete(key);

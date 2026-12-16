@@ -339,7 +339,7 @@
       const g = document.createElement("img");
       g.className = "lt-viseme lt-viseme-graham";
       g.alt = "Graham, your pie tutor";
-      g.decoding = "async";
+      g.decoding = "sync"; // decoded before it is ever shown: a mouth change can't blink the pie
       g.src = GRAHAM_SRC[v];
       g.dataset.vis = v;
       g.setAttribute("aria-hidden", "true");
@@ -349,12 +349,13 @@
       const gi = document.createElement("img");
       gi.className = "lt-viseme lt-viseme-ginger";
       gi.alt = "Ginger, your pie tutor";
-      gi.decoding = "async";
+      gi.decoding = "sync"; // decoded before it is ever shown: a mouth change can't blink the pie
       gi.src = GINGER_SRC[v];
       gi.dataset.vis = v;
       gi.setAttribute("aria-hidden", "true");
       stage.appendChild(gi);
       frames.ginger[v] = gi;
+      try { if (g.decode) g.decode().catch(() => {}); if (gi.decode) gi.decode().catch(() => {}); } catch (_) { /* ignore */ }
     });
 
     if (rootEl) {
