@@ -113,3 +113,30 @@ def test_lift_runs_and_keeps_length():
     mp3 = _speech_like(WORDS)
     out, words = d.reshape(mp3, WORDS, 0.0, (0, 0), "mp3", [], 2.0)
     assert out != mp3 and _dur(out) == pytest.approx(_dur(mp3), abs=0.08) and words == WORDS
+
+
+def _word_db(mp3, words):
+    import array
+    import math
+    pcm = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-ac", "1", "-ar", "24000",
+                          "-f", "s16le", "pipe:1"], input=mp3, capture_output=True).stdout
+    sm = array.array("h"); sm.frombytes(pcm)
+    out = []
+    for w in words:
+        if not any(ch.isalnum() for ch in w["text"]):
+            continue
+        a, b = int((w["start"] + 0.02) * 24000), int((w["end"] - 0.02) * 24000)
+        seg = sm[a:b]
+        out.append(20 * math.log10((sum(x * x for x in seg) / max(1, len(seg))) ** 0.5 + 1e-9))
+    return out
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg missing")
+@pytest.mark.parametrize("kw", [dict(pauses=(500, 180)), dict(pauses=(500, 180), fx=["denoise", "warm"]),
+                                dict(pauses=(500, 180), fx=["denoise", "warm"], lift=2.0),
+                                dict(semitones=1.5, pauses=(500, 180))])
+def test_every_word_is_where_its_timing_says_after_processing(kw):
+    mp3 = _speech_like(WORDS)
+    out, words = d.reshape(mp3, WORDS, kw.get("semitones", 0.0), kw["pauses"], "mp3", kw.get("fx"), kw.get("lift", 0.0))
+    levels = _word_db(out, words)
+    assert min(levels) > 40, levels  # sound inside every word window (silence would be ~0 dB on this scale)
