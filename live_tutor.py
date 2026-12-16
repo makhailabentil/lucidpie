@@ -2530,6 +2530,18 @@ async def _stream_structured_lesson(
         return await loop.run_in_executor(None, _mbind(work))
 
     fut = loop.run_in_executor(None, _mbind(_producer))
+    # Preview: the "your turn" plan (worked example + a new problem + its solution) is made alongside the lesson,
+    # and added at the end only if the lesson left it out. New questions only (not follow-ups).
+    practice_fut = None
+    if polish_state is not None and not history:
+        try:
+            try:
+                from lucidpie import lesson_shape as _ls  # type: ignore
+            except Exception:  # noqa: BLE001
+                import lesson_shape as _ls  # type: ignore
+            practice_fut = loop.run_in_executor(None, _mbind(lambda: _ls.plan_practice(client, model, question)))
+        except Exception:  # noqa: BLE001
+            practice_fut = None
     try:
         while True:
             item = await queue.get()
@@ -2559,6 +2571,23 @@ async def _stream_structured_lesson(
         if late is not None:
             yield _sse({"type": "step", "index": index, "step": late, "insert": "next"})
             index += 1
+        if practice_fut is not None and not cancel.is_set():
+            try:
+                practice = await asyncio.wait_for(practice_fut, timeout=10)
+            except Exception:  # noqa: BLE001
+                practice = None
+            try:
+                extra = _ls.missing_steps(emitted, practice)
+            except Exception:  # noqa: BLE001
+                extra = []
+            for raw in extra:
+                step = await _convert(raw, index)
+                step = finalize(step, index) if step else None
+                if not step:
+                    continue
+                emitted.append(step)
+                yield _sse({"type": "step", "index": index, "step": step})
+                index += 1
         yield index
     finally:
         # Client aborted (new question) or we are done: stop pulling tokens upstream.

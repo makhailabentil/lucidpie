@@ -204,6 +204,17 @@ def plan_lesson(client: Any, model: str, question: str, variant: str = "") -> Di
         messages[0] = {"role": "system", "content": messages[0]["content"] + "\n" + VARIANTS[variant]}
     polish = variant in POLISHED
     t0 = time.time()
+    # Same as the live preview: the "your turn" plan runs alongside and fills in what the lesson left out.
+    practice_job = None
+    if polish:
+        import concurrent.futures as _cf
+        try:
+            from lucidpie import lesson_shape as _ls  # type: ignore
+        except Exception:  # noqa: BLE001
+            import lesson_shape as _ls  # type: ignore
+        _pool = _cf.ThreadPoolExecutor(max_workers=1)
+        practice_job = _pool.submit(_ls.plan_practice, client, model, question)
+        _pool.shutdown(wait=False)
     first_step_at = None
     text = ""
     tin = tout = 0
@@ -257,6 +268,14 @@ def plan_lesson(client: Any, model: str, question: str, variant: str = "") -> Di
             from board_polish import polish_lesson  # type: ignore
         out = polish_lesson(raws)
         raws, fixes = out["steps"], out["fixes"]
+    if practice_job is not None and raws:
+        try:
+            added = _ls.missing_steps(raws, practice_job.result(timeout=15))
+        except Exception:  # noqa: BLE001
+            added = []
+        if added:
+            raws = raws + added
+            fixes = dict(fixes or {}, your_turn_added=len(added))
     # Deliberately NOT converted to board steps: that step can generate pictures, which cost money.
     return {
         "raw": raws,
