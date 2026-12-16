@@ -3240,10 +3240,18 @@
     if (!heroOn) return;
     if (greetPhase === "idle") return; // not started yet: never show a finished greeting first
     if (greetPhase === "gate") {
-      // The start button follows the board size (drawn complete, no re-drawing on every resize).
+      // Layout passes (a phone fires several in its first second) must not skip the drawing: same board shape,
+      // leave the pen alone; a real size change while drawing keeps the pen where it is and carries on.
+      const gs = gateSig();
+      if (gs === gateDrawnSig) { placeHero(greetLayout()); placeGateButton(); return; }
+      gateDrawnSig = gs;
       S.steps = gateSteps();
-      api.rebuildScript({ preserveTime: false, autoplay: false });
-      if (S.engine) S.engine.scrub(1);
+      if (gateDrawing) {
+        api.rebuildScript({ preserveTime: true, autoplay: true });
+      } else {
+        api.rebuildScript({ preserveTime: false, autoplay: false });
+        if (S.engine) S.engine.scrub(1);
+      }
       placeGateButton();
       return;
     }
@@ -3331,6 +3339,12 @@
   // ---------- "tap me to start!" (sound blocked until a tap) ----------
   let gateDone = false;
   let gateBtn = null;
+  let gateDrawing = false;
+  let gateDrawnSig = "";
+  function gateSig() {
+    const q = gateGeometry();
+    return [q.x0, q.y0, q.w, q.h].map((n) => Math.round(n)).join(",") + "|" + greetKind(q.g);
+  }
 
   /** True when this page may not play sound yet. Ask the browser with a silent clip (the real answer). */
   function soundBlocked() {
@@ -3440,7 +3454,11 @@
   function showStartGate() {
     greetPhase = "gate";
     S.steps = [];
-    writeSteps(gateSteps(), { fresh: true, rate: 3.2 }).then(() => { if (greetPhase === "gate") placeGateButton(); }).catch(() => {});
+    gateDrawing = true;
+    gateDrawnSig = gateSig();
+    writeSteps(gateSteps(), { fresh: true, rate: 3.2 })
+      .then(() => { gateDrawing = false; if (greetPhase === "gate") placeGateButton(); })
+      .catch(() => { gateDrawing = false; });
     const wrap = $("ltCanvasWrap");
     if (!wrap) return;
     gateBtn = document.createElement("button");
