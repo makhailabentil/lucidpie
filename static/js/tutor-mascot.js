@@ -209,7 +209,38 @@
    * Pair the text's pauses (commas, full stops) with the silences in the real audio, in order, and return
    * [audioTime, timelineTime] anchors for a piecewise-linear map. Null if the audio has not been analysed.
    */
+  /** Exact anchors from the voice's own word timings: each word of the text starts when the voice says it. */
+  function anchorsFromWords(tl, words) {
+    const norm = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const said = words.map((w) => ({ k: norm(w[0]), s: +w[1], e: +w[2] })).filter((w) => w.k && isFinite(w.s));
+    if (!said.length) return null;
+    const out = [[0, 0]];
+    let j = 0;
+    tl.words.forEach((w, i) => {
+      const k = norm(w.s);
+      if (!k) return;
+      for (let look = 0; look < 4 && j + look < said.length; look++) {
+        const c = said[j + look];
+        if (c.k === k || (k.length > 3 && (c.k.indexOf(k) === 0 || k.indexOf(c.k) === 0))) {
+          const last = out[out.length - 1];
+          if (c.s > last[0] && w.t0 > last[1]) out.push([c.s, w.t0]);
+          j += look + 1;
+          return;
+        }
+      }
+    });
+    if (out.length < 3) return null;
+    const lastSaid = said[said.length - 1];
+    const lastOut = out[out.length - 1];
+    if (lastSaid.e > lastOut[0] && tl.total > lastOut[1]) out.push([lastSaid.e, tl.total]);
+    return out;
+  }
+
   function buildAnchors(tl, info) {
+    if (tl && info && Array.isArray(info.words) && info.words.length) {
+      const exact = anchorsFromWords(tl, info.words);
+      if (exact) return exact;
+    }
     if (!tl || !info || !info.dur || !tl.total) return null;
     const T = tl.total;
     const speechA0 = info.start || 0;

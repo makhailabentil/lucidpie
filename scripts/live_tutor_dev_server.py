@@ -287,6 +287,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"detail": "This lesson is in Recently deleted"}, 410)
             return self._json({"session": s} if s else {"detail": "not found"}, 200 if s else 404)
         if path == "/api/live-tutor/tts/status":
+            from lucidpie import deepinfra_tts
+            if deepinfra_tts.available():
+                return self._json({"backend": "kokoro-deepinfra", "provider": "kokoro-deepinfra", "available": True})
             return self._json({"backend": "browser", "available": False})
         if path == "/api/live-tutor/drive/status":
             return self._json({"configured": False, "connected": False, "missing": [], "redirect_uri": ""})
@@ -384,6 +387,19 @@ class Handler(BaseHTTPRequestHandler):
             b = store.award_brownie(USER_ID, body.get("amount") or 0, str(body.get("label") or "Brownie Points"))
             return self._json({"brownie": b})
         if path == "/api/live-tutor/tts":
+            from lucidpie import deepinfra_tts
+            got = deepinfra_tts.synthesize(str(body.get("text") or ""), str(body.get("voice") or "graham"), 1.0, "mp3") if deepinfra_tts.available() else None
+            if got:
+                audio, media, words = got
+                self.send_response(200)
+                self.send_header("Content-Type", media)
+                self.send_header("Content-Length", str(len(audio)))
+                self.send_header("X-LucidPie-TTS-Provider", "kokoro-deepinfra")
+                if words:
+                    self.send_header("X-LucidPie-Words", deepinfra_tts.words_header(words))
+                self.end_headers()
+                self.wfile.write(audio)
+                return
             self.send_response(503)
             self.send_header("Content-Length", "0")
             self.end_headers()

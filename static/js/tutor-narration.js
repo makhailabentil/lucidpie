@@ -91,6 +91,7 @@
     // Where the real pauses are in a voice clip (sentence ends, commas). The subtitles and the mouth snap
     // their word timing to these, so they change exactly when the voice does (the text-based estimate drifts).
     state.pauseInfo = new Map();
+    state.wordTimes = new Map();
     function analyzePauses(key, buf) {
       if (state.pauseInfo.has(key)) return;
       state.pauseInfo.set(key, null);
@@ -568,6 +569,14 @@
           else state.mediaType = "audio/mpeg";
           const provider = res.headers.get("X-LucidPie-TTS-Provider");
           if (provider) state.provider = provider;
+          // Exact word timings from the voice (Kokoro): subtitles and mouth follow them word for word.
+          try {
+            const wh = res.headers.get("X-LucidPie-Words");
+            if (wh) {
+              const arr = JSON.parse(wh);
+              if (Array.isArray(arr) && arr.length) state.wordTimes.set(key, arr);
+            }
+          } catch (_) { /* ignore */ }
           const buf = await res.arrayBuffer();
           if (!buf || !buf.byteLength) {
             state.cache.set(key, "browser");
@@ -641,7 +650,12 @@
                 } catch (_) {
                   return 0;
                 }
-              }, () => state.pauseInfo.get(ck) || null);
+              }, () => {
+                const words = state.wordTimes.get(ck);
+                const info = state.pauseInfo.get(ck);
+                if (words) return Object.assign({}, info || {}, { words: words });
+                return info || null;
+              });
             } catch (_) { /* ignore */ }
           }
         };
