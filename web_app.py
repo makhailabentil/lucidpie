@@ -9910,12 +9910,15 @@ async def live_tutor_tts(
             _fx = None
             _lift = None
             _mirror = None
-            if any(body.get(k) is not None for k in ("pitch", "pauses", "fx", "lift", "mirror")):
+            _express = None
+            if any(body.get(k) is not None for k in ("pitch", "pauses", "fx", "lift", "mirror", "express")):
                 _admins = {e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()}
                 if str(payload.get("email") or "").lower() in _admins:
                     try:
                         if body.get("pitch") is not None:
                             _pitch = max(-6.0, min(6.0, float(body.get("pitch"))))
+                        if body.get("express") is not None:
+                            _express = max(1.0, min(2.5, float(body.get("express"))))
                         if body.get("mirror") is not None:
                             _mv = str(body.get("mirror_voice") or "af_heart")
                             _mirror = (_mv, max(0.0, min(1.5, float(body.get("mirror")))))
@@ -9927,14 +9930,14 @@ async def live_tutor_tts(
                             _pa = list(body.get("pauses"))[:2]
                             _pauses = (max(0, min(1500, int(_pa[0]))), max(0, min(800, int(_pa[1]))))
                     except (TypeError, ValueError, IndexError):
-                        _pitch, _pauses, _fx, _lift, _mirror = None, None, None, None, None
+                        _pitch, _pauses, _fx, _lift, _mirror, _express = None, None, None, None, None, None
             got = await asyncio.to_thread(
-                deepinfra_tts.synthesize, text, voice_raw, tts1_speed, "mp3", di_timeout, False, _pitch, _pauses, _fx, _lift, _mirror
+                deepinfra_tts.synthesize, text, voice_raw, tts1_speed, "mp3", di_timeout, False, _pitch, _pauses, _fx, _lift, _mirror, _express
             )
             if not got:
                 print("[tts] DeepInfra attempt 1 failed; retrying once")
                 got = await asyncio.to_thread(
-                    deepinfra_tts.synthesize, text, voice_raw, tts1_speed, "mp3", di_timeout + 4.0, True, _pitch, _pauses, _fx, _lift, _mirror
+                    deepinfra_tts.synthesize, text, voice_raw, tts1_speed, "mp3", di_timeout + 4.0, True, _pitch, _pauses, _fx, _lift, _mirror, _express
                 )
             if got:
                 audio, media, words = got

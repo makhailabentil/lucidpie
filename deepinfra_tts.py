@@ -237,6 +237,40 @@ def mirror_contour(follow_audio: bytes, follow_words: List[Dict[str, Any]], lead
     return pts
 
 
+def express_for(tutor: str) -> float:
+    """Widen a voice's own melody (1 = as is, 1.5 = rises and dips half again as big): KOKORO_EXPRESS_GRAHAM=1.5.
+    More animated, like Heart, while staying the voice's own speech pattern."""
+    n = _named(tutor)
+    try:
+        return max(1.0, min(2.5, float(os.getenv("KOKORO_EXPRESS_" + n) or 1))) if n else 1.0
+    except ValueError:
+        return 1.0
+
+
+def expand_contour(audio: bytes, words: List[Dict[str, Any]], gain: float) -> List[Tuple[float, float]]:
+    """[(time, semitones)]: move each third of each word further from the voice's usual pitch by (gain - 1)."""
+    if gain <= 1.0 or not words:
+        return []
+    try:
+        x = _decode_f32(audio)
+        t, f = _f0_track(x)
+        real = [w for w in words if re.search(r"\w", str(w.get("text", "")))]
+        if not real:
+            return []
+        off = max(0.0, _onset(x) - float(real[0]["start"]))
+        rel = _thirds_semitones(t, f, real, off)
+    except Exception:  # noqa: BLE001
+        return []
+    pts: List[Tuple[float, float]] = []
+    for i, w in enumerate(real):
+        a, b = float(w["start"]), float(w["end"])
+        for k in range(3):
+            j = i * 3 + k
+            if j < len(rel) and rel[j] is not None:
+                pts.append((a + (b - a) * (k + 0.5) / 3, max(-4.0, min(4.0, (gain - 1.0) * rel[j]))))
+    return pts
+
+
 def _contour_cmds(points: List[Tuple[float, float]], base_ratio: float) -> str:
     """asendcmd script that glides between the points (small steps every 20 ms), back to base after the last."""
     if not points:
@@ -269,9 +303,11 @@ def voice_signature(tutor: str) -> str:
     fx = fx_for(tutor)
     lf = lift_for(tutor)
     mv, mst = mirror_for(tutor)
+    xg = express_for(tutor)
     return (voice_for(tutor) + (f"@{p:+.2f}" if p else "") + (f"~{a},{b}" if (a or b) else "")
             + (f"x{sp:.2f}" if sp != 1.0 else "") + ("+" + "+".join(fx) if fx else "")
-            + (f"^{lf:.1f}" if lf else "") + (f"~{mv}:{mst:.2f}" if mv and mst else ""))
+            + (f"^{lf:.1f}" if lf else "") + (f"~{mv}:{mst:.2f}" if mv and mst else "")
+            + (f"*{xg:.2f}" if xg > 1.0 else ""))
 
 
 def shift_pitch(audio: bytes, semitones: float, fmt: str = "mp3") -> bytes:
@@ -454,7 +490,8 @@ def synthesize(text: str, tutor: str = "graham", speed: float = 1.0, fmt: str = 
                pauses: Optional[Tuple[int, int]] = None,
                fx: Optional[List[str]] = None,
                lift: Optional[float] = None,
-               mirror: Optional[Tuple[str, float]] = None) -> Optional[Tuple[bytes, str, List[Dict[str, Any]]]]:
+               mirror: Optional[Tuple[str, float]] = None,
+               express: Optional[float] = None) -> Optional[Tuple[bytes, str, List[Dict[str, Any]]]]:
     """Return (audio bytes, media type, words[{text,start,end}]) or None. force=True tries even while resting.
     pitch: semitones; pauses: (sentence ms, comma ms). None = the tutor's configured setting."""
     sp = float(speed or 1.0) * speed_for(tutor)
@@ -474,6 +511,9 @@ def synthesize(text: str, tutor: str = "graham", speed: float = 1.0, fmt: str = 
     contour = None
     if lead and got[2] and lead[2]:
         contour = mirror_contour(got[0], got[2], lead[0], lead[2], mst)
+    xg = express_for(tutor) if express is None else max(1.0, min(2.5, float(express)))
+    if not contour and xg > 1.0 and got[2] and fmt == "mp3":
+        contour = expand_contour(got[0], got[2], xg)
     semis = pitch_for(tutor) if pitch is None else float(pitch)
     pz = pauses_for(tutor) if pauses is None else pauses
     fxs = fx_for(tutor) if fx is None else [x for x in fx if x in FX_CHAINS]
