@@ -9908,26 +9908,29 @@ async def live_tutor_tts(
             _pitch = None
             _pauses = None
             _fx = None
-            if body.get("pitch") is not None or body.get("pauses") is not None or body.get("fx") is not None:
+            _lift = None
+            if any(body.get(k) is not None for k in ("pitch", "pauses", "fx", "lift")):
                 _admins = {e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()}
                 if str(payload.get("email") or "").lower() in _admins:
                     try:
                         if body.get("pitch") is not None:
                             _pitch = max(-6.0, min(6.0, float(body.get("pitch"))))
+                        if body.get("lift") is not None:
+                            _lift = max(0.0, min(5.0, float(body.get("lift"))))
                         if body.get("fx") is not None:
                             _fx = [str(x) for x in list(body.get("fx"))[:4]]
                         if body.get("pauses") is not None:
                             _pa = list(body.get("pauses"))[:2]
                             _pauses = (max(0, min(1500, int(_pa[0]))), max(0, min(800, int(_pa[1]))))
                     except (TypeError, ValueError, IndexError):
-                        _pitch, _pauses, _fx = None, None, None
+                        _pitch, _pauses, _fx, _lift = None, None, None, None
             got = await asyncio.to_thread(
-                deepinfra_tts.synthesize, text, voice_raw, tts1_speed, "mp3", di_timeout, False, _pitch, _pauses, _fx
+                deepinfra_tts.synthesize, text, voice_raw, tts1_speed, "mp3", di_timeout, False, _pitch, _pauses, _fx, _lift
             )
             if not got:
                 print("[tts] DeepInfra attempt 1 failed; retrying once")
                 got = await asyncio.to_thread(
-                    deepinfra_tts.synthesize, text, voice_raw, tts1_speed, "mp3", di_timeout + 4.0, True, _pitch, _pauses, _fx
+                    deepinfra_tts.synthesize, text, voice_raw, tts1_speed, "mp3", di_timeout + 4.0, True, _pitch, _pauses, _fx, _lift
                 )
             if got:
                 audio, media, words = got
