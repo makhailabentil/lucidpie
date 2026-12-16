@@ -2374,6 +2374,10 @@
       tutor: state.tutor,
       audioEl: audioEl,
       onVisemeStart: (text, getTime, getDur, getPauses) => {
+        // Let the board follow the voice (the greeting pen is paced to these word timings).
+        try {
+          document.dispatchEvent(new CustomEvent("lp:speech", { detail: { text: text, getTime: getTime, getDur: getDur, getPauses: getPauses } }));
+        } catch (_) { /* ignore */ }
         state.captionTimeline = null;
         state.captionWordIdx = -1;
         if (state.mascot) state.mascot.speakTimeline(text, getTime, getDur, getPauses);
@@ -3804,7 +3808,8 @@
         if (!text || state.noGreetVoice) return;
         if (state.greetVoiceLast && state.greetVoiceLast.text === text && Date.now() - state.greetVoiceLast.at < 15000) return;
         state.greetVoiceLast = { text: text, at: Date.now() };
-        speakNarration(text, "greet");
+        // Keyed by the words: after switching tutor, the new greeting is a new line (it used to be skipped as "already said").
+        speakNarration(text, "greet:" + text);
       },
       rebuildScript: rebuildScript,
       renderBrownieUi: renderBrownieUi,
