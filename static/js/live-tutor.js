@@ -154,6 +154,7 @@
       stepGap: 0,
       // Diagram labels are drawn in 1200-unit board space; on a phone that is ~3x smaller.
       labelScale: w <= 480 ? 1.45 : 1,
+      layoutV2: (function () { try { return !!localStorage.getItem("lucidpie-preview"); } catch (_) { return false; } })(),
     };
   }
   refreshBoardOptions();

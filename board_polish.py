@@ -136,6 +136,21 @@ def new_stream_state() -> Dict[str, Any]:
     return {"seen": set(), "marks": 0}
 
 
+CAUSE = re.compile(r"^(.{3,40}?)\s+(?:leads? to|creates?|causes?|results? in|produces?|turns? into|becomes?|drives?)\s+(.{2,40})$", re.I)
+
+
+def shorthand(text: str) -> str:
+    """A sentence on the board becomes a teacher's shorthand: "Adaptation leads to survival." -> "Adaptation -> survival"."""
+    t = (text or "").strip()
+    if len(t) < 18 or re.search(r"[=^/?]|\d\s*[-+*×÷]", t) or re.match(r"(?i)(what|why|how|which|who|when|where|does|do|is|are|can)\b", t):
+        return t
+    core = t.rstrip(".!")
+    m = CAUSE.match(core)
+    if m:
+        return f"{m.group(1).strip()} -> {m.group(2).strip()}"
+    return core if t.endswith(".") and len(core.split()) <= 7 else t
+
+
 def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
     """The same fixes, one step at a time, for lessons that stream to the board as they are planned."""
     if not isinstance(raw, dict):
@@ -155,6 +170,9 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
             state["seen"].add(key)
         keep.append(ln)
     st["lines"] = keep
+    for ln in st["lines"]:
+        if isinstance(ln, dict) and _kind(ln) == "text":
+            ln["text"] = shorthand(_text(ln))
     if not st.get("visual") and not st.get("check_in"):
         heads = [ln for ln in keep if _kind(ln) == "heading"]
         body = [ln for ln in keep if _kind(ln) == "text"]
@@ -163,6 +181,13 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
             if vis:
                 st["visual"] = vis
                 st["lines"] = heads
+    # Underline means "this is the key term": at most one per step, and never a whole sentence.
+    under = 0
+    for ln in st.get("lines") or []:
+        if isinstance(ln, dict) and str(ln.get("mark") or "") == "underline":
+            under += 1
+            if under > 1 or len(_text(ln)) > 36:
+                ln["mark"] = "none"
     for ln in st.get("lines") or []:
         if isinstance(ln, dict) and str(ln.get("mark") or "none") not in ("", "none"):
             state["marks"] += 1
