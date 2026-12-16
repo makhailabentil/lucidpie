@@ -178,6 +178,7 @@ const GLYPHS = {
   "√": [5.4, "0.3,5.8 1.1,5.3 2.2,8.3 2.2,8.3 4.2,0.5 4.2,0.5 5.2,0.5"],
   "→": [6, "0.6,4.8 5.4,4.8 | 3.9,3.1 5.5,4.8 5.5,4.8 3.9,6.5"],
   "←": [6, "5.4,4.8 0.6,4.8 | 2.1,3.1 0.5,4.8 0.5,4.8 2.1,6.5"],
+  "↳": [6.4, "0.9,1.2 0.9,5.6 5.6,5.6 | 4.0,4.0 5.7,5.6 5.7,5.6 4.0,7.2"],
   "≤": [4.6, "3.9,2.3 0.9,3.9 0.9,3.9 3.9,5.5 | 0.9,7.2 3.9,7.2"],
   "≥": [4.6, "0.9,2.3 3.9,3.9 3.9,3.9 0.9,5.5 | 0.9,7.2 3.9,7.2"],
   "≠": [4.8, "0.7,3.9 4.1,3.9 | 0.7,5.8 4.1,5.8 | 3.5,2.5 1.3,7.2"],
@@ -2032,6 +2033,11 @@ function buildFromTutorSteps(steps, styleId, options) {
             addStroke(st, si === 0 ? (first ? 0.14 : wordStart ? 0.1 : 0.005) : 0.025, 480);
           });
         }
+        if (o.glyphs && String(a.g).charAt(0) !== "\u0001") {
+          // Where each letter landed, so a margin note can point at exactly the words it explains.
+          o.glyphs.push({ g: a.g, x0: pxc, x1: pxc + aw - cfg.track * s * 0.5, top: bl - (TALL.test(a.g) ? 7.7 : 4.7) * gs,
+            bot: bl + (DESC.test(a.g) ? 3.2 : 0.5) * gs, base: by, li: li });
+        }
         if (a.cue) {
           let rec = sp.length && sp[sp.length - 1].id === a.span ? sp[sp.length - 1] : null;
           if (!rec) { rec = { id: a.span, cue: a.cue, x0: pxc, x1: pxc + aw, tall: false, desc: false }; sp.push(rec); }
@@ -3342,6 +3348,43 @@ function buildFromTutorSteps(steps, styleId, options) {
     return 180;
   };
 
+  // ---- Margin notes that point at exactly what they explain (preview) ----
+  const matchKey = (str) => String(str || "").replace(/[_*~=]{1,2}/g, "").replace(/->/g, "→").replace(/\s+/g, "").toLowerCase();
+  const findTarget = (glyphs, target) => {
+    // The target's letters, made the same way the line's were, matched in order; null when the words are not there.
+    const want = toAtoms(parseCues(String(target || ""))).filter((a) => a.g !== " " && String(a.g).charAt(0) !== "\u0001").map((a) => String(a.g).toLowerCase());
+    if (!want.length || !glyphs.length) return null;
+    const have = glyphs.map((gl) => String(gl.g).toLowerCase());
+    for (let i = 0; i + want.length <= have.length; i++) {
+      let ok = true;
+      for (let k = 0; k < want.length && ok; k++) ok = have[i + k] === want[k];
+      if (!ok) continue;
+      const part = glyphs.slice(i, i + want.length);
+      if (part.some((gl) => gl.li !== part[0].li)) continue;  // split across two rows: no single place to point at
+      return {
+        x0: Math.min.apply(null, part.map((gl) => gl.x0)), x1: Math.max.apply(null, part.map((gl) => gl.x1)),
+        top: Math.min.apply(null, part.map((gl) => gl.top)), bot: Math.max.apply(null, part.map((gl) => gl.bot)),
+        base: part[0].base, li: part[0].li, last: i + want.length === glyphs.length,
+      };
+    }
+    return null;
+  };
+  const drawBrace = (x, y0, y1, marker) => {
+    // A hand-drawn } from y0 to y1: rounded ends, a straight run, and a small point in the middle.
+    const w = 9, mid = (y0 + y1) / 2, r = Math.min(10, (y1 - y0) / 6);
+    const q = (p0, p1, p2, n, out) => { for (let i = 1; i <= n; i++) { const t = i / n, u = 1 - t; out.push([u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1]]); } };
+    const half = (ya, sgn) => {
+      const pts = [[x, ya]];
+      q([x, ya], [x + w, ya], [x + w, ya + sgn * r], 5, pts);
+      pts.push([x + w, mid - sgn * r]);
+      q([x + w, mid - sgn * r], [x + w, mid], [x + w * 2, mid], 5, pts);
+      return pts;
+    };
+    poly(half(y0, 1), { kind: 1, w: 2.3, wob: 0.35, pre: 0.2, v: 560, marker: marker });
+    poly(half(y1, -1), { kind: 1, w: 2.3, wob: 0.35, pre: 0.01, v: 560, marker: marker });
+    return x + w * 2;
+  };
+
   (steps || []).forEach((st, idx) => {
     if (st && st.new_page && !(idx === 0 && atPageTop() && pageIndex === 0 && !lastWrittenNorm)) {
       // A new answer / explicit break flips. Don't insert a blank page before the first stroke, and don't
@@ -3390,10 +3433,15 @@ function buildFromTutorSteps(steps, styleId, options) {
       contentBottom = Math.max(contentBottom, nbBox[1] + nbBox[3]);
       lastWasEquation = false;
     }
+    const stepLines = (st && st.lines) || [];
+    const brace = V2 && st && st.brace && st.brace.note && st.brace.last > st.brace.first && st.brace.last < stepLines.length ? st.brace : null;
+    const braceS = (pitch / 11.4) * 0.66;
+    const braceW = brace ? Math.min((maxX - marginX) * 0.4, labelWidthOf(brace.note, braceS) + 10) : 0;
+    const lineBoxes = {};
     ((st && st.lines) || []).forEach((line, lineIdx) => {
       let textStr = "";
       let lineMarker = stepMarker;
-      let note = "", noteMarker = "orange", check = false;
+      let note = "", noteMarker = "orange", check = false, noteTo = "", lead = "";
       if (typeof line === "string") {
         textStr = line;
       } else if (line && typeof line === "object") {
@@ -3402,6 +3450,8 @@ function buildFromTutorSteps(steps, styleId, options) {
         note = String(line.note || "").trim();
         noteMarker = normalizeMarker(line.note_color) || "orange";
         check = !!line.check;
+        noteTo = V2 ? String(line.note_to || "").trim() : "";
+        lead = V2 ? String(line.lead || "").trim() : "";
       } else {
         textStr = String(line);
       }
@@ -3423,7 +3473,63 @@ function buildFromTutorSteps(steps, styleId, options) {
       cursorY = onRule(cursorY);
       ensureRoom(pitch);
       let res = null;
-      const placed = placeBlock(() => {
+      const inBrace = !!(brace && lineIdx >= brace.first && lineIdx <= brace.last);
+      if (inBrace) note = "";  // one brace note for the group instead of a note per line
+      // Where a note goes: beside the line (about the whole line, or about its last words), or on the
+      // rule below with a bracket under the words it explains (about something in the middle).
+      const noteBelow = V2 && !!note && !!noteTo && !matchKey(textStr).endsWith(matchKey(noteTo)) && matchKey(textStr).indexOf(matchKey(noteTo)) >= 0;
+      let extraRow = false;
+      const placed = V2 ? placeBlock(() => {
+        extraRow = false;
+        const s1 = pitch / 11.4, noteS = s1 * 0.66;
+        const side = note ? "← " + note : "";  // a side note points back at its line with a short ←, like card 1
+        const noteW = note ? Math.min((maxX - marginX) * 0.42, labelWidthOf(noteBelow ? note : side, noteS) + 10) : 0;
+        const reserve = inBrace ? braceW + 64 : (note && !noteBelow ? noteW + 30 : 0);
+        const glyphs = [];
+        res = text(textStr, marginX, cursorY, s1, {
+          wrap: !eq, step: pitch, maxX: maxX - reserve - (check ? 64 : 0), marker: lineMarker, maxLines: eq ? 1 : 3, glyphs: glyphs,
+        });
+        const lastBase = cursorY + (res.lines - 1) * pitch;
+        let endX = res.x1;
+        if (lead) text(lead, marginX - 18, cursorY, s1 * 0.8, { align: "right", minX: 12, marker: "orange" });
+        if (check) {
+          const cx = res.x1 + 26, cy = lastBase - 0.25 * pitch;
+          poly([[cx, cy], [cx + 12, cy + 14], [cx + 34, cy - 20]], { kind: 0, w: 3, wob: 0.3, pre: 0.15, v: 520, marker: "green" });
+          endX = cx + 34;
+        }
+        if (!note) return lastBase;
+        const tgt = noteTo ? findTarget(glyphs, noteTo) : null;
+        if (noteBelow && tgt) {
+          // Bracket under the exact words (below every descender on the line, so it never touches a letter),
+          // the note on the next rule, and an arrow from the note that stops short of the bracket.
+          const rowBot = Math.max.apply(null, glyphs.filter((gl) => gl.li === tgt.li).map((gl) => gl.bot));
+          const yb = Math.max(tgt.bot, rowBot) + 5;
+          poly([[tgt.x0, yb], [tgt.x0 + 4, yb + 5], [tgt.x1 - 4, yb + 5], [tgt.x1, yb]], { kind: 1, w: 2.2, wob: 0.3, pre: 0.15, v: 520, marker: noteMarker });
+          const cx = (tgt.x0 + tgt.x1) / 2;
+          const nb = tgt.base + pitch;
+          const midY = nb - 3.4 * noteS;
+          let nx;
+          if (noteW <= (tgt.x1 - tgt.x0) + 70 && cx - noteW / 2 >= marginX - 10 && cx + noteW / 2 <= maxX) {
+            nx = cx - noteW / 2;  // short note: written straight under its bracket, no arrow needed
+          } else if (tgt.x1 + 46 + noteW <= maxX) {
+            nx = tgt.x1 + 46;  // beside the bracket's right end, an arrow back to it
+            arrow(nx - 10, midY, tgt.x1 + 2, yb + 9, 0.18, { head: 9, kind: 1, w: 2.1, marker: noteMarker });
+          } else if (tgt.x0 - 46 - noteW >= marginX - 10) {
+            nx = tgt.x0 - 46 - noteW;  // or beside its left end
+            arrow(nx + noteW + 10, midY, tgt.x0 - 2, yb + 9, -0.18, { head: 9, kind: 1, w: 2.1, marker: noteMarker });
+          } else {
+            nx = Math.max(marginX, Math.min(maxX - noteW, cx - noteW / 2));
+          }
+          text(note, nx, nb, noteS, { align: "left", maxX: maxX, fit: true, minSize: 2.4, marker: noteMarker });
+          extraRow = true;
+          return Math.max(lastBase, nb);
+        }
+        // Beside the line: a short ← that stops just after the line's last letter (or the check mark), then the note.
+        const ax1 = (tgt && tgt.last && !check ? tgt.x1 : endX) + 12, ay = lastBase - 3.4 * noteS;
+        arrow(ax1 + 30, ay, ax1, ay, 0, { head: 8, kind: 1, w: 2.1, marker: noteMarker });
+        text(note, ax1 + 40, lastBase, noteS, { align: "left", maxX: maxX, fit: true, minSize: 2.4, marker: noteMarker });
+        return lastBase;
+      }) : placeBlock(() => {
         // Leave room on the right for a margin note (like the demos' "outside = sin").
         const noteS = (pitch / 11.4) * 0.66;
         const noteW = note ? Math.min((maxX - marginX) * 0.42, labelWidthOf(note, noteS) + 10) : 0;
@@ -3449,10 +3555,22 @@ function buildFromTutorSteps(steps, styleId, options) {
       });
       recordBlock("line", placed.box, idx, textStr);
       layout.push(Object.assign({ kind: "line", text: textStr }, placed.box || {}));
-      cursorY += Math.max(pitch, res.lines * pitch) + (tallMath ? pitch * 0.5 : 0);
+      if (placed.box) lineBoxes[lineIdx] = { x1: res.x1, y0: placed.box.y0, y1: placed.box.y1, page: pageIndex };
+      cursorY += Math.max(pitch, res.lines * pitch) + (tallMath ? pitch * 0.5 : 0) + (extraRow ? pitch : 0);
       lastWrittenNorm = norm;
       lastWasEquation = eq;
     });
+    if (brace) {
+      const a = lineBoxes[brace.first], b = lineBoxes[brace.last];
+      if (a && b && a.page === b.page && a.page === pageIndex && b.y1 - a.y0 > pitch * 0.8) {
+        let xr = 0;
+        for (let k = brace.first; k <= brace.last; k++) if (lineBoxes[k]) xr = Math.max(xr, lineBoxes[k].x1);
+        const sn = snapshot();
+        const tipX = drawBrace(xr + 18, a.y0 - 2, b.y1 + 2, "teal");
+        text(brace.note, tipX + 12, (a.y0 + b.y1) / 2 + 3.2 * braceS, braceS, { align: "left", maxX: maxX, fit: true, minSize: 2.4, marker: "teal" });
+        recordBlock("note", inkBoxSince(sn), idx, brace.note);
+      }
+    }
     // Vector diagrams: primary for draw_vector; after notebook base, prefer callout overlays
     // (arrows/labels/lines) so filled shapes do not redraw on top of the traced sketch.
     if (st && st.diagram) {

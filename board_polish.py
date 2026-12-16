@@ -166,6 +166,7 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
     if not isinstance(raw, dict):
         return raw
     st = copy.deepcopy(raw)
+    n_lines = len(st.get("lines") or [])
     ci = st.get("check_in")
     if isinstance(ci, dict):
         choices = {_norm(str(c)) for c in (ci.get("choices") or []) if str(c).strip()}
@@ -214,6 +215,8 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
             if isinstance(ln, dict) and re.match(r"^\s*[A-Za-z][\w ]{0,18}=\s*[-\d.,$%/]+\s*$", _text(ln)) and str(ln.get("mark") or "none") == "none":
                 ln["mark"] = "circle"
                 state["marks"] += 1
+    if st.get("brace") and len(st.get("lines") or []) != n_lines:
+        st["brace"] = None  # its line numbers pointed at lines that moved or went away
     return st
 
 
