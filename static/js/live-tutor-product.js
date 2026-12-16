@@ -1873,17 +1873,24 @@
     if (course && topic) return course + " · " + topic;
     if (course) return course;
     if (topic) return topic;
-    // Fallback: first few content words from the question
-    const q = String(question || "")
-      .replace(/[?!.,]/g, " ")
-      .replace(/\b(can|you|teach|me|how|to|what|is|the|a|an|please|help|with|in|of|for|walk|through|finding)\b/gi, " ")
-      .replace(/\s+/g, " ")
+    // Fallback: the student's own question, tidied into a short title that still reads as a phrase
+    // ("How does the eye see", "Solve 3x + 7 = 22", "What's a 15% tip on $48.60"). Picking out four
+    // "content words" produced titles like "Does Eye See" and "'s 15% Tip On".
+    return tidyTitle(question);
+  }
+
+  function tidyTitle(question) {
+    let q = String(question || "").replace(/\s+/g, " ").trim().replace(/[?!.]+$/, "");
+    q = q.replace(/^(hey|hi|ok|okay|so)[,!]?\s+/i, "")
+      .replace(/^(can|could|would) you (please )?(help me )?(explain|teach me|tell me|show me)( about| how)?\s+/i, (m) => (/how\s*$/i.test(m) ? "how " : ""))
+      .replace(/^(please )?(explain|teach me|tell me about|help me (with|understand))\s+/i, "")
       .trim();
-    if (q.length >= 4) {
-      const words = q.split(" ").slice(0, 4);
-      return titleCase(words.join(" "));
+    if (q.length < 3) return null;
+    if (q.length > 42) {
+      q = q.slice(0, 43).replace(/\s+\S*$/, ""); // whole words only
+      for (let k = 0; k < 3; k++) q = q.replace(/\s+(and|or|of|on|to|the|a|an|in|for|with|from|vs|by|its|their|his|her|is|are|was|were|that|which)$/i, "");
     }
-    return null;
+    return q.charAt(0).toUpperCase() + q.slice(1);
   }
 
   function courseFamily(label) {
