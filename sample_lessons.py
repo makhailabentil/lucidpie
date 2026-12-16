@@ -34,6 +34,7 @@ BY_ID = {s["id"]: s for s in SAMPLES}
 # The greeting lines the board speaks (live-tutor-product.js greetWords). Recorded once, served from disk to
 # everyone, so the first thing a visitor hears is always Graham's or Ginger's real voice, instantly.
 FIXED_LINES = [
+    "Hey, it's Graham. What are we working on today?",
     "Hi! I'm Graham. What do you want to learn?",
     "Hi! I'm Ginger. What do you want to learn?",
     "Welcome back! What should we dig into next?",

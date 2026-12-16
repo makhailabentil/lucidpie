@@ -2887,7 +2887,8 @@
       welcome(greetingLine(false), chipsFromSessions([], "New subject"));
       document.body.classList.add("lt-ob-chat-empty", "lt-ob-first");
       setHero(true);
-      greetWords = ["Hi! I'm " + tutorName() + ".", "What do you want", "to learn?"];
+      greetReturning = false;
+      greetWords = greetFor(false);
       startBoardGreeting().catch(() => {});
     } catch (_) { /* ignore */ }
     maybeStyleCheck(id, true);
@@ -3007,6 +3008,15 @@
    * no pixel scanning, no iterative shifting (that shifting pushed the text off the
    * one-page phone canvas: a blank board) and no negative sizes (mirrored text).
    */
+  /** The board greeting (written and spoken). Graham: "Hey, it's Graham. What are we working on today?" for everyone
+      (his "Hi!" sounded odd in his voice); Ginger keeps hers. Kept in sync with sample_lessons.FIXED_LINES. */
+  let greetReturning = false;
+  function greetFor(returning) {
+    if (tutorName() === "Graham") return ["Hey, it's Graham.", "What are we", "working on today?"];
+    if (returning) return ["Welcome back!", "What should we", "dig into next?"];
+    return ["Hi! I'm Ginger.", "What do you want", "to learn?"];
+  }
+
   function tutorName() {
     let t = "graham";
     try { t = (api && api.getTutor ? api.getTutor() : localStorage.getItem("lucidpie-tutor-voice")) || "graham"; } catch (_) { /* ignore */ }
@@ -3032,9 +3042,9 @@
   let greetWords = (function () {
     try {
       const b = JSON.parse(localStorage.getItem("lucidpie-lt-boot") || "null");
-      if (b && b.returning) return ["Welcome back!", "What should we", "dig into next?"];
+      greetReturning = !!(b && b.returning);
     } catch (_) { /* ignore */ }
-    return ["Hi! I'm " + tutorName() + ".", "What do you want", "to learn?"];
+    return greetFor(greetReturning);
   })();
 
   // Which way the chat (its "Ask anything" box, or the hidden-chat button) is from the board.
@@ -3116,14 +3126,16 @@
         arrow: { from: [130, mid + 155], to: [50, mid + 155] },
       };
     }
+    const longestR = Math.max(String(w1).length, String(w2).length, String(w3).length, 1);
+    const sizeR = Math.max(4.6, Math.min(6.6, (1200 - 40 - 600) / (longestR * 5.4)));
     return {
       dir: dir,
       stacked: false,
       hero: { x: 30, y: mid - heroW * 0.42, w: heroW },
       lines: [
-        { text: w1, x: 600, y: mid - 90, size: 6.6, align: "left" },
-        { text: w2, x: 600, y: mid - 10, size: 6.6, align: "left" },
-        { text: w3, x: 600, y: mid + 70, size: 6.6, align: "left" },
+        { text: w1, x: 600, y: mid - 90, size: sizeR, align: "left" },
+        { text: w2, x: 600, y: mid - 10, size: sizeR, align: "left" },
+        { text: w3, x: 600, y: mid + 70, size: sizeR, align: "left" },
       ],
       hint: { text: HINT, x: 600, y: mid + 170, size: 4.0, align: "left" },
       // Chat to the right: point right. Phones / tablets: the chat box is below the board.
@@ -3699,11 +3711,13 @@
       // Returning students get the same written greeting + caption (the board used to sit blank).
       document.body.classList.add("lt-ob-returning");
       welcome(greetingLine(true), chipsFromSessions(sessions, courseLabel));
-      greetWords = ["Welcome back!", "What should we", "dig into next?"];
+      greetReturning = true;
+      greetWords = greetFor(true);
       setHero(true);
       await startBoardGreeting();
     } else {
-      greetWords = ["Hi! I'm " + tutorName() + ".", "What do you want", "to learn?"];
+      greetReturning = false;
+      greetWords = greetFor(false);
       welcome(greetingLine(false), chipsFromSessions([], courseLabel));
       await startBoardGreeting();
     }
@@ -4215,9 +4229,9 @@
       paint();
       // A fresh page greets with the new tutor's name.
       if (heroOn && !(S && S.history || []).some((m) => m && m.role === "user")) {
-        const returning = greetWords[0] === "Welcome back!";
-        if (!returning) {
-          greetWords = ["Hi! I'm " + tutorName() + ".", "What do you want", "to learn?"];
+        const next = greetFor(greetReturning);
+        if (next.join(" ") !== greetWords.join(" ")) {
+          greetWords = next;
           S.steps = [];
           writeSteps(greetSteps(), { fresh: true, rate: 6 }).catch(() => {});
           if (api.sayGreeting) api.sayGreeting(greetWords.join(" "));
