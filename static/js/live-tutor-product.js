@@ -3457,7 +3457,7 @@
     S.steps = [];
     gateDrawing = true;
     gateDrawnSig = gateSig();
-    writeSteps(gateSteps(), { fresh: true, rate: 10 })
+    writeSteps(gateSteps(), { fresh: true, rate: 24 })
       .then(() => { gateDrawing = false; if (greetPhase === "gate") placeGateButton(); })
       .catch(() => { gateDrawing = false; });
     const wrap = $("ltCanvasWrap");
