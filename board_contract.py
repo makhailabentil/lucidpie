@@ -206,8 +206,11 @@ LINE_SCHEMA = _obj(
         "mark": {"type": "string", "enum": ["none", "circle", "underline", "highlight", "strike", "check"]},
         "note": _S,
         "note_color": {"type": "string", "enum": NOTE_COLORS},
+        "note_to": _S,
+        "lead": _S,
     }
 )
+BRACE_SCHEMA = _obj({"first": _I, "last": _I, "note": _S})
 
 CHECK_IN_SCHEMA = _obj({"prompt": _S, "choices": _arr(_S), "answer": _S, "hint": _S})
 
@@ -219,6 +222,7 @@ STEP_SCHEMA = _obj(
         "lines": _arr(LINE_SCHEMA),
         "visual": {"anyOf": [VISUAL_SCHEMAS[t] for t in VISUAL_TYPES] + [{"type": "null"}]},
         "check_in": {"anyOf": [CHECK_IN_SCHEMA, {"type": "null"}]},
+        "brace": {"anyOf": [BRACE_SCHEMA, {"type": "null"}]},
     }
 )
 
@@ -254,7 +258,8 @@ Return ONE JSON object {"steps":[...]} that matches the schema. Each step:
 - "lines": 0–3 short board lines (each under 48 characters). Annotate like a real teacher:
     mark: "circle" the final answer, "underline" a key term, "check" a verified step, "strike" a wrong move,
     "highlight" a rule, else "none". note: a short margin note beside the line ("don't skip!", "outside = sin"),
-    else "" (note_color usually "orange" or "teal").
+    else "" (note_color usually "orange" or "teal"). note_to: "" and lead: "" unless told otherwise.
+- "brace": null unless told otherwise.
     kind "heading" = a short title; "text" = shorthand; "equation" = math on ONE line.
     Equations use plain ASCII math: x^2, x^(n+1), a_1, sqrt(x), pi, 3/4 ÷ 1/2, ->. No LaTeX, no $, no unicode superscripts.
     color: "ink" by default; "red" for the key result or a watch-out; "blue" for worked steps; "green" for checks.
@@ -1418,6 +1423,43 @@ DEFAULT_PARTS = {
 # ---------------------------------------------------------------------------
 
 
+_LEADS = {"so": "So", "=>": "⇒", "⇒": "⇒", "->": "⇒", "hence": "Hence", "but": "But", "then": "Then",
+          "therefore": "∴", "∴": "∴", "note": "Note", "now": "Now", "thus": "Thus"}
+
+
+def _lead_word(raw: Any) -> str:
+    """A margin connector ("So", "⇒") from a small fixed set; anything else is dropped."""
+    key = str(raw or "").strip().strip(":,.").lower()
+    return _LEADS.get(key, "")
+
+
+def _match_key(s: str) -> str:
+    """Compare board text the way the board draws it: no cue marks, no spaces, any case."""
+    s = re.sub(r"[_*~=]{1,2}", "", str(s or ""))
+    s = s.replace("->", "→").replace("*", "×")
+    return re.sub(r"\s+", "", s).lower()
+
+
+def target_in_line(target: str, text: str) -> bool:
+    """True when a note's target is written in the line, so the arrow has something real to point at."""
+    t = _match_key(target)
+    return bool(t) and t in _match_key(text)
+
+
+def repair_brace(raw: Any, lines: List[Any]) -> Optional[Dict[str, Any]]:
+    """{first, last, note} grouping 2+ of this step's lines; None when it does not fit the lines."""
+    if not isinstance(raw, dict):
+        return None
+    try:
+        first, last = int(raw.get("first")), int(raw.get("last"))
+    except (TypeError, ValueError):
+        return None
+    note = _short(raw.get("note"), 26) if str(raw.get("note") or "").strip() else ""
+    if not note or first < 0 or last >= len(lines) or last <= first:
+        return None
+    return {"first": first, "last": last, "note": note}
+
+
 def repair_lines(lines: Any) -> List[Any]:
     from_live = _live()
     out: List[Any] = []
@@ -1450,11 +1492,17 @@ def repair_lines(lines: Any) -> List[Any]:
             text = "~" + text + "~"
         color = ln.get("color") if ln.get("color") in LINE_COLORS else "ink"
         note = _short(ln.get("note"), 26) if str(ln.get("note") or "").strip() else ""
-        if note or mark == "check":
+        lead = _lead_word(ln.get("lead"))
+        if note or mark == "check" or lead:
             item = {"text": text, "color": color if color != "ink" else None}
             if note:
                 item["note"] = note
                 item["note_color"] = ln.get("note_color") if ln.get("note_color") in NOTE_COLORS else "orange"
+                target = normalize_board_text(ln.get("note_to") or "").strip()
+                if target and target_in_line(target, text) and _match_key(target) != _match_key(text):
+                    item["note_to"] = target
+            if lead:
+                item["lead"] = lead
             if mark == "check":
                 item["check"] = True
             out.append({k: v for k, v in item.items() if v is not None})
@@ -1523,10 +1571,15 @@ def to_engine_step(raw: Dict[str, Any], index: int, *, question: str = "",
         narration = say or "Watch the board."
     if not say or say == narration:
         say = lt.short_caption_from_narration(narration)
+    lines = lt.correct_board_lines(lines)
+    for ln in lines:
+        # A correction can change the line; an arrow must only point at words still written there.
+        if isinstance(ln, dict) and ln.get("note_to") and not target_in_line(ln["note_to"], ln.get("text", "")):
+            ln.pop("note_to", None)
     step: Dict[str, Any] = {
         "narration": narration[:900],
         "say": lt.correct_equation_text(say)[:160],
-        "lines": lt.correct_board_lines(lines),
+        "lines": lines,
         "diagram": diagram,
         "arrows": None,
         "new_page": bool(raw.get("new_page")),
@@ -1540,6 +1593,9 @@ def to_engine_step(raw: Dict[str, Any], index: int, *, question: str = "",
     check_in = lt.normalize_check_in(raw.get("check_in"))
     if check_in:
         step["check_in"] = check_in
+    brace = repair_brace(raw.get("brace"), lines)
+    if brace:
+        step["brace"] = brace
     note["visual_out"] = diagram.get("type") if diagram else None
     if report is not None:
         report.append(note)

@@ -133,6 +133,17 @@ WRITING (the "lines" field)
 - The recap is ONE short summary visual (steps, table or cycle) that ties the lesson together, not old lines
   rewritten.
 
+NOTES ATTACHED TO WHAT THEY EXPLAIN (how real notes look: a note never gets its own line)
+- A short note about a whole line goes in that line's "note" (note_to ""): it is written right beside the line.
+- A note about ONE part of a line also sets "note_to" to that part copied EXACTLY from the line's text
+  (text "6CO2 + 6H2O -> C6H12O6 + 6O2", note "glucose (food)", note_to "C6H12O6"); the board brackets that part
+  and points at it. Only one note per line; keep notes under 26 characters.
+- Two or three lines that share one fact get ONE "brace" {first, last, note} (amounts "} in a 2.0 L flask",
+  equations "} kinetic equations"), never the same note repeated.
+- A line that follows from the line above can start with a margin "lead": "So", "=>", "Hence", "But", "Then".
+- A thought that continues the line above starts with "↳ " ("↳ ring + pinky fingers can't straighten").
+- "->" means "leads to / means" in shorthand chains ("Shoulder -> anterior -> most common").
+
 SAY IT AS YOU WRITE IT (the "narration" field)
 - Write and say together: the step's narration walks through its board lines in order, and each line gets its
   own sentence that STARTS with that line's exact key words, then explains them ("Variation first: no two
