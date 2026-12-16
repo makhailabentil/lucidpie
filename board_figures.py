@@ -457,7 +457,7 @@ def compile_forces(v: Dict[str, Any]) -> Dict[str, Any]:
         items.append(L(_clean(name, 8), cx, cy + 12, 3.6, "center", 2 * half - 10))
         if extra.strip():
             leftward = any(math.cos(math.radians(a)) < -0.5 for _l, a, _m in forces)
-            ex = (cx - half - 16, cy + 12) if not leftward else (cx - half - 10, cy + half + 44)
+            ex = (cx - half - 46, cy + 12) if not leftward else (cx - half - 10, cy + half + 44)
             items.append(L(_clean(extra.strip(), 16), ex[0], ex[1], 3.8, "right", est_w(extra.strip(), 3.8) + 10, "purple"))
     used = []
     for i, (lab, ang, mag) in enumerate(forces):

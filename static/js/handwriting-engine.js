@@ -994,6 +994,7 @@ const buildScript = (lesson, styleId, custom) => {
             sp.push(rec);
           }
           rec.x1 = pxc + aw - cfg.track * s * 0.5;
+          if (a.raise > 0) rec.hi = Math.max(rec.hi || 0, a.raise + (TALL.test(a.g) ? 7.7 : 4.7) * a.k);  // x² sits above the line
           if (TALL.test(a.g) && a.k === 1) rec.tall = true;
           if (DESC.test(a.g) && a.k === 1) rec.desc = true;
         }
@@ -1937,7 +1938,11 @@ function buildFromTutorSteps(steps, styleId, options) {
     const rand = rng(seedBase + 99991 + Math.floor(sp.x0 * 7 + sp.top * 13) + counter);
     const cx = (sp.x0 + sp.x1) / 2, cy = (sp.top + sp.bot) / 2, wA = 3.1;
     const mo = { marker: marker || null };
-    if (cue === "circle") ellipse(cx, cy, (sp.x1 - sp.x0) / 2 + 16 + sp.s * 0.5, (sp.bot - sp.top) / 2 + 8, Object.assign({ kind: 1, w: wA, wob: 1.4, pre: 0.25, v: 620 }, mo));
+    if (cue === "circle") {
+      // Wide enough that the ring clears the corners of the writing (a raised ² sat under the ring).
+      const hw = (sp.x1 - sp.x0) / 2, hh = (sp.bot - sp.top) / 2;
+      ellipse(cx, cy, V2 ? hw * 1.16 + 18 + sp.s * 0.5 : hw + 16 + sp.s * 0.5, V2 ? hh * 1.2 + 9 : hh + 8, Object.assign({ kind: 1, w: wA, wob: 1.4, pre: 0.25, v: 620 }, mo));
+    }
     else if (cue === "underline") {
       // Underline just under the baseline (crossing descenders, like a real pen) so it never
       // drops onto the next ruled line's ascenders.
@@ -2050,7 +2055,7 @@ function buildFromTutorSteps(steps, styleId, options) {
         }
         pxc += aw; wordStart = false; first = false;
       });
-      const made = sp.map((r) => ({ x0: r.x0, x1: r.x1, top: by - (r.tall ? 7.7 : 4.7) * s, bot: by + (r.desc ? 3.2 : 0.5) * s, base: by, cue: r.cue, s: s }));
+      const made = sp.map((r) => ({ x0: r.x0, x1: r.x1, top: by - Math.max(r.tall ? 7.7 : 4.7, r.hi || 0) * s, bot: by + (r.desc ? 3.2 : 0.5) * s, base: by, cue: r.cue, s: s }));
       made.forEach((m) => spansAll.push(m));
       if (!o.defer) made.forEach((m) => mark(m, null, marker));
     });
@@ -3548,7 +3553,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       if (fig && fig.bottom > pageFloor() && !atPageTop()) { rollback(fig.sn); openFreshPage(); fig = drawBeside(); }
       if (fig && fig.bottom <= pageFloor()) {
         recordBlock("diagram", inkBoxSince(fig.sn), idx, sd.type === "figure" ? (sd.kind || "figure") : sd.type);
-        lineX = fig.right + 48;
+        lineX = fig.right + 80;  // clear air between the picture's labels and the writing
         besideBottom = fig.bottom;
         cursorY = onRule(fig.top + pitch * 0.9);
         lastDiagramKey = JSON.stringify(sd);
