@@ -227,7 +227,7 @@ body.lt-live-product #ltNbExport:hover { border-color: #E86A17; color: #E86A17; 
 
 /* iPhone: collapse chat to just the composer bar (same control as the desktop ») */
 body.lt-ob-demo:not(.lt-ob-desk) #ltChatMinBtn,
-body.lt-live-product:not(.lt-ob-desk) #ltChatMinBtn { display: inline-flex !important; }
+body.lt-live-product:not(.lt-ob-desk) #ltChatMinBtn { display: inline-flex !important; align-items: center; justify-content: center; }
 body.lt-ob-demo #ltChatMinBtn svg,
 body.lt-live-product #ltChatMinBtn svg { transition: transform 0.25s; }
 body.lt-ob-demo.lt-ob-chat-collapsed #ltChatMinBtn svg,
