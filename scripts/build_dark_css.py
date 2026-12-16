@@ -349,6 +349,11 @@ html body.dark-mode:not(#q#q#q#q) .lt-icon-btn:focus-visible { background: rgba(
 /* Top bar: the same warm dark as the app (it was a see-through black). */
 html body.dark-mode:not(#q#q#q#q) nav.navbar.lp-nav { background: rgba(27, 24, 21, 0.94) !important; box-shadow: 0 1px 0 #2e2823 !important; }
 
+/* Plan badge next to the name (Free / Plus / Pro): its own colours win over the sidebar's text colour. */
+html body.dark-mode.lp-app:not(#q#q#q#q):not(#q#q#q#q) .lp-side i.lp-side-plan.lp-side-plan { background: #3c362f !important; color: #d9cfc3 !important; }
+html body.dark-mode.lp-app:not(#q#q#q#q):not(#q#q#q#q) .lp-side i.lp-side-plan.lp-side-plan.is-plus { background: #3a2a1d !important; color: #f0a874 !important; }
+html body.dark-mode.lp-app:not(#q#q#q#q):not(#q#q#q#q) .lp-side i.lp-side-plan.lp-side-plan.is-pro { background: #f3ede6 !important; color: #1e1b18 !important; }
+
 /* Subtitles: white bubble in light mode, dark bubble in dark mode. */
 html body.dark-mode:not(#q#q#q#q) #ltCc .lt-cc-text { background: #24201c !important; color: #f3ede6 !important; border-color: #3d362f !important; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35) !important; }
 html body.dark-mode:not(#q#q#q#q) #ltCc .lt-cc-text .lt-cc-word { background: #5a4518 !important; box-shadow: 0 0 0 2px #5a4518 !important; color: #ffe7a8 !important; }
@@ -373,7 +378,15 @@ html body.dark-mode:not(#q#q#q#q) .lp-app-tr [class*="points"],
 html body.dark-mode:not(#q#q#q#q) .lp-app-tr [class*="brownie"] { color: #f3c99c !important; }
 
 /* Brownie points pill */
-html body.dark-mode:not(#q#q#q#q) .lt-bp-pill { background: #33241a !important; border-color: #5a3b22 !important; color: #f3c99c !important; }
+/* Brownie Points pill: the same warm cream pill in both themes (a brand mark, like the board paper). */
+html body.dark-mode.lp-app:not(#q#q#q#q):not(#q#q#q#q) .lt-bp-pill,
+html body.dark-mode:not(#q#q#q#q) .lt-bp-pill { background: #FFF6E8 !important; border-color: #D9C2A3 !important; color: #3B2418 !important; }
+html body.dark-mode.lp-app:not(#q#q#q#q):not(#q#q#q#q) .lt-bp-pill *,
+html body.dark-mode:not(#q#q#q#q) .lt-bp-pill * { color: #3B2418 !important; }
+html body.dark-mode.lp-app:not(#q#q#q#q):not(#q#q#q#q) .lt-bp-pill .lt-bp-sep,
+html body.dark-mode:not(#q#q#q#q) .lt-bp-pill .lt-bp-sep { background: #e8cfae !important; }
+html body.dark-mode.lp-app:not(#q#q#q#q):not(#q#q#q#q) .lt-bp-pill .lt-bp-fire.is-cold b,
+html body.dark-mode:not(#q#q#q#q) .lt-bp-pill .lt-bp-fire.is-cold b { color: #9a8a78 !important; }
 
 /* Sidebar avatar + plan chips */
 html body.dark-mode:not(#q#q#q#q) .lp-side-av { background: #f3ede6 !important; color: #1e1b18 !important; }
