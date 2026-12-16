@@ -3595,15 +3595,30 @@ function createEngine(canvas, wrap) {
       }
       const p = Math.round((1000 * E.t) / (E.script.total || 1));
       if (p !== E.prog) { E.prog = p; emit("progress", p); }
-      // Keep the moving pen tip in view while writing/sketching
-      if (wrap && !(wrap.dataset && wrap.dataset.noFollow === "1") && E.playing && !E.checkInPaused && E.nibY != null && canvas && canvas.clientHeight > 0 && E.pageOverride == null) {
-        const scale = canvas.clientHeight / Math.max(H, E.contentHeight || H);
-        const tipCssY = E.nibY * scale;
-        const pad = Math.min(120, wrap.clientHeight * 0.28);
-        const top = wrap.scrollTop;
-        const bot = top + wrap.clientHeight;
-        if (tipCssY < top + pad) wrap.scrollTop = Math.max(0, tipCssY - pad);
-        else if (tipCssY > bot - pad) wrap.scrollTop = tipCssY - wrap.clientHeight + pad;
+      // Keep the moving pen tip in view while writing/sketching. Page-by-page boards skip this when a whole
+      // page fits; when the visible board is shorter than a page (phone landscape, a short window, the board
+      // squeezed by a Quick Check), the view follows the pen so the student always sees what is being written.
+      if (wrap && E.playing && !E.checkInPaused && E.nibY != null && canvas && canvas.clientHeight > 0 && E.pageOverride == null) {
+        let visH = wrap.clientHeight;
+        try {
+          const stg = wrap.parentElement && wrap.closest ? wrap.closest(".lt-board-stage") : null;
+          if (stg) {
+            const seen = stg.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top;
+            if (seen > 40 && seen < visH) visH = seen;
+          }
+        } catch (_) { /* ignore */ }
+        const pagedOnly = wrap.dataset && wrap.dataset.noFollow === "1";
+        if (!pagedOnly || pageHeightCss() > visH + 8) {
+          const scale = canvas.clientHeight / Math.max(H, E.contentHeight || H);
+          const tipCssY = E.nibY * scale;
+          const pad = Math.min(90, visH * 0.22);
+          // Instant, not smooth: a smooth scroll lags behind a fast pen and the board ends up chasing it.
+          if (wrap.style.scrollBehavior !== "auto") wrap.style.scrollBehavior = "auto";
+          const top = wrap.scrollTop;
+          const bot = top + visH;
+          if (tipCssY < top + pad) wrap.scrollTop = Math.max(0, tipCssY - visH * 0.35);
+          else if (tipCssY > bot - pad) wrap.scrollTop = Math.max(0, tipCssY - visH * 0.6);
+        }
       }
     }
     raf = requestAnimationFrame(frame);
