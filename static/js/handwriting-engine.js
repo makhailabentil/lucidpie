@@ -1380,6 +1380,31 @@ const planWashSwipes = (box, seed, t0) => {
   return out;
 };
 
+/** Brush coloring (a shape the pen colors in on purpose, e.g. a button): narrow brush strokes one after
+ *  another, back and forth from top to bottom, each laying down the full color, so the pen visibly fills it
+ *  a stroke at a time (the default wash reveals big diagonal chunks at once). */
+const planBrushSwipes = (box, seed, t0, speed) => {
+  const x0 = box[0], y0 = box[1], bw = box[2], bh = box[3];
+  const n = Math.max(3, Math.min(7, Math.round(bh / 20)));
+  const band = bh / n;
+  const hw = band * 0.64; // half-width: neighbouring strokes overlap a little, no gaps
+  const r = rng((seed >>> 0) + 5);
+  const total = (1.2 + 0.6 * n) / (speed > 0 ? speed : 1); // script seconds for the whole fill (each stroke readable)
+  const per = total / n;
+  const out = [];
+  for (let k = 0; k < n; k++) {
+    const y = y0 + band * (k + 0.5) + (r() - 0.5) * band * 0.12;
+    const dir = k % 2 === 0 ? 1 : -1;
+    const xa = x0 - hw * 0.2, xb = x0 + bw + hw * 0.2;
+    const A = dir > 0 ? [xa, y] : [xb, y];
+    const B = dir > 0 ? [xb, y] : [xa, y];
+    const C = [(xa + xb) / 2, y + (r() - 0.5) * band * 0.3];
+    const start = t0 + k * per * 0.9;
+    [0, 1].forEach((g) => out.push({ a: A, c: C, b: B, hw: hw, start: start, dur: per, glaze: g, seed: seed * 17 + k }));
+  }
+  return out;
+};
+
 const swipePos = (s, f) => {
   const m = 1 - f;
   return [
@@ -1464,7 +1489,10 @@ const drawWashes = (ctx, washes, t) => {
           const pad = 8, bx = w.box;
           // Middle band of the shape, at the front of the color (hugging an edge looked like it wasn't coloring).
           const yLo = bx ? bx[1] + bx[3] * 0.3 : 0, yHi = bx ? bx[1] + bx[3] * 0.7 : 0;
-          tip = bx ? [Math.min(bx[0] + bx[2] - pad * 1.6, Math.max(bx[0] + pad * 1.6, q[0])), Math.min(yHi, Math.max(yLo, q[1]))] : q;
+          tip = !bx ? q
+            : w.brush
+              ? [Math.min(bx[0] + bx[2] - pad * 1.6, Math.max(bx[0] + pad * 1.6, q[0])), q[1]] // brush: on the stroke
+              : [Math.min(bx[0] + bx[2] - pad * 1.6, Math.max(bx[0] + pad * 1.6, q[0])), Math.min(yHi, Math.max(yLo, q[1]))];
         }
       });
       if (any) {
@@ -1875,13 +1903,16 @@ function buildFromTutorSteps(steps, styleId, options) {
       .replace(/[·•]/g, "")
       .trim();
 
+  // Per-item pen speed (it.fast): a sketch item can be drawn faster than the rest (a quick triangle, quick words).
+  let speedMul = 1;
   const addStroke = (st, pre, v, quick) => {
-    const p0 = pend + pre;
+    v = v * speedMul;
+    const p0 = (pend + pre) / speedMul;
     pend = 0;
     const dist = Math.hypot(st.x[0] - penX, st.y[0] - penY);
     // quick: a picture's many short outline strokes (hundreds): no pen-travel pause, tiny minimum, so the
     // whole outline is drawn in a couple of seconds instead of ~20.
-    const travel = quick ? 0.002 : strokes.length === 0 ? 0.3 : 0.02 + Math.min(0.5, dist / 2400);
+    const travel = (quick ? 0.002 : strokes.length === 0 ? 0.3 : 0.02 + Math.min(0.5, dist / 2400)) / speedMul;
     st.t0 = cur + p0;
     st.tw = st.t0 + travel;
     st.t1 = st.tw + Math.max(quick ? 0.004 : 0.05, st.len / v);
@@ -2140,8 +2171,9 @@ function buildFromTutorSteps(steps, styleId, options) {
     const pad = 8;
     const box = [x0 - pad, y0 - pad, Math.max(24, x1 - x0 + pad * 2), Math.max(24, y1 - y0 + pad * 2)];
     const tWash = cur + 0.05;
-    const swipes = planWashSwipes(box, seedBase + counter * 97, tWash);
+    const swipes = hold ? planBrushSwipes(box, seedBase + counter * 97, tWash, speedMul) : planWashSwipes(box, seedBase + counter * 97, tWash);
     washes.push({
+      brush: !!hold,
       pts: pts.map((p) => [p[0], p[1]]),
       tint: tint,
       rgb: tintRGB(tint),
@@ -2265,6 +2297,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     };
     (items || []).forEach((it) => {
       if (!it || !it.t) return;
+      speedMul = it.fast > 0 ? Math.min(6, it.fast) : 1;
       counter++;
       const rand = rng(seedBase + 777 + counter * 131);
       const marker = sketchColorToMarker(it.c, it.color) || defaultMarker || null;
@@ -2398,6 +2431,7 @@ function buildFromTutorSteps(steps, styleId, options) {
         }
       }
     });
+    speedMul = 1; // only the items that asked for it
   };
 
   // Readable floor for any label (board units, times the phone label scale). Shapes grow or text
