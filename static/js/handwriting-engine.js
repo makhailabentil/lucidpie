@@ -1547,7 +1547,7 @@ const drawStroke = (ctx, st, frac, color, wMul) => {
   if (st.kind === 2) {
     // Highlighter swipe OR notebook colored-pencil hatch (source-over only; no multiply/shadowBlur).
     ctx.save();
-    ctx.globalAlpha = st.pencil ? 0.55 : (st.tint ? 0.38 : 0.42);
+    ctx.globalAlpha = st.opaque ? 1 : st.pencil ? 0.55 : (st.tint ? 0.38 : 0.42); // opaque: solid color, no overlap lines
     ctx.strokeStyle = st.fixedColor || st.tint || HL_COLOR;
     ctx.lineWidth = st.w[0];
     ctx.beginPath();
@@ -1888,6 +1888,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     st.marker = o.marker || null;
     if (o.fixedColor) st.fixedColor = o.fixedColor;
     if (o.tint) st.tint = o.tint;
+    if (o.opaque) st.opaque = true;
     if (o.pencil) st.pencil = true;
     if (o.photo) { st.photo = o.photo; st.photoW = o.w; }
     addStroke(st, o.pre != null ? o.pre : 0.05, o.v != null ? o.v : 520, !!o.quick);
@@ -2287,11 +2288,12 @@ function buildFromTutorSteps(steps, styleId, options) {
         const pts = (it.pts || []).map((p) => P(p));
         if (pts.length < 2) return;
         const o0 = P([0, 0]), o1 = P([it.wu != null ? it.wu : 0, 0]);
-        const wpx = it.wu != null ? Math.max(1, Math.hypot(o1[0] - o0[0], o1[1] - o0[1])) : null;
+        // The pen scales every width by its style (cfg.wMul); a width given in units must come out exactly that wide.
+        const wpx = it.wu != null ? Math.max(1, Math.hypot(o1[0] - o0[0], o1[1] - o0[1])) / ((cfg && cfg.wMul) || 1) : null;
         const kind = it.kind === 2 ? 2 : 0;
         poly(it.closed ? pts.concat([pts[0]]) : pts, Object.assign(
           { kind: kind, w: wpx != null ? wpx : 2.6, wob: kind === 2 ? 0.2 : 0.7, pre: kind === 2 ? 0.04 : 0.08, v: it.v || (kind === 2 ? 900 : 600) },
-          kind === 2 ? { tint: it.tint || HL_COLOR } : mo));
+          kind === 2 ? { tint: it.tint || HL_COLOR, opaque: !!it.opaque } : mo));
       } else if (it.t === "line" || it.t === "dashed") {
         const a = P(it.from || [0, 0]), c2 = P(it.to || [0, 0]);
         const dx = c2[0] - a[0], dy = c2[1] - a[1], l = Math.hypot(dx, dy) || 1;
