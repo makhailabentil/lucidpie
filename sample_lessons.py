@@ -148,8 +148,20 @@ def text_is_sample(text: str) -> bool:
     return False
 
 
+def _voice_sig(voice: str) -> str:
+    try:
+        from lucidpie import deepinfra_tts  # type: ignore
+    except Exception:  # noqa: BLE001
+        try:
+            import deepinfra_tts  # type: ignore
+        except Exception:  # noqa: BLE001
+            return voice
+    return deepinfra_tts.voice_signature(voice)
+
+
 def _key(text: str, voice: str, pace: str) -> str:
-    return hashlib.sha1(f"{voice}|{pace}|{_norm(text)}".encode("utf-8")).hexdigest()
+    # Filed under the real voice (speaker + pitch): switching Graham's voice re-records instead of replaying the old one.
+    return hashlib.sha1(f"{_voice_sig(voice)}|{pace}|{_norm(text)}".encode("utf-8")).hexdigest()
 
 
 def cached_audio(text: str, voice: str, pace: str) -> Optional[Tuple[bytes, str, Optional[List[Any]]]]:

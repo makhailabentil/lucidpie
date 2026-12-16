@@ -65,9 +65,155 @@ def _decode_audio(raw: Any) -> Optional[bytes]:
         return None
 
 
+def pitch_for(tutor: str) -> float:
+    """Semitones to raise (or lower) a tutor's voice: KOKORO_PITCH_GRAHAM / KOKORO_PITCH_GINGER (default 0)."""
+    t = (tutor or "graham").strip().lower()
+    if t.startswith(("am_", "af_", "bm_", "bf_")):
+        return 0.0
+    raw = os.getenv("KOKORO_PITCH_" + ("GINGER" if t.startswith("ginger") else "GRAHAM")) or "0"
+    try:
+        return max(-6.0, min(6.0, float(raw)))
+    except ValueError:
+        return 0.0
+
+
+def voice_signature(tutor: str) -> str:
+    """What the voice actually is (speaker + pitch + pauses): stored recordings are filed under this, so changing
+    any of them never replays recordings made with the old voice."""
+    p = pitch_for(tutor)
+    a, b = pauses_for(tutor)
+    return voice_for(tutor) + (f"@{p:+.2f}" if p else "") + (f"~{a},{b}" if (a or b) else "")
+
+
+def shift_pitch(audio: bytes, semitones: float, fmt: str = "mp3") -> bytes:
+    """Raise/lower pitch without changing speed or length (word timings stay exact). Keeps the voice's
+    character (formants preserved) so a small lift sounds like a lighter voice, not a chipmunk.
+    Returns the original audio if the shift can't be done."""
+    if not audio or not semitones or fmt != "mp3":
+        return audio
+    import subprocess
+
+    ratio = 2 ** (float(semitones) / 12.0)
+    for af in (f"rubberband=pitch={ratio:.5f}:formant=preserved",
+               f"asetrate=24000*{ratio:.5f},aresample=24000,atempo={1 / ratio:.5f}"):
+        try:
+            out = subprocess.run(
+                ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-af", af,
+                 "-ac", "1", "-ar", "24000", "-b:a", "96k", "-f", "mp3", "pipe:1"],
+                input=audio, capture_output=True, timeout=12,
+            )
+            if out.returncode == 0 and len(out.stdout) > 1000:
+                return out.stdout
+        except Exception:  # noqa: BLE001
+            continue
+    return audio
+
+
+def pauses_for(tutor: str) -> Tuple[int, int]:
+    """Least silence (ms) after a sentence and after a comma: KOKORO_PAUSE_GRAHAM="sentence,comma" (default off).
+    Heart pauses naturally; some male voices run sentences together, which sounds rushed for a tutor."""
+    t = (tutor or "graham").strip().lower()
+    if t.startswith(("am_", "af_", "bm_", "bf_")):
+        return 0, 0
+    raw = os.getenv("KOKORO_PAUSE_" + ("GINGER" if t.startswith("ginger") else "GRAHAM")) or ""
+    try:
+        a, b = (raw.split(",") + ["0"])[:2]
+        return max(0, min(1500, int(float(a)))), max(0, min(800, int(float(b))))
+    except ValueError:
+        return 0, 0
+
+
+_SENT_END = re.compile(r"^[.!?]+$")
+_CLAUSE = re.compile(r"^[,;:]+$")
+
+
+def _pause_plan(words: List[Dict[str, Any]], sentence_ms: int, comma_ms: int) -> List[Tuple[float, float]]:
+    """(time in seconds, seconds of silence to add) so the gap after each sentence/comma reaches the target."""
+    plan: List[Tuple[float, float]] = []
+    real = [i for i, w in enumerate(words) if re.search(r"\w", str(w.get("text", "")))]
+    for i, w in enumerate(words):
+        tok = str(w.get("text", "")).strip()
+        target = sentence_ms if _SENT_END.match(tok) else comma_ms if _CLAUSE.match(tok) else 0
+        if not target:
+            continue
+        prev = next((words[j] for j in reversed(real) if j < i), None)
+        nxt = next((words[j] for j in real if j > i), None)
+        if not prev or not nxt:
+            continue  # nothing follows: no pause needed at the very end
+        gap = float(nxt["start"]) - float(prev["end"])
+        add = target / 1000.0 - max(0.0, gap)
+        if add > 0.02:
+            plan.append(((float(prev["end"]) + float(nxt["start"])) / 2.0, add))
+    return plan
+
+
+def reshape(audio: bytes, words: List[Dict[str, Any]], semitones: float = 0.0,
+            pauses: Tuple[int, int] = (0, 0), fmt: str = "mp3") -> Tuple[bytes, List[Dict[str, Any]]]:
+    """Pitch and pauses in one pass. Silence is added inside the existing gaps (never inside a word) and every
+    later word timing moves by the same amount, so subtitles and the mouth stay exact."""
+    plan = _pause_plan(words, *pauses) if words and any(pauses) else []
+    if (not semitones and not plan) or fmt != "mp3" or not audio:
+        return audio, words
+    import subprocess
+
+    rate = 24000
+    filt = []
+    if semitones:
+        ratio = 2 ** (float(semitones) / 12.0)
+        filt.append(f"rubberband=pitch={ratio:.5f}:formant=preserved")
+    try:
+        cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", "pipe:0"]
+        if filt:
+            cmd += ["-af", ",".join(filt)]
+        dec = subprocess.run(cmd + ["-ac", "1", "-ar", str(rate), "-f", "s16le", "pipe:1"],
+                             input=audio, capture_output=True, timeout=12)
+        pcm = dec.stdout
+        if dec.returncode != 0 or len(pcm) < 1000:
+            if filt:  # this ffmpeg has no rubberband: pauses only
+                return reshape(audio, words, 0.0, pauses, fmt)
+            return audio, words
+        out = bytearray()
+        pos = 0
+        for t, add in sorted(plan):
+            cut = min(len(pcm), max(pos, int(t * rate) * 2))
+            out += pcm[pos:cut]
+            out += b"\x00\x00" * int(add * rate)
+            pos = cut
+        out += pcm[pos:]
+        enc = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "s16le", "-ar", str(rate), "-ac", "1",
+                              "-i", "pipe:0", "-b:a", "96k", "-f", "mp3", "pipe:1"],
+                             input=bytes(out), capture_output=True, timeout=12)
+        if enc.returncode != 0 or len(enc.stdout) < 1000:
+            return audio, words
+    except Exception:  # noqa: BLE001
+        return audio, words
+    moved = []
+    for w in words or []:
+        shift = sum(add for t, add in plan if t <= float(w.get("start", 0)))
+        moved.append(dict(w, start=round(float(w["start"]) + shift, 3), end=round(float(w["end"]) + shift, 3)))
+    return enc.stdout, moved
+
+
 def synthesize(text: str, tutor: str = "graham", speed: float = 1.0, fmt: str = "mp3",
-               timeout: float = 9.0, force: bool = False) -> Optional[Tuple[bytes, str, List[Dict[str, Any]]]]:
-    """Return (audio bytes, media type, words[{text,start,end}]) or None. force=True tries even while resting."""
+               timeout: float = 9.0, force: bool = False, pitch: Optional[float] = None,
+               pauses: Optional[Tuple[int, int]] = None) -> Optional[Tuple[bytes, str, List[Dict[str, Any]]]]:
+    """Return (audio bytes, media type, words[{text,start,end}]) or None. force=True tries even while resting.
+    pitch: semitones; pauses: (sentence ms, comma ms). None = the tutor's configured setting."""
+    got = _synthesize(text, tutor, speed, fmt, timeout, force)
+    if not got:
+        return got
+    semis = pitch_for(tutor) if pitch is None else float(pitch)
+    pz = pauses_for(tutor) if pauses is None else pauses
+    if semis or any(pz):
+        audio, media, words = got
+        audio, words = reshape(audio, words, semis, pz, fmt)
+        return audio, media, words
+    return got
+
+
+def _synthesize(text: str, tutor: str = "graham", speed: float = 1.0, fmt: str = "mp3",
+                timeout: float = 9.0, force: bool = False,
+                _no_times: bool = False) -> Optional[Tuple[bytes, str, List[Dict[str, Any]]]]:
     key = api_key()
     if not key or not text or (not force and not _healthy()):
         return None
@@ -80,7 +226,7 @@ def synthesize(text: str, tutor: str = "graham", speed: float = 1.0, fmt: str = 
     }
     # Ask for the time each word is spoken (exact subtitles). If DeepInfra ever rejects the option,
     # retry without it and stop asking, so the voice itself never breaks over timings.
-    if _ASK_TIMES[0]:
+    if _ASK_TIMES[0] and not _no_times:
         body["return_timestamps"] = True
         body["timestamp_granularities"] = ["word"]
     try:
@@ -111,10 +257,14 @@ def synthesize(text: str, tutor: str = "graham", speed: float = 1.0, fmt: str = 
                 return _json.loads(raw_body.decode("utf-8"))
 
         r = _R()
-        if r.status_code in (400, 422) and _ASK_TIMES[0]:
-            logger.warning("deepinfra tts rejected word timings (%s); retrying without them", r.status_code)
-            _ASK_TIMES[0] = False
-            return synthesize(text, tutor, speed, fmt, timeout, force)
+        if r.status_code in (400, 422) and _ASK_TIMES[0] and not _no_times:
+            # Retry this one call without word timings. Only if THAT works were the timings the problem;
+            # a bad voice name or bad text must never switch timings off for everyone.
+            logger.warning("deepinfra tts rejected a request (%s); retrying once without word timings", r.status_code)
+            retry = _synthesize(text, tutor, speed, fmt, timeout, force, _no_times=True)
+            if retry:
+                _ASK_TIMES[0] = False
+            return retry
         if r.status_code != 200:
             print("[tts] deepinfra http %s: %s" % (r.status_code, r.text[:200]))
             _FAILS.append(time.time())
