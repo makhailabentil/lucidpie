@@ -3721,6 +3721,10 @@
         // Out of credits: the question isn't sent (the limit card shows), so keep the greeting up.
         const u = global.LucidUsage && global.LucidUsage.get ? global.LucidUsage.get() : null;
         if (u && u.allowed === false) return;
+        // A visitor's own question isn't sent either (the sign-in card shows): keep the greeting up.
+        let signedIn = false;
+        try { signedIn = !!localStorage.getItem("token"); } catch (_) { /* ignore */ }
+        if (!signedIn) return;
         if (document.body.classList.contains("lt-ob-chat-empty") || heroOn) endWelcome();
       },
       true
@@ -4285,5 +4289,7 @@
     exportNotebookPdf,
     persistLesson,
     writeBootCache,
+    /** Phones: open the chat sheet (e.g. to show the sign-in card when a visitor asks their own question). */
+    openChat: () => { try { setChatCollapsed(false); } catch (_) { /* ignore */ } },
   };
 })(typeof window !== "undefined" ? window : globalThis);

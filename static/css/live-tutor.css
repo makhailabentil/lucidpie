@@ -2177,15 +2177,20 @@ body.lt-guest .lt-ob-chips { display: none !important; }
 .lt-sample-end h3 { margin: 0; font: 800 1.02rem/1.25 "Lato", system-ui, sans-serif; color: #1c1917; }
 .lt-sample-end p { margin: 0; color: #5c5146; font-size: 0.92rem; line-height: 1.4; }
 .lt-guest-strip { display: none; }
-@media (max-width: 700px) {
-  body.lt-guest.lt-ob-chat-empty.lt-ob-chat-collapsed .lt-guest-strip,
-  body.lt-guest.lt-sample-done.lt-ob-chat-collapsed .lt-guest-strip {
-    display: flex; flex-direction: column; gap: 6px; padding: 0 4px 8px;
-  }
+body.lt-guest.lt-ob-chat-empty .lt-guest-strip,
+body.lt-guest.lt-sample-done .lt-guest-strip { display: block; padding: 0 2px 8px; }
+.lt-guest-strip-lab {
+  flex: none; align-self: center; white-space: nowrap; padding: 0 2px 0 4px;
+  font-weight: 800; font-size: 0.88rem; line-height: 1; color: #d0601f;
 }
-.lt-guest-strip-lab { font-size: 0.74rem; font-weight: 800; color: #8a7c6d; padding-left: 4px; }
-.lt-guest-strip-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-.lt-guest-strip-row::-webkit-scrollbar { display: none; }
+body.lt-sample-done .lt-guest-strip-lab { display: none; }
+.lt-guest-strip-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@media (max-width: 700px) {
+  .lt-guest-strip-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .lt-guest-strip-row::-webkit-scrollbar { display: none; }
+  /* The chat sheet open on a phone: the strip sits in the board view only. */
+  body.lt-m-sheet .lt-guest-strip { display: none !important; }
+}
 .lt-guest-pill {
   flex: none; white-space: nowrap; cursor: pointer; font: inherit; font-size: 0.86rem; font-weight: 700;
   padding: 7px 12px; border-radius: 999px; border: 1px solid #f0d3b0; background: #fff6ec; color: #9a4614;

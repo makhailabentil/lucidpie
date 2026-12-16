@@ -236,56 +236,75 @@
     try { card.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (_) { /* ignore */ }
   }
 
-  function showGuestGate() {
-    const gate = $("ltGuestGate");
-    const form = $("ltAskForm");
-    if (gate) {
-      gate.hidden = false;
-      const slot = $("ltGuestSamples");
-      if (slot && !slot.dataset.filled) {
-        slot.dataset.filled = "1";
-        loadSamples().then((all) => {
-          if (!all.length) return;
-          slot.appendChild(sampleButtons(all, null));
-          slot.hidden = false;
-          // Phones keep the chat folded away, so the same examples also sit right above "Ask anything".
-          const comp = $("ltComposer");
-          if (comp && !$("ltGuestStrip")) {
-            const strip = document.createElement("div");
-            strip.className = "lt-guest-strip";
-            strip.id = "ltGuestStrip";
-            strip.innerHTML = '<span class="lt-guest-strip-lab">Watch a lesson</span><div class="lt-guest-strip-row"></div>';
-            const row = strip.querySelector(".lt-guest-strip-row");
-            const join = document.createElement("a");
-            join.className = "lt-guest-pill lt-guest-pill-join";
-            join.href = "/signup?return=" + encodeURIComponent(window.location.pathname + window.location.search);
-            join.textContent = "Ask your own: sign up free";
-            row.appendChild(join);
-            all.forEach((x) => {
-              const b = document.createElement("button");
-              b.type = "button";
-              b.className = "lt-guest-pill";
-              b.textContent = x.label || x.question;
-              b.addEventListener("click", () => playSample(x));
-              row.appendChild(b);
-            });
-            comp.insertBefore(strip, comp.firstChild);
-          }
-        });
-      }
-      const ret = encodeURIComponent(window.location.pathname + window.location.search);
-      const login = $("ltGuestLogin");
-      const signup = $("ltGuestSignup");
-      if (login) login.href = "/login?return=" + ret;
-      if (signup) signup.href = "/signup?return=" + ret;
-    }
-    if (form) form.hidden = true;
+  const LS_PENDING_Q = "lucidpie-pending-question";
+
+  /** Visitors: the type bar stays, and sample lessons sit right above it ("Try these"). */
+  function initGuest() {
     document.body.classList.add("lt-guest");
+    const comp = $("ltComposer");
+    if (!comp || $("ltGuestStrip")) return;
+    loadSamples().then((all) => {
+      if (!all.length || $("ltGuestStrip")) return;
+      const strip = document.createElement("div");
+      strip.className = "lt-guest-strip";
+      strip.id = "ltGuestStrip";
+      strip.innerHTML = '<div class="lt-guest-strip-row"><span class="lt-guest-strip-lab">Try these!<span aria-hidden="true"> \u2192</span></span></div>';
+      const row = strip.querySelector(".lt-guest-strip-row");
+      const join = document.createElement("a");
+      join.className = "lt-guest-pill lt-guest-pill-join";
+      join.href = "/signup?return=" + encodeURIComponent(window.location.pathname + window.location.search);
+      join.textContent = "Ask your own: sign up free";
+      row.appendChild(join);
+      all.forEach((x) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "lt-guest-pill";
+        b.title = x.kind ? x.kind + " sample lesson" : "Sample lesson";
+        b.textContent = x.label || x.question;
+        b.addEventListener("click", () => playSample(x));
+        row.appendChild(b);
+      });
+      comp.insertBefore(strip, comp.firstChild);
+    });
   }
 
-  function requireAuth() {
+  /** A visitor asked their own question: that needs an account (so free usage can be counted). */
+  function showGuestGate(question) {
+    const gate = $("ltGuestGate");
+    document.body.classList.add("lt-guest");
+    if (question) {
+      try { localStorage.setItem(LS_PENDING_Q, String(question).slice(0, 2000)); } catch (_) { /* ignore */ }
+    }
+    if (!gate) return;
+    gate.hidden = false;
+    const ret = encodeURIComponent(window.location.pathname + window.location.search);
+    const login = $("ltGuestLogin");
+    const signup = $("ltGuestSignup");
+    if (login) login.href = "/login?return=" + ret;
+    if (signup) signup.href = "/signup?return=" + ret;
+    // Phones keep the chat folded away: open it so the sign-in card is seen.
+    const P = window.LucidLiveTutorProduct;
+    if (P && typeof P.openChat === "function") {
+      try { P.openChat(); } catch (_) { /* ignore */ }
+    }
+    try { gate.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (_) { /* ignore */ }
+  }
+
+  /** After signing in, the question they typed as a visitor is waiting in the type bar. */
+  function restorePendingQuestion() {
+    let q = "";
+    try { q = localStorage.getItem(LS_PENDING_Q) || ""; localStorage.removeItem(LS_PENDING_Q); } catch (_) { /* ignore */ }
+    const ta = $("ltQuestion");
+    if (q && ta && !ta.value) {
+      ta.value = q;
+      try { autoResizeQuestion(); } catch (_) { /* ignore */ }
+      try { syncSendEnabled(); } catch (_) { /* ignore */ }
+    }
+  }
+
+  function requireAuth(question) {
     if (!getToken()) {
-      showGuestGate();
+      showGuestGate(question);
       return false;
     }
     return true;
@@ -1819,7 +1838,7 @@
     const sample = opts.sample ? String(opts.sample) : "";
     state.sampleId = sample;
     refreshBoardOptions();
-    if (!sample && !requireAuth()) return;
+    if (!sample && !requireAuth(question)) return;
     question = (question || "").trim();
     const hasAttach = state.materials.length > 0;
     if (!question && hasAttach) question = "Walk me through my attached class materials.";
@@ -3817,7 +3836,8 @@
     initNarrator();
     initEngine();
     document.body.classList.remove("lt-boot");
-    if (!getToken() && !isFixturePage()) showGuestGate();
+    if (!getToken() && !isFixturePage()) initGuest();
+    else if (getToken()) setTimeout(restorePendingQuestion, 0);
     wireControls();
     wireFullscreen();
     // Leave / background: stop or pause so Graham never keeps talking into another tab.

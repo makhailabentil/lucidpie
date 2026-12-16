@@ -323,6 +323,8 @@ body.lt-live-product .lt-cc {
   pointer-events: none;
 }
 body.lt-live-product.lt-hero-on .lt-cc { display: none; }
+/* The welcome screen: Graham writes exactly what he says, so the subtitle pie is not needed there. */
+body.lt-live-product.lt-ob-chat-empty .lt-cc { display: none; }
 .lt-cc-pie { width: 92px; flex: none; }
 .lt-cc-pie .lt-mascot-host { width: 100%; max-width: none; }
 .lt-cc-pie .lt-mascot, .lt-cc-pie .lt-mascot-stage { background: transparent !important; }

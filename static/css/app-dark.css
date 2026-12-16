@@ -1032,3 +1032,4 @@ html body.dark-mode:not(#q#q#q#q) .lt-sample-end { border: 1px solid #3a332c !im
 html body.dark-mode:not(#q#q#q#q) .lt-sample-end h3 { color: #f3ede6 !important; }
 html body.dark-mode:not(#q#q#q#q) .lt-sample-end p { color: #c9beb1 !important; }
 html body.dark-mode:not(#q#q#q#q) .lt-guest-pill { background: #26221e !important; border-color: #4a3a2a !important; color: #f0a868 !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-guest-strip-lab { color: #f0a868 !important; }
