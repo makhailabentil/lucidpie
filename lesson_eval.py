@@ -145,6 +145,11 @@ NOTES ATTACHED TO WHAT THEY EXPLAIN (how real notes look: a note never gets its 
 - A line that follows from the line above can start with a margin "lead": "So", "=>", "Hence", "But", "Then".
 - A thought that continues the line above starts with "↳ " ("↳ ring + pinky fingers can't straighten").
 - "->" means "leads to / means" in shorthand chains ("Shoulder -> anterior -> most common").
+- An operation or condition goes ON the arrow: "grams -(÷ molar mass)-> moles", "H2O + light -(chlorophyll)-> O2".
+- A step with a small figure (forces, geometry, molecule, a graph's curve) and 1-3 equations: the board puts the
+  figure on the left and the equations beside it, so keep those equations short.
+- A sketch can set "zoom" to ONE of its part labels when that part is too small to see (a stoma on a leaf, a
+  synapse on a neuron); the board circles it and draws it magnified beside the picture. Else "".
 
 SAY IT AS YOU WRITE IT (the "narration" field)
 - Write and say together: the step's narration walks through its board lines in order, and each line gets its
@@ -525,6 +530,7 @@ def grade(question: str, raws: List[Dict[str, Any]], meta: Optional[Dict[str, An
             "picture_fits": fit,
             "teacher_marks": marks,
             "margin_notes": notes,
+            "attached": _attach_stats(raws),
             "diagrams_built_up": build_up,
             "plain_share": round(plain_share, 2),
             "repeated_lines": repeated,
@@ -537,6 +543,30 @@ def grade(question: str, raws: List[Dict[str, Any]], meta: Optional[Dict[str, An
             "secs": meta.get("secs"),
         },
     }
+
+
+def _attach_stats(raws: List[Dict[str, Any]]) -> Dict[str, int]:
+    """How the lesson attached its notes: arrows to real words, made-up targets, braces, margin words, ↳ lines."""
+    try:
+        from lucidpie import board_contract as bc  # type: ignore
+    except Exception:  # noqa: BLE001
+        import board_contract as bc  # type: ignore
+    out = {"targets_ok": 0, "targets_bad": 0, "braces": 0, "leads": 0, "hooks": 0}
+    for st in raws or []:
+        lines = st.get("lines") or []
+        for ln in lines:
+            if not isinstance(ln, dict):
+                continue
+            t, to = str(ln.get("text") or ""), str(ln.get("note_to") or "").strip()
+            if to and str(ln.get("note") or "").strip():
+                out["targets_ok" if bc.target_in_line(to, t) else "targets_bad"] += 1
+            if bc._lead_word(ln.get("lead")):
+                out["leads"] += 1
+            if t.lstrip().startswith("↳"):
+                out["hooks"] += 1
+        if bc.repair_brace(st.get("brace"), lines):
+            out["braces"] += 1
+    return out
 
 
 # ---------------------------------------------------------------- AI review (cheap, one call per lesson)

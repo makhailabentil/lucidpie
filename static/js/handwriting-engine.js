@@ -178,6 +178,7 @@ const GLYPHS = {
   "√": [5.4, "0.3,5.8 1.1,5.3 2.2,8.3 2.2,8.3 4.2,0.5 4.2,0.5 5.2,0.5"],
   "→": [6, "0.6,4.8 5.4,4.8 | 3.9,3.1 5.5,4.8 5.5,4.8 3.9,6.5"],
   "←": [6, "5.4,4.8 0.6,4.8 | 2.1,3.1 0.5,4.8 0.5,4.8 2.1,6.5"],
+  "Σ": [6.6, "5.6,0.6 0.9,0.6 3.7,4.3 0.9,7.9 5.8,7.9"],
   "↳": [6.4, "0.9,1.2 0.9,5.6 5.6,5.6 | 4.0,4.0 5.7,5.6 5.7,5.6 4.0,7.2"],
   "≤": [4.6, "3.9,2.3 0.9,3.9 0.9,3.9 3.9,5.5 | 0.9,7.2 3.9,7.2"],
   "≥": [4.6, "0.9,2.3 3.9,3.9 3.9,3.9 0.9,5.5 | 0.9,7.2 3.9,7.2"],
@@ -2594,9 +2595,71 @@ function buildFromTutorSteps(steps, styleId, options) {
     const minFrac = headingOnly ? 0.55 : 0.7;
     if (h * sc > room && h * sc * minFrac <= room) sc = room / h;
     const T = { x0: marginX + (avail - w * sc) / 2, y0: topY + 12, sc: sc, page: pageIndex };
+    const snFig = strokes.length;
     drawFigureItems(diagram.items, T, mo);
     if (diagram.id) figAnchors[diagram.id] = T;
-    return { bottom: T.y0 + h * sc + 8, T: T };
+    let bottom = T.y0 + h * sc + 8;
+    let zoom = diagram.zoom;
+    if (V2 && typeof zoom === "string" && zoom.trim()) {
+      // A part's name: zoom in where that part's label points.
+      const want = matchKey(zoom);
+      const lab = (diagram.items || []).find((it) => it && it.t === "label" && Array.isArray(it.pointer) && matchKey(it.text) === want) ||
+        (diagram.items || []).find((it) => it && it.t === "label" && Array.isArray(it.pointer) && matchKey(it.text).indexOf(want) >= 0);
+      zoom = lab ? { pointer: lab.pointer, label: diagram.zoom_note || String(lab.text) } : null;
+    }
+    if (V2 && zoom && Array.isArray(zoom.pointer)) bottom = Math.max(bottom, drawZoom(zoom, T, w * sc, h * sc, snFig));
+    return { bottom: bottom, T: T };
+  };
+  const drawZoom = (z, T, fw, fh, snFig) => {
+    // A small circle on one part of the picture, a big circle beside it showing that part magnified,
+    // dashed lines joining them, and the part's name under the big circle.
+    const P = [T.x0 + z.pointer[0] * T.sc, T.y0 + z.pointer[1] * T.sc];
+    const k = 2.6, figR = T.x0 + fw, figB = T.y0 + fh;
+    const R = Math.max(58, Math.min(118, Math.min(fw, fh) * 0.32)), r = R / k;
+    let C;
+    if (maxX - figR >= 2 * R + 46) C = [figR + 30 + R, Math.min(Math.max(P[1], T.y0 + R), figB - R * 0.4)];
+    else if (T.x0 - marginX >= 2 * R + 46) C = [T.x0 - 30 - R, Math.min(Math.max(P[1], T.y0 + R), figB - R * 0.4)];
+    else C = [Math.min(Math.max(P[0], marginX + R + 8), maxX - R - 8), figB + 26 + R];
+    const orange = { marker: "orange" };
+    ellipse(P[0], P[1], r, r, Object.assign({ kind: 0, w: 2.2, wob: 0.4, pre: 0.25 }, orange));
+    // what is inside the small circle, drawn again k times bigger inside the big one
+    for (let i = snFig; i < strokes.length; i++) {
+      const st0 = strokes[i];
+      if (st0.photo && st0.photo.dest && st0.photo.crop && st0.photo.crop.length === 4 && !st0.photo.zoomed) {
+        const d = st0.photo.dest, c = st0.photo.crop;
+        const ix = c[0] + ((P[0] - d[0]) / d[2]) * c[2], iy = c[1] + ((P[1] - d[1]) / d[3]) * c[3];
+        const rx = (r / d[2]) * c[2], ry = (r / d[3]) * c[3];
+        const ph = { src: st0.photo.fallback || st0.photo.src, dest: [C[0] - R, C[1] - R, 2 * R, 2 * R], crop: [ix - rx, iy - ry, 2 * rx, 2 * ry], zoomed: true };
+        for (let q = 1; q <= 3; q++) {
+          const rr = (R * q) / 3.4, ring = [];
+          for (let a = 0; a <= 24; a++) ring.push([C[0] + Math.cos((a / 24) * 6.2832) * rr, C[1] + Math.sin((a / 24) * 6.2832) * rr]);
+          poly(ring, { kind: 0, w: R * 0.62, wob: 0, pre: q === 1 ? 0.15 : 0, v: 1400, photo: ph, quick: true });
+        }
+        break;
+      }
+      if (st0.photo) continue;
+      let run = [];
+      const flush = () => { if (run.length >= 2) poly(run, { kind: 0, w: 2.3, wob: 0.2, pre: 0.01, v: 900, marker: st0.marker }); run = []; };
+      for (let j = 0; j < st0.x.length; j++) {
+        const dx = st0.x[j] - P[0], dy = st0.y[j] - P[1];
+        if (dx * dx + dy * dy <= r * r) run.push([C[0] + dx * k, C[1] + dy * k]); else flush();
+      }
+      flush();
+    }
+    ellipse(C[0], C[1], R, R, Object.assign({ kind: 0, w: 2.4, wob: 0.5, pre: 0.1 }, orange));
+    // dashed lines from the small circle to the big one, along their outer sides
+    const ang = Math.atan2(C[1] - P[1], C[0] - P[0]);
+    [1, -1].forEach((sg) => {
+      const a = ang + sg * Math.PI / 2, a0 = [P[0] + Math.cos(a) * r, P[1] + Math.sin(a) * r], a1 = [C[0] + Math.cos(a) * R, C[1] + Math.sin(a) * R];
+      const L = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]), n = Math.max(2, Math.floor(L / 16));
+      for (let q = 0; q < n; q++) {
+        const t0 = q / n, t1 = (q + 0.55) / n;
+        poly([[a0[0] + (a1[0] - a0[0]) * t0, a0[1] + (a1[1] - a0[1]) * t0], [a0[0] + (a1[0] - a0[0]) * t1, a0[1] + (a1[1] - a0[1]) * t1]], Object.assign({ kind: 0, w: 1.6, wob: 0, pre: 0, v: 900 }, orange));
+      }
+    });
+    const ls = Math.max(minLabel(), 3.4 * LS);
+    if (z.label) text(String(z.label), C[0], C[1] + R + 9 * ls, ls, { align: "center", maxW: Math.max(2 * R + 60, 160), marker: "teal" });
+    return C[1] + R + 12 * ls;
   };
 
   const drawDiagram = (diagram, topY, defaultMarker) => {
@@ -3434,11 +3497,66 @@ function buildFromTutorSteps(steps, styleId, options) {
       lastWasEquation = false;
     }
     const stepLines = (st && st.lines) || [];
+    // A small figure goes on the left with the step's equations beside it (a free-body diagram next to ΣF = ma),
+    // instead of the equations above and the figure below.
+    let lineX = marginX, besideBottom = null, besideSkip = -1;
+    const BESIDE = { figure: 1, geometry: 1, molecule: 1, axes_curve: 1 };
+    const sd = st && st.diagram;
+    if (V2 && sd && BESIDE[sd.type] && !sd.keep_cursor && !sd.id && !sd.anchor && !isNotebook &&
+        stepLines.filter((l) => !/^_[^_].*_$/.test(String((l && typeof l === "object" ? l.text : l) || "").trim())).length >= 1 &&
+        stepLines.length <= 3 && !(st && st.brace)) {
+      const colW = (maxX - marginX) * 0.42;
+      const drawBeside = () => {
+        const sn = snapshot();
+        const top = Math.max(pageIndex * PAGE_H + 70, cursorY - pitch * 0.45);
+        drawDiagram(sd, top, stepMarker);
+        const box = inkBoxSince(sn);
+        if (!box) { rollback(sn); return null; }
+        const f = Math.min(1, colW / Math.max(1, box.x1 - box.x0));
+        if (f < 0.45) { rollback(sn); return null; }
+        for (let i = sn.n; i < strokes.length; i++) {
+          const k = strokes[i];
+          for (let j = 0; j < k.x.length; j++) { k.x[j] = marginX + (k.x[j] - box.x0) * f; k.y[j] = top + (k.y[j] - box.y0) * f; }
+        }
+        const mv = (p) => [marginX + (p[0] - box.x0) * f, top + (p[1] - box.y0) * f];
+        for (let i = sn.w; i < washes.length; i++) {
+          // colour fills move with the drawing: outline, box and every brush swipe
+          const wsh = washes[i];
+          wsh.pts = wsh.pts.map(mv);
+          if (wsh.box) { const p0 = mv([wsh.box[0], wsh.box[1]]); wsh.box = [p0[0], p0[1], wsh.box[2] * f, wsh.box[3] * f]; }
+          (wsh.swipes || []).forEach((sw) => { sw.a = mv(sw.a); sw.b = mv(sw.b); sw.c = mv(sw.c); if (sw.hw != null) sw.hw *= f; });
+        }
+        return { sn: sn, top: top, bottom: top + (box.y1 - box.y0) * f, right: marginX + (box.x1 - box.x0) * f };
+      };
+      const h0 = stepLines[0];
+      const h0t = String((h0 && typeof h0 === "object" ? h0.text : h0) || "").trim();
+      if (/^_[^_].*_$/.test(h0t)) {
+        // The step's title stays full width above the figure.
+        if (lastWrittenNorm && !atPageTop()) cursorY += pitch;
+        cursorY = onRule(cursorY);
+        ensureRoom(pitch);
+        const ph = placeBlock(() => { text(h0t, marginX, cursorY, pitch / 11.4, { wrap: true, step: pitch, maxX: maxX, marker: stepMarker }); return cursorY; });
+        recordBlock("line", ph.box, idx, h0t);
+        cursorY = Math.max(cursorY + pitch, onRule(ph.bottom + pitch * 0.6));
+        lastWrittenNorm = normalizeBoardLine(h0t);
+        besideSkip = 0;
+      }
+      let fig = drawBeside();
+      if (fig && fig.bottom > pageFloor() && !atPageTop()) { rollback(fig.sn); openFreshPage(); fig = drawBeside(); }
+      if (fig && fig.bottom <= pageFloor()) {
+        recordBlock("diagram", inkBoxSince(fig.sn), idx, sd.type === "figure" ? (sd.kind || "figure") : sd.type);
+        lineX = fig.right + 48;
+        besideBottom = fig.bottom;
+        cursorY = onRule(fig.top + pitch * 0.9);
+        lastDiagramKey = JSON.stringify(sd);
+      } else if (fig) rollback(fig.sn);
+    }
     const brace = V2 && st && st.brace && st.brace.note && st.brace.last > st.brace.first && st.brace.last < stepLines.length ? st.brace : null;
     const braceS = (pitch / 11.4) * 0.66;
     const braceW = brace ? Math.min((maxX - marginX) * 0.4, labelWidthOf(brace.note, braceS) + 10) : 0;
     const lineBoxes = {};
     ((st && st.lines) || []).forEach((line, lineIdx) => {
+      if (lineIdx === besideSkip) return;  // the title, already written above the figure
       let textStr = "";
       let lineMarker = stepMarker;
       let note = "", noteMarker = "orange", check = false, noteTo = "", lead = "";
@@ -3479,19 +3597,46 @@ function buildFromTutorSteps(steps, styleId, options) {
       // rule below with a bracket under the words it explains (about something in the middle).
       const noteBelow = V2 && !!note && !!noteTo && !matchKey(textStr).endsWith(matchKey(noteTo)) && matchKey(textStr).indexOf(matchKey(noteTo)) >= 0;
       let extraRow = false;
-      const placed = V2 ? placeBlock(() => {
+      const chain = V2 && /-\([^()]{1,28}\)->/.test(textStr) ? textStr.split(/-\(([^()]{1,28})\)->/) : null;
+      const placed = V2 && chain ? placeBlock(() => {
+        // A chain with the operation written ON each arrow: grams -(÷ molar mass)-> moles.
+        let s1 = pitch / 11.4;
+        const segs = chain.filter((_, k) => k % 2 === 0).map((t) => t.trim());
+        const labs = chain.filter((_, k) => k % 2 === 1).map((t) => t.trim());
+        const arrowW = (ls) => labs.map((l) => Math.max(64, labelWidthOf(l, ls) + 26));
+        const total = (sz) => segs.reduce((a, t) => a + labelWidthOf(t, sz), 0) + arrowW(sz * 0.62).reduce((a, w) => a + w + 26, 0);
+        const room = maxX - lineX - 10;
+        if (total(s1) > room) s1 = Math.max(s1 * 0.6, s1 * room / total(s1));
+        const ls = s1 * 0.62, aws = arrowW(ls), ay = cursorY - 3.3 * s1;
+        let x = lineX;
+        res = { lines: 1, x1: lineX };
+        segs.forEach((t, k) => {
+          if (t) { const r = text(t, x, cursorY, s1, { marker: lineMarker }); x = r.x1; }
+          if (k < labs.length) {
+            const x0 = x + 12, x1 = x0 + aws[k];
+            arrow(x0, ay, x1, ay, 0.02, { head: 10, kind: 0, w: 2.2, marker: lineMarker });
+            text(labs[k], (x0 + x1) / 2, ay - 13, ls, { align: "center", maxW: aws[k] + 20, marker: "orange" });
+            x = x1 + 14;
+          }
+        });
+        res.x1 = x;
+        return cursorY;
+      }) : V2 ? placeBlock(() => {
         extraRow = false;
         const s1 = pitch / 11.4, noteS = s1 * 0.66;
         const side = note ? "← " + note : "";  // a side note points back at its line with a short ←, like card 1
         const noteW = note ? Math.min((maxX - marginX) * 0.42, labelWidthOf(noteBelow ? note : side, noteS) + 10) : 0;
-        const reserve = inBrace ? braceW + 64 : (note && !noteBelow ? noteW + 30 : 0);
+        let reserve = inBrace ? braceW + 64 : (note && !noteBelow ? noteW + 30 : 0);
+        // No room for the line and its note side by side: the note goes on the next rule as "↳ note".
+        const noteUnder = !!(note && !noteBelow && !inBrace && labelWidthOf(textStr, s1) > maxX - lineX - reserve - (check ? 64 : 0));
+        if (noteUnder) reserve = 0;
         const glyphs = [];
-        res = text(textStr, marginX, cursorY, s1, {
+        res = text(textStr, lineX, cursorY, s1, {
           wrap: !eq, step: pitch, maxX: maxX - reserve - (check ? 64 : 0), marker: lineMarker, maxLines: eq ? 1 : 3, glyphs: glyphs,
         });
         const lastBase = cursorY + (res.lines - 1) * pitch;
         let endX = res.x1;
-        if (lead) text(lead, marginX - 18, cursorY, s1 * 0.8, { align: "right", minX: 12, marker: "orange" });
+        if (lead) text(lead, lineX - 18, cursorY, s1 * 0.8, { align: "right", minX: 12, marker: "orange" });
         if (check) {
           const cx = res.x1 + 26, cy = lastBase - 0.25 * pitch;
           poly([[cx, cy], [cx + 12, cy + 14], [cx + 34, cy - 20]], { kind: 0, w: 3, wob: 0.3, pre: 0.15, v: 520, marker: "green" });
@@ -3518,11 +3663,16 @@ function buildFromTutorSteps(steps, styleId, options) {
             nx = tgt.x0 - 46 - noteW;  // or beside its left end
             arrow(nx + noteW + 10, midY, tgt.x0 - 2, yb + 9, -0.18, { head: 9, kind: 1, w: 2.1, marker: noteMarker });
           } else {
-            nx = Math.max(marginX, Math.min(maxX - noteW, cx - noteW / 2));
+            nx = Math.max(lineX, Math.min(maxX - noteW, cx - noteW / 2));
           }
           text(note, nx, nb, noteS, { align: "left", maxX: maxX, fit: true, minSize: 2.4, marker: noteMarker });
           extraRow = true;
           return Math.max(lastBase, nb);
+        }
+        if (noteUnder) {
+          text("↳ " + note, lineX + 24, lastBase + pitch, noteS, { align: "left", maxX: maxX, fit: true, minSize: 2.4, marker: noteMarker });
+          extraRow = true;
+          return lastBase + pitch;
         }
         // Beside the line: a short ← that stops just after the line's last letter (or the check mark), then the note.
         const ax1 = (tgt && tgt.last && !check ? tgt.x1 : endX) + 12, ay = lastBase - 3.4 * noteS;
@@ -3560,6 +3710,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       lastWrittenNorm = norm;
       lastWasEquation = eq;
     });
+    if (besideBottom != null) cursorY = Math.max(cursorY, onRule(besideBottom + pitch * 0.8));
     if (brace) {
       const a = lineBoxes[brace.first], b = lineBoxes[brace.last];
       if (a && b && a.page === b.page && a.page === pageIndex && b.y1 - a.y0 > pitch * 0.8) {
@@ -3573,7 +3724,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     }
     // Vector diagrams: primary for draw_vector; after notebook base, prefer callout overlays
     // (arrows/labels/lines) so filled shapes do not redraw on top of the traced sketch.
-    if (st && st.diagram) {
+    if (st && st.diagram && besideBottom == null) {
       let diagram = st.diagram;
       if (isNotebook && st.notebook_sketch && diagram.type === "sketch" && Array.isArray(diagram.items)) {
         const overlayTypes = { arrow: 1, label: 1, line: 1, dashed: 1, dot: 1 };

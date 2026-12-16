@@ -194,7 +194,7 @@ VISUAL_SCHEMAS: Dict[str, Dict[str, Any]] = {
     ),
     "illustration": _obj({"type": _const("illustration"), "subject": _S, "parts": _arr(_obj({"label": _S, "note": _S}))}),
     "sketch": _obj({"type": _const("sketch"), "subject": _S, "parts": _arr(_obj({"label": _S, "note": _S})),
-                    "arrows": _arr(_S), "highlight": _arr(_S)}),
+                    "arrows": _arr(_S), "highlight": _arr(_S), "zoom": _S}),
 }
 
 NOTE_COLORS = ["orange", "teal", "green", "red", "purple", "blue"]
@@ -285,7 +285,7 @@ Return ONE JSON object {"steps":[...]} that matches the schema. Each step:
     forces {object, incline_deg, forces:[{label, angle_deg, size}]} — free-body diagrams. angle_deg: 0 = right, 90 = up,
         -90 = down; size 0.5–1.5 is the relative arrow length. incline_deg 0 for flat ground.
     circuit {source_label, series:[{kind, label}], parallel:[{kind, label}], current_label} — DC circuits.
-    sketch {subject, parts:[{label, note}], arrows, highlight} — a hand-drawn notebook DRAWING of any physical thing:
+    sketch {subject, parts:[{label, note}], arrows, highlight, zoom ("" unless told otherwise)} — a hand-drawn notebook DRAWING of any physical thing:
         organs and anatomy (heart, kidney nephron, eye, lungs), cells, neurons, atoms, DNA, geology (volcano, plate
         boundaries, rock layers), apparatus and lab setups, maps, machines, historical scenes. The board draws the
         picture itself; you only name it and say what to point at. subject = what to draw ("kidney nephron").
@@ -1175,8 +1175,12 @@ def compile_notebook(v: Dict[str, Any], question: str = "", state: Optional[Dict
                 return repair_visual({"type": "labeled_diagram", "center": subject, "parts": clean}, question)
             raise VisualError(f"no illustration for {subject!r}")
         reg[key] = payload
-    return SP.figure_for(payload, parts=parts, flows=[_short(a, 40) for a in (v.get("arrows") or []) if a],
-                         highlight=[_short(h, 26) for h in (v.get("highlight") or []) if h], state=state, key=key)
+    fig = SP.figure_for(payload, parts=parts, flows=[_short(a, 40) for a in (v.get("arrows") or []) if a],
+                        highlight=[_short(h, 26) for h in (v.get("highlight") or []) if h], state=state, key=key)
+    zoom = _short(v.get("zoom"), 26) if str(v.get("zoom") or "").strip() else ""
+    if isinstance(fig, dict) and zoom and any(_match_key(zoom) in _match_key(p) for p in parts):
+        fig["zoom"] = zoom  # the board magnifies the part this label points at
+    return fig
 
 
 def attach_notebook_sketch(step: Dict[str, Any], payload: Dict[str, Any]) -> None:
