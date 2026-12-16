@@ -540,6 +540,7 @@ def grade(question: str, raws: List[Dict[str, Any]], meta: Optional[Dict[str, An
             "teacher_marks": marks,
             "margin_notes": notes,
             "attached": _attach_stats(raws),
+            "shape": _shape_stats(raws),
             "diagrams_built_up": build_up,
             "plain_share": round(plain_share, 2),
             "repeated_lines": repeated,
@@ -578,6 +579,25 @@ def _attach_stats(raws: List[Dict[str, Any]]) -> Dict[str, int]:
     return out
 
 
+_NUM_EQ = re.compile(r"=\s*[-+(]?\s*\d")
+_PROBLEM = re.compile(r"(your turn|try|find|solve|calculate|compute|work out|how (many|much|far|long|fast)|what is|rewrite|fix|predict|which)", re.I)
+
+
+def _shape_stats(raws: List[Dict[str, Any]]) -> Dict[str, bool]:
+    """Did the lesson go idea -> worked example -> your-turn problem -> worked solution? (rough, code-only)"""
+    qi = next((i for i, s in enumerate(raws or []) if isinstance(s.get("check_in"), dict)), -1)
+    out = {"worked_example": False, "practice_problem": False, "solution_after": False}
+    if qi < 0:
+        return out
+    def worked(st: Dict[str, Any]) -> bool:
+        return any(_NUM_EQ.search(_line_text(x)) for x in (st.get("lines") or [])) or _visual_type(st) in ("solve", "math_work")
+    out["worked_example"] = any(worked(s) for s in raws[:qi])
+    p = str((raws[qi].get("check_in") or {}).get("prompt") or "")
+    out["practice_problem"] = bool(re.search(r"\d", p) and _PROBLEM.search(p)) or p.lower().startswith("your turn")
+    out["solution_after"] = out["practice_problem"] and any(worked(s) for s in raws[qi + 1:qi + 3])
+    return out
+
+
 # ---------------------------------------------------------------- AI review (cheap, one call per lesson)
 
 JUDGE_PROMPT = """You are a demanding head of tutoring reviewing one lesson from an AI whiteboard tutor.
@@ -594,7 +614,11 @@ Score each 1-5 (5 = an outstanding human tutor):
 - board_quality: the board is what a great tutor would write/draw: short, organised, visual (diagrams, schematics,
   arrows, tables, worked steps, circled results, margin notes, a diagram built up step by step), not plain sentences
 - level_fit: right depth for how the question was asked
-Return JSON: {"sounds_like_tutor":n,"explains_why":n,"example":n,"accuracy":n,"board_quality":n,"level_fit":n,
+- lesson_shape: for skills you can practise (math, science calculations, economics, grammar, code): 5 = the idea,
+  then ONE fully worked example, then a NEW problem of the same kind for the student, then its worked solution;
+  1 = no example and only a fact-recall quiz. For memory subjects (history, anatomy names): 5 = the quick check makes
+  the student apply or reason with the idea (predict, explain why, sort a new case), 1 = pure recall of a stated fact
+Return JSON: {"sounds_like_tutor":n,"explains_why":n,"example":n,"accuracy":n,"board_quality":n,"level_fit":n,"lesson_shape":n,
 "worst_problem":"<one short sentence, or empty>","error":"<the factual error if any, else empty>"}"""
 
 
