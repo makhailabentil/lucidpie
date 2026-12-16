@@ -3482,10 +3482,9 @@ function buildFromTutorSteps(steps, styleId, options) {
       const placed = V2 ? placeBlock(() => {
         extraRow = false;
         const s1 = pitch / 11.4, noteS = s1 * 0.66;
-        const noteW = note ? Math.min((maxX - marginX) * 0.42, labelWidthOf(note, noteS) + 10) : 0;
-        const pointsAtEnd = !!(note && noteTo && !noteBelow);
-        const arrowLen = pointsAtEnd ? 52 : 0;
-        const reserve = inBrace ? braceW + 64 : (note && !noteBelow ? noteW + 40 + arrowLen : 0);
+        const side = note ? "← " + note : "";  // a side note points back at its line with a short ←, like card 1
+        const noteW = note ? Math.min((maxX - marginX) * 0.42, labelWidthOf(noteBelow ? note : side, noteS) + 10) : 0;
+        const reserve = inBrace ? braceW + 64 : (note && !noteBelow ? noteW + 30 : 0);
         const glyphs = [];
         res = text(textStr, marginX, cursorY, s1, {
           wrap: !eq, step: pitch, maxX: maxX - reserve - (check ? 64 : 0), marker: lineMarker, maxLines: eq ? 1 : 3, glyphs: glyphs,
@@ -3525,16 +3524,10 @@ function buildFromTutorSteps(steps, styleId, options) {
           extraRow = true;
           return Math.max(lastBase, nb);
         }
-        if (pointsAtEnd && tgt && tgt.last && !check) {
-          // The note sits after the line; a short arrow runs back to the target's last letter and stops before it.
-          const y = lastBase - 3.3 * s1;
-          const ax1 = tgt.x1 + 14, ax0 = ax1 + arrowLen;
-          arrow(ax0, y, ax1, y, 0.06, { head: 9, kind: 1, w: 2.1, marker: noteMarker });
-          text(note, ax0 + 8, lastBase, noteS, { align: "left", maxX: maxX, fit: true, minSize: 2.4, marker: noteMarker });
-          return lastBase;
-        }
-        // About the whole line: close beside it, no arrow (being next to it is the connection).
-        text(note, endX + 36, lastBase, noteS, { align: "left", maxX: maxX, fit: true, minSize: 2.4, marker: noteMarker });
+        // Beside the line: a short ← that stops just after the line's last letter (or the check mark), then the note.
+        const ax1 = (tgt && tgt.last && !check ? tgt.x1 : endX) + 12, ay = lastBase - 3.4 * noteS;
+        arrow(ax1 + 30, ay, ax1, ay, 0, { head: 8, kind: 1, w: 2.1, marker: noteMarker });
+        text(note, ax1 + 40, lastBase, noteS, { align: "left", maxX: maxX, fit: true, minSize: 2.4, marker: noteMarker });
         return lastBase;
       }) : placeBlock(() => {
         // Leave room on the right for a margin note (like the demos' "outside = sin").

@@ -134,6 +134,8 @@ WRITING (the "lines" field)
   rewritten.
 
 NOTES ATTACHED TO WHAT THEY EXPLAIN (how real notes look: a note never gets its own line)
+- A note says what the line MEANS or WHY it is true, never the same thing again in other words or the action
+  being done: "y-int: (0, y)" gets "where it crosses the y-axis", not "plug in x = 0".
 - A short note about a whole line goes in that line's "note" (note_to ""): it is written right beside the line.
 - A note about ONE part of a line also sets "note_to" to that part copied EXACTLY from the line's text
   (text "6CO2 + 6H2O -> C6H12O6 + 6O2", note "glucose (food)", note_to "C6H12O6"); the board brackets that part
