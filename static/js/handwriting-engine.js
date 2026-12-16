@@ -686,10 +686,10 @@ const adv = (a, s, track) => {
   if (a.fr && a.fr.over) return 0;
   if (a.fr) {
     const nw = runW(a.fr.num, s, track), dw = runW(a.fr.den, s, track), wide = Math.max(nw, dw);
-    if (a.g === "\u0001pre") return 1.2 * s + (wide - nw) / 2;   // centre the numerator
+    if (a.g === "\u0001pre") return 2.0 * s + (wide - nw) / 2;   // room after "=", centre the numerator
     if (a.g === "\u0001back") return -(nw + (wide - nw) / 2) + (wide - dw) / 2; // back to the start, centre the denominator
     if (a.g === "\u0001bar") return 0;
-    if (a.g === "\u0001pad") return (wide - dw) / 2 + 1.2 * s;
+    if (a.g === "\u0001pad") return (wide - dw) / 2 + 1.6 * s;
   }
   const g = getGlyph(a.g);
   const w = g ? g.w : 3.4;
@@ -3329,7 +3329,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     if (t === "tree") return 70 + ((d.levels || []).length || 2) * 95;
     if (t === "fraction_bars" || t === "fraction_bar" || t === "bars" || t === "number_line" || t === "timeline") return 180;
     if (t === "area" || t === "table") return 250;
-    if (t === "solve") return 40 + (d.rows || []).length * 125;
+    if (t === "solve") return 30 + (d.rows || []).length * 105;
     if (t === "column") return 40 + (3 + ((d.partials || []).length)) * 80;
     if (t === "graph") return 360;
     if (t === "labeled_diagram") return 320;

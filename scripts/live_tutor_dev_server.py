@@ -94,8 +94,11 @@ class _ReplayStream:
 
 def _load_replays():
     out = []
-    if GOLDEN.exists():
-        for p in sorted(GOLDEN.glob("*.json")):
+    extra = os.environ.get("LT_DEV_EXTRA_GOLDEN")
+    dirs = [GOLDEN] + ([Path(extra)] if extra else [])
+    for gd in dirs:
+      if gd.exists():
+        for p in sorted(gd.glob("*.json")):
             try:
                 out.append(json.loads(p.read_text()))
             except Exception:
@@ -429,6 +432,7 @@ class Handler(BaseHTTPRequestHandler):
                 processor=PROCESSOR,
                 learning_style=body.get("learning_style"),
                 course_label=body.get("course_label") or "",
+                variant=str(body.get("preview") or "")[:20],  # dev: the owner preview, as on the site for admins
             )
             try:
                 async for frame in agen:
