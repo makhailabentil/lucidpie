@@ -2399,7 +2399,8 @@ async def _late_picture(bc: Any, guard: Any, resolver: Any, question: str, emitt
             title = str(subject).strip()
             title = title[:1].upper() + title[1:]
             raw = {"narration": f"Here's a sketch of {subject} to tie it together.", "say": f"Here's {subject}.",
-                   "new_page": False, "lines": [bc._short(title, 36)], "check_in": None, "visual": None}
+                   "new_page": False, "lines": ([] if _overlap_ratio(subject, question) > 0.5 else [bc._short(title, 36)]),
+                   "check_in": None, "visual": None}  # no title that just repeats the question
             st = bc.to_engine_step(raw, index, question=question, state=guard.state)
             if not st:
                 return None
@@ -2518,6 +2519,8 @@ async def _stream_structured_lesson(
                 except Exception:  # noqa: BLE001
                     r = raw
             st = bc.to_engine_step(r, idx, question=question, regenerate=regenerate, state=guard.state)
+            if st and isinstance(r, dict) and r.get("_math") and not st.get("diagram"):
+                st["diagram"] = r["_math"]  # preview: worked math drawn the human way (numbers from code)
             return guard.apply(st) if st else None
 
         return await loop.run_in_executor(None, _mbind(work))

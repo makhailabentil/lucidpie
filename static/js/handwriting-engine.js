@@ -554,6 +554,11 @@ const toAtoms = (chs) => {
           grp = chs.slice(i + 2, e);
           j = e + 1;
         }
+      } else if (up && at(1) === "(" && MATH_V2.on) {
+        // x^(n+1): written raised and small, without the brackets, like on paper.
+        let e = i + 2, depth = 1;
+        while (e < chs.length && depth > 0) { if (chs[e].ch === "(") depth++; else if (chs[e].ch === ")") depth--; if (depth > 0) e++; }
+        if (e < chs.length) { grp = chs.slice(i + 2, e); j = e + 1; }
       } else if (up && (/[0-9]/.test(at(1)) || (at(1) === "-" && /[0-9]/.test(at(2))))) {
         let e = i + 1;
         if (chs[e].ch === "-") e++;
@@ -583,14 +588,109 @@ const toAtoms = (chs) => {
         continue;
       }
     }
+    if (ch === "*" && MATH_V2.on && /[0-9A-Za-z)\s]/.test(at(-1) || " ") && /[0-9A-Za-z(\s]/.test(at(1) || " ")) {
+      put("×", 1, 0, c); // a teacher writes ×, never *
+      i++;
+      continue;
+    }
     put(ch, 1, 0, c);
     i++;
   }
+  return MATH_V2.on ? stackFractions(atoms) : atoms;
+};
+
+// ---- Handwritten math (owner preview first): fractions stacked over a bar --------------------------
+const MATH_V2 = { on: false };
+const isDigitA = (a) => a && a.k === 1 && !a.raise && /[0-9.]/.test(a.g);
+const isLetterA = (a) => a && a.k === 1 && !a.raise && /[A-Za-z]/.test(a.g);
+// The operand ending just before index i (exclusive), as [start, end) with optional outer brackets.
+const operandBefore = (atoms, i) => {
+  let e = i;
+  while (e > 0 && atoms[e - 1].g === " ") e--;
+  if (e <= 0) return null;
+  const last = atoms[e - 1];
+  if (last.g === ")") {
+    let d = 0, b = e - 1;
+    for (; b >= 0; b--) { if (atoms[b].g === ")") d++; else if (atoms[b].g === "(") { d--; if (d === 0) break; } }
+    if (b < 0) return null;
+    return { s: b, e: e, inner: [b + 1, e - 1], kind: "group" };
+  }
+  if (isDigitA(last)) { let b = e - 1; while (b > 0 && isDigitA(atoms[b - 1])) b--; return { s: b, e: e, inner: [b, e], kind: "num" }; }
+  if (isLetterA(last) && !(e - 2 >= 0 && isLetterA(atoms[e - 2]))) return { s: e - 1, e: e, inner: [e - 1, e], kind: "var" };
+  return null;
+};
+const operandAfter = (atoms, i) => {
+  let b = i;
+  while (b < atoms.length && atoms[b].g === " ") b++;
+  if (b >= atoms.length) return null;
+  const first = atoms[b];
+  if (first.g === "(") {
+    let d = 0, e = b;
+    for (; e < atoms.length; e++) { if (atoms[e].g === "(") d++; else if (atoms[e].g === ")") { d--; if (d === 0) break; } }
+    if (e >= atoms.length) return null;
+    return { s: b, e: e + 1, inner: [b + 1, e], kind: "group" };
+  }
+  if (isDigitA(first)) { let e = b + 1; while (e < atoms.length && isDigitA(atoms[e])) e++; return { s: b, e: e, inner: [b, e], kind: "num" }; }
+  if (isLetterA(first) && !isLetterA(atoms[b + 1])) return { s: b, e: b + 1, inner: [b, b + 1], kind: "var" };
+  return null;
+};
+const stackFractions = (atoms) => {
+  const hasEq = atoms.some((a) => a.g === "=");
+  for (let i = 0; i < atoms.length; i++) {
+    const a = atoms[i];
+    if (a.g !== "/" || a.k !== 1 || a.raise) continue;
+    const L = operandBefore(atoms, i), R = operandAfter(atoms, i + 1);
+    if (!L || !R) continue;
+    const numeric = L.kind === "num" && R.kind === "num";
+    const grouped = L.kind === "group" || R.kind === "group";
+    const letters = L.kind === "var" && R.kind === "var" && hasEq; // r/n in a formula; km/h stays inline
+    const varNum = (L.kind === "var" && R.kind === "num") || (L.kind === "num" && R.kind === "var"); // x/2, 3/x
+    if (!(numeric || grouped || letters || varNum)) continue;
+    const num = atoms.slice(L.inner[0], L.inner[1]).filter((x) => x.g !== " ").map((x) => Object.assign({}, x, { k: x.k * 0.8, raise: (x.raise || 0) * 0.8 + 4.4 }));
+    const den = atoms.slice(R.inner[0], R.inner[1]).filter((x) => x.g !== " ").map((x) => Object.assign({}, x, { k: x.k * 0.8, raise: (x.raise || 0) * 0.8 - 3.8 }));
+    if (!num.length || !den.length) continue;
+    const cue = a.cue, span = a.span;
+    const repl = [].concat(
+      [{ g: "\u0001pre", fr: { num: num, den: den }, k: 1, raise: 0, cue: cue, span: span }],
+      num,
+      [{ g: "\u0001back", fr: { num: num, den: den }, k: 1, raise: 0, cue: cue, span: span }],
+      [{ g: "\u0001bar", fr: { num: num, den: den }, k: 1, raise: 2.9 + (num[0].raise - 4.4) * 0, cue: cue, span: span }],
+      den,
+      [{ g: "\u0001pad", fr: { num: num, den: den }, k: 1, raise: 0, cue: cue, span: span }]
+    );
+    atoms.splice(L.s, R.e - L.s, ...repl);
+    i = L.s + repl.length - 1;
+  }
+  return sqrtBars(atoms);
+};
+// √(b² − 4ac): the bracket becomes the radical's bar drawn over everything under it.
+const sqrtBars = (atoms) => {
+  for (let i = 0; i < atoms.length - 1; i++) {
+    if (atoms[i].g !== "√" || atoms[i + 1].g !== "(") continue;
+    let d = 0, e = i + 1;
+    for (; e < atoms.length; e++) { if (atoms[e].g === "(") d++; else if (atoms[e].g === ")") { d--; if (d === 0) break; } }
+    if (e >= atoms.length) continue;
+    const inner = atoms.slice(i + 2, e);
+    if (!inner.length) continue;
+    const r = atoms[i];
+    const over = { g: "\u0001over", fr: { over: inner }, k: 1, raise: (r.raise || 0) + 8.4 * (r.k || 1), cue: r.cue, span: r.span };
+    atoms.splice(i + 1, e - i, over, ...inner);
+    i += inner.length;
+  }
   return atoms;
 };
+const runW = (list, s, track) => list.reduce((w, x) => w + adv(x, s, track), 0);
 
 const adv = (a, s, track) => {
   if (a.g === " ") return 2.7 * s;
+  if (a.fr && a.fr.over) return 0;
+  if (a.fr) {
+    const nw = runW(a.fr.num, s, track), dw = runW(a.fr.den, s, track), wide = Math.max(nw, dw);
+    if (a.g === "\u0001pre") return 1.2 * s + (wide - nw) / 2;   // centre the numerator
+    if (a.g === "\u0001back") return -(nw + (wide - nw) / 2) + (wide - dw) / 2; // back to the start, centre the denominator
+    if (a.g === "\u0001bar") return 0;
+    if (a.g === "\u0001pad") return (wide - dw) / 2 + 1.2 * s;
+  }
   const g = getGlyph(a.g);
   const w = g ? g.w : 3.4;
   return (w + track) * a.k * s;
@@ -849,6 +949,23 @@ const buildScript = (lesson, styleId, custom) => {
         if (a.g === " ") {
           pxc += aw;
           wordStart = true;
+          return;
+        }
+        if (a.fr) {
+          if (a.g === "\u0001bar") {
+            const nw = runW(a.fr.num, s, cfg.track), dw = runW(a.fr.den, s, cfg.track), wide = Math.max(nw, dw);
+            const x0 = pxc - (wide - dw) / 2 - 0.5 * s, x1 = x0 + wide + 1.0 * s;
+            const yb = by + (pxc - ox) * slope - a.raise * s;
+            const rr = rng(seedBase + lineCounter * 4243 + Math.floor(pxc));
+            addStroke(makeStroke([[x0, yb], [(x0 + x1) / 2, yb + (rr() - 0.5) * 0.6], [x1, yb]], kind, s * 0.4 * cfg.wMul, cfg.wob * s * 0.5, rr), 0.08, 480);
+          }
+          if (a.g === "\u0001over") {
+            const ow = runW(a.fr.over, s, cfg.track);
+            const yo = by + (pxc - ox) * slope - a.raise * s;
+            const ro = rng(seedBase + lineCounter * 5297 + Math.floor(pxc));
+            addStroke(makeStroke([[pxc - 0.6 * s, yo], [pxc + ow * 0.5, yo + (ro() - 0.5) * 0.5], [pxc + ow, yo]], kind, s * 0.4 * cfg.wMul, cfg.wob * s * 0.4, ro), 0.04, 480);
+          }
+          pxc += aw;
           return;
         }
         const g = getGlyph(a.g);
@@ -1716,6 +1833,7 @@ function buildFromTutorSteps(steps, styleId, options) {
   const stepGapMul = options.stepGap != null ? options.stepGap : 0.55;
   // New page/spacing/diagram sizing rules, on for the owner preview until approved for everyone.
   const V2 = !!options.layoutV2;
+  MATH_V2.on = !!(options.mathV2 || options.layoutV2);
   // Diagram text scale: a phone shows the 1200-unit board ~3x smaller, so labels go up.
   const LS0 = Math.max(1, Math.min(1.6, Number(options.labelScale) || 1));
   let LS = LS0;
@@ -1880,6 +1998,25 @@ function buildFromTutorSteps(steps, styleId, options) {
       line.forEach((a) => {
         const aw = adv(a, s, cfg.track);
         if (a.g === " ") { pxc += aw; wordStart = true; return; }
+        if (a.fr) {
+          if (a.g === "\u0001bar") {
+            const nw = runW(a.fr.num, s, cfg.track), dw = runW(a.fr.den, s, cfg.track), wide = Math.max(nw, dw);
+            const x0 = pxc - (wide - dw) / 2 - 0.5 * s, x1 = x0 + wide + 1.0 * s;
+            const yb = by + (pxc - ox) * slope - a.raise * s;
+            const rr = rng(seedBase + lineCounter * 4243 + Math.floor(pxc));
+            const st = makeStroke([[x0, yb], [(x0 + x1) / 2, yb + (rr() - 0.5) * 0.6], [x1, yb]], kind, s * 0.4 * cfg.wMul, cfg.wob * s * 0.5, rr);
+            st.marker = marker;
+            addStroke(st, 0.08, 480);
+          }
+          if (a.g === "\u0001over") {
+            const ow = runW(a.fr.over, s, cfg.track);
+            const yo = by + (pxc - ox) * slope - a.raise * s;
+            const ro = rng(seedBase + lineCounter * 5297 + Math.floor(pxc));
+            addStroke(makeStroke([[pxc - 0.6 * s, yo], [pxc + ow * 0.5, yo + (ro() - 0.5) * 0.5], [pxc + ow, yo]], kind, s * 0.4 * cfg.wMul, cfg.wob * s * 0.4, ro), 0.04, 480);
+          }
+          pxc += aw;
+          return;
+        }
         const g = getGlyph(a.g);
         const jit = 1 + (rand() - 0.5) * 2 * cfg.jit;
         const sl = cfg.slant + (rand() - 0.5) * 0.06;
@@ -2460,6 +2597,60 @@ function buildFromTutorSteps(steps, styleId, options) {
     if (!diagram || !diagram.type) return topY;
     const marker = diagram.color && MARKERS[diagram.color] ? diagram.color : (defaultMarker || null);
     const mo = { marker: marker };
+    // Solving the way people do: = signs lined up, the same move written under both sides, answer circled.
+    if (diagram.type === "solve" && Array.isArray(diagram.rows) && diagram.rows.length) {
+      const sz = pitch / 11.4;
+      const xEq = marginX + Math.min(460, (maxX - marginX) * 0.42);
+      let y = topY + pitch * 0.95;
+      let lastL = null, lastR = null;
+      diagram.rows.forEach((r, ri) => {
+        const parts = String(r.eq || "").split("=");
+        if (parts.length !== 2) return;
+        const mv = String(r.move || "");
+        if (ri > 0 && mv && mv !== "expand" && mv !== "combine" && lastL && lastR) {
+          // the move, small and orange, under each side of the previous line, then a line across
+          const ms = sz * 0.72;
+          text(mv.replace(/^-/, "−"), lastL.x1, y - pitch * 0.42, ms, { align: "right", marker: "orange" });
+          text(mv.replace(/^-/, "−"), lastR.x1, y - pitch * 0.42, ms, { align: "right", marker: "orange" });
+          poly([[Math.min(lastL.x0, xEq - 40) - 6, y - pitch * 0.3], [Math.max(lastR.x1, xEq + 60) + 8, y - pitch * 0.3]], Object.assign({ kind: 0, w: 1.6, wob: 0.6, pre: 0.08 }, mo));
+          y += pitch * 0.55;
+        } else if (ri > 0 && mv) {
+          text(mv, maxX - 8, y - pitch * 0.42, sz * 0.6, { align: "right", marker: "teal" });
+        }
+        lastL = text(parts[0].trim(), xEq - 26, y, sz, Object.assign({ align: "right" }, mo));
+        text("=", xEq, y, sz, mo);
+        lastR = text(parts[1].trim(), xEq + 48, y, sz, Object.assign({ align: "left", maxX: maxX }, mo));
+        if (r.answer) {
+          const cx = (lastL.x0 + lastR.x1) / 2, rx = (lastR.x1 - lastL.x0) / 2 + 22;
+          ellipse(cx, y - sz * 3.2, rx, sz * 5.2, Object.assign({ kind: 0, w: 2.2, wob: 1.2, pre: 0.1 }, { marker: "red" }));
+        }
+        y += pitch * (/\//.test(r.eq) ? 1.5 : 1);
+      });
+      return y - pitch * 0.4;
+    }
+    // Column arithmetic: numbers right-aligned, the operation on the left, a line, the answer.
+    if (diagram.type === "column" && Array.isArray(diagram.rows) && diagram.rows.length === 2) {
+      const sz = pitch / 11.4;
+      const xR = marginX + Math.min(520, (maxX - marginX) * 0.5);
+      const digitW = adv({ g: "0", k: 1, raise: 0 }, sz, cfg.track);
+      let y = topY + pitch * 0.95;
+      const a = text(String(diagram.rows[0]), xR, y, sz, Object.assign({ align: "right" }, mo));
+      y += pitch;
+      const b = text(String(diagram.rows[1]), xR, y, sz, Object.assign({ align: "right" }, mo));
+      const left = Math.min(a.x0, b.x0) - digitW * 2.2;
+      text(String(diagram.op || "+"), left, y, sz, mo);
+      const rule = (yy) => poly([[left - 6, yy], [xR + 8, yy]], Object.assign({ kind: 0, w: 1.8, wob: 0.5, pre: 0.08 }, mo));
+      rule(y + pitch * 0.28);
+      (diagram.partials || []).forEach((pp) => {
+        y += pitch;
+        text(String(pp.value), xR - (pp.shift || 0) * digitW, y, sz, Object.assign({ align: "right" }, mo));
+      });
+      if ((diagram.partials || []).length) rule(y + pitch * 0.28);
+      y += pitch;
+      const res = text(String(diagram.result), xR, y, sz, Object.assign({ align: "right" }, { marker: "red" }));
+      ellipse((res.x0 + res.x1) / 2, y - sz * 3.2, (res.x1 - res.x0) / 2 + 18, sz * 5.0, Object.assign({ kind: 0, w: 2.2, wob: 1.2, pre: 0.1 }, { marker: "red" }));
+      return y + pitch * 0.4;
+    }
     if (diagram.type === "sketch") {
       const placed = placeSketchBox(diagram, topY);
       sketch(placed, diagram.items || [], marker);
@@ -3138,6 +3329,8 @@ function buildFromTutorSteps(steps, styleId, options) {
     if (t === "tree") return 70 + ((d.levels || []).length || 2) * 95;
     if (t === "fraction_bars" || t === "fraction_bar" || t === "bars" || t === "number_line" || t === "timeline") return 180;
     if (t === "area" || t === "table") return 250;
+    if (t === "solve") return 40 + (d.rows || []).length * 125;
+    if (t === "column") return 40 + (3 + ((d.partials || []).length)) * 80;
     if (t === "graph") return 360;
     if (t === "labeled_diagram") return 320;
     if (t === "cycle" || t === "geometry" || t === "molecule" || t === "axes_curve") return 300;
@@ -3219,6 +3412,9 @@ function buildFromTutorSteps(steps, styleId, options) {
       // sentences used to each add an empty rule, which left pages a third full.
       const heading = /^_[^_].*_$/.test(textStr) && (!V2 || (lineIdx === 0 && textStr.length <= 36));
       if (heading && lastWrittenNorm && !atPageTop()) cursorY += pitch;
+      // A stacked fraction is taller than a line of writing: give it room above and below.
+      const tallMath = MATH_V2.on && /(\d|\))\s*\/\s*(\d|\()|=.*\b[a-z]\s*\/\s*[a-z]\b/i.test(textStr);
+      if (tallMath && lastWrittenNorm && !atPageTop()) cursorY += pitch * 0.5;
       cursorY = onRule(cursorY);
       ensureRoom(pitch);
       let res = null;
@@ -3248,7 +3444,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       });
       recordBlock("line", placed.box, idx, textStr);
       layout.push(Object.assign({ kind: "line", text: textStr }, placed.box || {}));
-      cursorY += Math.max(pitch, res.lines * pitch);
+      cursorY += Math.max(pitch, res.lines * pitch) + (tallMath ? pitch * 0.5 : 0);
       lastWrittenNorm = norm;
       lastWasEquation = eq;
     });
@@ -3829,7 +4025,7 @@ global.LucidHandwriting = {
   createEngine: createEngine, EMPTY_SCRIPT: EMPTY_SCRIPT,
   normalizeBoardText: normalizeBoardText,
   // Text internals for tests: which atoms a line becomes and whether each has a glyph.
-  _text: { toAtoms: toAtoms, parseCues: parseCues, getGlyph: getGlyph },
+  _text: { toAtoms: toAtoms, parseCues: parseCues, getGlyph: getGlyph, MATH_V2: MATH_V2 },
   _drawPaper: drawPaper,
 };
 
