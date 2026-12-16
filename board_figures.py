@@ -432,7 +432,7 @@ def compile_forces(v: Dict[str, Any]) -> Dict[str, Any]:
     items: List[Dict[str, Any]] = []
     cx, cy = 360, 230
     th = math.radians(incline)
-    half = 46
+    half = 58  # roomy enough that the name sits clearly inside it
     # box (rotated with the incline)
     def rot(px, py):
         return (cx + px * math.cos(th) + py * math.sin(th), cy - px * math.sin(th) + py * math.cos(th))
@@ -454,7 +454,7 @@ def compile_forces(v: Dict[str, Any]) -> Dict[str, Any]:
     if v.get("object"):
         # "cart, m = 5 kg": the name inside the box, the given values beside it (they never fit in the box)
         name, _, extra = str(v.get("object")).partition(",")
-        items.append(L(_clean(name, 8), cx, cy + 12, 3.6, "center", 2 * half - 10))
+        items.append(L(_clean(name, 8), cx, cy + 9, 2.9, "center", 2 * half - 26))  # small, with air inside the box
         if extra.strip():
             leftward = any(math.cos(math.radians(a)) < -0.5 for _l, a, _m in forces)
             ex = (cx - half - 46, cy + 12) if not leftward else (cx - half - 10, cy + half + 44)
