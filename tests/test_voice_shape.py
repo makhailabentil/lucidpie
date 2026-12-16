@@ -56,3 +56,21 @@ def test_settings_from_env(monkeypatch):
     assert d.pitch_for("graham") == 1.5 and d.pauses_for("graham") == (350, 150)
     assert d.voice_signature("graham") == "am_michael@+1.50~350,150"
     assert d.pitch_for("ginger") == 0.0 and d.pauses_for("am_puck") == (0, 0)
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg missing")
+def test_polish_keeps_length_and_timings():
+    mp3 = _tone()
+    out, words = d.reshape(mp3, WORDS, 0.0, (0, 0), "mp3", ["denoise", "warm"])
+    assert out != mp3 and _dur(out) == pytest.approx(_dur(mp3), abs=0.08) and words == WORDS
+
+
+def test_speed_and_fx_settings(monkeypatch):
+    monkeypatch.setenv("KOKORO_SPEED_GRAHAM", "0.92")
+    monkeypatch.setenv("KOKORO_FX_GRAHAM", "denoise, warm, bogus")
+    monkeypatch.delenv("KOKORO_PITCH_GRAHAM", raising=False)
+    monkeypatch.delenv("KOKORO_PAUSE_GRAHAM", raising=False)
+    monkeypatch.delenv("KOKORO_VOICE_GRAHAM", raising=False)
+    assert d.speed_for("graham") == 0.92 and d.fx_for("graham") == ["denoise", "warm"]
+    assert d.speed_for("am_puck") == 1.0 and d.fx_for("ginger") == []
+    assert d.voice_signature("graham") == "am_pucksx0.92+denoise+warm".replace("pucks", "puck")

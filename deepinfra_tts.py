@@ -77,12 +77,46 @@ def pitch_for(tutor: str) -> float:
         return 0.0
 
 
+def _named(tutor: str) -> Optional[str]:
+    t = (tutor or "graham").strip().lower()
+    if t.startswith(("am_", "af_", "bm_", "bf_")):
+        return None
+    return "GINGER" if t.startswith("ginger") else "GRAHAM"
+
+
+def speed_for(tutor: str) -> float:
+    """How fast a tutor speaks, from the voice engine itself (pauses stretch naturally): KOKORO_SPEED_GRAHAM=0.92."""
+    n = _named(tutor)
+    try:
+        return max(0.7, min(1.3, float(os.getenv("KOKORO_SPEED_" + n) or 1))) if n else 1.0
+    except ValueError:
+        return 1.0
+
+
+FX_CHAINS = {
+    # gentle broadband clean-up of hiss and grit the voice model leaves in some phrases
+    "denoise": "afftdn=nr=12:nf=-45:tn=1",
+    # chest and body below 180 Hz, softer nasal edge near 3.2 kHz, less hiss and sibilance above 7 kHz
+    "warm": "highpass=f=60,lowshelf=g=4:f=180,equalizer=f=3200:t=q:w=1:g=-2.5,highshelf=g=-2:f=7000",
+}
+
+
+def fx_for(tutor: str) -> List[str]:
+    """Sound polish for a tutor: KOKORO_FX_GRAHAM="denoise,warm" (applied in that order)."""
+    n = _named(tutor)
+    raw = os.getenv("KOKORO_FX_" + n, "") if n else ""
+    return [x.strip() for x in raw.split(",") if x.strip() in FX_CHAINS]
+
+
 def voice_signature(tutor: str) -> str:
     """What the voice actually is (speaker + pitch + pauses): stored recordings are filed under this, so changing
     any of them never replays recordings made with the old voice."""
     p = pitch_for(tutor)
     a, b = pauses_for(tutor)
-    return voice_for(tutor) + (f"@{p:+.2f}" if p else "") + (f"~{a},{b}" if (a or b) else "")
+    sp = speed_for(tutor)
+    fx = fx_for(tutor)
+    return (voice_for(tutor) + (f"@{p:+.2f}" if p else "") + (f"~{a},{b}" if (a or b) else "")
+            + (f"x{sp:.2f}" if sp != 1.0 else "") + ("+" + "+".join(fx) if fx else ""))
 
 
 def shift_pitch(audio: bytes, semitones: float, fmt: str = "mp3") -> bytes:
@@ -148,11 +182,13 @@ def _pause_plan(words: List[Dict[str, Any]], sentence_ms: int, comma_ms: int) ->
 
 
 def reshape(audio: bytes, words: List[Dict[str, Any]], semitones: float = 0.0,
-            pauses: Tuple[int, int] = (0, 0), fmt: str = "mp3") -> Tuple[bytes, List[Dict[str, Any]]]:
+            pauses: Tuple[int, int] = (0, 0), fmt: str = "mp3",
+            fx: Optional[List[str]] = None) -> Tuple[bytes, List[Dict[str, Any]]]:
     """Pitch and pauses in one pass. Silence is added inside the existing gaps (never inside a word) and every
     later word timing moves by the same amount, so subtitles and the mouth stay exact."""
     plan = _pause_plan(words, *pauses) if words and any(pauses) else []
-    if (not semitones and not plan) or fmt != "mp3" or not audio:
+    fx = [x for x in (fx or []) if x in FX_CHAINS]
+    if (not semitones and not plan and not fx) or fmt != "mp3" or not audio:
         return audio, words
     import subprocess
 
@@ -161,6 +197,7 @@ def reshape(audio: bytes, words: List[Dict[str, Any]], semitones: float = 0.0,
     if semitones:
         ratio = 2 ** (float(semitones) / 12.0)
         filt.append(f"rubberband=pitch={ratio:.5f}:formant=preserved")
+    filt += [FX_CHAINS[x] for x in fx]
     try:
         cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", "pipe:0"]
         if filt:
@@ -169,8 +206,8 @@ def reshape(audio: bytes, words: List[Dict[str, Any]], semitones: float = 0.0,
                              input=audio, capture_output=True, timeout=12)
         pcm = dec.stdout
         if dec.returncode != 0 or len(pcm) < 1000:
-            if filt:  # this ffmpeg has no rubberband: pauses only
-                return reshape(audio, words, 0.0, pauses, fmt)
+            if semitones:  # this ffmpeg has no rubberband: everything but the pitch
+                return reshape(audio, words, 0.0, pauses, fmt, fx)
             return audio, words
         out = bytearray()
         pos = 0
@@ -196,17 +233,19 @@ def reshape(audio: bytes, words: List[Dict[str, Any]], semitones: float = 0.0,
 
 def synthesize(text: str, tutor: str = "graham", speed: float = 1.0, fmt: str = "mp3",
                timeout: float = 9.0, force: bool = False, pitch: Optional[float] = None,
-               pauses: Optional[Tuple[int, int]] = None) -> Optional[Tuple[bytes, str, List[Dict[str, Any]]]]:
+               pauses: Optional[Tuple[int, int]] = None,
+               fx: Optional[List[str]] = None) -> Optional[Tuple[bytes, str, List[Dict[str, Any]]]]:
     """Return (audio bytes, media type, words[{text,start,end}]) or None. force=True tries even while resting.
     pitch: semitones; pauses: (sentence ms, comma ms). None = the tutor's configured setting."""
-    got = _synthesize(text, tutor, speed, fmt, timeout, force)
+    got = _synthesize(text, tutor, float(speed or 1.0) * speed_for(tutor), fmt, timeout, force)
     if not got:
         return got
     semis = pitch_for(tutor) if pitch is None else float(pitch)
     pz = pauses_for(tutor) if pauses is None else pauses
-    if semis or any(pz):
+    fxs = fx_for(tutor) if fx is None else [x for x in fx if x in FX_CHAINS]
+    if semis or any(pz) or fxs:
         audio, media, words = got
-        audio, words = reshape(audio, words, semis, pz, fmt)
+        audio, words = reshape(audio, words, semis, pz, fmt, fxs)
         return audio, media, words
     return got
 
