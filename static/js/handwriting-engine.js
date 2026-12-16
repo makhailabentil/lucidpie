@@ -2628,10 +2628,11 @@ function buildFromTutorSteps(steps, styleId, options) {
     for (let i = snFig; i < strokes.length; i++) {
       const st0 = strokes[i];
       if (st0.photo && st0.photo.dest && st0.photo.crop && st0.photo.crop.length === 4 && !st0.photo.zoomed) {
-        const d = st0.photo.dest, c = st0.photo.crop;
-        const ix = c[0] + ((P[0] - d[0]) / d[2]) * c[2], iy = c[1] + ((P[1] - d[1]) / d[3]) * c[3];
-        const rx = (r / d[2]) * c[2], ry = (r / d[3]) * c[3];
-        const ph = { src: st0.photo.fallback || st0.photo.src, dest: [C[0] - R, C[1] - R, 2 * R, 2 * R], crop: [ix - rx, iy - ry, 2 * rx, 2 * ry], zoomed: true };
+        // crops are corners [x0, y0, x1, y1] in image pixels
+        const d = st0.photo.dest, c = st0.photo.crop, cw = c[2] - c[0], ch = c[3] - c[1];
+        const ix = c[0] + ((P[0] - d[0]) / d[2]) * cw, iy = c[1] + ((P[1] - d[1]) / d[3]) * ch;
+        const rx = (r / d[2]) * cw, ry = (r / d[3]) * ch;
+        const ph = { src: st0.photo.fallback || st0.photo.src, dest: [C[0] - R, C[1] - R, 2 * R, 2 * R], crop: [ix - rx, iy - ry, ix + rx, iy + ry], zoomed: true };
         for (let q = 1; q <= 3; q++) {
           const rr = (R * q) / 3.4, ring = [];
           for (let a = 0; a <= 24; a++) ring.push([C[0] + Math.cos((a / 24) * 6.2832) * rr, C[1] + Math.sin((a / 24) * 6.2832) * rr]);
