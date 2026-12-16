@@ -60,8 +60,57 @@ def _charge(model: str, tin: int, tout: int) -> float:
 
 # ---------------------------------------------------------------- planner (exactly what students get)
 
-def plan_lesson(client: Any, model: str, question: str) -> Dict[str, Any]:
+# Candidate planner rules, tried here on the hidden test bench before any student sees them.
+VARIANTS: Dict[str, str] = {
+    "v2": """
+════════════════════════════════════════
+THE BOARD A GREAT TUTOR LEAVES BEHIND (these rules win over anything above)
+════════════════════════════════════════
+The board is the skeleton; your voice is the flesh. A student who only looks at the finished pages should see
+an organised, visual set of notes: diagrams, flows, tables, worked steps, circled results, margin warnings.
+Never a page of plain sentences.
+
+PICTURES (the "visual" field)
+- 2–3 visuals per lesson, and one of them in step 1 or step 2.
+- Use different kinds when there are two or more (for example a steps flow, then a table or labeled_diagram).
+- For a physical thing or a layered map, use sketch or network and BUILD IT UP: repeat the same subject/id on
+  2–3 steps, adding the next parts each time.
+- Never more than 2 steps in a row without a visual. A step with 3 lines and no visual is a wall: split it.
+
+WRITING (the "lines" field)
+- Shorthand, not sentences: key terms, arrows (->), "=", short worked lines. Under 40 characters.
+- Never write the same line twice in a lesson. No list that repeats an earlier list.
+- Mark it up like a teacher on every page: "underline" a key term when it first appears, "circle" each result,
+  "check" a verified step, "strike" a tempting wrong move, and at least one margin "note" where students slip.
+- The recap is ONE short summary visual (steps, table or cycle) that ties the lesson together, not old lines
+  rewritten.
+
+SAY IT AS YOU WRITE IT (the "narration" field)
+- Every board line's key words are spoken in that step's narration, in the same order as the lines, and the
+  sentence that explains a line STARTS with its key words ("Variation first: no two rabbits are alike, because…").
+- Then add what the board can't hold: the why, a concrete example or analogy, a question to the student.
+- Never read the board out word for word, and never narrate a step that writes nothing for more than 3 sentences.
+
+SPACING
+- 1–3 board items per step (a visual counts as 2). A page holds about 4 steps. Set new_page on the first step of
+  the main worked example when page one already has 3–4 steps, so pages are neither crammed nor half empty.
+
+QUICK CHECK (the "check_in" field)
+- Exactly one, after at least 2 teaching steps (about two-thirds of the way through).
+- Choices are full short answers, never letters; "answer" is the exact text of one choice.
+- Do not write the choices as board lines. That step's narration asks the question and never states or hints at
+  the answer; the next step explains it.
+
+ACCURACY
+- Work every number twice before writing it. The numbers you say must match the numbers on the board.
+""",
+}
+
+
+def plan_lesson(client: Any, model: str, question: str, variant: str = "") -> Dict[str, Any]:
     messages = lt.build_structured_messages(question)
+    if variant and variant in VARIANTS:
+        messages[0] = {"role": "system", "content": messages[0]["content"] + "\n" + VARIANTS[variant]}
     t0 = time.time()
     first_step_at = None
     text = ""
@@ -92,6 +141,11 @@ def plan_lesson(client: Any, model: str, question: str) -> Dict[str, Any]:
                 n_seen += len(ex.feed(delta))
                 if n_seen:
                     first_step_at = time.time() - t0
+    if not tin or not tout:
+        # Some client wrappers drop the usage chunk: estimate (about 3.5 characters per token, rounded up)
+        # so the spending cap always counts every lesson.
+        tin = tin or int(len(json.dumps(messages)) / 3.5) + 50
+        tout = tout or int(len(text) / 3.5) + 20
     usd = _charge(model, tin, tout)
     raws: List[Dict[str, Any]] = []
     try:
@@ -344,6 +398,16 @@ def grade(question: str, raws: List[Dict[str, Any]], meta: Optional[Dict[str, An
     if len(teach) >= 5 and len(set(kinds)) <= 1 and build_up == 0:
         issues.append("one kind of diagram only and nothing built up over steps")
 
+    # --- repeated board lines (reported only; not in the score so runs stay comparable)
+    seen_lines: Dict[str, int] = {}
+    for st in raws:
+        for ln in (st.get("lines") or []):
+            key = re.sub(r"[^a-z0-9]+", " ", _line_text(ln).lower()).strip()
+            key = re.sub(r"^\d+ ", "", key)
+            if len(key) >= 6:
+                seen_lines[key] = seen_lines.get(key, 0) + 1
+    repeated = sum(c - 1 for c in seen_lines.values() if c > 1)
+
     # --- speed
     tfs = meta.get("first_step_secs")
     if tfs is not None and tfs > 6:
@@ -385,6 +449,7 @@ def grade(question: str, raws: List[Dict[str, Any]], meta: Optional[Dict[str, An
             "margin_notes": notes,
             "diagrams_built_up": build_up,
             "plain_share": round(plain_share, 2),
+            "repeated_lines": repeated,
             "said_out_loud": round(said_ratio, 2),
             "said_in_order": round(order_ratio, 2),
             "read_aloud_steps": read_aloud,
@@ -451,9 +516,9 @@ def judge(client: Any, model: str, question: str, raws: List[Dict[str, Any]]) ->
 # ---------------------------------------------------------------- one lesson end to end
 
 def run_one(client: Any, model: str, run: str, tid: str, question: str, *, use_judge: bool = True,
-            judge_model: Optional[str] = None) -> Dict[str, Any]:
+            judge_model: Optional[str] = None, variant: str = "") -> Dict[str, Any]:
     try:
-        lesson = plan_lesson(client, model, question)
+        lesson = plan_lesson(client, model, question, variant)
     except Exception as exc:  # noqa: BLE001
         return {"id": tid, "q": question, "error": str(exc)[:300], "score": 0}
     g = grade(question, lesson["raw"], lesson)
