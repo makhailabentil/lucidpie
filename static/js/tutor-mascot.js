@@ -205,6 +205,54 @@
     return { evs: evs, words: words, total: t };
   }
 
+  /**
+   * Pair the text's pauses (commas, full stops) with the silences in the real audio, in order, and return
+   * [audioTime, timelineTime] anchors for a piecewise-linear map. Null if the audio has not been analysed.
+   */
+  function buildAnchors(tl, info) {
+    if (!tl || !info || !info.dur || !tl.total) return null;
+    const T = tl.total;
+    const speechA0 = info.start || 0;
+    const speechA1 = info.end || info.dur;
+    const span = Math.max(0.2, speechA1 - speechA0);
+    const tp = [];
+    tl.evs.forEach((e) => { if (e.p === "·" && e.d > 0.1) tp.push([e.t0, e.t0 + e.d]); });
+    const out = [[0, 0], [speechA0, 0]];
+    let si = 0;
+    const sil = info.silences || [];
+    tp.forEach((p) => {
+      const expected = speechA0 + ((p[0] + p[1]) / 2 / T) * span;
+      let best = -1, bestD = Infinity;
+      for (let k = si; k < sil.length; k++) {
+        const mid = (sil[k][0] + sil[k][1]) / 2;
+        const d = Math.abs(mid - expected);
+        if (d < bestD) { bestD = d; best = k; }
+        if (mid > expected + 1.2) break;
+      }
+      if (best >= 0 && bestD <= Math.max(0.45, span * 0.12)) {
+        const a = sil[best];
+        if (a[0] > out[out.length - 1][0] && p[0] > out[out.length - 1][1]) {
+          out.push([a[0], p[0]]);
+          out.push([a[1], p[1]]);
+        }
+        si = best + 1;
+      }
+    });
+    if (speechA1 > out[out.length - 1][0]) out.push([speechA1, T]);
+    return out;
+  }
+
+  function mapByAnchors(a, t) {
+    if (t <= a[0][0]) return a[0][1];
+    for (let i = 1; i < a.length; i++) {
+      if (t <= a[i][0]) {
+        const f = (t - a[i - 1][0]) / Math.max(1e-6, a[i][0] - a[i - 1][0]);
+        return a[i - 1][1] + f * (a[i][1] - a[i - 1][1]);
+      }
+    }
+    return a[a.length - 1][1] + (t - a[a.length - 1][0]);
+  }
+
   function preloadImages(urls) {
     return Promise.all(
       urls.map(
@@ -344,10 +392,15 @@
         return;
       }
       let t = Math.max(0, state.getTime());
-      // Stretch the estimated word timings to the real audio length: without this, the mouth and the
-      // subtitles drift ahead of (or behind) the voice over a long sentence.
-      const dur = state.getDur ? state.getDur() : 0;
-      if (dur > 0.4 && state.tl.total > 0) t = (t * state.tl.total) / dur;
+      // Map the voice's real clock onto the word timeline. Best: snap to the real pauses found in the audio
+      // (every comma and full stop), so subtitles and mouth change exactly with the voice. Fallback: stretch
+      // the estimate to the real audio length.
+      if (!state.anchors && state.getPauses) state.anchors = buildAnchors(state.tl, state.getPauses());
+      if (state.anchors) t = mapByAnchors(state.anchors, t);
+      else {
+        const dur = state.getDur ? state.getDur() : 0;
+        if (dur > 0.4 && state.tl.total > 0) t = (t * state.tl.total) / dur;
+      }
       const evs = state.tl.evs;
       if (!evs.length || t >= state.tl.total) {
         rest();
@@ -377,9 +430,11 @@
       state.raf = requestAnimationFrame(tick);
     }
 
-    function speakTimeline(text, getTime, getDur) {
+    function speakTimeline(text, getTime, getDur, getPauses) {
       const tl = buildTimeline(String(text || ""));
       state.getDur = typeof getDur === "function" ? getDur : null;
+      state.getPauses = typeof getPauses === "function" ? getPauses : null;
+      state.anchors = null;
       state.tl = tl;
       state.idx = 0;
       state.shown = -1;

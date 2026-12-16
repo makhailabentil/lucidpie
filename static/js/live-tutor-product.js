@@ -1340,10 +1340,13 @@
     if (heroOn && S && S.engine) {
       const g = greetLayout();
       placeHero(g);
-      const kind = greetKind(g);
+      // The greeting's shape AND where its words sit: a narrower or taller board moves the words even when
+      // the shape stays "stacked", and the pie moves with them, so both must be redrawn together.
+      const kind = greetKind(g) + "|" + (g.lines || []).map((l) => Math.round((l.x || 0) / 12) + "," + Math.round((l.y || 0) / 12)).join(";");
       if (lastGreetKind && kind !== lastGreetKind && !(S.history || []).some((m) => m && m.role === "user")) {
-        // The greeting changed shape (side by side <-> stacked, or the chat moved): once the window
-        // stops changing, show it in the new shape all at once (no pen re-writing it mid-resize).
+        // The greeting changed shape or position (side by side <-> stacked, the chat moved, the board
+        // resized): once the window stops changing, show it in the new place all at once (no pen
+        // re-writing it mid-resize).
         clearTimeout(greetRedrawTimer);
         greetRedrawTimer = setTimeout(() => {
           if (!heroOn || (S.history || []).some((m) => m && m.role === "user")) return;

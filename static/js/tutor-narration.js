@@ -88,6 +88,53 @@
       return state.tutor + "|" + (state.rateKey || "natural") + "|" + text;
     }
 
+    // Where the real pauses are in a voice clip (sentence ends, commas). The subtitles and the mouth snap
+    // their word timing to these, so they change exactly when the voice does (the text-based estimate drifts).
+    state.pauseInfo = new Map();
+    function analyzePauses(key, buf) {
+      if (state.pauseInfo.has(key)) return;
+      state.pauseInfo.set(key, null);
+      try {
+        const Off = global.OfflineAudioContext || global.webkitOfflineAudioContext;
+        if (!Off || !buf) return;
+        const ctx = new Off(1, 2, 22050);
+        const done = (audio) => {
+          try {
+            const sr = audio.sampleRate;
+            const data = audio.getChannelData(0);
+            const hop = Math.max(1, Math.round(sr * 0.01));
+            const rms = [];
+            for (let i = 0; i + hop <= data.length; i += hop) {
+              let e = 0;
+              for (let j = i; j < i + hop; j++) e += data[j] * data[j];
+              rms.push(Math.sqrt(e / hop));
+            }
+            const sorted = rms.slice().sort((a, b) => a - b);
+            const loud = sorted[Math.floor(sorted.length * 0.9)] || 0;
+            if (!loud) return;
+            const thr = Math.max(0.004, loud * 0.08);
+            const quiet = rms.map((v) => v < thr);
+            let first = quiet.indexOf(false);
+            let last = quiet.lastIndexOf(false);
+            if (first < 0) return;
+            const sil = [];
+            let i = first;
+            while (i <= last) {
+              if (quiet[i]) {
+                let j = i;
+                while (j <= last && quiet[j]) j++;
+                if ((j - i) * 0.01 >= 0.09) sil.push([i * 0.01, j * 0.01]);
+                i = j;
+              } else i++;
+            }
+            state.pauseInfo.set(key, { dur: audio.duration, start: first * 0.01, end: (last + 1) * 0.01, silences: sil });
+          } catch (_) { /* ignore */ }
+        };
+        const p = ctx.decodeAudioData(buf.slice(0), done, () => {});
+        if (p && p.then) p.then(() => {}, () => {});
+      } catch (_) { /* ignore */ }
+    }
+
     // The voice is generated at the chosen pace and always played at 1.0x: stretching speech in the
     // browser (playbackRate 0.9) made it warble and glitch.
     function paceKey() {
@@ -527,6 +574,7 @@
             return null;
           }
           state.cache.set(key, buf);
+          analyzePauses(key, buf);
           return buf;
         } catch (_) {
           state.cache.set(key, "browser");
@@ -593,7 +641,7 @@
                 } catch (_) {
                   return 0;
                 }
-              });
+              }, () => state.pauseInfo.get(ck) || null);
             } catch (_) { /* ignore */ }
           }
         };
