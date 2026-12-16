@@ -2499,10 +2499,11 @@ function buildFromTutorSteps(steps, styleId, options) {
       const rowMax = Math.max(180, maxX - marginX);
       const gapX = 34;
       const gapY = 26;
-      const size0 = 4.1 * LS;
+      // Readable at a glance: flow labels are written close to the size of the board writing.
+      const size0 = 5.0 * LS;
       const widths = labels.map((lab) => {
-        const natural = labelWidthOf(lab, size0) + 28;
-        return Math.max(78, Math.min(rowMax, natural));
+        const natural = labelWidthOf(lab, size0) + 34;
+        return Math.max(110, Math.min(rowMax, natural));
       });
       // One row when everything fits with room for the arrows; otherwise a clean vertical
       // column with down-arrows (wrapped rows made arrows cut through neighbouring boxes).
@@ -2526,7 +2527,7 @@ function buildFromTutorSteps(steps, styleId, options) {
         for (let i = 0; i < boxes.length - 1; i++) arrow(boxes[i].x1 + 7, y, boxes[i + 1].x0 - 7, y, 0, am);
         return y + bh / 2 + 10;
       }
-      const colW = Math.min(rowMax, Math.max.apply(null, widths) + 10);
+      const colW = Math.min(rowMax, Math.max(rowMax * 0.42, Math.max.apply(null, widths) + 10));
       const x0 = marginX + (rowMax - colW) / 2;
       const gapV = 30;
       let y = topY + 20;
@@ -2702,7 +2703,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       const cols = Math.max(headers.length, body.reduce((m, r) => Math.max(m, r.length), 0), 1);
       const rowMax = Math.max(200, maxX - marginX);
       const all = [headers.length ? headers : []].concat(body);
-      let size = Math.max(minLabel(), 3.5 * LSt);
+      let size = Math.max(minLabel(), 4.3 * LSt); // readable table text (was hard to read at 3.5)
       const colW = [];
       for (let c = 0; c < cols; c++) {
         let w = 48;
@@ -3140,8 +3141,12 @@ function buildFromTutorSteps(steps, styleId, options) {
 
   (steps || []).forEach((st, idx) => {
     if (st && st.new_page && !(idx === 0 && atPageTop() && pageIndex === 0 && !lastWrittenNorm)) {
-      // A new answer / explicit break flips. Don't insert a blank page before the first stroke.
-      if (!(pageIndex === 0 && atPageTop() && idx === 0)) openFreshPage();
+      // A new answer / explicit break flips. Don't insert a blank page before the first stroke, and don't
+      // turn a page that is still mostly empty: fill a page before starting the next one (pages were often
+      // a third full because every section asked for a fresh page).
+      const used = (cursorY - pageIndex * PAGE_H) / PAGE_H;
+      const firstOfAnswer = idx === 0;
+      if (!(pageIndex === 0 && atPageTop() && idx === 0) && (firstOfAnswer || used > 0.55)) openFreshPage();
     }
     // Steps continue on the next ruled line (like the notebook demos). An optional
     // stepGap >= 1 skips whole rules; fractional gaps would push baselines off the lines.
@@ -3182,7 +3187,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       contentBottom = Math.max(contentBottom, nbBox[1] + nbBox[3]);
       lastWasEquation = false;
     }
-    ((st && st.lines) || []).forEach((line) => {
+    ((st && st.lines) || []).forEach((line, lineIdx) => {
       let textStr = "";
       let lineMarker = stepMarker;
       let note = "", noteMarker = "orange", check = false;
@@ -3205,7 +3210,9 @@ function buildFromTutorSteps(steps, styleId, options) {
       // Equations: shrink to fit one line inside the margins — never wrap mid-expression.
       const eq = looksLikeEquation(textStr);
       // A heading mid-page gets one empty rule above it.
-      const heading = /^_[^_].*_$/.test(textStr);
+      // Only a real heading (the short first line of a step) gets the gap: underlined key terms and
+      // sentences used to each add an empty rule, which left pages a third full.
+      const heading = /^_[^_].*_$/.test(textStr) && lineIdx === 0 && textStr.length <= 36;
       if (heading && lastWrittenNorm && !atPageTop()) cursorY += pitch;
       cursorY = onRule(cursorY);
       ensureRoom(pitch);
