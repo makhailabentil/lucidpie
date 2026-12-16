@@ -3406,46 +3406,12 @@
     for (let k = 0; k <= 10; k++) { const a = Math.PI / 2 + (Math.PI * k) / 10; pts.push([q.x0 + r + r * Math.cos(a), q.y0 + r + r * Math.sin(a)]); }
     const tx = q.x0 + q.padX + 1.5 * q.sz;
     const tri = [[tx, q.cy - 4 * q.sz], [tx + 7 * q.sz, q.cy], [tx, q.cy + 4 * q.sz]];
-    // The play triangle is filled by the pen itself: outline, then one zigzag stroke across it
-    // (a color wash here appeared with no pen anywhere near it).
-    const zig = [];
-    const tw = 7 * q.sz, half = 4 * q.sz, step = 2.2;
-    for (let x = 0, k = 0; x <= tw - 1.5; x += step, k++) {
-      const hh = Math.max(0, half * (1 - x / tw) - 1.2);
-      zig.push([tx + 1 + x, q.cy + (k % 2 ? hh : -hh)]);
-    }
-    // Colored in like a marker: three back-and-forth swipes inside the outline (the pen does the coloring).
-    const cyM = q.y0 + r, rows = [0.3, 0.5, 0.7];
-    const swW = q.h * 0.34; // passes overlap; the color is solid, so no lines show where they meet
-    const swipe = [];
-    rows.forEach((f, i) => {
-      const y = q.y0 + q.h * f;
-      const dy = Math.abs(y - cyM);
-      // Keep the whole band inside the rounded ends: measure at its outer edge, not its middle.
-      const far = Math.min(r * 0.98, dy + swW * 0.5);
-      const inset = r - Math.sqrt(Math.max(0, r * r - far * far)) + swW * 0.5 + q.h * 0.06;
-      const xa = q.x0 + inset, xb = q.x0 + q.w - inset;
-      // One stroke per pass: joined into one line, the turns swung far outside the outline.
-      swipe.push(i % 2 === 0 ? [[xa, y], [xb, y]] : [[xb, y], [xa, y]]);
-    });
-    // Color the edge first (one pass just inside the outline, so the rounded ends fill), then the middle.
-    const gap = q.h * 0.06; // clear of the ink outline (the line itself is a few units wide)
-    const d = swW * 0.5 + gap, rr = Math.max(1, r - d);
-    const ix0 = q.x0 + d, iy0 = q.y0 + d, iw = q.w - 2 * d;
-    const edge = [];
-    for (let k = 0; k <= 10; k++) { const a = -Math.PI / 2 + (Math.PI * k) / 10; edge.push([ix0 + iw - rr + rr * Math.cos(a), iy0 + rr + rr * Math.sin(a)]); }
-    for (let k = 0; k <= 10; k++) { const a = Math.PI / 2 + (Math.PI * k) / 10; edge.push([ix0 + rr + rr * Math.cos(a), iy0 + rr + rr * Math.sin(a)]); }
-    edge.push(edge[0]);
-    const color = { kind: 2, tint: "#f6b781", opaque: true, wu: swW };
+    // Same look as the first version (watercolor button, brown triangle); the pen now rides along the color.
     const items = [
-      { t: "polygon", pts: pts },
-      Object.assign({ t: "poly", pts: edge }, color),
-    ].concat(swipe.map((ln) => Object.assign({ t: "poly", pts: ln }, color))).concat([
-
-      { t: "poly", pts: tri, closed: true },
-      { t: "poly", pts: zig },
+      { t: "polygon", pts: pts, tint: "#f5a25d", colorAfter: true },
+      { t: "polygon", pts: tri, tint: "#7a3410", colorAfter: true },
       lab(q.text, q.x0 + q.padX + 13 * q.sz, q.l0.y, q.sz, null, { align: "left" }),
-    ]);
+    ];
     placeHero(q.g);
     return [{ say: "", diagram: marks(0, items), id: "greet", tap: false }];
   }

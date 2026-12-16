@@ -1458,7 +1458,14 @@ const drawWashes = (ctx, washes, t) => {
         for (let i = 1; i < poly.length; i++) ctx.lineTo(poly[i][0], poly[i][1]);
         ctx.closePath();
         any = true;
-        if (p < 1) tip = swipePos(s, e);
+        if (p < 1) {
+          // The sweep runs a little past the shape; keep the pen tip over the shape it is coloring.
+          const q = swipePos(s, e);
+          const pad = 8, bx = w.box;
+          // Middle band of the shape, at the front of the color (hugging an edge looked like it wasn't coloring).
+          const yLo = bx ? bx[1] + bx[3] * 0.3 : 0, yHi = bx ? bx[1] + bx[3] * 0.7 : 0;
+          tip = bx ? [Math.min(bx[0] + bx[2] - pad * 1.6, Math.max(bx[0] + pad * 1.6, q[0])), Math.min(yHi, Math.max(yLo, q[1]))] : q;
+        }
       });
       if (any) {
         ctx.clip();
@@ -1678,11 +1685,14 @@ const renderFrame = (E) => {
   let ny = 50;
   let lift = 6;
   let activeStroke = null;
+  let washNib = null; // the pen is coloring (riding the watercolor sweep) instead of drawing a line
+  const washColor = () => "rgb(" + (((sc.washes || []).find((w) => t >= w.t0) || sc.washes[0] || {}).rgb || [125, 159, 233]).join(",") + ")";
   if (i >= n) {
     const ls = sc.strokes[n - 1];
     activeStroke = ls;
     nx = ls.x[ls.x.length - 1];
     ny = ls.y[ls.y.length - 1];
+    if (washTip) { nx = washTip[0]; ny = washTip[1]; lift = 2; activeStroke = null; washNib = washColor(); }
   } else {
     const st = sc.strokes[i];
     activeStroke = st;
@@ -1693,7 +1703,14 @@ const renderFrame = (E) => {
       sx = ps.x[ps.x.length - 1];
       sy = ps.y[ps.y.length - 1];
     }
-    if (t < st.t0) {
+    if (t < st.t0 && washTip) {
+      // Color going down while the pen waits for its next line: the pen is the one coloring it.
+      nx = washTip[0];
+      ny = washTip[1];
+      lift = 2;
+      activeStroke = null;
+      washNib = washColor();
+    } else if (t < st.t0) {
       nx = sx;
       ny = sy;
     } else if (t < st.tw) {
@@ -1718,7 +1735,7 @@ const renderFrame = (E) => {
     nx += Math.sin(t * 3) * 1.2;
     ny += Math.cos(t * 2.3) * 1.2;
   }
-  const nibCol = activeStroke ? resolveStrokeColor(activeStroke, E.ink) : ink.c;
+  const nibCol = washNib || (activeStroke ? resolveStrokeColor(activeStroke, E.ink) : ink.c);
   const markerId = activeStroke && activeStroke.marker ? activeStroke.marker : null;
   if (markerId !== E.activeMarker) {
     E.activeMarker = markerId;
@@ -2110,7 +2127,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     }
     return out;
   };
-  const fill = (pts, tint) => {
+  const fill = (pts, tint, hold) => {
     // Balanced Field: translucent vector wash (2 glazes via diagonal swipes) — never hatch ImageData.
     if (!pts || pts.length < 3) return;
     pts = densify(pts);
@@ -2134,7 +2151,8 @@ function buildFromTutorSteps(steps, styleId, options) {
     });
     // Advance timeline through the ~3.5–4.5s wash phase without blocking ink forever on tiny fills.
     const washEnd = swipes.reduce((m, s) => Math.max(m, s.start + s.dur), tWash) + 0.02;
-    cur = Math.max(cur, Math.min(washEnd, tWash + 0.55));
+    // hold: the pen colors the whole shape before its next line (otherwise lines start while color goes down).
+    cur = Math.max(cur, hold ? washEnd : Math.min(washEnd, tWash + 0.55));
   };
 
   const sketchColorToMarker = (c, color) => {
@@ -2243,7 +2261,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       }
       seq.push([seq[0][0] + (seq[1][0] - seq[0][0]) * 0.18, seq[0][1] + (seq[1][1] - seq[0][1]) * 0.18]);
       poly(seq, { kind: 0, w: 2.8, wob: 0.8, pre: 0.12, marker: marker });
-      if (tint && colorAfter) fill(v, tint);
+      if (tint && colorAfter) fill(v, tint, true);
     };
     (items || []).forEach((it) => {
       if (!it || !it.t) return;
