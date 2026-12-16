@@ -96,3 +96,20 @@ def test_speed_and_fx_settings(monkeypatch):
     assert d.speed_for("graham") == 0.92 and d.fx_for("graham") == ["denoise", "warm"]
     assert d.speed_for("am_puck") == 1.0 and d.fx_for("ginger") == []
     assert d.voice_signature("graham") == "am_pucksx0.92+denoise+warm".replace("pucks", "puck")
+
+
+def test_lift_script_rises_on_word_before_comma():
+    sc = d._lift_cmds(WORDS, 2.0, 1.0)
+    parts = [p.split() for p in sc.split(";")]
+    times = [float(p[0]) for p in parts]
+    ratios = [float(p[3]) for p in parts]
+    assert all(0.5 <= t <= 0.9 for t in times)  # only around "First," (0.5-0.8) and its settle
+    assert ratios[0] == pytest.approx(1.0) and max(ratios) == pytest.approx(2 ** (2 / 12), rel=1e-3)
+    assert ratios[-1] == pytest.approx(1.0)
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg missing")
+def test_lift_runs_and_keeps_length():
+    mp3 = _speech_like(WORDS)
+    out, words = d.reshape(mp3, WORDS, 0.0, (0, 0), "mp3", [], 2.0)
+    assert out != mp3 and _dur(out) == pytest.approx(_dur(mp3), abs=0.08) and words == WORDS

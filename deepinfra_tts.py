@@ -101,6 +101,39 @@ FX_CHAINS = {
 }
 
 
+def lift_for(tutor: str) -> float:
+    """Semitones of rise on the last word before a comma or question mark (Heart does this naturally; it tells the
+    listener the thought continues, or that it is a question): KOKORO_LIFT_GRAHAM=2."""
+    n = _named(tutor)
+    try:
+        return max(0.0, min(5.0, float(os.getenv("KOKORO_LIFT_" + n) or 0))) if n else 0.0
+    except ValueError:
+        return 0.0
+
+
+def _lift_cmds(words: List[Dict[str, Any]], lift: float, base_ratio: float) -> str:
+    """ffmpeg asendcmd script: a smooth rise across the word before each comma / question mark, then back."""
+    cmds: List[str] = []
+    real = [i for i, w in enumerate(words) if re.search(r"\w", str(w.get("text", "")))]
+    for i, w in enumerate(words):
+        tok = str(w.get("text", "")).strip()
+        if tok not in (",", "?"):
+            continue
+        prev = next((words[j] for j in reversed(real) if j < i), None)
+        if not prev:
+            continue
+        a, b = float(prev["start"]), float(prev["end"])
+        if b - a < 0.06:
+            continue
+        steps = 5
+        for k in range(steps + 1):
+            t = a + (b - a) * (0.35 + 0.65 * k / steps)  # the rise lives in the back of the word
+            r = base_ratio * 2 ** (lift * k / steps / 12.0)
+            cmds.append(f"{t:.3f} rubberband pitch {r:.5f}")
+        cmds.append(f"{b + 0.06:.3f} rubberband pitch {base_ratio:.5f}")
+    return ";".join(cmds)
+
+
 def fx_for(tutor: str) -> List[str]:
     """Sound polish for a tutor: KOKORO_FX_GRAHAM="denoise,warm" (applied in that order)."""
     n = _named(tutor)
@@ -115,8 +148,10 @@ def voice_signature(tutor: str) -> str:
     a, b = pauses_for(tutor)
     sp = speed_for(tutor)
     fx = fx_for(tutor)
+    lf = lift_for(tutor)
     return (voice_for(tutor) + (f"@{p:+.2f}" if p else "") + (f"~{a},{b}" if (a or b) else "")
-            + (f"x{sp:.2f}" if sp != 1.0 else "") + ("+" + "+".join(fx) if fx else ""))
+            + (f"x{sp:.2f}" if sp != 1.0 else "") + ("+" + "+".join(fx) if fx else "")
+            + (f"^{lf:.1f}" if lf else ""))
 
 
 def shift_pitch(audio: bytes, semitones: float, fmt: str = "mp3") -> bytes:
@@ -212,20 +247,23 @@ def _quiet_spot(pcm: bytes, rate: int, a: float, b: float) -> Optional[int]:
 
 def reshape(audio: bytes, words: List[Dict[str, Any]], semitones: float = 0.0,
             pauses: Tuple[int, int] = (0, 0), fmt: str = "mp3",
-            fx: Optional[List[str]] = None) -> Tuple[bytes, List[Dict[str, Any]]]:
+            fx: Optional[List[str]] = None, lift: float = 0.0) -> Tuple[bytes, List[Dict[str, Any]]]:
     """Pitch and pauses in one pass. Silence is added inside the existing gaps (never inside a word) and every
     later word timing moves by the same amount, so subtitles and the mouth stay exact."""
     spans = _pause_spans(words, *pauses) if words and any(pauses) else []
     plan = [(t, add) for t, add, _a, _b in spans]
     fx = [x for x in (fx or []) if x in FX_CHAINS]
-    if (not semitones and not plan and not fx) or fmt != "mp3" or not audio:
+    lift_script = _lift_cmds(words or [], float(lift), 2 ** (float(semitones) / 12.0)) if lift else ""
+    if (not semitones and not plan and not fx and not lift_script) or fmt != "mp3" or not audio:
         return audio, words
     import subprocess
 
     rate = 24000
     filt = []
-    if semitones:
+    if semitones or lift_script:
         ratio = 2 ** (float(semitones) / 12.0)
+        if lift_script:
+            filt.append(f"asendcmd=c='{lift_script}'")
         filt.append(f"rubberband=pitch={ratio:.5f}:formant=preserved")
     filt += [FX_CHAINS[x] for x in fx]
     try:
@@ -236,8 +274,8 @@ def reshape(audio: bytes, words: List[Dict[str, Any]], semitones: float = 0.0,
                              input=audio, capture_output=True, timeout=12)
         pcm = dec.stdout
         if dec.returncode != 0 or len(pcm) < 1000:
-            if semitones:  # this ffmpeg has no rubberband: everything but the pitch
-                return reshape(audio, words, 0.0, pauses, fmt, fx)
+            if semitones or lift_script:  # this ffmpeg can't shift pitch: everything but the pitch
+                return reshape(audio, words, 0.0, pauses, fmt, fx, 0.0)
             return audio, words
         out = bytearray()
         pos = 0
@@ -269,7 +307,8 @@ def reshape(audio: bytes, words: List[Dict[str, Any]], semitones: float = 0.0,
 def synthesize(text: str, tutor: str = "graham", speed: float = 1.0, fmt: str = "mp3",
                timeout: float = 9.0, force: bool = False, pitch: Optional[float] = None,
                pauses: Optional[Tuple[int, int]] = None,
-               fx: Optional[List[str]] = None) -> Optional[Tuple[bytes, str, List[Dict[str, Any]]]]:
+               fx: Optional[List[str]] = None,
+               lift: Optional[float] = None) -> Optional[Tuple[bytes, str, List[Dict[str, Any]]]]:
     """Return (audio bytes, media type, words[{text,start,end}]) or None. force=True tries even while resting.
     pitch: semitones; pauses: (sentence ms, comma ms). None = the tutor's configured setting."""
     got = _synthesize(text, tutor, float(speed or 1.0) * speed_for(tutor), fmt, timeout, force)
@@ -278,9 +317,10 @@ def synthesize(text: str, tutor: str = "graham", speed: float = 1.0, fmt: str = 
     semis = pitch_for(tutor) if pitch is None else float(pitch)
     pz = pauses_for(tutor) if pauses is None else pauses
     fxs = fx_for(tutor) if fx is None else [x for x in fx if x in FX_CHAINS]
-    if semis or any(pz) or fxs:
+    lf = lift_for(tutor) if lift is None else max(0.0, min(5.0, float(lift)))
+    if semis or any(pz) or fxs or lf:
         audio, media, words = got
-        audio, words = reshape(audio, words, semis, pz, fmt, fxs)
+        audio, words = reshape(audio, words, semis, pz, fmt, fxs, lf)
         return audio, media, words
     return got
 
