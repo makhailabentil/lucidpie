@@ -4222,6 +4222,10 @@ function createEngine(canvas, wrap) {
       E.dismissedCheckIns = {}; E.checkInPaused = false; E.pageOverride = null;
       emit("playing", true); scrollToPage(0, false);
     },
+    /** Move the playhead without pausing or announcing anything (no "playing" event: that would pause the voice). */
+    seekQuiet(frac) {
+      E.t = Math.max(0, Math.min(1, frac)) * E.script.total; E.stopAt = -1; E.dirty = true; E.layerDirty = true;
+    },
     scrub(frac) {
       E.t = Math.max(0, Math.min(1, frac)) * E.script.total; E.playing = false; E.stopAt = -1; E.dirty = true;
       E.checkInPaused = false; emit("playing", false);
