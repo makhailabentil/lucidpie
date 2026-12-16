@@ -303,9 +303,45 @@ def _reference_photo(entities: Sequence[str]) -> Optional[bytes]:
         return None
 
 
-def resolve(subject: str, question: str = "", *, client: Any = None, model: str = "gpt-4o-mini",
-            report: Optional[Dict[str, Any]] = None, entities: Sequence[str] = (), style_id: Optional[str] = None,
-            **_: Any) -> Optional[Dict[str, Any]]:
+# Pictures are memory-hungry (image decode, outline/colour layers, label rasterising). The server has 512 MB,
+# so pictures are made one at a time across all lessons, memory is released after each, and the process size
+# is logged so a creep is visible. A lesson that can't get a turn within 45 s goes without its picture.
+import gc as _gc
+import threading as _threading
+
+_PICTURE_TURN = _threading.BoundedSemaphore(1)
+
+
+def _rss_mb() -> float:
+    try:
+        with open("/proc/self/status") as fh:
+            for line in fh:
+                if line.startswith("VmRSS:"):
+                    return round(int(line.split()[1]) / 1024, 1)
+    except Exception:  # noqa: BLE001
+        pass
+    return -1.0
+
+
+def resolve(subject: str, question: str = "", **kw: Any) -> Optional[Dict[str, Any]]:
+    """The illustration for a subject (one picture at a time server-wide; see _PICTURE_TURN)."""
+    report = kw.get("report")
+    if not _PICTURE_TURN.acquire(timeout=45):
+        if isinstance(report, dict):
+            report["route"] = "busy"
+        print(f"[mem] picture skipped (another picture still being made) rss={_rss_mb()}MB")
+        return None
+    try:
+        return _resolve_one(subject, question, **kw)
+    finally:
+        _PICTURE_TURN.release()
+        _gc.collect()
+        print(f"[mem] after picture rss={_rss_mb()}MB")
+
+
+def _resolve_one(subject: str, question: str = "", *, client: Any = None, model: str = "gpt-4o-mini",
+                 report: Optional[Dict[str, Any]] = None, entities: Sequence[str] = (), style_id: Optional[str] = None,
+                 **_: Any) -> Optional[Dict[str, Any]]:
     """The illustration for a subject: cache -> generate. None -> the caller draws a vector diagram."""
     report = report if report is not None else {}
     t0 = time.time()

@@ -588,6 +588,8 @@ def run_one(client: Any, model: str, run: str, tid: str, question: str, *, use_j
         except Exception as exc:  # noqa: BLE001
             review = {"error": str(exc)[:200]}
     with _LOCK:
+        while len(STORE) >= 80:  # keep memory small: only the most recent test lessons are kept for viewing
+            STORE.pop(next(iter(STORE)))
         STORE[f"{run}/{tid}"] = {"q": question, "lesson": lesson["raw"], "grade": g, "review": review,
                                  "tokens": lesson["tokens"], "usd": lesson["usd"]}
     if lesson.get("fixes"):
