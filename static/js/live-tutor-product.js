@@ -2703,7 +2703,7 @@
                 );
               })
               .join("")
-          : '<p style="margin:6px 4px 10px;font:600 0.88rem Lato,system-ui;color:#8c7f70">No courses yet — start a new subject.</p>') +
+          : '<p style="margin:6px 4px 10px;font:600 0.88rem Lato,system-ui;color:#8c7f70">No courses yet. Start a new subject.</p>') +
         '<button type="button" class="lt-ob-newsub">+ New subject</button>',
       "lt-ob-subjects"
     );
@@ -3323,7 +3323,7 @@
           '<input type="text" id="ltQcxFree" class="lt-qcx-free-input" placeholder="Type your answer…" autocomplete="off">' +
           '<button type="button" class="lt-qcx-choice lt-qcx-free-go" id="ltQcxFreeGo">Check</button></div>') +
       '<div class="lt-qcx-row"><button type="button" class="lt-qcx-help" id="ltQcxHelp">Help me</button>' +
-      '<button type="button" class="lt-qcx-help is-soft" id="ltQcxSkip">Skip — keep teaching</button></div>' +
+      '<button type="button" class="lt-qcx-help is-soft" id="ltQcxSkip">Skip. Keep teaching</button></div>' +
       '<div class="lt-qcx-feedback" aria-live="polite" hidden></div>';
     panel.hidden = false;
     panel.classList.remove("is-spring");
@@ -3386,8 +3386,8 @@
           fb.hidden = false;
           fb.className = "lt-qcx-feedback is-amber";
           fb.textContent = ci.hint
-            ? "Close — " + ci.hint
-            : "Good try — take another look. You've got this.";
+            ? "Close. " + ci.hint
+            : "Good try, take another look. You've got this.";
         }
         // Re-enable choices after a short beat so retry is obvious.
         setTimeout(() => {
@@ -3419,11 +3419,11 @@
           if (api && api.bpAward) api.bpAward(25, "Quick check nailed");
         } else if (skipped) {
           fb.className = "lt-qcx-feedback is-amber";
-          fb.textContent = "Alright — continuing.";
+          fb.textContent = "Alright, continuing.";
           panel.classList.remove("is-ok-glow", "is-wrong-glow");
         } else {
           fb.className = "lt-qcx-feedback is-amber";
-          fb.textContent = "Thanks — I'll keep going from what you wrote.";
+          fb.textContent = "Thanks! I'll keep going from what you wrote.";
           panel.classList.remove("is-ok-glow", "is-wrong-glow");
         }
       }
@@ -3461,7 +3461,7 @@
         if (fb) {
           fb.hidden = false;
           fb.className = "lt-qcx-feedback is-amber";
-          fb.textContent = ci.hint || "Let's keep going together — watch the board.";
+          fb.textContent = ci.hint || "Let's keep going together. Watch the board.";
         }
         setTimeout(() => finish("__ready__", null), 800);
       });

@@ -381,6 +381,7 @@ html body.dark-mode.lt-live-product.lt-nb-mobile:not(#q#q#q#q) #ltMobileTutor { 
 html body.dark-mode.lt-live-product.lt-nb-mobile.lt-ob-chat-collapsed:not(#q#q#q#q) #ltQcx:not([hidden]) { box-shadow: 0 6px 18px rgba(30, 27, 24, 0.1) !important; }
 html body.dark-mode.lt-live-product.lt-nb-mobile.lt-m-sheet:not(#q#q#q#q) #ltChatPanel { border: 1px solid var(--lt-border-warm, #e6dfd3) !important; border-bottom: 0 !important; background: var(--lt-panel, #fff) !important; box-shadow: 0 -12px 32px rgba(30, 27, 24, 0.2) !important; }
 html body.dark-mode.lt-live-product.lt-nb-mobile.lt-m-sheet:not(#q#q#q#q) #ltChatPanel .lt-chat-head::before { background: color-mix(in srgb, var(--lt-ink, #1e1b18) 22%, transparent) !important; }
+html body.dark-mode.lt-live-product.lt-nb-mobile:not(#q#q#q#q) #ltQcx .lt-qcx-help { background: transparent !important; border-color: transparent !important; }
 html body.dark-mode.lt-live-product.lt-nb-mobile.lt-m-sheet:not(#q#q#q#q) .lt-sheet-scrim { border: 0 !important; background: rgba(20, 16, 12, 0.3) !important; }
 html body.dark-mode.lt-live-product:not(#q#q#q#q) .lt-tbar .lt-tb.lt-tb-play,
 html body.dark-mode.lt-live-product:not(#q#q#q#q) .lt-tbar .lt-tb.lt-tb-play:hover,

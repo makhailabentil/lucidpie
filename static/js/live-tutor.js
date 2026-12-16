@@ -385,7 +385,7 @@
     return {
       prompt: prompt,
       choices: [],
-      hint: "Type your best guess — then we'll keep going together.",
+      hint: "Type your best guess, then we'll keep going together.",
       free: true,
     };
   }
@@ -847,7 +847,7 @@
       if (data.context) {
         state.context = mergeContextStrings(state.context, data.context);
       }
-      setStatus("Materials ready — ask your tutor anything");
+      setStatus("Materials ready. Ask your tutor anything");
     } catch (e) {
       console.error(e);
       setStatus(e.message || "Could not upload materials");
@@ -1914,7 +1914,7 @@
       });
 
       if (res.status === 401) {
-        setStatus("Session expired — please sign in again");
+        setStatus("Session expired. Please sign in again");
         localStorage.removeItem("token");
         const returnUrl = encodeURIComponent(window.location.pathname + window.location.search);
         window.location.href = `/login?return=${returnUrl}`;
@@ -2156,7 +2156,7 @@
       const ready = document.createElement("button");
       ready.type = "button";
       ready.className = "lt-checkin-choice";
-      ready.textContent = "I'm ready — continue";
+      ready.textContent = "I'm ready. Continue";
       ready.addEventListener("click", () => answerCheckIn("__ready__"));
       choicesEl.appendChild(ready);
     }
@@ -2176,14 +2176,14 @@
       if (feedbackEl) {
         feedbackEl.textContent = ok
           ? ci.hint
-            ? "Nice — " + ci.hint
-            : "Nice — let's keep going."
+            ? "Nice! " + ci.hint
+            : "Nice, let's keep going."
           : ci.hint
-            ? "Close — " + ci.hint
-            : "Good try — watch the next board move.";
+            ? "Close. " + ci.hint
+            : "Good try, watch the next board move.";
       }
     } else if (feedbackEl) {
-      feedbackEl.textContent = ci.hint || "Alright — continuing.";
+      feedbackEl.textContent = ci.hint || "Alright, continuing.";
     }
     stopVoice();
     setTimeout(() => {
@@ -3589,12 +3589,12 @@
       {
         narration:
           "We'll warm up with one quick prediction, then keep teaching. " +
-          "I'm talking through the plan while the board only shows a tiny prompt — " +
+          "I'm talking through the plan while the board only shows a tiny prompt, " +
           "the way a real teacher talks more than they write.",
         say: "Warm-up, then a quick check-in",
         lines: ["_Quick warm-up_"],
         check_in: {
-          prompt: "Predict the first move — what should we do first?",
+          prompt: "Predict the first move: what should we do first?",
           choices: ["Name what we know", "Jump to the final answer"],
           answer: "Name what we know",
           hint: "Start from what's given, then reason forward.",
@@ -3602,8 +3602,8 @@
       },
       {
         narration:
-          "Fresh page for the worked board. We'll walk the mechanism carefully — " +
-          "setup, reason, check — while the ink stays short and scannable.",
+          "Fresh page for the worked board. We'll walk the mechanism carefully: " +
+          "setup, reason, check, while the ink stays short and scannable.",
         say: "Worked board on a fresh page",
         lines: ["_Worked board_", "Setup -> Reason -> Check"],
         new_page: true,
@@ -3611,7 +3611,7 @@
       },
       {
         narration:
-          "One more check before we wrap — try restating the key idea in your own words. " +
+          "One more check before we wrap: try restating the key idea in your own words. " +
           "If you'd rather keep listening, that's fine too; either path continues the lecture.",
         say: "Check yourself, then wrap",
         lines: [{ text: "==Key idea==", color: "red" }],
@@ -3619,7 +3619,7 @@
           prompt: "Want to try restating the key idea, or keep going?",
           choices: ["I'll try restating", "Keep teaching"],
           answer: "I'll try restating",
-          hint: "Either way is fine — the board will keep moving.",
+          hint: "Either way is fine. The board will keep moving.",
         },
       },
     ];
@@ -3738,7 +3738,7 @@
     if (!getToken()) {
       setStatus("Sign in to ask the live handwritten tutor");
     } else {
-      setStatus("Ask a question — the pen starts as soon as the first step streams in");
+      setStatus("Ask a question. The pen starts as soon as the first step streams in");
     }
     const params = new URLSearchParams(window.location.search);
     const fixture = params.get("fixture");
