@@ -163,7 +163,12 @@ _CLAUSE = re.compile(r"^[,;:]+$")
 
 def _pause_plan(words: List[Dict[str, Any]], sentence_ms: int, comma_ms: int) -> List[Tuple[float, float]]:
     """(time in seconds, seconds of silence to add) so the gap after each sentence/comma reaches the target."""
-    plan: List[Tuple[float, float]] = []
+    return [(t, add) for t, add, _a, _b in _pause_spans(words, sentence_ms, comma_ms)]
+
+
+def _pause_spans(words: List[Dict[str, Any]], sentence_ms: int, comma_ms: int) -> List[Tuple[float, float, float, float]]:
+    """(middle of the gap, seconds to add, gap start, gap end) for each sentence/comma that needs a longer pause."""
+    plan: List[Tuple[float, float, float, float]] = []
     real = [i for i, w in enumerate(words) if re.search(r"\w", str(w.get("text", "")))]
     for i, w in enumerate(words):
         tok = str(w.get("text", "")).strip()
@@ -177,8 +182,32 @@ def _pause_plan(words: List[Dict[str, Any]], sentence_ms: int, comma_ms: int) ->
         gap = float(nxt["start"]) - float(prev["end"])
         add = target / 1000.0 - max(0.0, gap)
         if add > 0.02:
-            plan.append(((float(prev["end"]) + float(nxt["start"])) / 2.0, add))
+            a, b = float(prev["end"]), float(nxt["start"])
+            plan.append(((a + b) / 2.0, add, a, b))
     return plan
+
+
+def _quiet_spot(pcm: bytes, rate: int, a: float, b: float) -> Optional[int]:
+    """Byte offset of the quietest 10 ms inside [a, b] (with a little slack, since decoding shifts audio slightly),
+    or None if nothing there is actually quiet. Pauses go only where the voice is already silent."""
+    import array
+
+    n = len(pcm) // 2
+    lo = max(0, int((a - 0.04) * rate))
+    hi = min(n, int((b + 0.08) * rate))
+    win = max(1, rate // 100)
+    if hi - lo < win:
+        return None
+    sm = array.array("h")
+    sm.frombytes(pcm[lo * 2:hi * 2])
+    best, best_i = None, None
+    for i in range(0, len(sm) - win, win // 2):
+        e = sum(abs(x) for x in sm[i:i + win]) / win
+        if best is None or e < best:
+            best, best_i = e, i
+    if best is None or best > 200:  # louder than about -44 dBFS: that is voice, not a gap
+        return None
+    return (lo + best_i + win // 2) * 2
 
 
 def reshape(audio: bytes, words: List[Dict[str, Any]], semitones: float = 0.0,
@@ -186,7 +215,8 @@ def reshape(audio: bytes, words: List[Dict[str, Any]], semitones: float = 0.0,
             fx: Optional[List[str]] = None) -> Tuple[bytes, List[Dict[str, Any]]]:
     """Pitch and pauses in one pass. Silence is added inside the existing gaps (never inside a word) and every
     later word timing moves by the same amount, so subtitles and the mouth stay exact."""
-    plan = _pause_plan(words, *pauses) if words and any(pauses) else []
+    spans = _pause_spans(words, *pauses) if words and any(pauses) else []
+    plan = [(t, add) for t, add, _a, _b in spans]
     fx = [x for x in (fx or []) if x in FX_CHAINS]
     if (not semitones and not plan and not fx) or fmt != "mp3" or not audio:
         return audio, words
@@ -211,12 +241,17 @@ def reshape(audio: bytes, words: List[Dict[str, Any]], semitones: float = 0.0,
             return audio, words
         out = bytearray()
         pos = 0
-        for t, add in sorted(plan):
-            cut = min(len(pcm), max(pos, int(t * rate) * 2))
+        done: List[Tuple[float, float]] = []
+        for t, add, a, b in sorted(spans):
+            cut = _quiet_spot(pcm, rate, a, b)
+            if cut is None or cut < pos:
+                continue  # no truly silent spot in this gap: leave it as the voice made it (never cut into a word)
             out += pcm[pos:cut]
             out += b"\x00\x00" * int(add * rate)
             pos = cut
+            done.append((cut / 2 / rate, add))
         out += pcm[pos:]
+        plan = done
         enc = subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "s16le", "-ar", str(rate), "-ac", "1",
                               "-i", "pipe:0", "-b:a", "96k", "-f", "mp3", "pipe:1"],
                              input=bytes(out), capture_output=True, timeout=12)

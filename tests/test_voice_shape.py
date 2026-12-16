@@ -31,15 +31,37 @@ def test_pause_plan_reaches_targets_and_skips_the_end():
     assert d._pause_plan(WORDS, 0, 0) == []
 
 
+def _speech_like(words, total=1.6, rate=24000):
+    """Tone where each word is, true silence in the gaps (like the voice), as mp3."""
+    import array
+    import math
+    pcm = array.array("h", [0] * int(total * rate))
+    for w in words:
+        if not any(ch.isalnum() for ch in w["text"]):
+            continue
+        for i in range(int(w["start"] * rate), min(len(pcm), int(w["end"] * rate))):
+            pcm[i] = int(8000 * math.sin(2 * math.pi * 180 * i / rate))
+    return subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "s16le", "-ar", str(rate), "-ac", "1",
+                           "-i", "pipe:0", "-b:a", "96k", "-f", "mp3", "pipe:1"], input=pcm.tobytes(),
+                          capture_output=True).stdout
+
+
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg missing")
-def test_reshape_adds_silence_and_moves_word_times():
-    mp3 = _tone()
+def test_reshape_adds_silence_in_real_gaps_and_moves_word_times():
+    mp3 = _speech_like(WORDS)
     out, words = d.reshape(mp3, WORDS, 0.0, (400, 200))
     assert _dur(out) == pytest.approx(_dur(mp3) + 0.45, abs=0.08)
     by = {w["text"]: w for w in words}
     assert by["Hi"]["start"] == 0.1  # before any pause: unchanged
-    assert by["First"]["start"] == pytest.approx(0.8, abs=0.01)  # +0.3
-    assert by["go"]["start"] == pytest.approx(1.45, abs=0.01)  # +0.3 +0.15
+    assert by["First"]["start"] == pytest.approx(0.8, abs=0.03)  # +0.3
+    assert by["go"]["start"] == pytest.approx(1.45, abs=0.03)  # +0.3 +0.15
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg missing")
+def test_pauses_never_cut_into_sound():
+    mp3 = _tone()  # no silent gaps anywhere
+    out, words = d.reshape(mp3, WORDS, 0.0, (400, 200))
+    assert _dur(out) == pytest.approx(_dur(mp3), abs=0.08) and words == WORDS
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg missing")
