@@ -222,14 +222,34 @@ def _pause_spans(words: List[Dict[str, Any]], sentence_ms: int, comma_ms: int) -
     return plan
 
 
+def _align(pcm: bytes, rate: int, words: List[Dict[str, Any]]) -> bytes:
+    """Line the audio up with the word timings again. Decoding mp3 (encoder delay) and pitch shifting (processing
+    latency) both push the voice a little later than its timings; measured here from the first sound."""
+    import array
+
+    first = next((w for w in words or [] if re.search(r"\w", str(w.get("text", "")))), None)
+    if not first or len(pcm) < rate:
+        return pcm
+    sm = array.array("h")
+    sm.frombytes(pcm[: min(len(pcm), int((float(first["start"]) + 0.6) * rate) * 2)])
+    onset = next((i for i, x in enumerate(sm) if abs(x) > 400), None)
+    if onset is None:
+        return pcm
+    off = onset / rate - float(first["start"])
+    if 0.004 < off < 0.3:
+        cut = min(int(off * rate), onset)  # only ever trims the silence before the first word
+        return pcm[cut * 2:]
+    return pcm
+
+
 def _quiet_spot(pcm: bytes, rate: int, a: float, b: float) -> Optional[int]:
-    """Byte offset of the quietest 10 ms inside [a, b] (with a little slack, since decoding shifts audio slightly),
+    """Byte offset of the quietest 10 ms strictly inside the gap [a, b] (audio already lined up with the timings),
     or None if nothing there is actually quiet. Pauses go only where the voice is already silent."""
     import array
 
     n = len(pcm) // 2
-    lo = max(0, int((a - 0.04) * rate))
-    hi = min(n, int((b + 0.08) * rate))
+    lo = max(0, int((a + 0.012) * rate))
+    hi = min(n, int((b - 0.012) * rate))
     win = max(1, rate // 100)
     if hi - lo < win:
         return None
@@ -273,6 +293,8 @@ def reshape(audio: bytes, words: List[Dict[str, Any]], semitones: float = 0.0,
         dec = subprocess.run(cmd + ["-ac", "1", "-ar", str(rate), "-f", "s16le", "pipe:1"],
                              input=audio, capture_output=True, timeout=12)
         pcm = dec.stdout
+        if dec.returncode == 0 and len(pcm) >= 1000:
+            pcm = _align(pcm, rate, words or [])
         if dec.returncode != 0 or len(pcm) < 1000:
             if semitones or lift_script:  # this ffmpeg can't shift pitch: everything but the pitch
                 return reshape(audio, words, 0.0, pauses, fmt, fx, 0.0)
