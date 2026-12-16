@@ -169,6 +169,7 @@ html body.dark-mode:not(#q#q#q#q) .lt-cc-pie .lt-mascot-stage { background: tran
 html body.dark-mode:not(#q#q#q#q) .lt-cc-text { background: #ffffff !important; color: #1e1b18 !important; border: 1px solid #e6dfd3 !important; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.10) !important; }
 html body.dark-mode:not(#q#q#q#q) .lt-cc-text .lt-cc-word { background: #ffeeb0 !important; box-shadow: 0 0 0 2px #ffeeb0 !important; }
 html body.dark-mode:not(#q#q#q#q) .lt-tb.lt-tb-cc.is-on { color: #eaa571 !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-preview-tag { background: #f3ede6 !important; color: #1e1b18 !important; }
 /* ---- from navbar.css ---- */
 html body.dark-mode:not(#q#q#q#q) nav.navbar.lp-nav { background: rgba(0, 0, 0, 0.6) !important; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.128) !important; }
 html body.dark-mode:not(#q#q#q#q) nav.navbar.lp-nav #navLinks { background: transparent !important; box-shadow: none !important; }

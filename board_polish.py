@@ -130,3 +130,45 @@ def polish_lesson(raws: List[Dict[str, Any]]) -> Dict[str, Any]:
                     ln["mark"] = "circle"
                     fixes["marks_added"] += 1
     return {"steps": steps, "fixes": fixes}
+
+
+def new_stream_state() -> Dict[str, Any]:
+    return {"seen": set(), "marks": 0}
+
+
+def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
+    """The same fixes, one step at a time, for lessons that stream to the board as they are planned."""
+    if not isinstance(raw, dict):
+        return raw
+    st = copy.deepcopy(raw)
+    ci = st.get("check_in")
+    if isinstance(ci, dict):
+        choices = {_norm(str(c)) for c in (ci.get("choices") or []) if str(c).strip()}
+        st["lines"] = [ln for ln in (st.get("lines") or [])
+                       if not (_norm(_text(ln)) in choices or (LETTER.match(_text(ln)) and len(choices) >= 2))]
+    keep = []
+    for ln in st.get("lines") or []:
+        key = _norm(_text(ln))
+        if len(key) >= 6 and key in state["seen"] and _kind(ln) != "heading":
+            continue
+        if len(key) >= 6:
+            state["seen"].add(key)
+        keep.append(ln)
+    st["lines"] = keep
+    if not st.get("visual") and not st.get("check_in"):
+        heads = [ln for ln in keep if _kind(ln) == "heading"]
+        body = [ln for ln in keep if _kind(ln) == "text"]
+        if len(body) >= 3 and len(body) == len(keep) - len(heads):
+            vis = _wall_to_visual(body)
+            if vis:
+                st["visual"] = vis
+                st["lines"] = heads
+    for ln in st.get("lines") or []:
+        if isinstance(ln, dict) and str(ln.get("mark") or "none") not in ("", "none"):
+            state["marks"] += 1
+    if state["marks"] == 0:
+        for ln in st.get("lines") or []:
+            if isinstance(ln, dict) and re.search(r"=\s*[-\d.$%/]+\s*$", _text(ln)) and str(ln.get("mark") or "none") == "none":
+                ln["mark"] = "circle"
+                state["marks"] += 1
+    return st

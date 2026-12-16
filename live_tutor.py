@@ -2119,9 +2119,10 @@ async def stream_live_tutor_events(
     learning_style: Optional[List[str]] = None,
     web_search: bool = False,
     course_label: str = "",
+    variant: str = "",
 ) -> AsyncIterator[str]:
     """
-    Yield SSE strings for a live tutor session.
+    Yield SSE strings for a live tutor session. `variant` (owner preview only) tries candidate planner rules.
     Uses OpenAI streaming when available; otherwise emits fallback steps.
     """
     import asyncio
@@ -2217,6 +2218,7 @@ async def stream_live_tutor_events(
             web_search=bool(web_search),
             course_label=course_label or "",
             finalize=_finalize_step,
+            variant=variant or "",
         ):
             if frame is _STRUCTURED_UNSUPPORTED:
                 unsupported = True
@@ -2431,6 +2433,7 @@ async def _stream_structured_lesson(
     web_search: bool,
     course_label: str,
     finalize: Any,
+    variant: str = "",
 ):
     """
     Stream a lesson under the strict board contract.
@@ -2455,6 +2458,22 @@ async def _stream_structured_lesson(
         web_search=web_search,
         course_label=course_label,
     )
+    polish_state = None
+    if variant:
+        # Owner preview: candidate planner rules + automatic board fixes, exactly as tested on the bench.
+        try:
+            try:
+                from lucidpie import lesson_eval as _le  # type: ignore
+                from lucidpie import board_polish as _bp  # type: ignore
+            except Exception:  # noqa: BLE001
+                import lesson_eval as _le  # type: ignore
+                import board_polish as _bp  # type: ignore
+            if variant in _le.VARIANTS:
+                messages[0] = {"role": "system", "content": messages[0]["content"] + "\n" + _le.VARIANTS[variant]}
+                if variant in _le.POLISHED:
+                    polish_state = (_bp, _bp.new_stream_state())
+        except Exception:  # noqa: BLE001
+            logger.warning("preview variant %s not applied", variant, exc_info=True)
     regenerate, regenerate_for_type = bc.make_regenerator(client, model, question)
     guard = bc.LessonGuard(question, regenerate_for_type=regenerate_for_type)
     guard.state["locate"] = bc.make_locator(client, model)  # label positions on generated sketches
@@ -2491,7 +2510,13 @@ async def _stream_structured_lesson(
     async def _convert(raw: Dict[str, Any], idx: int) -> Optional[Dict[str, Any]]:
         # Repair / regeneration may make a short blocking model call: keep it off the loop.
         def work():
-            st = bc.to_engine_step(raw, idx, question=question, regenerate=regenerate, state=guard.state)
+            r = raw
+            if polish_state is not None:
+                try:
+                    r = polish_state[0].polish_step(raw, polish_state[1])
+                except Exception:  # noqa: BLE001
+                    r = raw
+            st = bc.to_engine_step(r, idx, question=question, regenerate=regenerate, state=guard.state)
             return guard.apply(st) if st else None
 
         return await loop.run_in_executor(None, _mbind(work))
