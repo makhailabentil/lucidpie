@@ -307,6 +307,7 @@ def _reference_photo(entities: Sequence[str]) -> Optional[bytes]:
 # so pictures are made one at a time across all lessons, memory is released after each, and the process size
 # is logged so a creep is visible. A lesson that can't get a turn within 45 s goes without its picture.
 import gc as _gc
+import sys as _sys
 import threading as _threading
 
 _PICTURE_TURN = _threading.BoundedSemaphore(1)
@@ -329,14 +330,14 @@ def resolve(subject: str, question: str = "", **kw: Any) -> Optional[Dict[str, A
     if not _PICTURE_TURN.acquire(timeout=45):
         if isinstance(report, dict):
             report["route"] = "busy"
-        print(f"[mem] picture skipped (another picture still being made) rss={_rss_mb()}MB")
+        print(f"[mem] picture skipped (another picture still being made) rss={_rss_mb()}MB", file=_sys.stderr)
         return None
     try:
         return _resolve_one(subject, question, **kw)
     finally:
         _PICTURE_TURN.release()
         _gc.collect()
-        print(f"[mem] after picture rss={_rss_mb()}MB")
+        print(f"[mem] after picture rss={_rss_mb()}MB", file=_sys.stderr)
 
 
 def _resolve_one(subject: str, question: str = "", *, client: Any = None, model: str = "gpt-4o-mini",
