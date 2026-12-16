@@ -631,3 +631,55 @@ def words_header(words: List[Dict[str, Any]], limit: int = 7000) -> str:
             break
         out.append(item)
     return json.dumps(out, ensure_ascii=True, separators=(",", ":"))
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Backup host for the SAME voices (Kokoro on Together AI). If DeepInfra fails, Graham and Ginger still sound like
+# themselves. Switched on by TOGETHER_API_KEY. No word timings from this host (subtitles and the mouth estimate),
+# so pauses are left as the voice makes them; speed and the clean-up/warmth still apply.
+
+TOGETHER_URL = "https://api.together.ai/v1/audio/speech"
+TOGETHER_MODEL = os.getenv("TOGETHER_KOKORO_MODEL", "hexgrad/Kokoro-82M")
+
+
+def together_key() -> str:
+    return (os.getenv("TOGETHER_API_KEY") or "").strip()
+
+
+def backup_available() -> bool:
+    return bool(together_key())
+
+
+def synthesize_backup(text: str, tutor: str = "graham", speed: float = 1.0,
+                      timeout: float = 12.0) -> Optional[Tuple[bytes, str, List[Dict[str, Any]]]]:
+    if not backup_available() or not (text or "").strip():
+        return None
+    import json as _json
+    import urllib.error
+    import urllib.request
+
+    sp = max(0.5, min(2.0, float(speed or 1.0) * speed_for(tutor)))
+    body = {"model": TOGETHER_MODEL, "input": text[:3000], "voice": voice_for(tutor), "response_format": "mp3",
+            "speed": round(sp, 3)}
+    for attempt in (body, {k: v for k, v in body.items() if k != "speed"}):
+        try:
+            req = urllib.request.Request(
+                TOGETHER_URL, data=_json.dumps(attempt).encode("utf-8"), method="POST",
+                headers={"Authorization": "Bearer " + together_key(), "Content-Type": "application/json"})
+            resp = urllib.request.urlopen(req, timeout=timeout)  # noqa: S310 (fixed https host)
+            audio = resp.read()
+            if len(audio) < 500:
+                return None
+            fx = fx_for(tutor)
+            if fx:
+                audio, _ = reshape(audio, [], 0.0, (0, 0), "mp3", fx)
+            return audio, "audio/mpeg", []
+        except urllib.error.HTTPError as he:
+            if he.code in (400, 422) and "speed" in attempt:
+                continue  # this host may not take a speed: try once without it
+            logger.warning("together kokoro failed: %s", he.code)
+            return None
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("together kokoro failed: %s", exc)
+            return None
+    return None
