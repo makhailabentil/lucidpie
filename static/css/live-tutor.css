@@ -2235,3 +2235,7 @@ body.lt-sample-done .lt-guest-pill-join { display: flex; }
   .lt-bp-pill .lt-bp-count[data-n]::before { content: attr(data-n); font-size: 0.82rem; }
   .lt-bp-pill { padding: 0 10px 0 6px; }
 }
+
+/* The pie stays out of sight until its pictures have arrived, then fades in (no half-drawn pie on slow phones). */
+#ltObHero { transition: opacity 0.25s ease; }
+#ltObHero.lt-hero-loading { opacity: 0; }

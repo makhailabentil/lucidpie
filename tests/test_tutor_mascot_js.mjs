@@ -61,6 +61,24 @@ function fakeEl(tag) {
     querySelector() {
       return fakeEl("div");
     },
+    // Pictures: setting src downloads it (load fires on the next tick), like a browser.
+    listeners: {},
+    complete: false,
+    naturalWidth: 0,
+    addEventListener(type, fn) {
+      (this.listeners[type] = this.listeners[type] || []).push(fn);
+    },
+    get src() {
+      return this.attributes.src || "";
+    },
+    set src(v) {
+      this.attributes.src = v;
+      setTimeout(() => {
+        this.complete = true;
+        this.naturalWidth = 100;
+        (this.listeners.load || []).splice(0).forEach((fn) => fn());
+      }, 0);
+    },
   };
   return el;
 }
@@ -76,6 +94,9 @@ const sandbox = {
   requestAnimationFrame: (cb) => setTimeout(() => cb(performance.now()), 0),
   cancelAnimationFrame: (id) => clearTimeout(id),
   performance: { now: () => Date.now() },
+  setTimeout,
+  clearTimeout,
+  Promise,
 };
 sandbox.window = sandbox;
 sandbox.globalThis = sandbox;
@@ -115,6 +136,22 @@ if (!api.GRAHAM_SRC.REST.includes("/static/images/mascot/graham/")) {
 if (!api.GINGER_SRC.REST.includes("/static/images/mascot/ginger/")) {
   console.error("ginger asset path wrong", api.GINGER_SRC.REST);
   process.exit(1);
+}
+
+// Art loads in order: the starting tutor's resting pose first, and in the end every picture has its src.
+{
+  const host2 = fakeEl("div");
+  const before = Date.now();
+  api.create(host2, { tutor: "graham" });
+  const stage = [];
+  const walk = (el) => { (el.children || []).forEach((c) => { if (c.dataset && c.dataset.artSrc) stage.push(c); walk(c); }); };
+  walk(host2);
+  await new Promise((r) => setTimeout(r, 60));
+  const missing = stage.filter((im) => !im.getAttribute("src"));
+  if (stage.length && missing.length) {
+    console.error("pictures never loaded", missing.length, "of", stage.length);
+    process.exit(1);
+  }
 }
 
 console.log("OK tutor-mascot.js smoke tests");

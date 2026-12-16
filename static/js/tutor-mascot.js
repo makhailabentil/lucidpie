@@ -299,6 +299,37 @@
     );
   }
 
+  // Art loading order. On a slow phone, 18 pictures used to download at once and the resting pie
+  // (the one you see first) arrived last. Now: the current tutor's resting pose first, then the
+  // rest of their mouths, then the other tutor. Every image still gets its picture.
+  const artLoaded = Object.create(null); // url -> true once fetched by any mascot on the page
+  const artQueue = []; // every mascot picture on the page that has not been given its src yet
+  function queueArt(img, url, who, vis) {
+    img.dataset.artSrc = url;
+    artQueue.push(img);
+    img.dataset.artWho = who;
+    if (artLoaded[url]) setArt(img);
+  }
+  function setArt(img) {
+    if (!img || img.getAttribute("src")) return Promise.resolve();
+    const url = img.dataset.artSrc;
+    return new Promise((res) => {
+      img.addEventListener("load", () => { artLoaded[url] = true; try { if (img.decode) img.decode().catch(() => {}); } catch (_) { /* ignore */ } res(); }, { once: true });
+      img.addEventListener("error", res, { once: true });
+      img.src = url;
+    });
+  }
+  function loadArtInOrder(tutor) {
+    const other = tutor === "ginger" ? "graham" : "ginger";
+    const imgs = artQueue.filter((im) => !im.getAttribute("src"));
+    const pick = (who, rest) => imgs.filter((im) => im.dataset.artWho === who && (/rest\.webp$/.test(im.dataset.artSrc) === rest));
+    const wave = (list) => Promise.race([Promise.all(list.map(setArt)), new Promise((r) => setTimeout(r, 4000))]);
+    wave(pick(tutor, true))
+      .then(() => wave(pick(tutor, false)))
+      .then(() => wave(pick(other, true).concat(pick(other, false))))
+      .then(() => artQueue.filter((im) => !im.getAttribute("src")).forEach(setArt));
+  }
+
   function createMascot(rootEl, opts) {
     opts = opts || {};
     const state = {
@@ -340,7 +371,7 @@
       g.className = "lt-viseme lt-viseme-graham";
       g.alt = "Graham, your pie tutor";
       g.decoding = "sync"; // decoded before it is ever shown: a mouth change can't blink the pie
-      g.src = GRAHAM_SRC[v];
+      queueArt(g, GRAHAM_SRC[v], "graham", v);
       g.dataset.vis = v;
       g.setAttribute("aria-hidden", "true");
       stage.appendChild(g);
@@ -350,13 +381,13 @@
       gi.className = "lt-viseme lt-viseme-ginger";
       gi.alt = "Ginger, your pie tutor";
       gi.decoding = "sync"; // decoded before it is ever shown: a mouth change can't blink the pie
-      gi.src = GINGER_SRC[v];
+      queueArt(gi, GINGER_SRC[v], "ginger", v);
       gi.dataset.vis = v;
       gi.setAttribute("aria-hidden", "true");
       stage.appendChild(gi);
       frames.ginger[v] = gi;
-      try { if (g.decode) g.decode().catch(() => {}); if (gi.decode) gi.decode().catch(() => {}); } catch (_) { /* ignore */ }
     });
+    loadArtInOrder(state.tutor);
 
     if (rootEl) {
       rootEl.innerHTML = "";
@@ -370,10 +401,31 @@
       state.ready = true;
     });
 
+    // A picture is ready once it has downloaded and decoded; until then that mouth shape is skipped
+    // (the resting face stays up) so the pie never blinks out while the art is still arriving.
+    function ready(im) {
+      return !!(im && im.getAttribute("src") && im.complete && im.naturalWidth && im.dataset.decoded === "1");
+    }
+    VIS_LIST.forEach((v) => [frames.graham[v], frames.ginger[v]].forEach((im) => {
+      if (!im) return;
+      const mark = () => {
+        const done = () => { im.dataset.decoded = "1"; try { paint(); } catch (_) { /* ignore */ } };
+        if (im.decode) im.decode().then(done, done); else done();
+      };
+      if (im.complete && im.naturalWidth) mark(); else im.addEventListener("load", mark);
+    }));
+    function shownVis(tutor) {
+      const set = frames[tutor] || {};
+      if (ready(set[state.vis])) return state.vis;
+      if (ready(set.REST)) return "REST";
+      return state.vis; // nothing decoded yet: the page keeps the pie hidden meanwhile
+    }
+
     function paint() {
       const tutor = state.tutor;
+      const pick = shownVis(tutor);
       VIS_LIST.forEach((v) => {
-        const show = v === state.vis;
+        const show = v === pick;
         const g = frames.graham[v];
         const gi = frames.ginger[v];
         if (g) {
@@ -489,6 +541,8 @@
 
     function setTutor(tutor) {
       state.tutor = tutor === "ginger" ? "ginger" : "graham";
+      // Switched before the other tutor's art arrived: fetch theirs right now.
+      artQueue.forEach((im) => { if (im.dataset.artWho === state.tutor && !im.getAttribute("src")) setArt(im); });
       paint();
     }
 

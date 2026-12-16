@@ -186,3 +186,18 @@ body.lt-live-product.lt-nb-mobile .lt-tbar .lt-tb.lt-tb-play:active { opacity: 0
 @media (hover: none) {
   body.lt-live-product .lt-tb:not(.lt-tb-play):hover { background: none; }
 }
+
+/* Phones held sideways (short, wide screens): the Quick Check shrinks to a slim card so the board keeps most of
+   the height. All the answers sit on one row, the header and footer are tighter. */
+@media (max-height: 500px) and (orientation: landscape) {
+  html body.lt-live-product #ltQcx:not([hidden]) { padding: 6px 12px 6px !important; border-radius: 12px !important; }
+  html body.lt-live-product #ltQcx .lt-qcx-head { margin-bottom: 0 !important; }
+  html body.lt-live-product #ltQcx .lt-qcx-tag { font-size: 0.7rem !important; }
+  html body.lt-live-product #ltQcx .lt-qcx-pts { font-size: 0.7rem !important; padding: 1px 7px !important; }
+  html body.lt-live-product #ltQcx .lt-qcx-pts img { width: 12px !important; height: 12px !important; }
+  html body.lt-live-product #ltQcx .lt-qcx-prompt { margin: 0 0 5px !important; font-size: 0.92rem !important; line-height: 1.25 !important; }
+  html body.lt-live-product #ltQcx .lt-qcx-choices { display: flex !important; flex-wrap: nowrap !important; gap: 6px !important; }
+  html body.lt-live-product #ltQcx .lt-qcx-choice { flex: 1 1 0 !important; min-width: 0 !important; padding: 5px 8px !important; font-size: 0.88rem !important; line-height: 1.2 !important; border-radius: 9px !important; }
+  html body.lt-live-product #ltQcx .lt-qcx-row { margin-top: 4px !important; }
+  html body.lt-live-product #ltQcx .lt-qcx-help { font-size: 0.78rem !important; padding: 3px 10px !important; }
+}

@@ -366,3 +366,14 @@ html body nav.navbar.lp-nav .lp-nav-morebtn:hover { background: var(--nav-hover)
 @media (max-width: 959px) {
   html body nav.navbar.lp-nav.is-app .lp-nav-morebtn:not([hidden]) { display: grid; }
 }
+
+/* Phones held sideways: a slimmer top bar so the board gets the height (75px is a quarter of the screen there). */
+@media (max-height: 500px) and (orientation: landscape) {
+  html body nav.navbar.lp-nav.is-app .nav-container { height: 50px !important; }
+  html body nav.navbar.lp-nav.is-app .nav-logo .logo-icon img { width: 26px !important; height: 26px !important; }
+  html body nav.navbar.lp-nav.is-app .nav-logo { font-size: 1.15rem !important; }
+  html body nav.navbar.lp-nav.is-app .lp-nav-guestbtn { height: 34px !important; }
+}
+
+/* Page still loading (see navbar.js): nothing in the top bar animates into place. */
+html.lp-nav-boot nav.navbar, html.lp-nav-boot nav.navbar *, html.lp-nav-boot body nav.navbar.lp-nav #navLinks { transition: none !important; }

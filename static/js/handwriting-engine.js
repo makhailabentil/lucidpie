@@ -4222,6 +4222,21 @@ function createEngine(canvas, wrap) {
       E.dismissedCheckIns = {}; E.checkInPaused = false; E.pageOverride = null;
       emit("playing", true); scrollToPage(0, false);
     },
+    /**
+     * Run fn with the whole lesson drawn on the canvas (for exporting notes while the pen is still writing), then put
+     * the board back exactly as it was. All synchronous, so the screen never shows the jump and playback and the
+     * voice are untouched.
+     */
+    withFullBoard(fn) {
+      const savedT = E.t;
+      E.t = E.script.total || 0; E.layerDirty = true;
+      try { renderFrame(E); } catch (_) { /* ignore */ }
+      try { return fn(); } finally {
+        E.t = savedT; E.layerDirty = true;
+        try { renderFrame(E); } catch (_) { /* ignore */ }
+        E.dirty = true;
+      }
+    },
     /** Move the playhead without pausing or announcing anything (no "playing" event: that would pause the voice). */
     seekQuiet(frac) {
       E.t = Math.max(0, Math.min(1, frac)) * E.script.total; E.stopAt = -1; E.dirty = true; E.layerDirty = true;

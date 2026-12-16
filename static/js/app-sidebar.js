@@ -481,6 +481,11 @@
   function mount() {
     if (!isApp()) { document.body.classList.remove("lp-app"); return; }
     if (document.getElementById("lpSide")) return;
+    // While the page is still settling, the side menu takes its place without animating
+    // (on phones it used to slide across the page once while the page loaded).
+    document.documentElement.classList.add("lp-side-boot");
+    const endBoot = () => setTimeout(() => document.documentElement.classList.remove("lp-side-boot"), 400);
+    if (document.readyState === "complete") endBoot(); else window.addEventListener("load", endBoot, { once: true });
     document.body.classList.add("lp-app");
     try { if (localStorage.getItem(LS_COLLAPSED) === "1") document.body.classList.add("lp-side-collapsed"); } catch (_) { /* ignore */ }
     // The classic editor has its own two panels: start with the slim rail there (the sidebar opens on demand).

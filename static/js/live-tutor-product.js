@@ -801,6 +801,7 @@
   function endWelcome() {
     penSync++; // a lesson is starting: the greeting pen stops following the voice
     penActive = false;
+    greetPhase = "idle";
     const empty = $("ltChatEmpty");
     if (empty) empty.hidden = true;
     const chips = $("ltObChips");
@@ -3015,6 +3016,11 @@
   let greetReturning = false;
   let penSync = 0;
   let penActive = false; // the greeting is being written in step with the voice
+  // The greeting runs one way only: "idle" (nothing on the board yet) -> "writing" (the pen follows the voice) ->
+  // "done". Layout passes can't skip ahead: they draw nothing before it starts and never re-lay the page under
+  // the pen unless the board's shape really changed.
+  let greetPhase = "idle";
+  let greetSig = "";
   function greetFor(returning) {
     if (tutorName() === "Graham") return ["Hey, it's Graham.", "What are we", "working on today?"];
     if (returning) return ["Welcome back!", "What should we", "dig into next?"];
@@ -3230,6 +3236,14 @@
   function centerGreeting() {
     // Deterministic: re-run the layout for the current board size (resize / collapse).
     if (!heroOn) return;
+    if (greetPhase === "idle") return; // not started yet: never show a finished greeting first
+    const g0 = greetLayout();
+    const sig = greetKind(g0) + "|" + (g0.lines || []).map((l) => Math.round(l.x || 0) + "," + Math.round(l.y || 0) + "," + Math.round((l.size || 0) * 10)).join(";");
+    if (penActive && sig === greetSig) {
+      placeHero(g0); // same shape: just keep the pie in place, leave the pen alone
+      return;
+    }
+    greetSig = sig;
     S.steps = greetSteps();
     if (penActive) {
       // Mid-greeting: keep the pen where it is and keep going (jumping to the end flashed the whole greeting, and
@@ -3245,8 +3259,32 @@
     centerGreeting();
   }
 
+  // On a slow phone connection the pie art can arrive after the greeting starts (only its pointer showed).
+  // Keep the pie hidden until its pictures are ready (at most 3 s), then fade it in and start the greeting.
+  function heroArtReady(maxMs) {
+    const hero = $("ltObHero");
+    if (!hero) return Promise.resolve();
+    // Only the resting pose matters for the first look; the talking mouths fill in while he speaks.
+    const all = Array.from(hero.querySelectorAll("img"));
+    const rest = all.filter((im) => /rest\.webp/.test(im.getAttribute("src") || ""));
+    const imgs = rest.length ? rest : all.slice(0, 1);
+    const decoded = (im) => (im.decode ? im.decode().catch(() => {}) : Promise.resolve());
+    const pending = imgs.filter((im) => !(im.complete && im.naturalWidth));
+    if (!pending.length) return Promise.all(imgs.map(decoded));
+    hero.classList.add("lt-hero-loading");
+    // Loaded is not enough: wait until the picture is decoded, or its pointer paints before its body.
+    const each = pending.map((im) => new Promise((res) => {
+      im.addEventListener("load", () => decoded(im).then(res), { once: true });
+      im.addEventListener("error", res, { once: true });
+    }));
+    return Promise.race([Promise.all(each), new Promise((r) => setTimeout(r, maxMs))]).then(() => {
+      hero.classList.remove("lt-hero-loading");
+    });
+  }
+
   async function startBoardGreeting() {
     mountHero();
+    await heroArtReady(6000);
     const wrap = $("ltCanvasWrap");
     if (wrap) wrap.dataset.hero = "1";
     fit();
@@ -3262,6 +3300,8 @@
     }
     // Do not hold the page on the pen: the shell is revealed right away and the
     // greeting writes itself while the student can already type.
+    greetPhase = "writing";
+    { const g0 = greetLayout(); greetSig = greetKind(g0) + "|" + (g0.lines || []).map((l) => Math.round(l.x || 0) + "," + Math.round(l.y || 0) + "," + Math.round((l.size || 0) * 10)).join(";"); }
     writeSteps(greetSteps(), { fresh: true, rate: 3.2 }).catch(() => {});
     { const g = greetLayout(); lastGreetKind = greetKind(g); }
     followVoiceWithPen(greetWords.slice());
@@ -3308,7 +3348,7 @@
     penActive = true;
     let started = 0;
     let frame = 0;
-    const done = () => { if (my === penSync) penActive = false; };
+    const done = () => { if (my === penSync) { penActive = false; greetPhase = "done"; } };
     // Until the voice (or the no-voice pace) starts, keep the page empty without announcing anything.
     const hold = () => {
       if (my !== penSync || started) return;
@@ -3412,6 +3452,21 @@
     return qcPanel;
   }
 
+  function showNewestInk() {
+    try {
+      const eng = S && S.engine;
+      const wrap = $("ltCanvasWrap");
+      const cv = wrap && wrap.querySelector("canvas");
+      if (!eng || !wrap || !cv || !cv.clientHeight) return;
+      const st = eng.getState();
+      if (st.nibY == null || !st.contentH) return;
+      const tip = (st.nibY * cv.clientHeight) / st.contentH;
+      const visH = wrap.clientHeight;
+      const top = wrap.scrollTop;
+      if (tip > top + visH - 24 || tip < top + 12) wrap.scrollTop = Math.max(0, tip - visH * 0.72);
+    } catch (_) { /* ignore */ }
+  }
+
   function dimHistory(on) {
     const l = $("ltChat");
     if (!l) return;
@@ -3498,6 +3553,8 @@
     dimHistory(true);
     document.body.classList.add("lt-qcp-focus");
     S.activeCheckIn = { index: payload.index, check_in: ci };
+    // The board just got shorter: keep the line the question is about in view (the pen stops there).
+    [40, 320].forEach((ms) => setTimeout(showNewestInk, ms));
     // Phone: the card docks above the composer; the board gives up just that much room.
     if (!desk) {
       setTimeout(() => { try { layoutCollapsedBoard(); } catch (_) { /* ignore */ } }, 0);
@@ -4042,7 +4099,9 @@
     const hasInk = !!(S && S.steps && S.steps.some((st) => st && st.id !== "greet"));
     if (!hasInk && !(S && S.history && S.history.length)) return "empty";
     const saved = await persistLesson();
-    const r = exportNotebookPdf();
+    // The pen may still be writing: export the whole lesson, not just what is drawn so far.
+    const eng = S && S.engine;
+    const r = eng && typeof eng.withFullBoard === "function" ? eng.withFullBoard(() => exportNotebookPdf()) : exportNotebookPdf();
     if (!r && saved && lessonId && getToken()) {
       try {
         const res = await fetch("/api/live-tutor/sessions/" + encodeURIComponent(lessonId) + "/export", {
@@ -4277,11 +4336,17 @@
       if (now - lastCheck < 300) return;
       lastCheck = now;
       const eng = S && S.engine;
-      if (!eng || !wrapEl || !canvasEl || !canvasEl.clientHeight || !box.classList.contains("has-text")) return;
+      if (!eng || !wrapEl || !canvasEl || !canvasEl.clientHeight) return;
+      // Subtitles showing, or just the little talking pie: either way it must never sit on the writing
+      // (on a small phone the pie's corner is where new lines are written).
+      const hasText = box.classList.contains("has-text");
+      if (!box.offsetParent || box.offsetHeight < 8) return;
       const s = eng.getState();
       const viewH = wrapEl.clientHeight;
       const bh = Math.max(40, box.offsetHeight) + 10;
-      const bw = Math.min(wrapEl.clientWidth, box.offsetWidth + 20);
+      const pieEl = box.querySelector(".lt-cc-pie");
+      const bw = hasText ? Math.min(wrapEl.clientWidth, box.offsetWidth + 20)
+        : Math.min(wrapEl.clientWidth, ((pieEl && pieEl.offsetWidth) || 70) + 24);
       const penY = s.nibY != null && s.contentH && s.playing ? (s.nibY * canvasEl.clientHeight) / s.contentH - wrapEl.scrollTop : null;
       const bottomTop = viewH - bh - 4;
       // Candidate strips: bottom, top, then every strip in between.
@@ -4306,7 +4371,11 @@
           if (now - bottomClearSince > 900) { bottomClearSince = 0; place(null); return; }
         } else bottomClearSince = 0;
       }
-      if (curInk < 0.002) return; // where it is now is clear: stay put (no jumping around)
+      if (curInk < 0.002) {
+        // Where it is now is clear: stay put (no jumping around), and come back if it had faded away.
+        if (box.dataset.inkHidden) { delete box.dataset.inkHidden; box.style.opacity = "1"; }
+        return;
+      }
       let best = cur, bestInk = curInk;
       cands.forEach((c, i) => {
         if (c === cur || penIn(c)) return;
@@ -4314,7 +4383,19 @@
         const score = ink + i * 0.004; // prefer the bottom, then the top, on a near tie
         if (score < bestInk * 0.6 - 0.002) { best = c; bestInk = score; }
       });
+      if (!hasText && bestInk >= 0.002) {
+        // Just the little pie, and every spot has writing (a full page on a phone): fade it away rather than
+        // cover the notes. It comes back as soon as its spot is clear.
+        if (!box.dataset.inkHidden) {
+          box.dataset.inkHidden = "1";
+          box.style.transition = "opacity 0.2s ease";
+          box.style.opacity = "0";
+        }
+        return;
+      }
+      if (box.dataset.inkHidden) delete box.dataset.inkHidden;
       if (best !== cur) place(best);
+      else box.style.opacity = "1";
     };
     requestAnimationFrame(dodge);
     // The strip left the layout, so the phone board grows into its space.
@@ -4377,6 +4458,7 @@
           // Stop the previous tutor mid-sentence, then the new one says and writes theirs together.
           if (api.stopVoice) { try { api.stopVoice(); } catch (_) { /* ignore */ } }
           S.steps = [];
+          greetPhase = "writing";
           writeSteps(greetSteps(), { fresh: true, rate: 6 }).catch(() => {});
           followVoiceWithPen(greetWords.slice());
           if (api.sayGreeting) api.sayGreeting(greetWords.join(" "));
