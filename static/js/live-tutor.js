@@ -207,6 +207,7 @@
   }
 
   function playSample(x) {
+    document.body.classList.remove("lt-sample-done");
     const gate = $("ltGuestGate");
     if (gate) gate.hidden = true;
     document.querySelectorAll(".lt-sample-end").forEach((n) => n.remove());
@@ -216,6 +217,9 @@
   function appendSampleEnd() {
     const list = $("ltChat");
     if (!list || getToken()) return;
+    document.body.classList.add("lt-sample-done");
+    const lab = document.querySelector(".lt-guest-strip-lab");
+    if (lab) lab.textContent = "Liked it? Ask your own, or watch another";
     const card = document.createElement("section");
     card.className = "lt-sample-end";
     const ret = encodeURIComponent(window.location.pathname + window.location.search);
@@ -244,6 +248,29 @@
           if (!all.length) return;
           slot.appendChild(sampleButtons(all, null));
           slot.hidden = false;
+          // Phones keep the chat folded away, so the same examples also sit right above "Ask anything".
+          const comp = $("ltComposer");
+          if (comp && !$("ltGuestStrip")) {
+            const strip = document.createElement("div");
+            strip.className = "lt-guest-strip";
+            strip.id = "ltGuestStrip";
+            strip.innerHTML = '<span class="lt-guest-strip-lab">Watch a lesson</span><div class="lt-guest-strip-row"></div>';
+            const row = strip.querySelector(".lt-guest-strip-row");
+            const join = document.createElement("a");
+            join.className = "lt-guest-pill lt-guest-pill-join";
+            join.href = "/signup?return=" + encodeURIComponent(window.location.pathname + window.location.search);
+            join.textContent = "Ask your own: sign up free";
+            row.appendChild(join);
+            all.forEach((x) => {
+              const b = document.createElement("button");
+              b.type = "button";
+              b.className = "lt-guest-pill";
+              b.textContent = x.label || x.question;
+              b.addEventListener("click", () => playSample(x));
+              row.appendChild(b);
+            });
+            comp.insertBefore(strip, comp.firstChild);
+          }
         });
       }
       const ret = encodeURIComponent(window.location.pathname + window.location.search);
