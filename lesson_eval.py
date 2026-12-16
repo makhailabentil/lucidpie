@@ -104,13 +104,61 @@ QUICK CHECK (the "check_in" field)
 ACCURACY
 - Work every number twice before writing it. The numbers you say must match the numbers on the board.
 """,
+    "v3": """
+════════════════════════════════════════
+THE BOARD A GREAT TUTOR LEAVES BEHIND (these rules win over anything above)
+════════════════════════════════════════
+The board is the skeleton; your voice is the flesh. A student who only looks at the finished pages should see
+an organised, visual set of notes: diagrams, flows, tables, worked steps, circled results, margin warnings.
+Never a page of plain sentences.
+
+PICTURES (the "visual" field)
+- 2–3 visuals per lesson, and one of them in step 1 or step 2.
+- Use different kinds when there are two or more (for example a steps flow, then a table or labeled_diagram).
+- For a physical thing or a layered map, use sketch or network and BUILD IT UP: repeat the same subject/id on
+  2–3 steps, adding the next parts each time.
+- Never more than 2 steps in a row without a visual. A step with 3 lines and no visual is a wall: split it.
+
+WRITING (the "lines" field)
+- Shorthand, not sentences: key terms, arrows (->), "=", short worked lines. Under 40 characters.
+- Never write the same line twice in a lesson. No list that repeats an earlier list.
+- Mark it up like a teacher on every page: "underline" a key term when it first appears, "circle" each result,
+  "check" a verified step, "strike" a tempting wrong move, and at least one margin "note" where students slip.
+- The recap is ONE short summary visual (steps, table or cycle) that ties the lesson together, not old lines
+  rewritten.
+
+SAY IT AS YOU WRITE IT (the "narration" field)
+- Write and say together: the step's narration walks through its board lines in order, and each line gets its
+  own sentence that STARTS with that line's exact key words, then explains them ("Variation first: no two
+  rabbits are alike, because…"). A label in a visual is said the same way when the visual is drawn.
+- Every word you put on the board must be spoken in that same step. If you won't say it, don't write it.
+- Then add what the board can't hold: the why, a concrete example or analogy, a question to the student.
+- Never read the board out word for word, and never narrate a step that writes nothing for more than 3 sentences.
+
+SPACING
+- 1–3 board items per step (a visual counts as 2). Do not set new_page; the board turns the page itself when
+  a page is full.
+
+QUICK CHECK (the "check_in" field)
+- Exactly one, after at least 2 teaching steps (about two-thirds of the way through).
+- Choices are full short answers, never letters; "answer" is the exact text of one choice.
+- Never write the choices on the board (no "A) …" lines); the student sees them on the Quick Check card. That step's narration asks the question and never states or hints at
+  the answer; the next step explains it.
+
+ACCURACY
+- Work every number twice before writing it. The numbers you say must match the numbers on the board.
+""",
 }
+
+
+POLISHED = {"v3"}  # variants that also get the automatic board fixes (board_polish.py)
 
 
 def plan_lesson(client: Any, model: str, question: str, variant: str = "") -> Dict[str, Any]:
     messages = lt.build_structured_messages(question)
     if variant and variant in VARIANTS:
         messages[0] = {"role": "system", "content": messages[0]["content"] + "\n" + VARIANTS[variant]}
+    polish = variant in POLISHED
     t0 = time.time()
     first_step_at = None
     text = ""
@@ -152,9 +200,18 @@ def plan_lesson(client: Any, model: str, question: str, variant: str = "") -> Di
         raws = [s for s in (json.loads(text).get("steps") or []) if isinstance(s, dict)]
     except Exception:  # noqa: BLE001
         raws = bc.StepArrayExtractor().feed(text)
+    fixes = None
+    if polish and raws:
+        try:
+            from lucidpie.board_polish import polish_lesson  # type: ignore
+        except Exception:  # noqa: BLE001
+            from board_polish import polish_lesson  # type: ignore
+        out = polish_lesson(raws)
+        raws, fixes = out["steps"], out["fixes"]
     # Deliberately NOT converted to board steps: that step can generate pictures, which cost money.
     return {
         "raw": raws,
+        "fixes": fixes,
         "secs": round(time.time() - t0, 2),
         "first_step_secs": round(first_step_at, 2) if first_step_at is not None else None,
         "usd": usd,
@@ -359,7 +416,9 @@ def grade(question: str, raws: List[Dict[str, Any]], meta: Optional[Dict[str, An
         if len(al) >= 4 and not re.fullmatch(r"(yes|no|true|false)", al):
             st = raws[i]
             same = (str(st.get("narration") or "") + " " + " ".join(_line_text(x) for x in (st.get("lines") or []))).lower()
-            if al in same:
+            others = [str(c).lower() for c in choices if str(c).strip() and str(c) != ans]
+            reads_options = sum(1 for o in others if len(o) > 2 and o in same) >= max(1, len(others) - 1)
+            if al in same and not reads_options:
                 leak = True
                 issues.append("Quick Check gives the answer away on the same step")
 
@@ -531,5 +590,7 @@ def run_one(client: Any, model: str, run: str, tid: str, question: str, *, use_j
     with _LOCK:
         STORE[f"{run}/{tid}"] = {"q": question, "lesson": lesson["raw"], "grade": g, "review": review,
                                  "tokens": lesson["tokens"], "usd": lesson["usd"]}
+    if lesson.get("fixes"):
+        g["metrics"]["auto_fixes"] = lesson["fixes"]
     return {"id": tid, "q": question, "score": g["score"], "issues": g["issues"], "metrics": g["metrics"],
             "review": review, "usd": round(lesson["usd"], 5)}
