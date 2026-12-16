@@ -1445,8 +1445,9 @@ def _match_key(s: str) -> str:
 
 
 def target_in_line(target: str, text: str) -> bool:
-    """True when a note's target is written in the line, so the arrow has something real to point at."""
-    t = _match_key(target)
+    """True when a note's target is written in the line, so the arrow has something real to point at.
+    A stray period or colon on the target ("Urine:" for "Final Product: Urine") still matches."""
+    t = _match_key(target).rstrip(".:,;")
     return bool(t) and t in _match_key(text)
 
 
@@ -1502,8 +1503,8 @@ def repair_lines(lines: Any) -> List[Any]:
             if note:
                 item["note"] = note
                 item["note_color"] = ln.get("note_color") if ln.get("note_color") in NOTE_COLORS else "orange"
-                target = normalize_board_text(ln.get("note_to") or "").strip()
-                if target and target_in_line(target, text) and _match_key(target) != _match_key(text):
+                target = normalize_board_text(ln.get("note_to") or "").strip().rstrip(".:,;").strip()
+                if target and target_in_line(target, text) and _match_key(target) != _match_key(text).rstrip(".:,;"):
                     item["note_to"] = target
             if lead:
                 item["lead"] = lead
