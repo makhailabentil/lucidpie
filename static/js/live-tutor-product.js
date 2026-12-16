@@ -4074,7 +4074,23 @@
         return null; // unreadable (should not happen): fall back to dodging the pen only
       }
     };
+    let lastMoveAt = 0;
+    let bottomClearSince = 0;
+    let moving = false;
     const place = (topPx) => {
+      // Glide, never blink: fade out, move, fade back in. And it moves at most every few seconds.
+      if (moving) return;
+      moving = true;
+      lastMoveAt = performance.now();
+      box.style.transition = "opacity 0.16s ease";
+      box.style.opacity = "0";
+      setTimeout(() => {
+        placeNow(topPx);
+        box.style.opacity = "1";
+        moving = false;
+      }, 170);
+    };
+    const placeNow = (topPx) => {
       if (topPx == null) {
         box.classList.remove("is-top");
         box.style.removeProperty("top");
@@ -4108,8 +4124,16 @@
         if (penIn(null)) place(38); else place(null);
         return;
       }
-      // Back to the bottom (the usual subtitle spot) as soon as it is clear there.
-      if (cur !== null && !penIn(null) && (inkIn(span(null)[0], span(null)[1], bw) || 0) < 0.002) { place(null); return; }
+      const mustMove = penIn(cur); // the pen is writing right where the subtitles are
+      if (!mustMove && now - lastMoveAt < 2500) return; // settle first: no back-and-forth
+      // Back to the bottom (the usual subtitle spot) once it has been clear there for a moment.
+      if (cur !== null) {
+        const clear = !penIn(null) && (inkIn(span(null)[0], span(null)[1], bw) || 0) < 0.002;
+        if (clear) {
+          if (!bottomClearSince) bottomClearSince = now;
+          if (now - bottomClearSince > 900) { bottomClearSince = 0; place(null); return; }
+        } else bottomClearSince = 0;
+      }
       if (curInk < 0.002) return; // where it is now is clear: stay put (no jumping around)
       let best = cur, bestInk = curInk;
       cands.forEach((c, i) => {

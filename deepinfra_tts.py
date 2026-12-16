@@ -44,7 +44,7 @@ def voice_for(tutor: str) -> str:
 
 def _healthy() -> bool:
     now = time.time()
-    while _FAILS and now - _FAILS[0] > 60:
+    while _FAILS and now - _FAILS[0] > 20:
         _FAILS.pop(0)
     # Three failures inside a minute: rest this provider for the rest of that minute.
     return len(_FAILS) < 3
@@ -66,10 +66,10 @@ def _decode_audio(raw: Any) -> Optional[bytes]:
 
 
 def synthesize(text: str, tutor: str = "graham", speed: float = 1.0, fmt: str = "mp3",
-               timeout: float = 9.0) -> Optional[Tuple[bytes, str, List[Dict[str, Any]]]]:
-    """Return (audio bytes, media type, words[{text,start,end}]) or None."""
+               timeout: float = 9.0, force: bool = False) -> Optional[Tuple[bytes, str, List[Dict[str, Any]]]]:
+    """Return (audio bytes, media type, words[{text,start,end}]) or None. force=True tries even while resting."""
     key = api_key()
-    if not key or not text or not _healthy():
+    if not key or not text or (not force and not _healthy()):
         return None
     base = (os.getenv("DEEPINFRA_BASE_URL") or "https://api.deepinfra.com").rstrip("/")
     body = {
@@ -114,9 +114,9 @@ def synthesize(text: str, tutor: str = "graham", speed: float = 1.0, fmt: str = 
         if r.status_code in (400, 422) and _ASK_TIMES[0]:
             logger.warning("deepinfra tts rejected word timings (%s); retrying without them", r.status_code)
             _ASK_TIMES[0] = False
-            return synthesize(text, tutor, speed, fmt, timeout)
+            return synthesize(text, tutor, speed, fmt, timeout, force)
         if r.status_code != 200:
-            logger.warning("deepinfra tts http %s: %s", r.status_code, r.text[:200])
+            print("[tts] deepinfra http %s: %s" % (r.status_code, r.text[:200]))
             _FAILS.append(time.time())
             return None
         ctype = (r.headers.get("content-type") or "").lower()
@@ -148,7 +148,7 @@ def synthesize(text: str, tutor: str = "graham", speed: float = 1.0, fmt: str = 
             pass
         return audio, media, words
     except Exception as exc:  # noqa: BLE001
-        logger.warning("deepinfra tts failed: %s", exc)
+        print("[tts] deepinfra failed: %s" % exc)
         _FAILS.append(time.time())
         return None
 
