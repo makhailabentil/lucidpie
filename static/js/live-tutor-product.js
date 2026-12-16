@@ -3009,7 +3009,14 @@
   function viewUnits() {
     const wrap = $("ltCanvasWrap");
     const w = wrap && wrap.clientWidth ? wrap.clientWidth : 800;
-    const h = wrap && wrap.clientHeight ? wrap.clientHeight : (w * PAGE) / 1200;
+    let h = wrap && wrap.clientHeight ? wrap.clientHeight : (w * PAGE) / 1200;
+    // Only the part of the board you can actually see counts: under the page header the board runs
+    // past the bottom of its frame, and the welcome arrow used to be drawn into that hidden strip.
+    const stage = $("ltBoardStage");
+    if (wrap && stage && wrap.clientHeight) {
+      const seen = stage.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top;
+      if (seen > 80 && seen < h) h = seen;
+    }
     return { u: w / 1200, h: Math.max(PAGE * 0.6, (h * 1200) / w) };
   }
 
@@ -3065,7 +3072,7 @@
         dir === "left" ? { from: [hx - hw - 30, hintY - 14], to: [Math.max(40, hx - hw - 130), hintY - 14] }
         : dir === "right" ? { from: [hx + hw + 30, hintY - 14], to: [Math.min(1160, hx + hw + 130), hintY - 14] }
         : dir === "up" ? { from: [600, hintY - 50], to: [600, hintY - 50] }
-        : { from: [600, y0 + 410], to: [600, Math.min(v.h - 40, y0 + 520)] };
+        : { from: [600, y0 + 410], to: [600, Math.min(v.h - 50, y0 + 520)] };
       return {
         dir: dir,
         stacked: true,
@@ -3247,6 +3254,7 @@
   }
 
   function hidePinnedCheckIn() {
+    qcWaitToken++;
     const panel = ensureQcPanel();
     if (panel) {
       panel.hidden = true;
@@ -3259,9 +3267,35 @@
     if (!desk) setTimeout(() => { try { layoutCollapsedBoard(); } catch (_) { /* ignore */ } }, 0);
   }
 
-  function showPinnedCheckIn(payload) {
+  // Quick Check waits until the tutor has finished asking the question out loud.
+  let qcWaitToken = 0;
+  function voiceBusy() {
+    const n = S && S.narrator;
+    if (!n || typeof n.getState !== "function") return false;
+    const st = n.getState();
+    if (!st.enabled) return false;
+    return !!(st.draining || st.queueLength > 0 || st.currentKey);
+  }
+
+  function showPinnedCheckIn(payload, opts) {
     const ci = payload && payload.check_in;
     if (!ci || !ci.prompt) return false;
+    if (!(opts && opts.now)) {
+      const token = ++qcWaitToken;
+      const startedAt = Date.now();
+      let quiet = 0;
+      const poll = () => {
+        if (token !== qcWaitToken) return; // a newer check-in, a new lesson, or it was dismissed
+        if (voiceBusy()) quiet = 0;
+        else quiet += 1;
+        // Two quiet checks in a row (the step's sentence can be queued a moment after the check-in fires),
+        // or 30s as a safety net so a stuck voice can never hide the question.
+        if (quiet >= 2 || Date.now() - startedAt > 30000) showPinnedCheckIn(payload, { now: true });
+        else setTimeout(poll, 150);
+      };
+      setTimeout(poll, 150);
+      return true;
+    }
     // hide legacy separate panel
     const legacy = $("ltCheckIn");
     if (legacy) {
@@ -4007,23 +4041,84 @@
       new MutationObserver(paint).observe(mute, { attributes: true, attributeFilter: ["aria-pressed", "aria-label"] });
     }
     paint();
-    // Never cover the line being written: when the pen nears the bottom, the subtitles hop to the top.
+    // Never cover the board: the subtitles sit in the emptiest strip of the visible page that the pen is not
+    // in (bottom first, like TV captions). They used to jump to the top even when the top was full of writing.
     const wrapEl = $("ltCanvasWrap");
     const canvasEl = $("ltCanvas");
+    const probe = document.createElement("canvas");
+    let probeCx = null;
     let lastCheck = 0;
+    let placedTop = null; // null = bottom (default); else px from the top of the board view
+    const inkIn = (y0, y1, x1) => {
+      // Share of dark/coloured pixels in a strip of the visible page (sampled coarsely).
+      try {
+        const k = canvasEl.width / Math.max(1, canvasEl.clientWidth);
+        const sx = 0, sy = Math.max(0, Math.round((y0 + wrapEl.scrollTop) * k));
+        const sw = Math.max(1, Math.round(Math.min(x1, canvasEl.clientWidth) * k));
+        const sh = Math.max(1, Math.round((y1 - y0) * k));
+        const W = 120, H = Math.max(4, Math.round((120 * sh) / sw));
+        probe.width = W; probe.height = H;
+        probeCx = probeCx || probe.getContext("2d", { willReadFrequently: true });
+        probeCx.clearRect(0, 0, W, H);
+        probeCx.drawImage(canvasEl, sx, sy, sw, sh, 0, 0, W, H);
+        const d = probeCx.getImageData(0, 0, W, H).data;
+        let ink = 0, n = 0;
+        for (let i = 0; i < d.length; i += 8) {
+          n++;
+          if (d[i + 3] < 20) continue;
+          const r = d[i], g = d[i + 1], b2 = d[i + 2];
+          if (r + g + b2 < 560 || Math.max(r, g, b2) - Math.min(r, g, b2) > 70) ink++;
+        }
+        return n ? ink / n : 0;
+      } catch (_) {
+        return null; // unreadable (should not happen): fall back to dodging the pen only
+      }
+    };
+    const place = (topPx) => {
+      if (topPx == null) {
+        box.classList.remove("is-top");
+        box.style.removeProperty("top");
+      } else {
+        box.classList.add("is-top");
+        box.style.setProperty("top", Math.round((wrapEl.offsetTop || 0) + topPx) + "px", "important");
+      }
+      placedTop = topPx;
+    };
     const dodge = (now) => {
       requestAnimationFrame(dodge);
-      if (now - lastCheck < 120) return;
+      if (now - lastCheck < 300) return;
       lastCheck = now;
       const eng = S && S.engine;
-      if (!eng || !wrapEl || !canvasEl || !canvasEl.clientHeight) return;
+      if (!eng || !wrapEl || !canvasEl || !canvasEl.clientHeight || !box.classList.contains("has-text")) return;
       const s = eng.getState();
-      if (s.nibY == null || !s.contentH) return;
-      const y = (s.nibY * canvasEl.clientHeight) / s.contentH - wrapEl.scrollTop;
-      const zone = wrapEl.clientHeight - box.offsetHeight - 30;
-      const top = box.classList.contains("is-top");
-      if (!top && y > zone && y < wrapEl.clientHeight + 20) box.classList.add("is-top");
-      else if (top && (y < zone - 80 || y > wrapEl.clientHeight + 20)) box.classList.remove("is-top");
+      const viewH = wrapEl.clientHeight;
+      const bh = Math.max(40, box.offsetHeight) + 10;
+      const bw = Math.min(wrapEl.clientWidth, box.offsetWidth + 20);
+      const penY = s.nibY != null && s.contentH && s.playing ? (s.nibY * canvasEl.clientHeight) / s.contentH - wrapEl.scrollTop : null;
+      const bottomTop = viewH - bh - 4;
+      // Candidate strips: bottom, top, then every strip in between.
+      const cands = [null, 38];
+      for (let t = bottomTop - bh; t > 38 + bh * 0.5; t -= bh) cands.push(Math.round(t));
+      const span = (c) => (c == null ? [bottomTop - 8, viewH] : [Math.max(0, c - 10), c + bh + 8]);
+      const penIn = (c) => penY != null && penY > span(c)[0] - 50 && penY < span(c)[1] + 40;
+      const cur = placedTop;
+      const curInk = penIn(cur) ? Infinity : inkIn(span(cur)[0], span(cur)[1], bw);
+      if (curInk === null) {
+        // Fallback: just keep away from the pen.
+        if (penIn(null)) place(38); else place(null);
+        return;
+      }
+      // Back to the bottom (the usual subtitle spot) as soon as it is clear there.
+      if (cur !== null && !penIn(null) && (inkIn(span(null)[0], span(null)[1], bw) || 0) < 0.002) { place(null); return; }
+      if (curInk < 0.002) return; // where it is now is clear: stay put (no jumping around)
+      let best = cur, bestInk = curInk;
+      cands.forEach((c, i) => {
+        if (c === cur || penIn(c)) return;
+        const ink = inkIn(span(c)[0], span(c)[1], bw);
+        const score = ink + i * 0.004; // prefer the bottom, then the top, on a near tie
+        if (score < bestInk * 0.6 - 0.002) { best = c; bestInk = score; }
+      });
+      if (best !== cur) place(best);
     };
     requestAnimationFrame(dodge);
     // The strip left the layout, so the phone board grows into its space.
