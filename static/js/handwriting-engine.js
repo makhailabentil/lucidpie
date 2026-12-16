@@ -1938,10 +1938,25 @@ function buildFromTutorSteps(steps, styleId, options) {
     const rand = rng(seedBase + 99991 + Math.floor(sp.x0 * 7 + sp.top * 13) + counter);
     const cx = (sp.x0 + sp.x1) / 2, cy = (sp.top + sp.bot) / 2, wA = 3.1;
     const mo = { marker: marker || null };
-    if (cue === "circle") {
-      // Wide enough that the ring clears the corners of the writing (a raised ² sat under the ring).
-      const hw = (sp.x1 - sp.x0) / 2, hh = (sp.bot - sp.top) / 2;
-      ellipse(cx, cy, V2 ? hw * 1.16 + 18 + sp.s * 0.5 : hw + 16 + sp.s * 0.5, V2 ? hh * 1.2 + 9 : hh + 8, Object.assign({ kind: 1, w: wA, wob: 1.4, pre: 0.25, v: 620 }, mo));
+    if (cue === "circle" && V2) {
+      // A ring that contains the whole box of real ink, corners included: the height gets a little air, and the
+      // width is solved so the box corners sit inside the ellipse with room to spare (wobble included).
+      const t = sp.inkTop != null ? Math.min(sp.top, sp.inkTop) : sp.top, b = sp.inkBot != null ? Math.max(sp.bot, sp.inkBot) : sp.bot;
+      const hw = (sp.x1 - sp.x0) / 2 + 5, hh = (b - t) / 2 + 4, ccx = (sp.x0 + sp.x1) / 2, ccy = (t + b) / 2;
+      // A rounded-rectangle loop (superellipse) hugs a long answer; an oval big enough for its corners
+      // ran into the next line. Corners of the ink box sit well inside: (1/1.12)^n + (1/1.3)^n < 1.
+      const n = 3.4, a = hw * 1.12 + 8, bb = hh * 1.3 + 4;
+      counter++;
+      const rand = rng(seedBase + 4409 + counter * 17);
+      const a0 = -Math.PI / 2 - 0.4 + (rand() - 0.5) * 0.6, turns = 1.07, pts = [];
+      for (let i = 0; i <= 40; i++) {
+        const th = a0 - (i / 40) * turns * Math.PI * 2, c = Math.cos(th), sn = Math.sin(th);
+        const g = 1 + 0.02 * Math.sin(i * 0.9 + rand()) + 0.03 * (i / 40);
+        pts.push([ccx + a * g * Math.sign(c) * Math.pow(Math.abs(c), 2 / n), ccy + bb * g * Math.sign(sn) * Math.pow(Math.abs(sn), 2 / n)]);
+      }
+      poly(pts, Object.assign({ kind: 1, w: wA, wob: 1.2, pre: 0.25, v: 620 }, mo));
+    } else if (cue === "circle") {
+      ellipse(cx, cy, (sp.x1 - sp.x0) / 2 + 16 + sp.s * 0.5, (sp.bot - sp.top) / 2 + 8, Object.assign({ kind: 1, w: wA, wob: 1.4, pre: 0.25, v: 620 }, mo));
     }
     else if (cue === "underline") {
       // Underline just under the baseline (crossing descenders, like a real pen) so it never
@@ -2003,6 +2018,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       const slope = (rand() - 0.5) * 2 * cfg.drift * 0.004;
       const ph = rand() * 6;
       const sp = [];
+      const nLine = strokes.length;
       let pxc = ox, wordStart = true, first = true;
       line.forEach((a) => {
         const aw = adv(a, s, cfg.track);
@@ -2050,12 +2066,28 @@ function buildFromTutorSteps(steps, styleId, options) {
           let rec = sp.length && sp[sp.length - 1].id === a.span ? sp[sp.length - 1] : null;
           if (!rec) { rec = { id: a.span, cue: a.cue, x0: pxc, x1: pxc + aw, tall: false, desc: false }; sp.push(rec); }
           rec.x1 = pxc + aw - cfg.track * s * 0.5;
+          if (a.raise > 0) rec.hi = Math.max(rec.hi || 0, a.raise + (TALL.test(a.g) ? 7.7 : 4.7) * a.k);  // x² sits above the line
           if (TALL.test(a.g) && a.k === 1) rec.tall = true;
           if (DESC.test(a.g) && a.k === 1) rec.desc = true;
         }
         pxc += aw; wordStart = false; first = false;
       });
-      const made = sp.map((r) => ({ x0: r.x0, x1: r.x1, top: by - Math.max(r.tall ? 7.7 : 4.7, r.hi || 0) * s, bot: by + (r.desc ? 3.2 : 0.5) * s, base: by, cue: r.cue, s: s }));
+      if (V2) sp.forEach((r) => {
+        // Measure where the span's ink really landed (raised x², stacked fractions, wobble), so a ring or
+        // underline is sized to the writing itself, not to an estimate of it.
+        let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+        for (let i = nLine; i < strokes.length; i++) {
+          const k = strokes[i];
+          for (let j = 0; j < k.x.length; j++) {
+            if (k.x[j] < r.x0 - 3 * s || k.x[j] > r.x1 + 3 * s) continue;
+            if (k.x[j] < x0) x0 = k.x[j]; if (k.x[j] > x1) x1 = k.x[j];
+            if (k.y[j] < y0) y0 = k.y[j]; if (k.y[j] > y1) y1 = k.y[j];
+          }
+        }
+        if (x1 > x0) { r.ink = { x0: x0, x1: x1, y0: y0, y1: y1 }; }
+      });
+      const made = sp.map((r) => ({ x0: r.ink ? Math.min(r.x0, r.ink.x0) : r.x0, x1: r.ink ? Math.max(r.x1, r.ink.x1) : r.x1,
+        inkTop: r.ink ? r.ink.y0 : null, inkBot: r.ink ? r.ink.y1 : null, top: by - Math.max(r.tall ? 7.7 : 4.7, r.hi || 0) * s, bot: by + (r.desc ? 3.2 : 0.5) * s, base: by, cue: r.cue, s: s }));
       made.forEach((m) => spansAll.push(m));
       if (!o.defer) made.forEach((m) => mark(m, null, marker));
     });
@@ -3456,6 +3488,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     return x + w * 2;
   };
 
+  let lastInkBottom = null;
   (steps || []).forEach((st, idx) => {
     if (st && st.new_page && !(idx === 0 && atPageTop() && pageIndex === 0 && !lastWrittenNorm)) {
       // A new answer / explicit break flips. Don't insert a blank page before the first stroke, and don't
@@ -3597,6 +3630,9 @@ function buildFromTutorSteps(steps, styleId, options) {
       const tallMath = MATH_V2.on && /(\d|\))\s*\/\s*(\d|\()|=.*\b[a-z]\s*\/\s*[a-z]\b/i.test(textStr);
       if (tallMath && lastWrittenNorm && !atPageTop()) cursorY += pitch * 0.5;
       cursorY = onRule(cursorY);
+      // A ring, bracket or note below the line above reaches into this rule: write one rule lower.
+      const ringHere = /(^|[\s(])\*[^*\s][^*]*\*/.test(textStr);  // this line gets a ring too: its top reaches higher
+      if (V2 && lastInkBottom != null && cursorY - pitch * (ringHere ? 0.98 : 0.6) < lastInkBottom + 3) cursorY += pitch;
       ensureRoom(pitch);
       let res = null;
       const inBrace = !!(brace && lineIdx >= brace.first && lineIdx <= brace.last);
@@ -3714,6 +3750,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       recordBlock("line", placed.box, idx, textStr);
       layout.push(Object.assign({ kind: "line", text: textStr }, placed.box || {}));
       if (placed.box) lineBoxes[lineIdx] = { x1: res.x1, y0: placed.box.y0, y1: placed.box.y1, page: pageIndex };
+      lastInkBottom = placed.box ? placed.box.y1 : null;
       cursorY += Math.max(pitch, res.lines * pitch) + (tallMath ? pitch * 0.5 : 0) + (extraRow ? pitch : 0);
       lastWrittenNorm = norm;
       lastWasEquation = eq;

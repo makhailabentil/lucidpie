@@ -406,6 +406,42 @@ def compile_geometry(v: Dict[str, Any]) -> Dict[str, Any]:
 FORCE_COLORS = ["red", "blue", "green", "purple", "orange", "teal"]
 
 
+def _label_box(text, x, y, size, align):
+    w = est_w(text, size)
+    x0 = x - w / 2 if align == "center" else x if align == "left" else x - w
+    return (x0 - 4, y - 7.4 * size, x0 + w + 4, y + 1.6 * size)
+
+
+def _seg_hits_box(a, b, box):
+    for k in range(41):
+        t = k / 40
+        x, y = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+        if box[0] <= x <= box[2] and box[1] <= y <= box[3]:
+            return True
+    return False
+
+
+def free_spot(items, text, size, candidates):
+    """The first (x, y, align) whose label box touches no line, arrow, outline or other label already drawn."""
+    segs, boxes = [], []
+    for it in items:
+        if it.get("t") in ("line", "arrow"):
+            segs.append((it["a"], it["b"]))
+        elif it.get("t") == "poly":
+            pts = it["pts"] + [it["pts"][0]]
+            segs.extend(zip(pts, pts[1:]))
+        elif it.get("t") == "label":
+            boxes.append(_label_box(it["text"], it["x"], it["y"], it["size"], it.get("align", "center")))
+    for (x, y, align) in candidates:
+        b = _label_box(text, x, y, max(size, MIN_SIZE), align)
+        if any(_seg_hits_box(a, c, b) for a, c in segs):
+            continue
+        if any(b[0] < o[2] and o[0] < b[2] and b[1] < o[3] and o[1] < b[3] for o in boxes):
+            continue
+        return x, y, align
+    return candidates[0]
+
+
 def compile_forces(v: Dict[str, Any]) -> Dict[str, Any]:
     forces = []
     for f in (v.get("forces") or [])[:6]:
@@ -432,7 +468,9 @@ def compile_forces(v: Dict[str, Any]) -> Dict[str, Any]:
     items: List[Dict[str, Any]] = []
     cx, cy = 360, 230
     th = math.radians(incline)
-    half = 58  # roomy enough that the name sits clearly inside it
+    name0 = _clean(str(v.get("object") or "").partition(",")[0], 8)
+    # roomy enough that the name sits clearly inside it, with air on every side (labels never go below the readable size)
+    half = max(58, est_w(name0, MIN_SIZE) / 2 + 18) if name0 else 58
     # box (rotated with the incline)
     def rot(px, py):
         return (cx + px * math.cos(th) + py * math.sin(th), cy - px * math.sin(th) + py * math.cos(th))
@@ -446,19 +484,18 @@ def compile_forces(v: Dict[str, Any]) -> Dict[str, Any]:
         items.extend(edges([foot, top, corner]))
         arc = [(foot[0] + 70 * math.cos(-th * t / 6), foot[1] + 70 * math.sin(-th * t / 6)) for t in range(7)]
         items.append(poly(arc, color="purple"))
-        items.append(L(f"{incline:g}°", foot[0] + 110, foot[1] - 12, 3.6, "center", 70, "purple"))
+        items.append(L(f"{incline:g}°", foot[0] - 14, foot[1] - 4, 3.6, "right", 70, "purple"))  # outside the corner, off every line
     else:
         items.append(ln((cx - 200, cy + half + 2), (cx + 200, cy + half + 2)))
     items.append(wash(box, "blue"))
     items.extend(edges(box))
+    extra_items: List[str] = []
     if v.get("object"):
         # "cart, m = 5 kg": the name inside the box, the given values beside it (they never fit in the box)
         name, _, extra = str(v.get("object")).partition(",")
-        items.append(L(_clean(name, 8), cx, cy + 9, 2.9, "center", 2 * half - 26))  # small, with air inside the box
+        items.append(L(_clean(name, 8), cx, cy + 12, MIN_SIZE, "center", 2 * half - 26))  # the box is sized around it
         if extra.strip():
-            leftward = any(math.cos(math.radians(a)) < -0.5 for _l, a, _m in forces)
-            ex = (cx - half - 46, cy + 12) if not leftward else (cx - half - 10, cy + half + 44)
-            items.append(L(_clean(extra.strip(), 16), ex[0], ex[1], 3.8, "right", est_w(extra.strip(), 3.8) + 10, "purple"))
+            extra_items.append(_clean(extra.strip(), 16))
     used = []
     for i, (lab, ang, mag) in enumerate(forces):
         a = math.radians(ang)
@@ -481,6 +518,14 @@ def compile_forces(v: Dict[str, Any]) -> Dict[str, Any]:
                 ly += 36 if uy >= 0 else -36
         used.append((lx, ly))
         items.append(L(lab, lx, ly, 4.0, align, est_w(lab, 4.0) + 10, col))
+    for ex in extra_items:
+        # the given values beside the object, in the first spot clear of every arrow, line and label
+        tl, tr, bl, br = rot(-half, -half), rot(half, -half), rot(-half, half), rot(half, half)
+        cands = [(tl[0] - 46, cy + 12, "right"), (tr[0] + 46, cy + 12, "left"), (tl[0] - 20, tl[1] - 20, "right"),
+                 (tr[0] + 20, tr[1] - 20, "left"), (bl[0] - 20, bl[1] + 50, "right"), (br[0] + 20, br[1] + 50, "left"),
+                 (cx - 150, cy - 110, "right"), (cx + 150, cy - 110, "left")]
+        x, y, al = free_spot(items, ex, 3.8, cands)
+        items.append(L(ex, x, y, 3.8, al, est_w(ex, 3.8) + 10, "purple"))
     xs = [p[0] for it in items for p in ([it["a"], it["b"]] if "a" in it else it.get("pts", [[it.get("x", 0), it.get("y", 0)]]))]
     ys = [p[1] for it in items for p in ([it["a"], it["b"]] if "a" in it else it.get("pts", [[it.get("x", 0), it.get("y", 0)]]))]
     shift_x, shift_y = 60 - min(xs + [60]), 50 - min(ys + [50])
