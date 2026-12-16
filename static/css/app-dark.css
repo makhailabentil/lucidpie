@@ -1024,3 +1024,17 @@ html body.dark-mode.lp-app:not(#q#q#q#q):not(#q#q#q#q) .toggle-input:checked + .
 
 /* Pricing */
 html body.dark-mode:not(#q#q#q#q) .pr-card, html body.dark-mode:not(#q#q#q#q) .pr-faq details { color: #f3ede6 !important; }
+
+html body.dark-mode:not(#q#q#q#q) .lt-sample { background: #26221e !important; border-color: #4a3a2a !important; color: #f3ede6 !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-sample:hover { background: #2e2822 !important; border-color: #e08a3c !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-sample-kind { color: #f0a868 !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-sample-end { border: 1px solid #3a332c !important; background: #1b1815 !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-sample-end h3 { color: #f3ede6 !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-sample-end p { color: #c9beb1 !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-guest-pill { background: #221e1a !important; border-color: #3a332c !important; color: #f3ede6 !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-guest-pill:hover { background: #2a251f !important; border-color: #6a4a2c !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-gp-kind { color: #f0a868 !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-gp-q { color: #f3ede6 !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-gp-play { background: #3a2a1c !important; color: #f0a868 !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-guest-strip-head { color: #a89b8c !important; }
+html body.dark-mode:not(#q#q#q#q) .lt-guest-pill-join { background: #f3ede6 !important; color: #1e1b18 !important; }

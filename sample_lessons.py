@@ -20,13 +20,13 @@ except Exception:  # noqa: BLE001
     DB_DIR = Path(__file__).parent / "data"
 
 SAMPLES: List[Dict[str, str]] = [
-    {"id": "solve-equation", "label": "Solve 3x + 7 = 22", "kind": "Math by hand",
+    {"id": "solve-equation", "label": "Solve 3x + 7 = 22", "kind": "Math",
      "question": "Solve 3x + 7 = 22 step by step"},
-    {"id": "photosynthesis", "label": "How does photosynthesis work?", "kind": "Science with a drawing",
+    {"id": "photosynthesis", "label": "How does photosynthesis work?", "kind": "Science",
      "question": "How does photosynthesis work?"},
-    {"id": "push-cart", "label": "Push a 5 kg cart with 20 N", "kind": "Physics with forces",
+    {"id": "push-cart", "label": "Push a cart: F = ma", "kind": "Physics",
      "question": "A 5 kg cart is pushed with a 20 N force. How fast does it speed up?"},
-    {"id": "sky-blue", "label": "Why is the sky blue?", "kind": "Everyday curiosity",
+    {"id": "sky-blue", "label": "Why is the sky blue?", "kind": "Everyday",
      "question": "Why is the sky blue?"},
 ]
 BY_ID = {s["id"]: s for s in SAMPLES}

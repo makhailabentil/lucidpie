@@ -154,7 +154,8 @@
       stepGap: 0,
       // Diagram labels are drawn in 1200-unit board space; on a phone that is ~3x smaller.
       labelScale: w <= 480 ? 1.45 : 1,
-      layoutV2: (function () { try { return !!localStorage.getItem("lucidpie-preview"); } catch (_) { return false; } })(),
+      // Sample lessons (for visitors) were taught with the newest board rules, so they draw with the newest layout.
+      layoutV2: !!state.sampleId || (function () { try { return !!localStorage.getItem("lucidpie-preview"); } catch (_) { return false; } })(),
     };
   }
   refreshBoardOptions();
@@ -177,24 +178,137 @@
     }
   }
 
-  function showGuestGate() {
-    const gate = $("ltGuestGate");
-    const form = $("ltAskForm");
-    if (gate) {
-      gate.hidden = false;
-      const ret = encodeURIComponent(window.location.pathname + window.location.search);
-      const login = $("ltGuestLogin");
-      const signup = $("ltGuestSignup");
-      if (login) login.href = "/login?return=" + ret;
-      if (signup) signup.href = "/signup?return=" + ret;
+  // ---- Sample lessons for visitors: tap an example, watch a real lesson, then sign up to ask your own.
+  let _samplesP = null;
+  function loadSamples() {
+    if (!_samplesP) {
+      _samplesP = fetch("/api/live-tutor/samples")
+        .then((r) => (r.ok ? r.json() : { samples: [] }))
+        .then((d) => (d && Array.isArray(d.samples) ? d.samples : []))
+        .catch(() => []);
     }
-    if (form) form.hidden = true;
-    document.body.classList.add("lt-guest");
+    return _samplesP;
   }
 
-  function requireAuth() {
+  function sampleButtons(list, exceptId) {
+    const wrap = document.createElement("div");
+    wrap.className = "lt-sample-list";
+    list.filter((x) => x.id !== exceptId).forEach((x) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "lt-sample";
+      b.innerHTML = '<span class="lt-sample-kind"></span><span class="lt-sample-q"></span>';
+      b.querySelector(".lt-sample-kind").textContent = x.kind || "";
+      b.querySelector(".lt-sample-q").textContent = x.label || x.question;
+      b.addEventListener("click", () => playSample(x));
+      wrap.appendChild(b);
+    });
+    return wrap;
+  }
+
+  function playSample(x) {
+    document.body.classList.remove("lt-sample-done");
+    const gate = $("ltGuestGate");
+    if (gate) gate.hidden = true;
+    document.querySelectorAll(".lt-sample-end").forEach((n) => n.remove());
+    askQuestion(x.question, { sample: x.id, display: x.label || x.question, freshPage: true });
+  }
+
+  function appendSampleEnd() {
+    const list = $("ltChat");
+    if (!list || getToken()) return;
+    document.body.classList.add("lt-sample-done");
+    const lab = document.querySelector(".lt-guest-strip-head");
+    if (lab) lab.textContent = "Liked it? Ask your own, or watch another";
+    const card = document.createElement("section");
+    card.className = "lt-sample-end";
+    const ret = encodeURIComponent(window.location.pathname + window.location.search);
+    card.innerHTML =
+      "<h3>Now ask your own question</h3>" +
+      "<p>That was a real lesson from your tutor. Make a free account and ask about anything you're studying.</p>" +
+      '<a class="lt-guest-primary" href="/signup?return=' + ret + '">Create a free account</a>' +
+      '<a class="lt-guest-secondary" href="/login?return=' + ret + '">Sign in</a>' +
+      '<div class="lt-sample-more">Or watch another one</div>';
+    loadSamples().then((all) => {
+      if (all.length > 1) card.appendChild(sampleButtons(all, state.sampleId));
+    });
+    list.appendChild(card);
+    try { card.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (_) { /* ignore */ }
+  }
+
+  const LS_PENDING_Q = "lucidpie-pending-question";
+
+  /** Visitors: the type bar stays, and sample lessons sit right above it ("Try these"). */
+  function initGuest() {
+    document.body.classList.add("lt-guest");
+    const comp = $("ltComposer");
+    if (!comp || $("ltGuestStrip")) return;
+    loadSamples().then((all) => {
+      if (!all.length || $("ltGuestStrip")) return;
+      const strip = document.createElement("div");
+      strip.className = "lt-guest-strip";
+      strip.id = "ltGuestStrip";
+      strip.innerHTML = '<div class="lt-guest-strip-head">Try these!</div><div class="lt-guest-strip-row"></div>';
+      const row = strip.querySelector(".lt-guest-strip-row");
+      const join = document.createElement("a");
+      join.className = "lt-guest-pill lt-guest-pill-join";
+      join.href = "/signup?return=" + encodeURIComponent(window.location.pathname + window.location.search);
+      join.textContent = "Ask your own: sign up free";
+      row.appendChild(join);
+      all.forEach((x) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "lt-guest-pill";
+        b.setAttribute("aria-label", "Watch a sample lesson: " + (x.label || x.question));
+        b.innerHTML =
+          '<span class="lt-gp-text"><span class="lt-gp-kind"></span><span class="lt-gp-q"></span></span>' +
+          '<span class="lt-gp-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg></span>';
+        b.querySelector(".lt-gp-kind").textContent = x.kind || "Sample";
+        b.querySelector(".lt-gp-q").textContent = x.label || x.question;
+        b.addEventListener("click", () => playSample(x));
+        row.appendChild(b);
+      });
+      comp.insertBefore(strip, comp.firstChild);
+    });
+  }
+
+  /** A visitor asked their own question: that needs an account (so free usage can be counted). */
+  function showGuestGate(question) {
+    const gate = $("ltGuestGate");
+    document.body.classList.add("lt-guest");
+    if (question) {
+      try { localStorage.setItem(LS_PENDING_Q, String(question).slice(0, 2000)); } catch (_) { /* ignore */ }
+    }
+    if (!gate) return;
+    gate.hidden = false;
+    const ret = encodeURIComponent(window.location.pathname + window.location.search);
+    const login = $("ltGuestLogin");
+    const signup = $("ltGuestSignup");
+    if (login) login.href = "/login?return=" + ret;
+    if (signup) signup.href = "/signup?return=" + ret;
+    // Phones keep the chat folded away: open it so the sign-in card is seen.
+    const P = window.LucidLiveTutorProduct;
+    if (P && typeof P.openChat === "function") {
+      try { P.openChat(); } catch (_) { /* ignore */ }
+    }
+    try { gate.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (_) { /* ignore */ }
+  }
+
+  /** After signing in, the question they typed as a visitor is waiting in the type bar. */
+  function restorePendingQuestion() {
+    let q = "";
+    try { q = localStorage.getItem(LS_PENDING_Q) || ""; localStorage.removeItem(LS_PENDING_Q); } catch (_) { /* ignore */ }
+    const ta = $("ltQuestion");
+    if (q && ta && !ta.value) {
+      ta.value = q;
+      try { autoResizeQuestion(); } catch (_) { /* ignore */ }
+      try { syncSendEnabled(); } catch (_) { /* ignore */ }
+    }
+  }
+
+  function requireAuth(question) {
     if (!getToken()) {
-      showGuestGate();
+      showGuestGate(question);
       return false;
     }
     return true;
@@ -1724,14 +1838,18 @@
 
   async function askQuestion(question, opts) {
     opts = opts || {};
-    if (!requireAuth()) return;
+    // A sample lesson (opts.sample) replays a lesson the real tutor taught, for visitors without an account.
+    const sample = opts.sample ? String(opts.sample) : "";
+    state.sampleId = sample;
+    refreshBoardOptions();
+    if (!sample && !requireAuth(question)) return;
     question = (question || "").trim();
     const hasAttach = state.materials.length > 0;
     if (!question && hasAttach) question = "Walk me through my attached class materials.";
     if (!question) return;
     // Out of questions this week (known from the usage meter): say so here, without clearing the lesson.
     const usageNow = window.LucidUsage && window.LucidUsage.get ? window.LucidUsage.get() : null;
-    if (usageNow && usageNow.allowed === false) {
+    if (!sample && usageNow && usageNow.allowed === false) {
       showLimitCard(usageNow, question);
       return;
     }
@@ -1803,7 +1921,7 @@
       // A new topic is a new lesson with its own address (like a new ChatGPT conversation): save the
       // current one as it stands, then start clean. Back (or its URL) reopens the old lesson.
       const P = window.LucidLiveTutorProduct;
-      if (P && typeof P.persistLesson === "function") P.persistLesson();
+      if (!sample && P && typeof P.persistLesson === "function") P.persistLesson();
       state.tutorSessionId = "lt_" + Date.now().toString(36);
       state.history = [];
       state.chatShownSteps = Object.create(null);
@@ -1813,7 +1931,7 @@
     }
 
     // The address bar follows the lesson (refresh reopens it; /live-tutor is a new one).
-    if (window.LucidLiveTutorProduct && typeof window.LucidLiveTutorProduct.setLessonUrl === "function") {
+    if (!sample && window.LucidLiveTutorProduct && typeof window.LucidLiveTutorProduct.setLessonUrl === "function") {
       window.LucidLiveTutorProduct.setLessonUrl(state.tutorSessionId);
     }
 
@@ -1873,13 +1991,15 @@
     const offerQc = shouldOfferQuickCheck(question);
 
     try {
-      const res = await fetch("/api/live-tutor/stream", {
+      const res = await fetch(sample ? "/api/live-tutor/samples/" + encodeURIComponent(sample) + "/stream" : "/api/live-tutor/stream", {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${getToken()}`,
-          "Content-Type": "application/json",
-          Accept: "text/event-stream",
-        },
+        headers: sample
+          ? { "Content-Type": "application/json", Accept: "text/event-stream" }
+          : {
+              Authorization: `Bearer ${getToken()}`,
+              "Content-Type": "application/json",
+              Accept: "text/event-stream",
+            },
         body: JSON.stringify({
           question,
           conversation_history: state.history.slice(0, -1),
@@ -1918,7 +2038,7 @@
         signal: controller.signal,
       });
 
-      if (res.status === 401) {
+      if (res.status === 401 && !sample) {
         setStatus("Session expired. Please sign in again");
         localStorage.removeItem("token");
         const returnUrl = encodeURIComponent(window.location.pathname + window.location.search);
@@ -1940,7 +2060,7 @@
         const err = await res.json().catch(() => ({}));
         throw new Error(err.detail || `Stream failed (${res.status})`);
       }
-      if (window.LucidUsage) setTimeout(() => window.LucidUsage.refresh(), 600);
+      if (window.LucidUsage && !sample) setTimeout(() => window.LucidUsage.refresh(), 600);
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -2067,12 +2187,14 @@
         if (offerQc && received.length) appendQuickCheckCard();
         if (questionIsAmbiguousStepRef(question)) appendStepOptionChips();
         if (
+          !sample &&
           document.body.classList.contains("lt-live-product") &&
           window.LucidLiveTutorProduct &&
           typeof window.LucidLiveTutorProduct.persistLesson === "function"
         ) {
           window.LucidLiveTutorProduct.persistLesson();
         }
+        if (sample) state.sampleEndPending = true;
       }
     } catch (e) {
       if (e.name !== "AbortError") {
@@ -2334,7 +2456,13 @@
     state.engine.on("checkin", (payload) => showCheckIn(payload));
     state.engine.on("checkin-done", () => hideCheckIn());
     state.engine.on("page", (info) => syncPageNav(info));
-    state.engine.on("ended", () => maybeAwardLessonFinish());
+    state.engine.on("ended", () => {
+      maybeAwardLessonFinish();
+      if (state.sampleEndPending) {
+        state.sampleEndPending = false;
+        appendSampleEnd();
+      }
+    });
     state.engine.on("progress", (p) => {
       const scrub = $("ltScrub");
       if (scrub && document.activeElement !== scrub) scrub.value = String(p);
@@ -3712,7 +3840,8 @@
     initNarrator();
     initEngine();
     document.body.classList.remove("lt-boot");
-    if (!getToken() && !isFixturePage()) showGuestGate();
+    if (!getToken() && !isFixturePage()) initGuest();
+    else if (getToken()) setTimeout(restorePendingQuestion, 0);
     wireControls();
     wireFullscreen();
     // Leave / background: stop or pause so Graham never keeps talking into another tab.
