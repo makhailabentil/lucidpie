@@ -9622,6 +9622,22 @@ async def live_tutor_tts(
     except (TypeError, ValueError):
         speed = 1.0
     speed = max(0.5, min(2.0, speed))
+    # Pace is made by the voice itself (the browser plays at 1.0x; stretching speech made it warble).
+    pace = str(body.get("pace") or "natural").strip().lower()
+    if pace not in ("slow", "natural", "fast"):
+        pace = "natural"
+    tts1_speed = {"slow": 0.86, "natural": 1.0, "fast": 1.14}[pace] * speed
+    tutor_name = "Ginger" if voice_raw.startswith("ginger") else "Graham"
+    pace_line = {
+        "slow": "Speak slowly and deliberately, with a short pause between ideas.",
+        "natural": "Speak at a relaxed, natural teaching pace, never rushed.",
+        "fast": "Speak briskly but clearly, without dropping words.",
+    }[pace]
+    tts_instructions = (
+        f"You are {tutor_name}, a warm, encouraging tutor explaining at a whiteboard. "
+        "Sound like a real person talking to one student: clear, friendly and steady. "
+        + pace_line
+    )
 
     # --- Optional Kokoro-82M (lazy; never crashes startup) ---
     kokoro = _kokoro_status()
@@ -9630,7 +9646,7 @@ async def live_tutor_tts(
             from lucidpie.kokoro_tts import synthesize as kokoro_synthesize
 
             def _kokoro() -> Optional[bytes]:
-                return kokoro_synthesize(text, voice=voice_raw, speed=speed)
+                return kokoro_synthesize(text, voice=voice_raw, speed=tts1_speed)
 
             audio = await asyncio.to_thread(_kokoro)
             if audio:
@@ -9676,9 +9692,11 @@ async def live_tutor_tts(
                     "voice": openai_voice,
                     "input": text,
                 }
-                # speed supported on tts-1 / tts-1-hd; mini may ignore
+                # tts-1 takes a speed; gpt-4o-mini-tts ignores speed but follows spoken instructions.
                 if model.startswith("tts-"):
-                    kwargs["speed"] = speed
+                    kwargs["speed"] = tts1_speed
+                else:
+                    kwargs["instructions"] = tts_instructions
                 result = client.audio.speech.create(**kwargs)
                 if hasattr(result, "content") and isinstance(result.content, (bytes, bytearray)):
                     return bytes(result.content)

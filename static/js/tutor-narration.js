@@ -85,7 +85,14 @@
     }
 
     function cacheKey(text) {
-      return state.tutor + "|" + text;
+      return state.tutor + "|" + (state.rateKey || "natural") + "|" + text;
+    }
+
+    // The voice is generated at the chosen pace and always played at 1.0x: stretching speech in the
+    // browser (playbackRate 0.9) made it warble and glitch.
+    function paceKey() {
+      const k = String(state.rateKey || "natural");
+      return k === "slow" || k === "fast" ? k : "natural";
     }
 
     function clearAudioSrc() {
@@ -321,7 +328,10 @@
       } catch (_) { /* ignore */ }
       try {
         // CSP-safe silent unlock: tiny WAV blob (not data: URI — media-src forbids data:)
-        const a = ensureAudioEl() || new Audio();
+        // Never ping the shared player while Graham is talking or has a sentence loaded: that cut him off.
+        const busyEl = ensureAudioEl();
+        if (busyEl && (state.currentKey || (busyEl.getAttribute("src") && !busyEl.ended))) throw new Error("busy");
+        const a = busyEl || new Audio();
         const sr = 8000;
         const samples = sr / 20; // 50ms silence
         const buf = new ArrayBuffer(44 + samples * 2);
@@ -490,8 +500,8 @@
             },
             body: JSON.stringify({
               text: text,
-              // Send natural rate; HTML5 playbackRate applies Slow/Natural/Fast client-side
               speed: 1.0,
+              pace: paceKey(),
               voice: state.tutor,
               tutor: state.tutor,
             }),
@@ -559,7 +569,7 @@
           el.src = url;
           state.primedKey = ck;
         }
-        el.playbackRate = Math.max(0.5, Math.min(2, speechRate()));
+        el.playbackRate = 1;
         try {
           el.volume = 1; // full voice (an unlock ping can leave the shared player nearly silent)
           el.muted = false;
@@ -653,11 +663,22 @@
                 }
               });
             }
-            const p = el.play();
+            const startPlay = (attempt) => el.play();
+            const p = startPlay(0);
             if (p && typeof p.then === "function") {
               p.then(() => {
                 notifyPlayStarted();
-              }).catch(() => {
+              }).catch((err) => {
+                // An interrupted start (AbortError) is not a blocked autoplay: try again with the real voice.
+                const name = (err && err.name) || "";
+                if (name !== "NotAllowedError" && gen === state.gen) {
+                  setTimeout(() => {
+                    if (gen !== state.gen) return;
+                    const p2 = el.play();
+                    if (p2 && p2.then) p2.then(() => notifyPlayStarted()).catch(() => { stopWd(); if (el.onended) el.onended(); });
+                  }, 60);
+                  return;
+                }
                 fellBack = true;
                 stopWd();
                 // Autoplay blocked — fall back to browser TTS
@@ -699,7 +720,7 @@
         el.playsInline = true;
         el.preload = "auto";
         el.src = url;
-        el.playbackRate = Math.max(0.5, Math.min(2, speechRate()));
+        el.playbackRate = 1;
         try {
           el.volume = 1; // full voice (an unlock ping can leave the shared player nearly silent)
           el.muted = false;
@@ -732,11 +753,8 @@
           state.prefetching.delete(key);
         }
       }
-      if (buf && buf !== "browser") {
-        try {
-          primeAudio(buf, t);
-        } catch (_) { /* ignore */ }
-      }
+      // Only keep the audio ready in memory. Loading it into the shared player here used to cut off
+      // the sentence Graham was saying (or the one he was paused on).
       return buf;
     }
 
@@ -869,10 +887,12 @@
     }
 
     function setRateKey(key) {
+      const prev = state.rateKey;
       state.rateKey = key || "natural";
+      if (prev !== state.rateKey) state.cache.clear();
       try {
         if (state.audio) {
-          state.audio.playbackRate = Math.max(0.5, Math.min(2, speechRate()));
+          state.audio.playbackRate = 1;
         }
       } catch (_) { /* ignore */ }
     }
