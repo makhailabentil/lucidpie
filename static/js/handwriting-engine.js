@@ -644,7 +644,8 @@ const stackFractions = (atoms) => {
     const numeric = L.kind === "num" && R.kind === "num";
     const grouped = L.kind === "group" || R.kind === "group";
     const letters = L.kind === "var" && R.kind === "var" && hasEq; // r/n in a formula; km/h stays inline
-    if (!(numeric || grouped || letters || (hasEq && (L.kind === "var" || R.kind === "var")))) continue;
+    const varNum = (L.kind === "var" && R.kind === "num") || (L.kind === "num" && R.kind === "var"); // x/2, 3/x
+    if (!(numeric || grouped || letters || varNum)) continue;
     const num = atoms.slice(L.inner[0], L.inner[1]).filter((x) => x.g !== " ").map((x) => Object.assign({}, x, { k: x.k * 0.8, raise: (x.raise || 0) * 0.8 + 4.4 }));
     const den = atoms.slice(R.inner[0], R.inner[1]).filter((x) => x.g !== " ").map((x) => Object.assign({}, x, { k: x.k * 0.8, raise: (x.raise || 0) * 0.8 - 3.8 }));
     if (!num.length || !den.length) continue;
@@ -2596,6 +2597,60 @@ function buildFromTutorSteps(steps, styleId, options) {
     if (!diagram || !diagram.type) return topY;
     const marker = diagram.color && MARKERS[diagram.color] ? diagram.color : (defaultMarker || null);
     const mo = { marker: marker };
+    // Solving the way people do: = signs lined up, the same move written under both sides, answer circled.
+    if (diagram.type === "solve" && Array.isArray(diagram.rows) && diagram.rows.length) {
+      const sz = pitch / 11.4;
+      const xEq = marginX + Math.min(460, (maxX - marginX) * 0.42);
+      let y = topY + pitch * 0.95;
+      let lastL = null, lastR = null;
+      diagram.rows.forEach((r, ri) => {
+        const parts = String(r.eq || "").split("=");
+        if (parts.length !== 2) return;
+        const mv = String(r.move || "");
+        if (ri > 0 && mv && mv !== "expand" && mv !== "combine" && lastL && lastR) {
+          // the move, small and orange, under each side of the previous line, then a line across
+          const ms = sz * 0.72;
+          text(mv.replace(/^-/, "−"), lastL.x1, y - pitch * 0.42, ms, { align: "right", marker: "orange" });
+          text(mv.replace(/^-/, "−"), lastR.x1, y - pitch * 0.42, ms, { align: "right", marker: "orange" });
+          poly([[Math.min(lastL.x0, xEq - 40) - 6, y - pitch * 0.3], [Math.max(lastR.x1, xEq + 60) + 8, y - pitch * 0.3]], Object.assign({ kind: 0, w: 1.6, wob: 0.6, pre: 0.08 }, mo));
+          y += pitch * 0.55;
+        } else if (ri > 0 && mv) {
+          text(mv, maxX - 8, y - pitch * 0.42, sz * 0.6, { align: "right", marker: "teal" });
+        }
+        lastL = text(parts[0].trim(), xEq - 26, y, sz, Object.assign({ align: "right" }, mo));
+        text("=", xEq, y, sz, mo);
+        lastR = text(parts[1].trim(), xEq + 48, y, sz, Object.assign({ align: "left", maxX: maxX }, mo));
+        if (r.answer) {
+          const cx = (lastL.x0 + lastR.x1) / 2, rx = (lastR.x1 - lastL.x0) / 2 + 22;
+          ellipse(cx, y - sz * 3.2, rx, sz * 5.2, Object.assign({ kind: 0, w: 2.2, wob: 1.2, pre: 0.1 }, { marker: "red" }));
+        }
+        y += pitch * (/\//.test(r.eq) ? 1.5 : 1);
+      });
+      return y - pitch * 0.4;
+    }
+    // Column arithmetic: numbers right-aligned, the operation on the left, a line, the answer.
+    if (diagram.type === "column" && Array.isArray(diagram.rows) && diagram.rows.length === 2) {
+      const sz = pitch / 11.4;
+      const xR = marginX + Math.min(520, (maxX - marginX) * 0.5);
+      const digitW = adv({ g: "0", k: 1, raise: 0 }, sz, cfg.track);
+      let y = topY + pitch * 0.95;
+      const a = text(String(diagram.rows[0]), xR, y, sz, Object.assign({ align: "right" }, mo));
+      y += pitch;
+      const b = text(String(diagram.rows[1]), xR, y, sz, Object.assign({ align: "right" }, mo));
+      const left = Math.min(a.x0, b.x0) - digitW * 2.2;
+      text(String(diagram.op || "+"), left, y, sz, mo);
+      const rule = (yy) => poly([[left - 6, yy], [xR + 8, yy]], Object.assign({ kind: 0, w: 1.8, wob: 0.5, pre: 0.08 }, mo));
+      rule(y + pitch * 0.28);
+      (diagram.partials || []).forEach((pp) => {
+        y += pitch;
+        text(String(pp.value), xR - (pp.shift || 0) * digitW, y, sz, Object.assign({ align: "right" }, mo));
+      });
+      if ((diagram.partials || []).length) rule(y + pitch * 0.28);
+      y += pitch;
+      const res = text(String(diagram.result), xR, y, sz, Object.assign({ align: "right" }, { marker: "red" }));
+      ellipse((res.x0 + res.x1) / 2, y - sz * 3.2, (res.x1 - res.x0) / 2 + 18, sz * 5.0, Object.assign({ kind: 0, w: 2.2, wob: 1.2, pre: 0.1 }, { marker: "red" }));
+      return y + pitch * 0.4;
+    }
     if (diagram.type === "sketch") {
       const placed = placeSketchBox(diagram, topY);
       sketch(placed, diagram.items || [], marker);
@@ -3274,6 +3329,8 @@ function buildFromTutorSteps(steps, styleId, options) {
     if (t === "tree") return 70 + ((d.levels || []).length || 2) * 95;
     if (t === "fraction_bars" || t === "fraction_bar" || t === "bars" || t === "number_line" || t === "timeline") return 180;
     if (t === "area" || t === "table") return 250;
+    if (t === "solve") return 40 + (d.rows || []).length * 125;
+    if (t === "column") return 40 + (3 + ((d.partials || []).length)) * 80;
     if (t === "graph") return 360;
     if (t === "labeled_diagram") return 320;
     if (t === "cycle" || t === "geometry" || t === "molecule" || t === "axes_curve") return 300;

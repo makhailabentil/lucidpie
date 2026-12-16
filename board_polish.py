@@ -173,6 +173,9 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
     for ln in st["lines"]:
         if isinstance(ln, dict) and _kind(ln) == "text":
             ln["text"] = shorthand(_text(ln))
+    # Worked math the human way, every number computed in code (math_work.py).
+    if not st.get("visual") and not st.get("check_in"):
+        _attach_math(st, state)
     if not st.get("visual") and not st.get("check_in"):
         heads = [ln for ln in keep if _kind(ln) == "heading"]
         body = [ln for ln in keep if _kind(ln) == "text"]
@@ -197,3 +200,37 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
                 ln["mark"] = "circle"
                 state["marks"] += 1
     return st
+
+
+COLUMN = re.compile(r"^\s*\$?(\d[\d,]*(?:\.\d+)?)\s*([×x*+\-−])\s*\$?(\d[\d,]*(?:\.\d+)?)\s*(?:=.*)?$")
+
+
+def _attach_math(st: Dict[str, Any], state: Dict[str, Any]) -> None:
+    try:
+        try:
+            from lucidpie import math_work as mw  # type: ignore
+        except Exception:  # noqa: BLE001
+            import math_work as mw  # type: ignore
+    except Exception:  # noqa: BLE001
+        return
+    lines = st.get("lines") or []
+    for i, ln in enumerate(lines):
+        t = _text(ln).strip().strip("*=_").strip()
+        rows = mw.solve_steps(t) if "=" in t else None
+        if rows and len(rows) >= 2:
+            var = re.findall(r"(?<![A-Za-z])[A-Za-z](?![A-Za-z])", t)[0]
+            # the model's own working of the same equation on this step is replaced by the computed one
+            keep = [x for j, x in enumerate(lines) if j < i or (j > i and not (
+                "=" in _text(x) and re.search(rf"(?<![A-Za-z]){var}(?![A-Za-z])", _text(x))))]
+            st["lines"] = keep
+            st["_math"] = {"type": "solve", "rows": rows}
+            for r in rows:
+                state["seen"].add(_norm(r["eq"]))
+            return
+        m = COLUMN.match(t)
+        if m and (len(m.group(1)) >= 3 or len(m.group(3)) >= 3 or "." in m.group(1) + m.group(3)):
+            work = mw.column_work(m.group(2), m.group(1), m.group(3))
+            if work:
+                st["lines"] = [x for j, x in enumerate(lines) if j != i]
+                st["_math"] = dict(work, type="column")
+                return
