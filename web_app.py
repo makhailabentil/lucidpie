@@ -9243,12 +9243,13 @@ async def admin_eval_batch(request: Request, authorization: Optional[str] = Head
         raise HTTPException(status_code=500, detail="OpenAI client not configured")
     model = str(body.get("model") or proc.model)
     use_judge = bool(body.get("judge", True))
+    variant = str(body.get("variant") or "")[:20]
     import concurrent.futures as _cf
 
     def work():
         with _cf.ThreadPoolExecutor(max_workers=6) as ex:
             futs = [ex.submit(le.run_one, proc.client, model, run, tid, q, use_judge=use_judge,
-                              judge_model=proc.model) for tid, _cat, q in picked]
+                              judge_model=proc.model, variant=variant) for tid, _cat, q in picked]
             return [f.result() for f in futs]
 
     from starlette.concurrency import run_in_threadpool
