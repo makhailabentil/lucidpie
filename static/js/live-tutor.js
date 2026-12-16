@@ -3808,7 +3808,8 @@
         if (!text || state.noGreetVoice) return;
         if (state.greetVoiceLast && state.greetVoiceLast.text === text && Date.now() - state.greetVoiceLast.at < 15000) return;
         state.greetVoiceLast = { text: text, at: Date.now() };
-        speakNarration(text, "greet");
+        // Keyed by the words: after switching tutor, the new greeting is a new line (it used to be skipped as "already said").
+        speakNarration(text, "greet:" + text);
       },
       rebuildScript: rebuildScript,
       renderBrownieUi: renderBrownieUi,

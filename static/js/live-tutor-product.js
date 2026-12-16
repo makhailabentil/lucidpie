@@ -4356,6 +4356,8 @@
         const next = greetFor(greetReturning);
         if (next.join(" ") !== greetWords.join(" ")) {
           greetWords = next;
+          // Stop the previous tutor mid-sentence, then the new one says and writes theirs together.
+          if (api.stopVoice) { try { api.stopVoice(); } catch (_) { /* ignore */ } }
           S.steps = [];
           writeSteps(greetSteps(), { fresh: true, rate: 6 }).catch(() => {});
           followVoiceWithPen(greetWords.slice());
