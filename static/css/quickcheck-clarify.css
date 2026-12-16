@@ -47,6 +47,7 @@ body.lt-qcx-demo #ltStatus { display: none !important; }
 .lt-qcx-choice.is-amber { opacity: 1; background: #fff4e0; border-color: #f2b45a; color: #7a4510; }
 .lt-qcx-choice.is-ok { opacity: 1; background: #e9f8ee; border-color: #34a366; color: #14532d; }
 .lt-qcx-row { display: flex; justify-content: flex-end; margin-top: 8px; }
+.lt-qcx-bulb { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .lt-qcx-help {
   appearance: none; display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid #f6c9a6; background: #fff7f0;
   color: var(--qc-orange); border-radius: 999px; padding: 6px 14px; font: 800 0.88rem "Lato", system-ui, sans-serif;

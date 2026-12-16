@@ -3322,7 +3322,7 @@
         : '<div class="lt-qcx-free"><label class="lt-hid" for="ltQcxFree">Your answer</label>' +
           '<input type="text" id="ltQcxFree" class="lt-qcx-free-input" placeholder="Type your answer…" autocomplete="off">' +
           '<button type="button" class="lt-qcx-choice lt-qcx-free-go" id="ltQcxFreeGo">Check</button></div>') +
-      '<div class="lt-qcx-row"><button type="button" class="lt-qcx-help" id="ltQcxHelp">Help me</button>' +
+      '<div class="lt-qcx-row"><button type="button" class="lt-qcx-help" id="ltQcxHelp"><svg class="lt-qcx-bulb" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg>Help me</button>' +
       '<button type="button" class="lt-qcx-help is-soft" id="ltQcxSkip">Skip. Keep teaching</button></div>' +
       '<div class="lt-qcx-feedback" aria-live="polite" hidden></div>';
     panel.hidden = false;
