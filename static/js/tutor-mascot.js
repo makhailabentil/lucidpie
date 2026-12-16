@@ -343,7 +343,11 @@
         state.raf = 0;
         return;
       }
-      const t = Math.max(0, state.getTime());
+      let t = Math.max(0, state.getTime());
+      // Stretch the estimated word timings to the real audio length: without this, the mouth and the
+      // subtitles drift ahead of (or behind) the voice over a long sentence.
+      const dur = state.getDur ? state.getDur() : 0;
+      if (dur > 0.4 && state.tl.total > 0) t = (t * state.tl.total) / dur;
       const evs = state.tl.evs;
       if (!evs.length || t >= state.tl.total) {
         rest();
@@ -373,8 +377,9 @@
       state.raf = requestAnimationFrame(tick);
     }
 
-    function speakTimeline(text, getTime) {
+    function speakTimeline(text, getTime, getDur) {
       const tl = buildTimeline(String(text || ""));
+      state.getDur = typeof getDur === "function" ? getDur : null;
       state.tl = tl;
       state.idx = 0;
       state.shown = -1;

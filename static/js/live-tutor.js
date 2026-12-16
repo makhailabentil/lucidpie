@@ -2246,12 +2246,12 @@
       rateKey: state.speed,
       tutor: state.tutor,
       audioEl: audioEl,
-      onVisemeStart: (text, getTime) => {
+      onVisemeStart: (text, getTime, getDur) => {
         state.captionTimeline = null;
         state.captionWordIdx = -1;
-        if (state.mascot) state.mascot.speakTimeline(text, getTime);
-        if (state.mascotMobile) state.mascotMobile.speakTimeline(text, getTime);
-        (state.extraMascots || []).forEach((m) => { try { m.speakTimeline(text, getTime); } catch (_) { /* ignore */ } });
+        if (state.mascot) state.mascot.speakTimeline(text, getTime, getDur);
+        if (state.mascotMobile) state.mascotMobile.speakTimeline(text, getTime, getDur);
+        (state.extraMascots || []).forEach((m) => { try { m.speakTimeline(text, getTime, getDur); } catch (_) { /* ignore */ } });
       },
       onVisemeEnd: () => {
         if (state.mascot) state.mascot.rest();
