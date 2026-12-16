@@ -224,6 +224,9 @@ def grade(question: str, raws: List[Dict[str, Any]], meta: Optional[Dict[str, An
     sparse = sum(1 for f in fills[:-1] if f < 0.35)
     if sparse:
         issues.append(f"{sparse} page(s) mostly empty")
+    cramped = sum(1 for f in fills if f > 0.92)
+    if cramped:
+        issues.append(f"{cramped} page(s) packed edge to edge (no breathing room)")
     if len(pages) == 1 and fills[0] < 0.3:
         issues.append("the whole lesson barely fills a page")
 
@@ -306,6 +309,41 @@ def grade(question: str, raws: List[Dict[str, Any]], meta: Optional[Dict[str, An
                 leak = True
                 issues.append("Quick Check gives the answer away on the same step")
 
+    # --- teacher's board craft: the board should look worked-on, not typed (annotations, diagrams built up
+    #     over steps, a mix of diagram kinds), the way a great tutor marks up a whiteboard.
+    marks = 0
+    notes = 0
+    for st in raws:
+        for ln in (st.get("lines") or []):
+            if isinstance(ln, dict):
+                if str(ln.get("mark") or "none") not in ("", "none"):
+                    marks += 1
+                if str(ln.get("note") or "").strip():
+                    notes += 1
+    kinds = [vt for vt in (_visual_type(s) for s in raws) if vt]
+    build_up = 0
+    seen_keys: Dict[str, int] = {}
+    for st in raws:
+        v = st.get("visual")
+        if isinstance(v, dict):
+            k = str(v.get("id") or v.get("subject") or "")
+            if k:
+                seen_keys[k] = seen_keys.get(k, 0) + 1
+    build_up = sum(1 for c in seen_keys.values() if c >= 2)
+    all_lines = sum(len(st.get("lines") or []) for st in raws)
+    plain_share = 1.0
+    if all_lines:
+        plain_share = sum(
+            1 for st in raws if not _visual_type(st) for ln in (st.get("lines") or [])
+            if _line_kind(ln) == "text" and not (isinstance(ln, dict) and (str(ln.get("mark") or "none") != "none" or ln.get("note")))
+        ) / all_lines
+    if all_lines >= 4 and marks + notes == 0:
+        issues.append("board has no teacher marks (no circles, underlines, checks or margin notes)")
+    if plain_share > 0.6 and len(raws) >= 4:
+        issues.append(f"{round(plain_share*100)}% of the board is plain unmarked writing")
+    if len(teach) >= 5 and len(set(kinds)) <= 1 and build_up == 0:
+        issues.append("one kind of diagram only and nothing built up over steps")
+
     # --- speed
     tfs = meta.get("first_step_secs")
     if tfs is not None and tfs > 6:
@@ -319,7 +357,7 @@ def grade(question: str, raws: List[Dict[str, Any]], meta: Optional[Dict[str, An
     score -= 8 if coverage < 0.34 else 0
     score -= 4 if (coverage > 0.9 and len(teach) >= 4) else 0
     score -= 8 if fit is False else 0
-    score -= min(8, 4 * sparse)
+    score -= min(8, 4 * sparse) + min(6, 3 * cramped)
     score -= 15 * max(0.0, 1 - said_ratio / 0.85) if total_items else 0
     score -= 6 if order_ratio < 0.7 else 0
     score -= min(10, 5 * read_aloud)
@@ -327,6 +365,9 @@ def grade(question: str, raws: List[Dict[str, Any]], meta: Optional[Dict[str, An
     score -= 0 if qc_ok else 8
     score -= 10 if leak else 0
     score -= 4 if (tfs is not None and tfs > 6) else 0
+    score -= 5 if (all_lines >= 4 and marks + notes == 0) else 0
+    score -= 5 if (plain_share > 0.6 and len(raws) >= 4) else 0
+    score -= 3 if (len(teach) >= 5 and len(set(kinds)) <= 1 and build_up == 0) else 0
     return {
         "score": max(0, round(score)),
         "issues": issues,
@@ -337,9 +378,13 @@ def grade(question: str, raws: List[Dict[str, Any]], meta: Optional[Dict[str, An
             "max_plain_run": max_plain_run,
             "long_lines": long_lines,
             "picture_share": round(coverage, 2),
-            "picture_types": [_visual_type(s) for s in raws if _visual_type(s)],
+            "picture_types": kinds,
             "expected": expected[:3],
             "picture_fits": fit,
+            "teacher_marks": marks,
+            "margin_notes": notes,
+            "diagrams_built_up": build_up,
+            "plain_share": round(plain_share, 2),
             "said_out_loud": round(said_ratio, 2),
             "said_in_order": round(order_ratio, 2),
             "read_aloud_steps": read_aloud,
@@ -364,7 +409,8 @@ Score each 1-5 (5 = an outstanding human tutor):
 - explains_why: gives reasons, not just facts
 - example: uses a concrete example or analogy
 - accuracy: 5 = no errors; 1 = a real factual or math mistake
-- board_quality: the board is what a great tutor would write/draw (short, organised, visual), not sentences
+- board_quality: the board is what a great tutor would write/draw: short, organised, visual (diagrams, schematics,
+  arrows, tables, worked steps, circled results, margin notes, a diagram built up step by step), not plain sentences
 - level_fit: right depth for how the question was asked
 Return JSON: {"sounds_like_tutor":n,"explains_why":n,"example":n,"accuracy":n,"board_quality":n,"level_fit":n,
 "worst_problem":"<one short sentence, or empty>","error":"<the factual error if any, else empty>"}"""
