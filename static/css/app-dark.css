@@ -1000,7 +1000,15 @@ html body.dark-mode:not(#q#q#q#q) .lp-app-tr [class*="points"],
 html body.dark-mode:not(#q#q#q#q) .lp-app-tr [class*="brownie"] { color: #f3c99c !important; }
 
 /* Brownie points pill */
-html body.dark-mode:not(#q#q#q#q) .lt-bp-pill { background: #33241a !important; border-color: #5a3b22 !important; color: #f3c99c !important; }
+/* Brownie Points pill: the same warm cream pill in both themes (a brand mark, like the board paper). */
+html body.dark-mode.lp-app:not(#q#q#q#q):not(#q#q#q#q) .lt-bp-pill,
+html body.dark-mode:not(#q#q#q#q) .lt-bp-pill { background: #FFF6E8 !important; border-color: #D9C2A3 !important; color: #3B2418 !important; }
+html body.dark-mode.lp-app:not(#q#q#q#q):not(#q#q#q#q) .lt-bp-pill *,
+html body.dark-mode:not(#q#q#q#q) .lt-bp-pill * { color: #3B2418 !important; }
+html body.dark-mode.lp-app:not(#q#q#q#q):not(#q#q#q#q) .lt-bp-pill .lt-bp-sep,
+html body.dark-mode:not(#q#q#q#q) .lt-bp-pill .lt-bp-sep { background: #e8cfae !important; }
+html body.dark-mode.lp-app:not(#q#q#q#q):not(#q#q#q#q) .lt-bp-pill .lt-bp-fire.is-cold b,
+html body.dark-mode:not(#q#q#q#q) .lt-bp-pill .lt-bp-fire.is-cold b { color: #9a8a78 !important; }
 
 /* Sidebar avatar + plan chips */
 html body.dark-mode:not(#q#q#q#q) .lp-side-av { background: #f3ede6 !important; color: #1e1b18 !important; }
