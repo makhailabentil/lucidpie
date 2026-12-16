@@ -3406,11 +3406,36 @@
     for (let k = 0; k <= 10; k++) { const a = Math.PI / 2 + (Math.PI * k) / 10; pts.push([q.x0 + r + r * Math.cos(a), q.y0 + r + r * Math.sin(a)]); }
     const tx = q.x0 + q.padX + 1.5 * q.sz;
     const tri = [[tx, q.cy - 4 * q.sz], [tx + 7 * q.sz, q.cy], [tx, q.cy + 4 * q.sz]];
+    // The play triangle is filled by the pen itself: outline, then one zigzag stroke across it
+    // (a color wash here appeared with no pen anywhere near it).
+    const zig = [];
+    const tw = 7 * q.sz, half = 4 * q.sz, step = 2.2;
+    for (let x = 0, k = 0; x <= tw - 1.5; x += step, k++) {
+      const hh = Math.max(0, half * (1 - x / tw) - 1.2);
+      zig.push([tx + 1 + x, q.cy + (k % 2 ? hh : -hh)]);
+    }
+    // Colored in like a marker: three back-and-forth swipes inside the outline (the pen does the coloring).
+    const cyM = q.y0 + r, rows = [0.25, 0.5, 0.75];
+    const swW = q.h * 0.28; // passes just meet (overlaps read as dark stripes)
+    const swipe = [];
+    rows.forEach((f, i) => {
+      const y = q.y0 + q.h * f;
+      const dy = Math.abs(y - cyM);
+      // Keep the whole band inside the rounded ends: measure at its outer edge, not its middle.
+      const far = Math.min(r * 0.98, dy + swW * 0.5);
+      const inset = r - Math.sqrt(Math.max(0, r * r - far * far)) + swW * 0.5 + 1.2;
+      const xa = q.x0 + inset, xb = q.x0 + q.w - inset;
+      // One stroke per pass: joined into one line, the turns swung far outside the outline.
+      swipe.push(i % 2 === 0 ? [[xa, y], [xb, y]] : [[xb, y], [xa, y]]);
+    });
     const items = [
-      { t: "polygon", pts: pts, tint: "#f5a25d", colorAfter: true },
-      { t: "polygon", pts: tri, tint: "#7a3410" },
+      { t: "polygon", pts: pts },
+    ].concat(swipe.map((ln) => ({ t: "poly", pts: ln, kind: 2, tint: "#e9781f", wu: swW }))).concat([
+
+      { t: "poly", pts: tri, closed: true },
+      { t: "poly", pts: zig },
       lab(q.text, q.x0 + q.padX + 13 * q.sz, q.l0.y, q.sz, null, { align: "left" }),
-    ];
+    ]);
     placeHero(q.g);
     return [{ say: "", diagram: marks(0, items), id: "greet", tap: false }];
   }
@@ -3456,7 +3481,7 @@
     S.steps = [];
     gateDrawing = true;
     gateDrawnSig = gateSig();
-    writeSteps(gateSteps(), { fresh: true, rate: 3.2 })
+    writeSteps(gateSteps(), { fresh: true, rate: 6 })
       .then(() => { gateDrawing = false; if (greetPhase === "gate") placeGateButton(); })
       .catch(() => { gateDrawing = false; });
     const wrap = $("ltCanvasWrap");

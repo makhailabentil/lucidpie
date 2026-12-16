@@ -2281,6 +2281,17 @@ function buildFromTutorSteps(steps, styleId, options) {
           ? [P([rx0, ry0]), P([rx0 + (it.w != null ? it.w : 10), ry0]), P([rx0 + (it.w != null ? it.w : 10), ry0 + (it.h != null ? it.h : 10)]), P([rx0, ry0 + (it.h != null ? it.h : 10)])]
           : (it.pts || []).map((p) => P(p));
         if (v.length >= 3) shape(v, it.tint, marker, rand, !!it.colorAfter);
+      } else if (it.t === "poly") {
+        // A free pen stroke: ink (kind 0) or a marker swipe (kind 2, colored with tint) that the pen visibly makes.
+        // wu = stroke width in the same units as the points.
+        const pts = (it.pts || []).map((p) => P(p));
+        if (pts.length < 2) return;
+        const o0 = P([0, 0]), o1 = P([it.wu != null ? it.wu : 0, 0]);
+        const wpx = it.wu != null ? Math.max(1, Math.hypot(o1[0] - o0[0], o1[1] - o0[1])) : null;
+        const kind = it.kind === 2 ? 2 : 0;
+        poly(it.closed ? pts.concat([pts[0]]) : pts, Object.assign(
+          { kind: kind, w: wpx != null ? wpx : 2.6, wob: kind === 2 ? 0.2 : 0.7, pre: kind === 2 ? 0.04 : 0.08, v: it.v || (kind === 2 ? 900 : 600) },
+          kind === 2 ? { tint: it.tint || HL_COLOR } : mo));
       } else if (it.t === "line" || it.t === "dashed") {
         const a = P(it.from || [0, 0]), c2 = P(it.to || [0, 0]);
         const dx = c2[0] - a[0], dy = c2[1] - a[1], l = Math.hypot(dx, dy) || 1;
