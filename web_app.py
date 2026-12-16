@@ -9088,6 +9088,18 @@ async def live_tutor_stream(
         except Exception as e:  # noqa: BLE001
             print(f"[live-tutor] failed to load section context: {e}")
     web_search = bool(body.get("web_search") or body.get("webSearch"))
+    # Owner-only preview of candidate lesson rules (never for students): honoured only for ADMIN_EMAILS.
+    preview_variant = ""
+    try:
+        _pv = str(body.get("preview") or "")[:20]
+        if _pv and authorization and authorization.startswith("Bearer "):
+            _pl = verify_token(authorization.replace("Bearer ", "")) or {}
+            _admins = {e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()}
+            if str(_pl.get("email", "")).lower() in _admins:
+                preview_variant = _pv
+                print(f"[live-tutor] owner preview {preview_variant}")
+    except Exception:  # noqa: BLE001
+        preview_variant = ""
     course_label = str(body.get("course_label") or body.get("courseLabel") or "").strip()[:80]
     learning_style_raw = body.get("learning_style") or body.get("learningStyle") or []
     learning_style: List[str] = []
@@ -9156,6 +9168,7 @@ async def live_tutor_stream(
             learning_style=learning_style or None,
             web_search=web_search,
             course_label=course_label,
+            variant=preview_variant,
         ):
             yield event
 

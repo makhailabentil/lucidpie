@@ -349,3 +349,6 @@ body.lt-live-product.lt-hero-on .lt-cc { display: none; }
 }
 body.lt-live-product .lt-cc.is-top { top: 44px; bottom: auto; align-items: flex-start; }
 .lt-cc.is-top .lt-cc-text { margin-bottom: 0; margin-top: 14px; }
+
+/* Owner-only preview tag (never shown to students) */
+.lt-preview-tag { position: fixed; left: 50%; bottom: 6px; transform: translateX(-50%); z-index: 90; background: #3b2418; color: #fff6e8; font: 700 11px/1 "Lato", system-ui, sans-serif; padding: 5px 10px; border-radius: 999px; opacity: 0.85; pointer-events: auto; }

@@ -1887,6 +1887,10 @@
           session_id: state.sessionId || null,
           section: state.sectionId || null,
           web_search: state.webSearch || undefined,
+          // Owner-only preview of new lesson rules (the server ignores it for everyone else).
+          preview: (function () {
+            try { return localStorage.getItem("lucidpie-preview") || undefined; } catch (_) { return undefined; }
+          })(),
           course_label: (function () {
             const lab = $("ltCourseLabel");
             const text = lab ? (lab.textContent || "").trim() : "";
@@ -3629,6 +3633,23 @@
     rebuildScript({ autoplay: true });
     setStatus("Check-in fixture loaded — answer or tap Skip");
   }
+
+  // ?preview=v3 turns the owner preview on for this browser, ?preview=off turns it off. A small tag on the
+  // board says when it is on, so a preview lesson is never mistaken for what students get.
+  (function previewSwitch() {
+    try {
+      const q = new URLSearchParams(location.search).get("preview");
+      if (q === "off") localStorage.removeItem("lucidpie-preview");
+      else if (q) localStorage.setItem("lucidpie-preview", q.slice(0, 20));
+      const on = localStorage.getItem("lucidpie-preview");
+      if (!on) return;
+      const tag = document.createElement("div");
+      tag.className = "lt-preview-tag";
+      tag.textContent = "Preview: new lesson rules (" + on + ")";
+      tag.title = "Only you see this. Add ?preview=off to the address to turn it off.";
+      document.body.appendChild(tag);
+    } catch (_) { /* ignore */ }
+  })();
 
   window.LucidLiveTutor = {
     shortName,
