@@ -340,7 +340,8 @@ def _short_label(text: Any) -> str:
     words = [w for w in re.split(r"\s+", str(text or "").strip()) if w]
     if not words:
         return ""
-    drop = {"the", "a", "an", "of", "large", "central", "small", "outer", "inner"}
+    # Only articles go: "small intestine" and "large intestine" must stay different labels.
+    drop = {"the", "a", "an", "of"}
     core = [w for w in words if w.lower() not in drop] or words
     two = " ".join(core[-2:])
     return two if len(two) <= 18 else core[-1]

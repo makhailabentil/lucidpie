@@ -2399,7 +2399,8 @@ async def _late_picture(bc: Any, guard: Any, resolver: Any, question: str, emitt
             title = str(subject).strip()
             title = title[:1].upper() + title[1:]
             raw = {"narration": f"Here's a sketch of {subject} to tie it together.", "say": f"Here's {subject}.",
-                   "new_page": False, "lines": [bc._short(title, 36)], "check_in": None, "visual": None}
+                   "new_page": False, "lines": ([] if _overlap_ratio(subject, question) > 0.5 else [bc._short(title, 36)]),
+                   "check_in": None, "visual": None}  # no title that just repeats the question
             st = bc.to_engine_step(raw, index, question=question, state=guard.state)
             if not st:
                 return None

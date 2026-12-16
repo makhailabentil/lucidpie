@@ -110,6 +110,16 @@ def polish_lesson(raws: List[Dict[str, Any]]) -> Dict[str, Any]:
             st["lines"] = heads
             fixes["walls_to_visuals"] += 1
 
+    # 3b) Worked math drawn the human way (numbers from code).
+    mstate = {"seen": set(), "marks": 0}
+    for st in steps:
+        if not st.get("visual") and not st.get("check_in"):
+            before = len(st.get("lines") or [])
+            _attach_math(st, mstate)
+            if st.get("_math"):
+                fixes["worked_math"] = fixes.get("worked_math", 0) + 1
+                fixes["math_lines_replaced"] = fixes.get("math_lines_replaced", 0) + before - len(st.get("lines") or [])
+
     # 4) A board with no teacher marks gets the basics: underline the first key term, circle results.
     def has_marks() -> bool:
         return any(isinstance(ln, dict) and str(ln.get("mark") or "none") not in ("", "none")
