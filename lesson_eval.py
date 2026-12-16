@@ -33,6 +33,12 @@ PRICES = {
     "gpt-4.1-nano": (0.10, 0.40),
     "gpt-4o": (2.50, 10.00),
     "gpt-4.1": (2.00, 8.00),
+    "gpt-4.1-mini": (0.40, 1.60),
+    "gpt-6-luna": (0.10, 0.50),
+    "gpt-5.6-luna": (0.20, 1.20),
+    "gpt-6.1-terra": (1.00, 5.00),
+    "gpt-5.4-mini": (0.75, 4.50),
+    "gpt-6.2-sol": (2.00, 10.00),
 }
 # The reviewer must be stronger than the planner it grades (a model grading its own lessons missed real errors,
 # e.g. a "violet light is absorbed by ozone" myth scored 5/5 for accuracy). Override with EVAL_JUDGE_MODEL.
@@ -203,7 +209,12 @@ def plan_lesson(client: Any, model: str, question: str, variant: str = "") -> Di
     tin = tout = 0
     ex = bc.StepArrayExtractor()
     n_seen = 0
-    stream = client.chat.completions.create(
+    try:
+        from lucidpie.model_compat import create_chat
+    except Exception:  # noqa: BLE001
+        from model_compat import create_chat  # type: ignore
+    stream = create_chat(
+        client,
         model=model,
         messages=messages,
         max_tokens=4200,
@@ -641,7 +652,11 @@ def judge(client: Any, model: str, question: str, raws: List[Dict[str, Any]]) ->
             "picture": _visual_type(st),
             "quick_check": (st.get("check_in") or {}).get("prompt") if isinstance(st.get("check_in"), dict) else None,
         })
-    r = client.chat.completions.create(
+    try:
+        from lucidpie.model_compat import create_chat
+    except Exception:  # noqa: BLE001
+        from model_compat import create_chat  # type: ignore
+    r = create_chat(client, 
         model=model,
         messages=[
             {"role": "system", "content": JUDGE_PROMPT},

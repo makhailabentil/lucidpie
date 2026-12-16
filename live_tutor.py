@@ -2027,7 +2027,11 @@ def _iter_openai_text_deltas(
     )
     if response_format:
         kwargs["response_format"] = response_format
-    stream = client.chat.completions.create(**kwargs)
+    try:
+        from lucidpie.model_compat import create_chat
+    except Exception:  # noqa: BLE001
+        from model_compat import create_chat  # type: ignore
+    stream = create_chat(client, **kwargs)
     try:
         for chunk in stream:
             if cancel is not None and cancel.is_set():
