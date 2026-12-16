@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 
 TUTOR_VOICES = {"graham": "am_puck", "ginger": "af_heart"}
 MODEL = "hexgrad/Kokoro-82M"
+_ASK_TIMES = [True]  # flips off if DeepInfra rejects the word-timing options
 _FAILS: List[float] = []  # recent failure times, to skip a provider that is down instead of waiting on it
 
 
@@ -77,6 +78,11 @@ def synthesize(text: str, tutor: str = "graham", speed: float = 1.0, fmt: str = 
         "speed": max(0.5, min(2.0, float(speed or 1.0))),
         "output_format": fmt,
     }
+    # Ask for the time each word is spoken (exact subtitles). If DeepInfra ever rejects the option,
+    # retry without it and stop asking, so the voice itself never breaks over timings.
+    if _ASK_TIMES[0]:
+        body["return_timestamps"] = True
+        body["timestamp_granularities"] = ["word"]
     try:
         import json as _json
         import urllib.error
@@ -105,6 +111,10 @@ def synthesize(text: str, tutor: str = "graham", speed: float = 1.0, fmt: str = 
                 return _json.loads(raw_body.decode("utf-8"))
 
         r = _R()
+        if r.status_code in (400, 422) and _ASK_TIMES[0]:
+            logger.warning("deepinfra tts rejected word timings (%s); retrying without them", r.status_code)
+            _ASK_TIMES[0] = False
+            return synthesize(text, tutor, speed, fmt, timeout)
         if r.status_code != 200:
             logger.warning("deepinfra tts http %s: %s", r.status_code, r.text[:200])
             _FAILS.append(time.time())
@@ -121,6 +131,8 @@ def synthesize(text: str, tutor: str = "graham", speed: float = 1.0, fmt: str = 
         out_fmt = (data.get("output_format") or fmt or "mp3").lower()
         media = {"mp3": "audio/mpeg", "wav": "audio/wav", "opus": "audio/ogg", "flac": "audio/flac"}.get(out_fmt, "audio/mpeg")
         words = []
+        if not data.get("words"):
+            print("[tts] deepinfra: no word timings returned (keys: %s)" % ",".join(sorted(data.keys()))[:200])
         for w in data.get("words") or []:
             try:
                 words.append({"text": str(w.get("text", "")), "start": float(w.get("start")), "end": float(w.get("end"))})
