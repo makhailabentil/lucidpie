@@ -807,6 +807,22 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
 # Security headers middleware - must be added first to apply to all responses
 app.add_middleware(SecurityHeadersMiddleware)
 
+
+class _FreshStaticMiddleware(BaseHTTPMiddleware):
+    """Scripts and styles: the browser must check for a newer copy on every page load (a cheap 304 when nothing
+    changed). Without this a browser kept running old code for a while after an update (e.g. the old voice code
+    that played the robot voice on the greeting)."""
+
+    async def dispatch(self, request, call_next):
+        response = await call_next(request)
+        path = request.url.path
+        if path.startswith("/static/") and path.endswith((".js", ".css", ".html", ".mjs")):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+app.add_middleware(_FreshStaticMiddleware)
+
 # Rate limiting middleware - prevent abuse
 app.add_middleware(RateLimitMiddleware)
 

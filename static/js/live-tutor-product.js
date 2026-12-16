@@ -3097,15 +3097,20 @@
     const heroW = 528;
     // The chat sits to the LEFT of the board (app layout on a laptop): mirror the greeting and point left.
     if (dir === "left") {
-      const w = 500;
+      const w = 460;
+      const heroX = 1200 - 12 - w;
+      // The words must end well before Graham's pointer (it reaches a little left of his picture):
+      // size them to the room there is, measured from the longest line (about 5.4 board units per letter per size).
+      const longest = Math.max(String(w1).length, String(w2).length, String(w3).length, 1);
+      const size = Math.max(4.6, Math.min(6.6, (heroX - 40 - 150) / (longest * 5.4)));
       return {
         dir: dir,
         stacked: false,
-        hero: { x: 1200 - 24 - w, y: mid - w * 0.42, w: w },
+        hero: { x: heroX, y: mid - w * 0.42, w: w },
         lines: [
-          { text: w1, x: 150, y: mid - 90, size: 6.6, align: "left" },
-          { text: w2, x: 150, y: mid - 10, size: 6.6, align: "left" },
-          { text: w3, x: 150, y: mid + 70, size: 6.6, align: "left" },
+          { text: w1, x: 150, y: mid - 90, size: size, align: "left" },
+          { text: w2, x: 150, y: mid - 10, size: size, align: "left" },
+          { text: w3, x: 150, y: mid + 70, size: size, align: "left" },
         ],
         hint: { text: HINT, x: 150, y: mid + 170, size: 4.0, align: "left" },
         arrow: { from: [130, mid + 155], to: [50, mid + 155] },
