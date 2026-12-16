@@ -9289,7 +9289,8 @@ async def admin_eval_batch(request: Request, authorization: Optional[str] = Head
     def work():
         with _cf.ThreadPoolExecutor(max_workers=6) as ex:
             futs = [ex.submit(le.run_one, proc.client, model, run, tid, q, use_judge=use_judge,
-                              judge_model=proc.model, variant=variant) for tid, _cat, q in picked]
+                              judge_model=str(body.get("judge_model") or le.JUDGE_MODEL), variant=variant)
+                    for tid, _cat, q in picked]
             return [f.result() for f in futs]
 
     from starlette.concurrency import run_in_threadpool
