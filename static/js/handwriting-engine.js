@@ -554,6 +554,11 @@ const toAtoms = (chs) => {
           grp = chs.slice(i + 2, e);
           j = e + 1;
         }
+      } else if (up && at(1) === "(" && MATH_V2.on) {
+        // x^(n+1): written raised and small, without the brackets, like on paper.
+        let e = i + 2, depth = 1;
+        while (e < chs.length && depth > 0) { if (chs[e].ch === "(") depth++; else if (chs[e].ch === ")") depth--; if (depth > 0) e++; }
+        if (e < chs.length) { grp = chs.slice(i + 2, e); j = e + 1; }
       } else if (up && (/[0-9]/.test(at(1)) || (at(1) === "-" && /[0-9]/.test(at(2))))) {
         let e = i + 1;
         if (chs[e].ch === "-") e++;
@@ -583,14 +588,108 @@ const toAtoms = (chs) => {
         continue;
       }
     }
+    if (ch === "*" && MATH_V2.on && /[0-9A-Za-z)\s]/.test(at(-1) || " ") && /[0-9A-Za-z(\s]/.test(at(1) || " ")) {
+      put("×", 1, 0, c); // a teacher writes ×, never *
+      i++;
+      continue;
+    }
     put(ch, 1, 0, c);
     i++;
   }
+  return MATH_V2.on ? stackFractions(atoms) : atoms;
+};
+
+// ---- Handwritten math (owner preview first): fractions stacked over a bar --------------------------
+const MATH_V2 = { on: false };
+const isDigitA = (a) => a && a.k === 1 && !a.raise && /[0-9.]/.test(a.g);
+const isLetterA = (a) => a && a.k === 1 && !a.raise && /[A-Za-z]/.test(a.g);
+// The operand ending just before index i (exclusive), as [start, end) with optional outer brackets.
+const operandBefore = (atoms, i) => {
+  let e = i;
+  while (e > 0 && atoms[e - 1].g === " ") e--;
+  if (e <= 0) return null;
+  const last = atoms[e - 1];
+  if (last.g === ")") {
+    let d = 0, b = e - 1;
+    for (; b >= 0; b--) { if (atoms[b].g === ")") d++; else if (atoms[b].g === "(") { d--; if (d === 0) break; } }
+    if (b < 0) return null;
+    return { s: b, e: e, inner: [b + 1, e - 1], kind: "group" };
+  }
+  if (isDigitA(last)) { let b = e - 1; while (b > 0 && isDigitA(atoms[b - 1])) b--; return { s: b, e: e, inner: [b, e], kind: "num" }; }
+  if (isLetterA(last) && !(e - 2 >= 0 && isLetterA(atoms[e - 2]))) return { s: e - 1, e: e, inner: [e - 1, e], kind: "var" };
+  return null;
+};
+const operandAfter = (atoms, i) => {
+  let b = i;
+  while (b < atoms.length && atoms[b].g === " ") b++;
+  if (b >= atoms.length) return null;
+  const first = atoms[b];
+  if (first.g === "(") {
+    let d = 0, e = b;
+    for (; e < atoms.length; e++) { if (atoms[e].g === "(") d++; else if (atoms[e].g === ")") { d--; if (d === 0) break; } }
+    if (e >= atoms.length) return null;
+    return { s: b, e: e + 1, inner: [b + 1, e], kind: "group" };
+  }
+  if (isDigitA(first)) { let e = b + 1; while (e < atoms.length && isDigitA(atoms[e])) e++; return { s: b, e: e, inner: [b, e], kind: "num" }; }
+  if (isLetterA(first) && !isLetterA(atoms[b + 1])) return { s: b, e: b + 1, inner: [b, b + 1], kind: "var" };
+  return null;
+};
+const stackFractions = (atoms) => {
+  const hasEq = atoms.some((a) => a.g === "=");
+  for (let i = 0; i < atoms.length; i++) {
+    const a = atoms[i];
+    if (a.g !== "/" || a.k !== 1 || a.raise) continue;
+    const L = operandBefore(atoms, i), R = operandAfter(atoms, i + 1);
+    if (!L || !R) continue;
+    const numeric = L.kind === "num" && R.kind === "num";
+    const grouped = L.kind === "group" || R.kind === "group";
+    const letters = L.kind === "var" && R.kind === "var" && hasEq; // r/n in a formula; km/h stays inline
+    if (!(numeric || grouped || letters || (hasEq && (L.kind === "var" || R.kind === "var")))) continue;
+    const num = atoms.slice(L.inner[0], L.inner[1]).filter((x) => x.g !== " ").map((x) => Object.assign({}, x, { k: x.k * 0.8, raise: (x.raise || 0) * 0.8 + 4.4 }));
+    const den = atoms.slice(R.inner[0], R.inner[1]).filter((x) => x.g !== " ").map((x) => Object.assign({}, x, { k: x.k * 0.8, raise: (x.raise || 0) * 0.8 - 3.8 }));
+    if (!num.length || !den.length) continue;
+    const cue = a.cue, span = a.span;
+    const repl = [].concat(
+      [{ g: "\u0001pre", fr: { num: num, den: den }, k: 1, raise: 0, cue: cue, span: span }],
+      num,
+      [{ g: "\u0001back", fr: { num: num, den: den }, k: 1, raise: 0, cue: cue, span: span }],
+      [{ g: "\u0001bar", fr: { num: num, den: den }, k: 1, raise: 2.9 + (num[0].raise - 4.4) * 0, cue: cue, span: span }],
+      den,
+      [{ g: "\u0001pad", fr: { num: num, den: den }, k: 1, raise: 0, cue: cue, span: span }]
+    );
+    atoms.splice(L.s, R.e - L.s, ...repl);
+    i = L.s + repl.length - 1;
+  }
+  return sqrtBars(atoms);
+};
+// √(b² − 4ac): the bracket becomes the radical's bar drawn over everything under it.
+const sqrtBars = (atoms) => {
+  for (let i = 0; i < atoms.length - 1; i++) {
+    if (atoms[i].g !== "√" || atoms[i + 1].g !== "(") continue;
+    let d = 0, e = i + 1;
+    for (; e < atoms.length; e++) { if (atoms[e].g === "(") d++; else if (atoms[e].g === ")") { d--; if (d === 0) break; } }
+    if (e >= atoms.length) continue;
+    const inner = atoms.slice(i + 2, e);
+    if (!inner.length) continue;
+    const r = atoms[i];
+    const over = { g: "\u0001over", fr: { over: inner }, k: 1, raise: (r.raise || 0) + 8.4 * (r.k || 1), cue: r.cue, span: r.span };
+    atoms.splice(i + 1, e - i, over, ...inner);
+    i += inner.length;
+  }
   return atoms;
 };
+const runW = (list, s, track) => list.reduce((w, x) => w + adv(x, s, track), 0);
 
 const adv = (a, s, track) => {
   if (a.g === " ") return 2.7 * s;
+  if (a.fr && a.fr.over) return 0;
+  if (a.fr) {
+    const nw = runW(a.fr.num, s, track), dw = runW(a.fr.den, s, track), wide = Math.max(nw, dw);
+    if (a.g === "\u0001pre") return 1.2 * s + (wide - nw) / 2;   // centre the numerator
+    if (a.g === "\u0001back") return -(nw + (wide - nw) / 2) + (wide - dw) / 2; // back to the start, centre the denominator
+    if (a.g === "\u0001bar") return 0;
+    if (a.g === "\u0001pad") return (wide - dw) / 2 + 1.2 * s;
+  }
   const g = getGlyph(a.g);
   const w = g ? g.w : 3.4;
   return (w + track) * a.k * s;
@@ -849,6 +948,23 @@ const buildScript = (lesson, styleId, custom) => {
         if (a.g === " ") {
           pxc += aw;
           wordStart = true;
+          return;
+        }
+        if (a.fr) {
+          if (a.g === "\u0001bar") {
+            const nw = runW(a.fr.num, s, cfg.track), dw = runW(a.fr.den, s, cfg.track), wide = Math.max(nw, dw);
+            const x0 = pxc - (wide - dw) / 2 - 0.5 * s, x1 = x0 + wide + 1.0 * s;
+            const yb = by + (pxc - ox) * slope - a.raise * s;
+            const rr = rng(seedBase + lineCounter * 4243 + Math.floor(pxc));
+            addStroke(makeStroke([[x0, yb], [(x0 + x1) / 2, yb + (rr() - 0.5) * 0.6], [x1, yb]], kind, s * 0.4 * cfg.wMul, cfg.wob * s * 0.5, rr), 0.08, 480);
+          }
+          if (a.g === "\u0001over") {
+            const ow = runW(a.fr.over, s, cfg.track);
+            const yo = by + (pxc - ox) * slope - a.raise * s;
+            const ro = rng(seedBase + lineCounter * 5297 + Math.floor(pxc));
+            addStroke(makeStroke([[pxc - 0.6 * s, yo], [pxc + ow * 0.5, yo + (ro() - 0.5) * 0.5], [pxc + ow, yo]], kind, s * 0.4 * cfg.wMul, cfg.wob * s * 0.4, ro), 0.04, 480);
+          }
+          pxc += aw;
           return;
         }
         const g = getGlyph(a.g);
@@ -1716,6 +1832,7 @@ function buildFromTutorSteps(steps, styleId, options) {
   const stepGapMul = options.stepGap != null ? options.stepGap : 0.55;
   // New page/spacing/diagram sizing rules, on for the owner preview until approved for everyone.
   const V2 = !!options.layoutV2;
+  MATH_V2.on = !!(options.mathV2 || options.layoutV2);
   // Diagram text scale: a phone shows the 1200-unit board ~3x smaller, so labels go up.
   const LS0 = Math.max(1, Math.min(1.6, Number(options.labelScale) || 1));
   let LS = LS0;
@@ -1880,6 +1997,25 @@ function buildFromTutorSteps(steps, styleId, options) {
       line.forEach((a) => {
         const aw = adv(a, s, cfg.track);
         if (a.g === " ") { pxc += aw; wordStart = true; return; }
+        if (a.fr) {
+          if (a.g === "\u0001bar") {
+            const nw = runW(a.fr.num, s, cfg.track), dw = runW(a.fr.den, s, cfg.track), wide = Math.max(nw, dw);
+            const x0 = pxc - (wide - dw) / 2 - 0.5 * s, x1 = x0 + wide + 1.0 * s;
+            const yb = by + (pxc - ox) * slope - a.raise * s;
+            const rr = rng(seedBase + lineCounter * 4243 + Math.floor(pxc));
+            const st = makeStroke([[x0, yb], [(x0 + x1) / 2, yb + (rr() - 0.5) * 0.6], [x1, yb]], kind, s * 0.4 * cfg.wMul, cfg.wob * s * 0.5, rr);
+            st.marker = marker;
+            addStroke(st, 0.08, 480);
+          }
+          if (a.g === "\u0001over") {
+            const ow = runW(a.fr.over, s, cfg.track);
+            const yo = by + (pxc - ox) * slope - a.raise * s;
+            const ro = rng(seedBase + lineCounter * 5297 + Math.floor(pxc));
+            addStroke(makeStroke([[pxc - 0.6 * s, yo], [pxc + ow * 0.5, yo + (ro() - 0.5) * 0.5], [pxc + ow, yo]], kind, s * 0.4 * cfg.wMul, cfg.wob * s * 0.4, ro), 0.04, 480);
+          }
+          pxc += aw;
+          return;
+        }
         const g = getGlyph(a.g);
         const jit = 1 + (rand() - 0.5) * 2 * cfg.jit;
         const sl = cfg.slant + (rand() - 0.5) * 0.06;
@@ -3219,6 +3355,9 @@ function buildFromTutorSteps(steps, styleId, options) {
       // sentences used to each add an empty rule, which left pages a third full.
       const heading = /^_[^_].*_$/.test(textStr) && (!V2 || (lineIdx === 0 && textStr.length <= 36));
       if (heading && lastWrittenNorm && !atPageTop()) cursorY += pitch;
+      // A stacked fraction is taller than a line of writing: give it room above and below.
+      const tallMath = MATH_V2.on && /(\d|\))\s*\/\s*(\d|\()|=.*\b[a-z]\s*\/\s*[a-z]\b/i.test(textStr);
+      if (tallMath && lastWrittenNorm && !atPageTop()) cursorY += pitch * 0.5;
       cursorY = onRule(cursorY);
       ensureRoom(pitch);
       let res = null;
@@ -3248,7 +3387,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       });
       recordBlock("line", placed.box, idx, textStr);
       layout.push(Object.assign({ kind: "line", text: textStr }, placed.box || {}));
-      cursorY += Math.max(pitch, res.lines * pitch);
+      cursorY += Math.max(pitch, res.lines * pitch) + (tallMath ? pitch * 0.5 : 0);
       lastWrittenNorm = norm;
       lastWasEquation = eq;
     });
@@ -3829,7 +3968,7 @@ global.LucidHandwriting = {
   createEngine: createEngine, EMPTY_SCRIPT: EMPTY_SCRIPT,
   normalizeBoardText: normalizeBoardText,
   // Text internals for tests: which atoms a line becomes and whether each has a glyph.
-  _text: { toAtoms: toAtoms, parseCues: parseCues, getGlyph: getGlyph },
+  _text: { toAtoms: toAtoms, parseCues: parseCues, getGlyph: getGlyph, MATH_V2: MATH_V2 },
   _drawPaper: drawPaper,
 };
 
