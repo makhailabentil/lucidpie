@@ -217,7 +217,59 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
                 state["marks"] += 1
     if st.get("brace") and len(st.get("lines") or []) != n_lines:
         st["brace"] = None  # its line numbers pointed at lines that moved or went away
+    _tidy_notes(st)
     return st
+
+
+FILLER_NOTES = {"key concept", "important", "key point", "calculate", "first step", "second step", "third step",
+                "next step", "final step", "remember", "note", "definition", "example", "formula", "result",
+                "answer", "key idea", "main idea", "summary", "fact", "step 1", "step 2", "step 3"}
+LEADS = re.compile(r"^\s*(so|therefore|thus|hence)\s*,?\s+(.+)$", re.I)
+
+
+def _note_words(s: str) -> set:
+    return {w for w in re.findall(r"[a-z0-9]+", str(s or "").lower()) if len(w) > 2}
+
+
+def _tidy_notes(st: Dict[str, Any]) -> None:
+    """Notes the way people write them: few, each saying something the line doesn't, shared notes braced."""
+    lines = [ln for ln in (st.get("lines") or []) if isinstance(ln, dict)]
+    for ln in lines:
+        note = str(ln.get("note") or "").strip()
+        if not note:
+            continue
+        words = _note_words(note)
+        if note.lower().strip(".!") in FILLER_NOTES or (words and words <= _note_words(_text(ln))):
+            ln["note"], ln["note_to"] = "", ""  # filler, or only repeats the line's own words
+    # "So x" / "Therefore x": the connecting word moves to the left margin
+    for ln in lines:
+        m = LEADS.match(_text(ln))
+        if m and not str(ln.get("lead") or "").strip() and _kind(ln) != "heading":
+            ln["text"], ln["lead"] = m.group(2).strip(), m.group(1).capitalize()
+    # The same note on 2-3 lines in a row: one brace with that note instead
+    all_lines = st.get("lines") or []
+    if not st.get("brace"):
+        i = 0
+        while i < len(all_lines):
+            n0 = str(all_lines[i].get("note") or "").strip().lower() if isinstance(all_lines[i], dict) else ""
+            j = i
+            while n0 and j + 1 < len(all_lines) and isinstance(all_lines[j + 1], dict) and \
+                    str(all_lines[j + 1].get("note") or "").strip().lower() == n0:
+                j += 1
+            if n0 and j > i:
+                st["brace"] = {"first": i, "last": j, "note": str(all_lines[i].get("note")).strip()}
+                for k in range(i, j + 1):
+                    all_lines[k]["note"], all_lines[k]["note_to"] = "", ""
+                break
+            i = j + 1
+    # At most one side note per step (a page where every line has a note reads as clutter):
+    # keep the one that points at something, else the first.
+    noted = [ln for ln in lines if str(ln.get("note") or "").strip()]
+    if len(noted) > 1:
+        keep = next((ln for ln in noted if str(ln.get("note_to") or "").strip()), noted[0])
+        for ln in noted:
+            if ln is not keep:
+                ln["note"], ln["note_to"] = "", ""
 
 
 COLUMN = re.compile(r"^\s*\$?(\d[\d,]*(?:\.\d+)?)\s*([×x*+\-−])\s*\$?(\d[\d,]*(?:\.\d+)?)\s*(?:=.*)?$")

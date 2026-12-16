@@ -145,6 +145,20 @@ NOTES ATTACHED TO WHAT THEY EXPLAIN (how real notes look: a note never gets its 
 - A line that follows from the line above can start with a margin "lead": "So", "=>", "Hence", "But", "Then".
 - A thought that continues the line above starts with "↳ " ("↳ ring + pinky fingers can't straighten").
 - "->" means "leads to / means" in shorthand chains ("Shoulder -> anterior -> most common").
+- Make every connection visible. Each letter in a formula is written ON the picture next to the thing it names
+  (a triangle beside a^2 + b^2 = c^2 labels its sides a, b and c). When numbers are plugged in, the picture shows
+  letter AND value ("a = 3", "b = 4", "c = ?") so the student sees which number goes where.
+- Lesson shape for anything you can practise (math, physics, chemistry, grammar...): the idea, then ONE worked
+  example on the board ("watch me"), then "Your turn": the Quick Check is a NEW problem of the same kind with
+  different numbers (not a fact question), then the next step works it out on the board so the student can
+  check each step.
+- After a general formula, work ONE concrete example with real numbers. Its picture carries the same numbers:
+  forces labelled "F = 20 N", "mg = 49 N", the object "cart, m = 5 kg"; the lines then plug those values in.
+- An operation or condition goes ON the arrow: "grams -(÷ molar mass)-> moles", "H2O + light -(chlorophyll)-> O2".
+- A step with a small figure (forces, geometry, molecule, a graph's curve) and 1-3 equations: the board puts the
+  figure on the left and the equations beside it, so keep those equations short.
+- A sketch can set "zoom" to ONE of its part labels when that part is too small to see (a stoma on a leaf, a
+  synapse on a neuron); the board circles it and draws it magnified beside the picture. Else "".
 
 SAY IT AS YOU WRITE IT (the "narration" field)
 - Write and say together: the step's narration walks through its board lines in order, and each line gets its
@@ -525,6 +539,8 @@ def grade(question: str, raws: List[Dict[str, Any]], meta: Optional[Dict[str, An
             "picture_fits": fit,
             "teacher_marks": marks,
             "margin_notes": notes,
+            "attached": _attach_stats(raws),
+            "shape": _shape_stats(raws),
             "diagrams_built_up": build_up,
             "plain_share": round(plain_share, 2),
             "repeated_lines": repeated,
@@ -537,6 +553,49 @@ def grade(question: str, raws: List[Dict[str, Any]], meta: Optional[Dict[str, An
             "secs": meta.get("secs"),
         },
     }
+
+
+def _attach_stats(raws: List[Dict[str, Any]]) -> Dict[str, int]:
+    """How the lesson attached its notes: arrows to real words, made-up targets, braces, margin words, ↳ lines."""
+    try:
+        from lucidpie import board_contract as bc  # type: ignore
+    except Exception:  # noqa: BLE001
+        import board_contract as bc  # type: ignore
+    out = {"targets_ok": 0, "targets_bad": 0, "braces": 0, "leads": 0, "hooks": 0}
+    for st in raws or []:
+        lines = st.get("lines") or []
+        for ln in lines:
+            if not isinstance(ln, dict):
+                continue
+            t, to = str(ln.get("text") or ""), str(ln.get("note_to") or "").strip()
+            if to and str(ln.get("note") or "").strip():
+                out["targets_ok" if bc.target_in_line(to, t) else "targets_bad"] += 1
+            if bc._lead_word(ln.get("lead")):
+                out["leads"] += 1
+            if t.lstrip().startswith("↳"):
+                out["hooks"] += 1
+        if bc.repair_brace(st.get("brace"), lines):
+            out["braces"] += 1
+    return out
+
+
+_NUM_EQ = re.compile(r"=\s*[-+(]?\s*\d")
+_PROBLEM = re.compile(r"(your turn|try|find|solve|calculate|compute|work out|how (many|much|far|long|fast)|what is|rewrite|fix|predict|which)", re.I)
+
+
+def _shape_stats(raws: List[Dict[str, Any]]) -> Dict[str, bool]:
+    """Did the lesson go idea -> worked example -> your-turn problem -> worked solution? (rough, code-only)"""
+    qi = next((i for i, s in enumerate(raws or []) if isinstance(s.get("check_in"), dict)), -1)
+    out = {"worked_example": False, "practice_problem": False, "solution_after": False}
+    if qi < 0:
+        return out
+    def worked(st: Dict[str, Any]) -> bool:
+        return any(_NUM_EQ.search(_line_text(x)) for x in (st.get("lines") or [])) or _visual_type(st) in ("solve", "math_work")
+    out["worked_example"] = any(worked(s) for s in raws[:qi])
+    p = str((raws[qi].get("check_in") or {}).get("prompt") or "")
+    out["practice_problem"] = bool(re.search(r"\d", p) and _PROBLEM.search(p)) or p.lower().startswith("your turn")
+    out["solution_after"] = out["practice_problem"] and any(worked(s) for s in raws[qi + 1:qi + 3])
+    return out
 
 
 # ---------------------------------------------------------------- AI review (cheap, one call per lesson)
@@ -555,7 +614,11 @@ Score each 1-5 (5 = an outstanding human tutor):
 - board_quality: the board is what a great tutor would write/draw: short, organised, visual (diagrams, schematics,
   arrows, tables, worked steps, circled results, margin notes, a diagram built up step by step), not plain sentences
 - level_fit: right depth for how the question was asked
-Return JSON: {"sounds_like_tutor":n,"explains_why":n,"example":n,"accuracy":n,"board_quality":n,"level_fit":n,
+- lesson_shape: for skills you can practise (math, science calculations, economics, grammar, code): 5 = the idea,
+  then ONE fully worked example, then a NEW problem of the same kind for the student, then its worked solution;
+  1 = no example and only a fact-recall quiz. For memory subjects (history, anatomy names): 5 = the quick check makes
+  the student apply or reason with the idea (predict, explain why, sort a new case), 1 = pure recall of a stated fact
+Return JSON: {"sounds_like_tutor":n,"explains_why":n,"example":n,"accuracy":n,"board_quality":n,"level_fit":n,"lesson_shape":n,
 "worst_problem":"<one short sentence, or empty>","error":"<the factual error if any, else empty>"}"""
 
 
