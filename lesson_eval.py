@@ -1,0 +1,424 @@
+"""Lesson quality test bench (admin only).
+
+Runs the REAL lesson planner (same prompt, model, schema and settings as a student's lesson, minus pictures
+and voice) on test questions and grades each lesson:
+
+  * code checks (free): walls of text, line length, page fullness, picture fit, board-vs-voice match,
+    reading the board aloud, narration length, Quick Check quality and answer leaks, time to first step
+  * one cheap AI review per lesson: does it sound like a great tutor, explain why, give an example, stay accurate
+
+Every model call is costed from its real token counts, and a hard spending cap stops a run before it
+goes over budget.
+"""
+from __future__ import annotations
+
+import json
+import re
+import threading
+import time
+from typing import Any, Dict, List, Optional, Tuple
+
+try:
+    from lucidpie import board_contract as bc  # type: ignore
+    from lucidpie import live_tutor as lt  # type: ignore
+except Exception:  # noqa: BLE001
+    import board_contract as bc  # type: ignore
+    import live_tutor as lt  # type: ignore
+
+# USD per 1M tokens (input, output). Unknown models are priced at the most expensive row so the cap stays safe.
+PRICES = {
+    "gpt-4o-mini": (0.15, 0.60),
+    "gpt-4.1-mini": (0.40, 1.60),
+    "gpt-4.1-nano": (0.10, 0.40),
+    "gpt-4o": (2.50, 10.00),
+}
+_FALLBACK_PRICE = (2.50, 10.00)
+
+_LOCK = threading.Lock()
+SPEND = {"usd": 0.0, "calls": 0, "tokens_in": 0, "tokens_out": 0}
+STORE: Dict[str, Dict[str, Any]] = {}  # "run/id" -> full lesson + grades (memory only; gone after a redeploy)
+
+
+def price_for(model: str) -> Tuple[float, float]:
+    m = (model or "").lower()
+    for k in sorted(PRICES, key=len, reverse=True):
+        if m.startswith(k):
+            return PRICES[k]
+    return _FALLBACK_PRICE
+
+
+def _charge(model: str, tin: int, tout: int) -> float:
+    pi, po = price_for(model)
+    usd = tin * pi / 1e6 + tout * po / 1e6
+    with _LOCK:
+        SPEND["usd"] += usd
+        SPEND["calls"] += 1
+        SPEND["tokens_in"] += tin
+        SPEND["tokens_out"] += tout
+    return usd
+
+
+# ---------------------------------------------------------------- planner (exactly what students get)
+
+def plan_lesson(client: Any, model: str, question: str) -> Dict[str, Any]:
+    messages = lt.build_structured_messages(question)
+    t0 = time.time()
+    first_step_at = None
+    text = ""
+    tin = tout = 0
+    ex = bc.StepArrayExtractor()
+    n_seen = 0
+    stream = client.chat.completions.create(
+        model=model,
+        messages=messages,
+        max_tokens=4200,
+        temperature=0.35,
+        stream=True,
+        stream_options={"include_usage": True},
+        response_format=bc.response_format(),
+    )
+    for chunk in stream:
+        usage = getattr(chunk, "usage", None)
+        if usage:
+            tin = getattr(usage, "prompt_tokens", 0) or 0
+            tout = getattr(usage, "completion_tokens", 0) or 0
+        try:
+            delta = chunk.choices[0].delta.content or ""
+        except Exception:  # noqa: BLE001
+            delta = ""
+        if delta:
+            text += delta
+            if first_step_at is None:
+                n_seen += len(ex.feed(delta))
+                if n_seen:
+                    first_step_at = time.time() - t0
+    usd = _charge(model, tin, tout)
+    raws: List[Dict[str, Any]] = []
+    try:
+        raws = [s for s in (json.loads(text).get("steps") or []) if isinstance(s, dict)]
+    except Exception:  # noqa: BLE001
+        raws = bc.StepArrayExtractor().feed(text)
+    # Deliberately NOT converted to board steps: that step can generate pictures, which cost money.
+    return {
+        "raw": raws,
+        "secs": round(time.time() - t0, 2),
+        "first_step_secs": round(first_step_at, 2) if first_step_at is not None else None,
+        "usd": usd,
+        "tokens": [tin, tout],
+    }
+
+
+# ---------------------------------------------------------------- code checks (free)
+
+STOP = set(
+    "the a an and or of to in on for with is are was were be by as at it its this that these those from into "
+    "than then so we you i our your their they he she his her them us not no yes can will just very also more "
+    "most some any each every what which who whom how why when where all one two three let lets let's here there "
+    "do does did done have has had get got make makes made use uses used like over under about up down out off "
+    "same other such only both now still well really".split()
+)
+
+
+def _words(s: str) -> List[str]:
+    return re.findall(r"[a-z0-9]+(?:'[a-z]+)?", (s or "").lower())
+
+
+def _keys(s: str) -> List[str]:
+    return [w for w in _words(s) if (len(w) >= 4 or w.isdigit()) and w not in STOP]
+
+
+def _stem(w: str) -> str:
+    for suf in ("ations", "ation", "ings", "ing", "ies", "es", "ed", "s"):
+        if len(w) > len(suf) + 3 and w.endswith(suf):
+            return w[: -len(suf)]
+    return w
+
+
+def _line_text(line: Any) -> str:
+    if isinstance(line, dict):
+        return str(line.get("text") or "")
+    return str(line or "")
+
+
+def _line_kind(line: Any) -> str:
+    return str(line.get("kind") or "text") if isinstance(line, dict) else "text"
+
+
+def _visual_type(step: Dict[str, Any]) -> Optional[str]:
+    v = step.get("visual")
+    return v.get("type") if isinstance(v, dict) else None
+
+
+# Rough board-space units (1 = one handwritten line). Page capacity is the same estimate the board uses.
+UNITS_LINE = 1.0
+UNITS_HEADING = 1.2
+UNITS_VISUAL = 5.0
+PAGE_UNITS = 13.0
+
+
+def grade(question: str, raws: List[Dict[str, Any]], meta: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    meta = meta or {}
+    issues: List[str] = []
+    n = len(raws)
+    if n == 0:
+        return {"score": 0, "issues": ["no lesson came back"], "metrics": {}}
+
+    # --- walls of text / line length
+    walls = 0
+    long_lines = 0
+    plain_run = 0
+    max_plain_run = 0
+    for st in raws:
+        lines = st.get("lines") or []
+        vt = _visual_type(st)
+        texts = [ln for ln in lines if _line_kind(ln) == "text"]
+        long_lines += sum(1 for ln in lines if len(_line_text(ln)) > 48)
+        if vt:
+            plain_run = 0
+        else:
+            plain_run += len(texts)
+            max_plain_run = max(max_plain_run, plain_run)
+        if not vt and len(texts) >= 3:
+            walls += 1
+    if max_plain_run > 4:
+        issues.append(f"wall of text: {max_plain_run} plain lines in a row with no picture")
+    if long_lines:
+        issues.append(f"{long_lines} board line(s) too long to read at a glance")
+
+    # --- picture coverage and fit
+    teach = [s for s in raws if not s.get("check_in")]
+    vis_steps = [s for s in teach if _visual_type(s)]
+    coverage = len(vis_steps) / max(1, len(teach))
+    early = any(_visual_type(s) for s in raws[:2])
+    if not early:
+        issues.append("no picture in the first two steps")
+    if coverage < 0.34:
+        issues.append(f"too few pictures ({len(vis_steps)} of {len(teach)} teaching steps)")
+    if coverage > 0.9 and len(teach) >= 4:
+        issues.append("a picture on every step (no breathing room)")
+    try:
+        expected = bc.expected_visual_types(question) or []
+    except Exception:  # noqa: BLE001
+        expected = []
+    first_vt = next((_visual_type(s) for s in raws if _visual_type(s)), None)
+    fit = None
+    if expected and first_vt:
+        fit = first_vt in expected[:3]
+        if not fit:
+            issues.append(f"main picture is a {first_vt}; this idea is shaped like a {expected[0]}")
+
+    # --- page fullness (estimate)
+    pages: List[float] = [0.0]
+    for i, st in enumerate(raws):
+        if st.get("new_page") and i > 0 and pages[-1] > 0:
+            pages.append(0.0)
+        u = sum(UNITS_HEADING if _line_kind(ln) == "heading" else UNITS_LINE for ln in (st.get("lines") or []))
+        if _visual_type(st):
+            u += UNITS_VISUAL
+        if st.get("check_in"):
+            u += 1.0
+        if pages[-1] + u > PAGE_UNITS and pages[-1] > 0:
+            pages.append(0.0)
+        pages[-1] += u
+    fills = [round(p / PAGE_UNITS, 2) for p in pages]
+    sparse = sum(1 for f in fills[:-1] if f < 0.35)
+    if sparse:
+        issues.append(f"{sparse} page(s) mostly empty")
+    if len(pages) == 1 and fills[0] < 0.3:
+        issues.append("the whole lesson barely fills a page")
+
+    # --- voice vs board
+    said_items = 0
+    total_items = 0
+    in_order = 0
+    order_checks = 0
+    read_aloud = 0
+    short_narr = 0
+    long_narr = 0
+    for st in raws:
+        narr = str(st.get("narration") or "")
+        nwords = len(_words(narr))
+        if nwords < 18:
+            short_narr += 1
+        if nwords > 110:
+            long_narr += 1
+        narr_stems = [_stem(w) for w in _keys(narr)]
+        narr_set = set(narr_stems)
+        # Equations are spoken differently from how they're written ("x^3/3" -> "x cubed over three"),
+        # so only word lines are checked for being said out loud.
+        items: List[str] = [_line_text(ln) for ln in (st.get("lines") or []) if _line_kind(ln) == "text"]
+        items = [t for t in items if sum(1 for k in _keys(t) if k.isalpha()) >= 1]
+        board_words = sum(len(_words(t)) for t in items)
+        positions: List[int] = []
+        for t in items:
+            ks = [_stem(k) for k in _keys(t) if k.isalpha()]
+            if not ks:
+                continue
+            total_items += 1
+            hit = sum(1 for k in ks if k in narr_set) / len(ks)
+            if hit >= 0.5:
+                said_items += 1
+                pos = min((narr_stems.index(k) for k in ks if k in narr_set), default=None)
+                if pos is not None:
+                    positions.append(pos)
+        if len(positions) >= 2:
+            order_checks += 1
+            if positions == sorted(positions):
+                in_order += 1
+        # Reading the board aloud: narration barely longer than the board and made of the board's words.
+        if board_words >= 6 and nwords < board_words * 1.6:
+            bw = set(_stem(k) for t in items for k in _keys(t))
+            if bw and len(bw & narr_set) / len(bw) > 0.8:
+                read_aloud += 1
+    said_ratio = said_items / total_items if total_items else 1.0
+    order_ratio = in_order / order_checks if order_checks else 1.0
+    if said_ratio < 0.7:
+        issues.append(f"only {round(said_ratio*100)}% of board items are said out loud")
+    if order_ratio < 0.7:
+        issues.append("board items are said in a different order than they're written")
+    if read_aloud:
+        issues.append(f"{read_aloud} step(s) just read the board aloud")
+    if short_narr:
+        issues.append(f"{short_narr} step(s) with too little explanation")
+    if long_narr:
+        issues.append(f"{long_narr} step(s) talk too long for one board item")
+
+    # --- Quick Check
+    checks = [(i, s.get("check_in")) for i, s in enumerate(raws) if isinstance(s.get("check_in"), dict)]
+    qc_ok = True
+    leak = False
+    if not checks:
+        qc_ok = False
+        issues.append("no Quick Check")
+    for i, ci in checks[:1]:
+        choices = [str(c) for c in (ci.get("choices") or [])]
+        ans = str(ci.get("answer") or "").strip()
+        if not (3 <= len(choices) <= 4) or ans not in choices:
+            qc_ok = False
+            issues.append("Quick Check choices are broken (answer not among 3-4 choices)")
+        if i < 2:
+            issues.append("Quick Check comes before anything is taught")
+        al = ans.lower()
+        if len(al) >= 4 and not re.fullmatch(r"(yes|no|true|false)", al):
+            st = raws[i]
+            same = (str(st.get("narration") or "") + " " + " ".join(_line_text(x) for x in (st.get("lines") or []))).lower()
+            if al in same:
+                leak = True
+                issues.append("Quick Check gives the answer away on the same step")
+
+    # --- speed
+    tfs = meta.get("first_step_secs")
+    if tfs is not None and tfs > 6:
+        issues.append(f"first board step took {tfs}s to arrive")
+
+    # --- score (100 = clean)
+    score = 100.0
+    score -= 12 if max_plain_run > 4 else 0
+    score -= min(10, 3 * long_lines)
+    score -= 10 if not early else 0
+    score -= 8 if coverage < 0.34 else 0
+    score -= 4 if (coverage > 0.9 and len(teach) >= 4) else 0
+    score -= 8 if fit is False else 0
+    score -= min(8, 4 * sparse)
+    score -= 15 * max(0.0, 1 - said_ratio / 0.85) if total_items else 0
+    score -= 6 if order_ratio < 0.7 else 0
+    score -= min(10, 5 * read_aloud)
+    score -= min(8, 2 * short_narr) + min(6, 2 * long_narr)
+    score -= 0 if qc_ok else 8
+    score -= 10 if leak else 0
+    score -= 4 if (tfs is not None and tfs > 6) else 0
+    return {
+        "score": max(0, round(score)),
+        "issues": issues,
+        "metrics": {
+            "steps": n,
+            "pages": len(pages),
+            "page_fill": fills,
+            "max_plain_run": max_plain_run,
+            "long_lines": long_lines,
+            "picture_share": round(coverage, 2),
+            "picture_types": [_visual_type(s) for s in raws if _visual_type(s)],
+            "expected": expected[:3],
+            "picture_fits": fit,
+            "said_out_loud": round(said_ratio, 2),
+            "said_in_order": round(order_ratio, 2),
+            "read_aloud_steps": read_aloud,
+            "quick_check_ok": qc_ok,
+            "answer_leak": leak,
+            "first_step_secs": tfs,
+            "secs": meta.get("secs"),
+        },
+    }
+
+
+# ---------------------------------------------------------------- AI review (cheap, one call per lesson)
+
+JUDGE_PROMPT = """You are a demanding head of tutoring reviewing one lesson from an AI whiteboard tutor.
+Each step has what the tutor SAYS (narration) and what it WRITES on the board (lines) plus a picture type.
+Great tutoring: the board holds the skeleton (key terms, the worked step, the picture); the voice adds the why,
+an example and a question, in a warm natural way, never reading the board word for word. It is accurate,
+pitched at the student's level, and builds from concrete to abstract.
+
+Score each 1-5 (5 = an outstanding human tutor):
+- sounds_like_tutor: warm, natural, talks TO the student
+- explains_why: gives reasons, not just facts
+- example: uses a concrete example or analogy
+- accuracy: 5 = no errors; 1 = a real factual or math mistake
+- board_quality: the board is what a great tutor would write/draw (short, organised, visual), not sentences
+- level_fit: right depth for how the question was asked
+Return JSON: {"sounds_like_tutor":n,"explains_why":n,"example":n,"accuracy":n,"board_quality":n,"level_fit":n,
+"worst_problem":"<one short sentence, or empty>","error":"<the factual error if any, else empty>"}"""
+
+
+def judge(client: Any, model: str, question: str, raws: List[Dict[str, Any]]) -> Dict[str, Any]:
+    compact = []
+    for i, st in enumerate(raws):
+        compact.append({
+            "step": i + 1,
+            "say": str(st.get("narration") or "")[:900],
+            "board": [_line_text(x) for x in (st.get("lines") or [])],
+            "picture": _visual_type(st),
+            "quick_check": (st.get("check_in") or {}).get("prompt") if isinstance(st.get("check_in"), dict) else None,
+        })
+    r = client.chat.completions.create(
+        model=model,
+        messages=[
+            {"role": "system", "content": JUDGE_PROMPT},
+            {"role": "user", "content": f"Student asked: {question}\n\nLesson:\n{json.dumps(compact, ensure_ascii=False)}"},
+        ],
+        max_tokens=300,
+        temperature=0,
+        response_format={"type": "json_object"},
+    )
+    u = getattr(r, "usage", None)
+    _charge(model, getattr(u, "prompt_tokens", 0) or 0, getattr(u, "completion_tokens", 0) or 0)
+    try:
+        out = json.loads(r.choices[0].message.content or "{}")
+    except Exception:  # noqa: BLE001
+        out = {}
+    keys = ["sounds_like_tutor", "explains_why", "example", "accuracy", "board_quality", "level_fit"]
+    vals = [float(out.get(k) or 0) for k in keys]
+    out["avg"] = round(sum(vals) / len(vals), 2) if all(vals) else None
+    return out
+
+
+# ---------------------------------------------------------------- one lesson end to end
+
+def run_one(client: Any, model: str, run: str, tid: str, question: str, *, use_judge: bool = True,
+            judge_model: Optional[str] = None) -> Dict[str, Any]:
+    try:
+        lesson = plan_lesson(client, model, question)
+    except Exception as exc:  # noqa: BLE001
+        return {"id": tid, "q": question, "error": str(exc)[:300], "score": 0}
+    g = grade(question, lesson["raw"], lesson)
+    review = None
+    if use_judge and lesson["raw"]:
+        try:
+            review = judge(client, judge_model or model, question, lesson["raw"])
+        except Exception as exc:  # noqa: BLE001
+            review = {"error": str(exc)[:200]}
+    with _LOCK:
+        STORE[f"{run}/{tid}"] = {"q": question, "lesson": lesson["raw"], "grade": g, "review": review,
+                                 "tokens": lesson["tokens"], "usd": lesson["usd"]}
+    return {"id": tid, "q": question, "score": g["score"], "issues": g["issues"], "metrics": g["metrics"],
+            "review": review, "usd": round(lesson["usd"], 5)}

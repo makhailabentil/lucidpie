@@ -9209,6 +9209,77 @@ async def admin_usage(days: int = 30, authorization: Optional[str] = Header(None
     return JSONResponse(usage_meter.site_summary(max(1, min(120, int(days)))))
 
 
+def _eval_admin(authorization: Optional[str]) -> None:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    payload = verify_token(authorization.replace("Bearer ", ""))
+    admins = {e.strip().lower() for e in os.getenv("ADMIN_EMAILS", "").split(",") if e.strip()}
+    if not payload or str(payload.get("email", "")).lower() not in admins:
+        raise HTTPException(status_code=403, detail="Not allowed")
+
+
+@app.post("/api/admin/eval/batch")
+async def admin_eval_batch(request: Request, authorization: Optional[str] = Header(None)):
+    """Owner-only lesson test bench: plan + grade up to 12 golden-set lessons per call (no pictures, no voice).
+    Body: {"run": "golden1", "ids": ["m01", ...], "judge": true, "cap_usd": 3.0}. Stops at the spending cap."""
+    _eval_admin(authorization)
+    body = await request.json()
+    from lucidpie import lesson_eval as le
+    from lucidpie.lesson_eval_topics import TOPICS
+
+    run = str(body.get("run") or "run")[:40]
+    ids = [str(i) for i in (body.get("ids") or [])][:12]
+    by_id = {t[0]: t for t in TOPICS}
+    picked = [by_id[i] for i in ids if i in by_id]
+    cap = max(0.05, min(30.0, float(body.get("cap_usd") or 3.0)))
+    if le.SPEND["usd"] >= cap:
+        return JSONResponse({"stopped": "spending cap reached", "spend": le.SPEND, "results": []})
+    try:
+        from lucidpie.openai_processor import OpenAIProcessor
+        proc = OpenAIProcessor()
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"planner unavailable: {exc}")
+    if not getattr(proc, "client", None):
+        raise HTTPException(status_code=500, detail="OpenAI client not configured")
+    model = str(body.get("model") or proc.model)
+    use_judge = bool(body.get("judge", True))
+    import concurrent.futures as _cf
+
+    def work():
+        with _cf.ThreadPoolExecutor(max_workers=6) as ex:
+            futs = [ex.submit(le.run_one, proc.client, model, run, tid, q, use_judge=use_judge,
+                              judge_model=proc.model) for tid, _cat, q in picked]
+            return [f.result() for f in futs]
+
+    from starlette.concurrency import run_in_threadpool
+
+    results = await run_in_threadpool(work)
+    cats = {t[0]: t[1] for t in TOPICS}
+    for r in results:
+        r["cat"] = cats.get(r.get("id"), "")
+    return JSONResponse({"run": run, "model": model, "spend": le.SPEND, "results": results})
+
+
+@app.get("/api/admin/eval/lesson")
+async def admin_eval_lesson(run: str, id: str, authorization: Optional[str] = Header(None)):
+    """Owner-only: the full test lesson (what was said and written) plus its grades."""
+    _eval_admin(authorization)
+    from lucidpie import lesson_eval as le
+
+    item = le.STORE.get(f"{run}/{id}")
+    if not item:
+        raise HTTPException(status_code=404, detail="not found (results reset on redeploy)")
+    return JSONResponse(item)
+
+
+@app.get("/api/admin/eval/spend")
+async def admin_eval_spend(authorization: Optional[str] = Header(None)):
+    _eval_admin(authorization)
+    from lucidpie import lesson_eval as le
+
+    return JSONResponse(le.SPEND)
+
+
 @app.get("/api/live-tutor/state")
 async def live_tutor_state(authorization: Optional[str] = Header(None)):
     """Courses, learning styles, Brownie Points, and saved lesson notebooks."""
