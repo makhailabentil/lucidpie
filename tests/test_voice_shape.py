@@ -189,3 +189,31 @@ def test_expressive_widens_own_melody():
     lo = [s for t, s in pts if 0.5 <= t < 0.8]
     assert hi and lo and min(hi) > 0.8 and max(lo) < -0.8
     assert d.expand_contour(v, WORDS, 1.0) == []
+
+
+def test_backup_host_off_without_key(monkeypatch):
+    monkeypatch.delenv("TOGETHER_API_KEY", raising=False)
+    assert not d.backup_available() and d.synthesize_backup("Hello there", "graham") is None
+
+
+def test_backup_host_uses_same_voice_and_retries_without_speed(monkeypatch):
+    import io
+    import json
+    import urllib.error
+    import urllib.request
+    monkeypatch.setenv("TOGETHER_API_KEY", "k")
+    monkeypatch.delenv("KOKORO_FX_GRAHAM", raising=False)
+    monkeypatch.delenv("KOKORO_VOICE_GRAHAM", raising=False)
+    seen = []
+
+    def fake(req, timeout=0):
+        body = json.loads(req.data.decode())
+        seen.append(body)
+        if "speed" in body:
+            raise urllib.error.HTTPError(req.full_url, 400, "bad", {}, io.BytesIO(b""))
+        return io.BytesIO(b"ID3" + b"\x00" * 800)
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    got = d.synthesize_backup("Hello there", "graham")
+    assert got and got[1] == "audio/mpeg" and got[2] == []
+    assert seen[0]["voice"] == "am_puck" and "speed" in seen[0] and "speed" not in seen[1]

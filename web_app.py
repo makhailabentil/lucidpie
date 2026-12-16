@@ -14,7 +14,7 @@ import zipfile
 import concurrent.futures
 import time
 import html as html_lib
-from datetime import datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import List, Optional, Dict, Any
 from collections import defaultdict
@@ -9954,7 +9954,25 @@ async def live_tutor_tts(
     except Exception as exc:  # noqa: BLE001
         print(f"[tts] DeepInfra error, using the backup voice: {exc}")
 
-    # --- OpenAI neural TTS fallback ---
+    # --- Same voices from a second host (Kokoro on Together AI), when configured ---
+    try:
+        from lucidpie import deepinfra_tts as _dt
+
+        if _dt.backup_available():
+            got = await asyncio.to_thread(_dt.synthesize_backup, text, voice_raw, tts1_speed)
+            if got:
+                return Response(content=got[0], media_type=got[1], headers={
+                    "Cache-Control": "no-store",
+                    "X-LucidPie-TTS-Provider": "kokoro-together",
+                    "X-LucidPie-TTS-Voice": _dt.voice_for(voice_raw),
+                    "Access-Control-Expose-Headers": "X-LucidPie-Words, X-LucidPie-TTS-Provider",
+                })
+    except Exception as exc:  # noqa: BLE001
+        print(f"[tts] backup Kokoro host error: {exc}")
+
+    # --- OpenAI neural TTS fallback (OpenAI retires these speech models on January 6, 2027) ---
+    if datetime.now(timezone.utc).date() >= date(2027, 1, 6):
+        return JSONResponse(status_code=503, content={"detail": "Voice busy, try again soon"})
     if not _openai_tts_available():
         return JSONResponse(
             status_code=503,
