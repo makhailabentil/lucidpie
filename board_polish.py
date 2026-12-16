@@ -186,6 +186,11 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
     # Worked math the human way, every number computed in code (math_work.py).
     if not st.get("visual") and not st.get("check_in"):
         _attach_math(st, state)
+    else:
+        for ln in st.get("lines") or []:
+            tt = _text(ln).strip().strip("*=_").strip()
+            if "=" in tt:
+                state.setdefault("eqs", []).append(tt)
     if not st.get("visual") and not st.get("check_in"):
         heads = [ln for ln in keep if _kind(ln) == "heading"]
         body = [ln for ln in keep if _kind(ln) == "text"]
@@ -206,7 +211,7 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
             state["marks"] += 1
     if state["marks"] == 0:
         for ln in st.get("lines") or []:
-            if isinstance(ln, dict) and re.search(r"=\s*[-\d.$%/]+\s*$", _text(ln)) and str(ln.get("mark") or "none") == "none":
+            if isinstance(ln, dict) and re.match(r"^\s*[A-Za-z][\w ]{0,18}=\s*[-\d.,$%/]+\s*$", _text(ln)) and str(ln.get("mark") or "none") == "none":
                 ln["mark"] = "circle"
                 state["marks"] += 1
     return st
@@ -224,16 +229,33 @@ def _attach_math(st: Dict[str, Any], state: Dict[str, Any]) -> None:
     except Exception:  # noqa: BLE001
         return
     lines = st.get("lines") or []
+    for ln in lines:
+        tt = _text(ln).strip().strip("*=_").strip()
+        if "=" in tt:
+            state.setdefault("eqs", []).append(tt)
     for i, ln in enumerate(lines):
         t = _text(ln).strip().strip("*=_").strip()
         rows = mw.solve_steps(t) if "=" in t else None
+        solved = state.setdefault("solved", {})
+        eqs = state.setdefault("eqs", [])
+        am = re.match(r"^\s*([A-Za-z])\s*=\s*(.+)$", t)
+        if am and am.group(1) in solved and mw.value_of(am.group(2)) is not None and \
+                f"{am.group(1)} = {mw.value_of(am.group(2))}" == solved[am.group(1)]:
+            # "x = 15 ÷ 3", "x = 5" after the worked solution: already on the board
+            st["lines"] = [x for j, x in enumerate(lines) if j != i]
+            return _attach_math(st, state)
         if rows and len(rows) >= 2:
             var = re.findall(r"(?<![A-Za-z])[A-Za-z](?![A-Za-z])", t)[0]
-            solved = state.setdefault("solved", {})
             if solved.get(var) == rows[-1]["eq"]:
                 # the same equation, a few moves later: it is already worked out on the board
                 st["lines"] = [x for j, x in enumerate(lines) if j != i]
-                return
+                return _attach_math(st, state)
+            # the tutor wrote the problem earlier and is now part-way through: work it from the start
+            for e in eqs:
+                er = mw.solve_steps(e)
+                if er and er[-1]["eq"] == rows[-1]["eq"] and er[0]["eq"] != rows[0]["eq"]:
+                    rows = er
+                    break
             solved[var] = rows[-1]["eq"]
             # the model's own working of the same equation on this step is replaced by the computed one
             keep = [x for j, x in enumerate(lines) if j < i or (j > i and not (

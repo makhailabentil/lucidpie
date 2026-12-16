@@ -212,3 +212,17 @@ def column_work(op: str, a: str, b: str) -> Optional[Dict[str, object]]:
     total = ia * ib
     return {"op": "×", "rows": [_show(ia, da), _show(ib, db)], "partials": partials if len(partials) > 1 else [],
             "result": _show(total, da + db)}
+
+
+def value_of(expr: str) -> Optional[str]:
+    """The exact value of a numbers-only expression ("15 ÷ 3" -> "5"), or None."""
+    if not isinstance(expr, str) or re.search(r"[A-Za-z^]", expr):
+        return None
+    try:
+        a, b = _lin(expr, "x")
+    except Exception:  # noqa: BLE001
+        return None
+    if a != 0:
+        return None
+    _DEC[0] = "." in expr
+    return _fmt(b)
