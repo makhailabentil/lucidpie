@@ -177,3 +177,15 @@ def test_mirror_contour_applies_and_keeps_words_in_place():
     out, words = d.reshape(follow, WORDS, 0.0, (0, 0), "mp3", [], 0.0, [(1.1, 2.0), (1.25, 3.0)])
     assert out != follow and words == WORDS
     assert min(_word_db(out, words)) > 40
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg missing")
+def test_expressive_widens_own_melody():
+    # word 0 high (150 Hz), word 1 low (110 Hz), others in between: widening pushes high higher, low lower
+    hz = {0: 150.0, 1: 110.0, 2: 128.0, 3: 128.0}
+    v = _voice(WORDS, lambda i, f: hz[i])
+    pts = d.expand_contour(v, WORDS, 1.6)
+    hi = [s for t, s in pts if t < 0.4]
+    lo = [s for t, s in pts if 0.5 <= t < 0.8]
+    assert hi and lo and min(hi) > 0.8 and max(lo) < -0.8
+    assert d.expand_contour(v, WORDS, 1.0) == []
