@@ -33,6 +33,12 @@ PRICES = {
     "gpt-4.1-nano": (0.10, 0.40),
     "gpt-4o": (2.50, 10.00),
     "gpt-4.1": (2.00, 8.00),
+    "gpt-4.1-mini": (0.40, 1.60),
+    "gpt-6-luna": (0.10, 0.50),
+    "gpt-5.6-luna": (0.20, 1.20),
+    "gpt-6.1-terra": (1.00, 5.00),
+    "gpt-5.4-mini": (0.75, 4.50),
+    "gpt-6.2-sol": (2.00, 10.00),
 }
 # The reviewer must be stronger than the planner it grades (a model grading its own lessons missed real errors,
 # e.g. a "violet light is absorbed by ozone" myth scored 5/5 for accuracy). Override with EVAL_JUDGE_MODEL.
@@ -198,12 +204,28 @@ def plan_lesson(client: Any, model: str, question: str, variant: str = "") -> Di
         messages[0] = {"role": "system", "content": messages[0]["content"] + "\n" + VARIANTS[variant]}
     polish = variant in POLISHED
     t0 = time.time()
+    # Same as the live preview: the "your turn" plan runs alongside and fills in what the lesson left out.
+    practice_job = None
+    if polish:
+        import concurrent.futures as _cf
+        try:
+            from lucidpie import lesson_shape as _ls  # type: ignore
+        except Exception:  # noqa: BLE001
+            import lesson_shape as _ls  # type: ignore
+        _pool = _cf.ThreadPoolExecutor(max_workers=1)
+        practice_job = _pool.submit(_ls.plan_practice, client, model, question)
+        _pool.shutdown(wait=False)
     first_step_at = None
     text = ""
     tin = tout = 0
     ex = bc.StepArrayExtractor()
     n_seen = 0
-    stream = client.chat.completions.create(
+    try:
+        from lucidpie.model_compat import create_chat
+    except Exception:  # noqa: BLE001
+        from model_compat import create_chat  # type: ignore
+    stream = create_chat(
+        client,
         model=model,
         messages=messages,
         max_tokens=4200,
@@ -246,6 +268,14 @@ def plan_lesson(client: Any, model: str, question: str, variant: str = "") -> Di
             from board_polish import polish_lesson  # type: ignore
         out = polish_lesson(raws)
         raws, fixes = out["steps"], out["fixes"]
+    if practice_job is not None and raws:
+        try:
+            added = _ls.missing_steps(raws, practice_job.result(timeout=15))
+        except Exception:  # noqa: BLE001
+            added = []
+        if added:
+            raws = raws + added
+            fixes = dict(fixes or {}, your_turn_added=len(added))
     # Deliberately NOT converted to board steps: that step can generate pictures, which cost money.
     return {
         "raw": raws,
@@ -641,7 +671,11 @@ def judge(client: Any, model: str, question: str, raws: List[Dict[str, Any]]) ->
             "picture": _visual_type(st),
             "quick_check": (st.get("check_in") or {}).get("prompt") if isinstance(st.get("check_in"), dict) else None,
         })
-    r = client.chat.completions.create(
+    try:
+        from lucidpie.model_compat import create_chat
+    except Exception:  # noqa: BLE001
+        from model_compat import create_chat  # type: ignore
+    r = create_chat(client, 
         model=model,
         messages=[
             {"role": "system", "content": JUDGE_PROMPT},
