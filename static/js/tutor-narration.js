@@ -56,8 +56,10 @@
       tutor: TUTOR_VOICES[opts.tutor] || "graham",
       unlocked: false,
       gesture: false,
-      provider: "browser", // browser | openai | kokoro
-      neuralAvailable: false,
+      provider: "kokoro-deepinfra", // the real voice is assumed until the server says it has none
+      // Real voice from the first word: the greeting speaks before the status check returns, and assuming
+      // "no voice" until then is what played the robot voice on the home screen.
+      neuralAvailable: true,
       paused: false,
       currentKey: null,
       audio: audioEl || null,
@@ -304,18 +306,23 @@
     }
 
     /** Resolve when cancel() bumps gen so a stuck <audio> onended cannot hang the queue. */
-    function waitForCancel(gen) {
+    /** Resolves when the voice is cancelled. Pass a holder ({}) to get .stop(), so the check ends with the line. */
+    function waitForCancel(gen, holder) {
       return new Promise((resolve) => {
         if (gen !== state.gen) {
           resolve();
           return;
         }
+        let on = true;
+        let id = 0;
+        if (holder) holder.stop = () => { on = false; clearTimeout(id); resolve(); };
         const tick = () => {
+          if (!on) return;
           if (gen !== state.gen) {
             resolve();
             return;
           }
-          setTimeout(tick, 40);
+          id = setTimeout(tick, 40);
         };
         tick();
       });
@@ -460,6 +467,46 @@
       );
     }
 
+    /** Resolves true on the student's next click/tap/key (sound is allowed after that), false on timeout or cancel. */
+    function waitForGesture(gen, ms) {
+      return new Promise((resolve) => {
+        let done = false;
+        const evs = ["pointerdown", "keydown", "touchend"];
+        const finish = (ok) => {
+          if (done) return;
+          done = true;
+          evs.forEach((e) => { try { global.removeEventListener(e, onGesture, true); } catch (_) { /* ignore */ } });
+          clearTimeout(timer);
+          stopGen();
+          resolve(ok);
+        };
+        const onGesture = () => finish(gen === state.gen);
+        evs.forEach((e) => { try { global.addEventListener(e, onGesture, true); } catch (_) { /* ignore */ } });
+        const timer = setTimeout(() => finish(false), ms);
+        const stopGen = repeatEvery(250, () => { if (gen !== state.gen) finish(false); });
+      });
+    }
+
+    /**
+     * The real voice could not play this line. Graham/Ginger never switch to the browser's robot voice:
+     * the line passes quietly (the subtitle/chat still show the words) for about as long as it would take to say.
+     */
+    async function quietLine(text, key, gen) {
+      const words = String(text || "").split(/\s+/).filter(Boolean).length;
+      const budget = Math.min(12000, Math.max(900, words * 330));
+      let spent = 0;
+      let last = performance.now();
+      await new Promise((resolve) => {
+        const stop = repeatEvery(200, () => {
+          const now = performance.now();
+          if (!state.paused) spent += now - last;
+          last = now;
+          if (gen !== state.gen || spent >= budget) { stop(); resolve(); }
+        });
+      });
+      notifyPlayStarted();
+    }
+
     async function speakBrowser(text, key, gen) {
       if (!global.speechSynthesis) return;
       await waitWhilePaused(gen);
@@ -596,7 +643,7 @@
       const pending = (async () => {
         // Up to 3 tries (a dropped connection or a slow server must not switch to the robot voice), and a
         // failure is never remembered, so the same line asks for the real voice again next time.
-        const waits = [0, 350, 900];
+        const waits = [0, 400, 1000, 2000, 3500];
         try {
           for (let i = 0; i < waits.length; i++) {
             if (waits[i]) await new Promise((r) => setTimeout(r, waits[i]));
@@ -623,8 +670,7 @@
       try {
         const el = ensureAudioEl();
         if (!el) {
-          await speakBrowser(text || "", key, gen);
-          notifyPlayStarted();
+          await quietLine(text || "", key, gen);
           return;
         }
         await waitWhilePaused(gen);
@@ -685,6 +731,7 @@
 
         let stopWd = () => {};
         let fellBack = false;
+        const cancelWatch = {};
         await Promise.race([
           new Promise((resolve) => {
             el.onended = () => {
@@ -766,25 +813,29 @@
                 }
                 fellBack = true;
                 stopWd();
-                // Autoplay blocked — fall back to browser TTS
-                if (state.objectUrl === url) {
-                  try {
-                    URL.revokeObjectURL(url);
-                  } catch (_) { /* ignore */ }
-                  state.objectUrl = null;
-                  state.primedKey = null;
-                }
-                speakBrowser(state._lastText || text || "", key, gen).then(() => {
-                  notifyPlayStarted();
-                  resolve();
+                // The browser holds sound until the student clicks or taps (a fresh page load). Never the
+                // robot voice: the real voice plays on their first click/tap, or the line passes quietly.
+                waitForGesture(gen, 45000).then((ok) => {
+                  if (!ok || gen !== state.gen) {
+                    if (el.onended) el.onended();
+                    return;
+                  }
+                  try { el.currentTime = 0; } catch (_) { /* ignore */ }
+                  const p3 = el.play();
+                  if (p3 && p3.then) {
+                    p3.then(() => notifyPlayStarted()).catch(() => { if (el.onended) el.onended(); });
+                  } else {
+                    notifyPlayStarted();
+                  }
                 });
               });
             } else {
               notifyPlayStarted();
             }
           }),
-          waitForCancel(gen),
+          waitForCancel(gen, cancelWatch),
         ]);
+        if (cancelWatch.stop) cancelWatch.stop();
       } catch (_) { /* ignore */ }
     }
 
@@ -865,7 +916,7 @@
         await playBuffer(buf, key, gen, text);
         return;
       }
-      await speakBrowser(text, key, gen);
+      await quietLine(text, key, gen);
     }
 
     async function drainQueue() {

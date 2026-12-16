@@ -842,6 +842,33 @@ async def startup_event():
     task_queue = get_task_queue()
     print(f"Background task queue initialized (max concurrent: {task_queue.max_concurrent})")
     _start_illustration_prewarm()
+    _start_greeting_voice_prewarm()
+
+
+def _start_greeting_voice_prewarm() -> None:
+    """Record the board greetings in Graham's and Ginger's real voices once (kept on the disk), so the first
+    words anyone hears are instant and never depend on a voice call made while the page loads."""
+    import threading
+
+    def run() -> None:
+        try:
+            from lucidpie import deepinfra_tts, sample_lessons as sl
+
+            if not deepinfra_tts.available():
+                return
+            for line in sl.FIXED_LINES:
+                voices = ["ginger"] if "Ginger" in line else (["graham"] if "Graham" in line else ["graham", "ginger"])
+                for v in voices:
+                    if sl.cached_audio(line, v, "natural"):
+                        continue
+                    got = deepinfra_tts.synthesize(line, v, 1.0, "mp3", 20.0)
+                    if got:
+                        sl.store_audio(line, v, "natural", got[0], got[2])
+            print("[tts] greeting voices ready")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[tts] greeting prewarm skipped: {exc}")
+
+    threading.Thread(target=run, daemon=True).start()
 
 
 def _start_illustration_prewarm() -> None:
@@ -9681,6 +9708,87 @@ async def live_tutor_tts_status():
     )
 
 
+async def _sample_tts(request: Request):
+    """Voice for a sample lesson played by a visitor: recorded once, then served from disk."""
+    from lucidpie import sample_lessons as sl
+
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=401, detail="Authentication required")
+    text = str(body.get("text") or "").strip()[:1200]
+    if not text or not sl.text_is_sample(text):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    voice = "ginger" if str(body.get("voice") or body.get("tutor") or "").lower().startswith("ginger") else "graham"
+    pace = str(body.get("pace") or "natural").strip().lower()
+    if pace not in ("slow", "natural", "fast"):
+        pace = "natural"
+    hit = sl.cached_audio(text, voice, pace)
+    if not hit:
+        from lucidpie import deepinfra_tts
+
+        if not deepinfra_tts.available() or not sl.may_record_new():
+            raise HTTPException(status_code=503, detail="Voice busy, try again soon")
+        speed = {"slow": 0.86, "natural": 1.0, "fast": 1.14}[pace]
+        got = await asyncio.to_thread(deepinfra_tts.synthesize, text, voice, speed, "mp3", min(20.0, 8.0 + len(text) / 60.0))
+        if not got:
+            got = await asyncio.to_thread(deepinfra_tts.synthesize, text, voice, speed, "mp3", 24.0, True)
+        if not got:
+            raise HTTPException(status_code=503, detail="Voice busy, try again soon")
+        audio, _media, words = got
+        sl.store_audio(text, voice, pace, audio, words)
+        hit = (audio, "audio/mpeg", words)
+    audio, media, words = hit
+    headers = {
+        "Cache-Control": "no-store",
+        "X-LucidPie-TTS-Provider": "kokoro-deepinfra",
+        "Access-Control-Expose-Headers": "X-LucidPie-Words, X-LucidPie-TTS-Provider",
+    }
+    if words:
+        from lucidpie import deepinfra_tts
+
+        headers["X-LucidPie-Words"] = deepinfra_tts.words_header(words)
+    return Response(content=audio, media_type=media, headers=headers)
+
+
+@app.get("/api/live-tutor/samples")
+async def live_tutor_samples():
+    """Example lessons a visitor can watch without an account."""
+    from lucidpie import sample_lessons as sl
+
+    return {"samples": [s for s in sl.listing() if s["ready"]]}
+
+
+@app.post("/api/live-tutor/samples/{sample_id}/stream")
+async def live_tutor_sample_stream(sample_id: str):
+    """Replays a saved sample lesson as the same events the live tutor streams (no account, no AI cost)."""
+    from lucidpie import sample_lessons as sl
+
+    evs = sl.frames(sample_id)
+    if not evs:
+        raise HTTPException(status_code=404, detail="No such sample")
+
+    async def gen():
+        for ev in evs:
+            yield f"data: {json.dumps(ev, ensure_ascii=False)}\n\n"
+            await asyncio.sleep(0.12)
+
+    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/admin/samples/{sample_id}")
+async def admin_save_sample(sample_id: str, request: Request, authorization: Optional[str] = Header(None)):
+    """Owner only: save a lesson the live tutor just taught as the sample visitors can watch."""
+    _eval_admin(authorization)
+    from lucidpie import sample_lessons as sl
+
+    body = await request.json()
+    try:
+        return sl.save(sample_id, body.get("steps") or [], title=str(body.get("title") or "")[:120])
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
 @app.post("/api/live-tutor/tts")
 async def live_tutor_tts(
     request: Request,
@@ -9696,8 +9804,18 @@ async def live_tutor_tts(
     Body JSON: { "text": str, "voice"?: "graham"|"ginger"|openai-voice, "speed"?: float, "tutor"?: str }
     Speaks the conversational `narration` script — not board shorthand.
     """
+    # The greeting lines and sample lessons are recorded once and served from disk to everyone (instant, and
+    # never at the mercy of a slow voice call on page load). Visitors without an account get only these.
+    try:
+        _peek = await request.json()
+    except Exception:  # noqa: BLE001
+        _peek = {}
+    from lucidpie import sample_lessons as _sl
+
+    if _sl.is_fixed_line(str((_peek or {}).get("text") or "")):
+        return await _sample_tts(request)
     if not authorization or not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Authentication required")
+        return await _sample_tts(request)
     token = authorization.replace("Bearer ", "")
     payload = verify_token(token)
     if not payload:

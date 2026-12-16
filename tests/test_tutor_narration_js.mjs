@@ -115,6 +115,7 @@ const sandbox = {
     json: async () => ({ available: false, provider: "none" }),
   }),
   SpeechSynthesisUtterance: FakeUtterance,
+  Blob: class { constructor(parts, o) { this.parts = parts; this.type = (o && o.type) || ""; } },
   AudioContext: FakeAudioContext,
   webkitAudioContext: FakeAudioContext,
   Audio: FakeAudio,
@@ -160,29 +161,22 @@ if (st1.tutor !== "graham") {
   process.exit(1);
 }
 
+spoken.length = 0; // unlock() may prime the speech engine with a blank, silent utterance
+// No real voice available: Graham/Ginger NEVER switch to the browser's robot voice. Lines pass quietly, in order.
 await narrator.speak("Hello lecture beat one", { key: "a", breathMs: 0 });
-if (!spoken.length) {
-  console.error("browser speak did not run");
+if (spoken.length) {
+  console.error("the robot (browser) voice must never be used", spoken);
   process.exit(1);
 }
-
-// Serialized queue: overlapping speak() calls must not cancel mid-sentence.
-spoken.length = 0;
-cancelled.n = 0;
-const p1 = narrator.speak("First full sentence about derivatives.", { key: "s1", breathMs: 0 });
-const p2 = narrator.speak("Second full sentence about limits.", { key: "s2", breathMs: 0 });
-const p3 = narrator.speak("Third full sentence about integrals.", { key: "s3", breathMs: 0 });
+const order = [];
+const p1 = narrator.speak("First full sentence about derivatives.", { key: "s1", breathMs: 0 }).then(() => order.push(1));
+const p2 = narrator.speak("Second full sentence about limits.", { key: "s2", breathMs: 0 }).then(() => order.push(2));
+const p3 = narrator.speak("Third full sentence about integrals.", { key: "s3", breathMs: 0 }).then(() => order.push(3));
 await Promise.all([p1, p2, p3]);
-if (spoken.length !== 3) {
-  console.error("queue should speak all three utterances", spoken);
+if (order.join(",") !== "1,2,3" || spoken.length) {
+  console.error("queue should finish all three, in order, without the robot voice", order, spoken);
   process.exit(1);
 }
-if (spoken[0].indexOf("First") < 0 || spoken[1].indexOf("Second") < 0 || spoken[2].indexOf("Third") < 0) {
-  console.error("queue order wrong", spoken);
-  process.exit(1);
-}
-// No cancel between queued items (only browser speak's internal cancel-before-speak is ok per item;
-// cancel() API should not have been called by speak()).
 if (narrator.getState().queueLength !== 0) {
   console.error("queue should be empty after drain", narrator.getState());
   process.exit(1);
@@ -224,21 +218,18 @@ if (narrator.getState().paused) {
 }
 
 // Pause must park the queue — never skip remaining utterances (mid-lesson silence bug).
-spoken.length = 0;
 narrator.pause();
-const held = narrator.speak("Held until resume about the chain rule.", {
-  key: "hold1",
-  breathMs: 0,
-});
-await new Promise((r) => setTimeout(r, 60));
-if (spoken.length !== 0) {
-  console.error("paused speak should not start yet", spoken);
+let heldDone = false;
+const held = narrator.speak("Held until resume about the chain rule.", { key: "hold1", breathMs: 0 }).then(() => { heldDone = true; });
+await new Promise((r) => setTimeout(r, 1500));
+if (heldDone) {
+  console.error("paused speak should not finish while paused");
   process.exit(1);
 }
 narrator.resume();
 await held;
-if (spoken.length !== 1 || spoken[0].indexOf("Held") < 0) {
-  console.error("should speak after resume", spoken);
+if (spoken.length) {
+  console.error("no robot voice after resume", spoken);
   process.exit(1);
 }
 
@@ -249,11 +240,52 @@ if (narrator.getState().paused) {
   console.error("cancel should clear paused");
   process.exit(1);
 }
-spoken.length = 0;
 await narrator.speak("After cancel voice works again.", { key: "after-cancel", breathMs: 0 });
-if (!spoken.length) {
-  console.error("speak after cancel failed");
+if (spoken.length) {
+  console.error("no robot voice after cancel", spoken);
   process.exit(1);
+}
+
+// The homescreen greeting case: the browser blocks sound until the first click/tap. The REAL voice must
+// wait and play on that click (never the robot voice in the meantime).
+{
+  const listeners = {};
+  sandbox.addEventListener = (t, fn) => { (listeners[t] = listeners[t] || []).push(fn); };
+  sandbox.removeEventListener = (t, fn) => { listeners[t] = (listeners[t] || []).filter((f) => f !== fn); };
+  let plays = 0;
+  class BlockedAudio extends FakeAudio {
+    getAttribute(k) { return k === "src" ? this.src : null; }
+    play() {
+      plays += 1;
+      if (plays === 1) {
+        const e = new Error("blocked");
+        e.name = "NotAllowedError";
+        return Promise.reject(e);
+      }
+      this.paused = false;
+      setTimeout(() => this.onended && this.onended(), 30);
+      return Promise.resolve();
+    }
+  }
+  const el = new BlockedAudio();
+  sandbox.fetch = async (url) => {
+    if (String(url).includes("status")) return { ok: true, json: async () => ({ available: true, provider: "kokoro-deepinfra" }) };
+    return { ok: true, status: 200, headers: { get: (h) => (h === "Content-Type" ? "audio/mpeg" : null) }, arrayBuffer: async () => new ArrayBuffer(16) };
+  };
+  const n2 = api.create({ enabled: true, rateKey: "natural", tutor: "graham", audioEl: el });
+  spoken.length = 0;
+  const done = n2.speak("Hi! I'm Graham. What do you want to learn?", { key: "greet", breathMs: 0 });
+  await new Promise((r) => setTimeout(r, 400));
+  if (plays !== 1 || spoken.length) {
+    console.error("blocked start: real voice should be waiting, no robot", plays, spoken);
+    process.exit(1);
+  }
+  (listeners.pointerdown || []).slice().forEach((f) => f());
+  await done;
+  if (plays !== 2 || spoken.length) {
+    console.error("the real voice should play on the first click, never the robot", plays, spoken);
+    process.exit(1);
+  }
 }
 
 console.log("OK tutor-narration.js smoke tests");
