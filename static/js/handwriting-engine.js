@@ -1380,28 +1380,45 @@ const planWashSwipes = (box, seed, t0) => {
   return out;
 };
 
-/** Brush coloring (a shape the pen colors in on purpose, e.g. a button): narrow brush strokes one after
- *  another, back and forth from top to bottom, each laying down the full color, so the pen visibly fills it
- *  a stroke at a time (the default wash reveals big diagonal chunks at once). */
+/** Coloring a shape the pen colors in on purpose (e.g. a button): the same diagonal watercolor sweeps and two
+ *  coats as every wash, but each sweep is narrower and they go down one after another (the default wash lays
+ *  several wide sweeps at once, which read as big chunks appearing). */
 const planBrushSwipes = (box, seed, t0, speed) => {
   const x0 = box[0], y0 = box[1], bw = box[2], bh = box[3];
-  const n = Math.max(3, Math.min(7, Math.round(bh / 20)));
-  const band = bh / n;
-  const hw = band * 0.64; // half-width: neighbouring strokes overlap a little, no gaps
-  const r = rng((seed >>> 0) + 5);
-  const total = (1.2 + 0.6 * n) / (speed > 0 ? speed : 1); // script seconds for the whole fill (each stroke readable)
-  const per = total / n;
+  const cx = x0 + bw / 2, cy = y0 + bh / 2;
+  const hx = bw / 2, hy = bh / 2;
+  const sp0 = speed > 0 ? speed : 1;
   const out = [];
-  for (let k = 0; k < n; k++) {
-    const y = y0 + band * (k + 0.5) + (r() - 0.5) * band * 0.12;
-    const dir = k % 2 === 0 ? 1 : -1;
-    const xa = x0 - hw * 0.2, xb = x0 + bw + hw * 0.2;
-    const A = dir > 0 ? [xa, y] : [xb, y];
-    const B = dir > 0 ? [xb, y] : [xa, y];
-    const C = [(xa + xb) / 2, y + (r() - 0.5) * band * 0.3];
-    const start = t0 + k * per * 0.9;
-    [0, 1].forEach((g) => out.push({ a: A, c: C, b: B, hw: hw, start: start, dur: per, glaze: g, seed: seed * 17 + k }));
-  }
+  const defs = [
+    { n: 9, ang: 41, dur: 3.0, bow: 0.2, seed: seed + 11 },
+    { n: 8, ang: 36, dur: 2.7, bow: 0.18, seed: seed + 29 },
+  ];
+  let at = t0;
+  defs.forEach((d, g) => {
+    const rr = rng((d.seed * 131 + 7) >>> 0);
+    const th = (d.ang * Math.PI) / 180;
+    const rn = hx * Math.sin(th) + hy * Math.cos(th);
+    const ru = hx * Math.cos(th) + hy * Math.sin(th);
+    const sp = (2 * rn) / d.n;
+    const hw = sp * 0.8; // a bit narrower than the default (0.9); neighbours always overlap (no white streaks)
+    const iv = d.dur / sp0 / d.n;
+    for (let k = 0; k < d.n; k++) {
+      const a2 = th + (rr() - 0.5) * 0.09;
+      const u = [Math.cos(a2), -Math.sin(a2)];
+      const nv = [Math.sin(a2), Math.cos(a2)];
+      const nn = -rn + (k + 0.5) * sp + (rr() - 0.5) * sp * 0.08;
+      const half = ru + hw * 1.15 + (rr() - 0.5) * 16;
+      const m = [cx + nv[0] * nn, cy + nv[1] * nn];
+      const dir = (k + g) % 2 === 0 ? 1 : -1;
+      const bow = (k % 2 === 0 ? 1 : -1) * sp * d.bow * (0.45 + 0.55 * rr()) * (g ? -1 : 1);
+      const A = [m[0] - u[0] * half * dir, m[1] - u[1] * half * dir];
+      const B = [m[0] + u[0] * half * dir, m[1] + u[1] * half * dir];
+      const C = [m[0] + nv[0] * bow * 2, m[1] + nv[1] * bow * 2];
+      // One sweep at a time: the next starts as this one finishes (the second coat after the first).
+      out.push({ a: A, c: C, b: B, hw, start: at, dur: iv * 1.05, glaze: g, seed: d.seed * 17 + k });
+      at += iv;
+    }
+  });
   return out;
 };
 
@@ -1491,7 +1508,7 @@ const drawWashes = (ctx, washes, t) => {
           const yLo = bx ? bx[1] + bx[3] * 0.3 : 0, yHi = bx ? bx[1] + bx[3] * 0.7 : 0;
           tip = !bx ? q
             : w.brush
-              ? [Math.min(bx[0] + bx[2] - pad * 1.6, Math.max(bx[0] + pad * 1.6, q[0])), q[1]] // brush: on the stroke
+              ? [Math.min(bx[0] + bx[2] - pad * 1.6, Math.max(bx[0] + pad * 1.6, q[0])), Math.min(bx[1] + bx[3] - pad * 1.6, Math.max(bx[1] + pad * 1.6, q[1]))] // on the sweep, inside the shape
               : [Math.min(bx[0] + bx[2] - pad * 1.6, Math.max(bx[0] + pad * 1.6, q[0])), Math.min(yHi, Math.max(yLo, q[1]))];
         }
       });
