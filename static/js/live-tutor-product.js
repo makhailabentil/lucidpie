@@ -3319,6 +3319,10 @@
     // Phones (and first visits on some computers) block sound until the visitor taps. Then Graham draws a
     // "tap me to start!" button instead, and the greeting starts on the tap with his voice and pen together.
     if (!gateDone && (await soundBlocked())) {
+      // Let the pie settle in first (it fades in), then Graham draws the button.
+      const token = penSync;
+      await new Promise((r) => setTimeout(r, 700));
+      if (!heroOn || token !== penSync) return; // a lesson started meanwhile
       showStartGate();
       return;
     }
@@ -3409,8 +3413,8 @@
     // Same look as the first version (watercolor button, brown triangle); the pen now rides along the color.
     const items = [
       { t: "polygon", pts: pts, tint: "#f5a25d", colorAfter: true },
-      { t: "polygon", pts: tri, tint: "#7a3410", colorAfter: true, fast: 3 },
-      lab(q.text, q.x0 + q.padX + 13 * q.sz, q.l0.y, q.sz, null, { align: "left", fast: 2.5 }),
+      { t: "polygon", pts: tri, tint: "#7a3410", colorAfter: true, fast: 5 },
+      lab(q.text, q.x0 + q.padX + 13 * q.sz, q.l0.y, q.sz, null, { align: "left", fast: 4 }),
     ];
     placeHero(q.g);
     return [{ say: "", diagram: marks(0, items), id: "greet", tap: false }];
