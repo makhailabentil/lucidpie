@@ -3672,7 +3672,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     };
     const drawGloss = (g) => {
       const label = String(g.text || "").trim();
-      if (!label) return;
+      if (!label && !(Array.isArray(g.parts) && g.parts.length)) return;
       const noteS = (pitch / 11.4) * 0.62;
       const tgt = glossTarget(g.to);
       const cut = label.indexOf(": ");
@@ -3690,9 +3690,62 @@ function buildFromTutorSteps(steps, styleId, options) {
         for (let j = 0; j < sk.y.length; j++) { if (sk.y[j] < y0) y0 = sk.y[j]; if (sk.y[j] > y1) y1 = sk.y[j]; if (sk.x[j] < x0) x0 = sk.x[j]; if (sk.x[j] > x1) x1 = sk.x[j]; }
         if (y1 >= pageTop && y0 <= pageBot) boxes.push([x0, y0, x1, y1]);
       }
-      const free = (x0, y0, x1, y1) => x1 <= maxX + 4 && x0 >= 20 && y0 >= pageTop + 60 &&
+      const free = (x0, y0, x1, y1) => x1 <= maxX + 4 && x0 >= marginX + 4 && y0 >= pageTop + 60 &&
         !boxes.some((bx) => bx[0] < x1 + 10 && bx[2] > x0 - 10 && bx[1] < y1 + 10 && bx[3] > y0 - 10);
       const H1 = 7 * noteS, D1 = 2.2 * noteS;  // a note line's height above / below its baseline
+      if (Array.isArray(g.parts) && g.parts.length) {
+        // Labels under the parts of a formula or equation (coefficient / variable / constant; F: force ...),
+        // each with a short arrow up to its symbol.
+        const tg = g.parts.map((pt) => ({ pt: pt, b: g.glyphs ? findTarget(g.glyphs, pt.to) : glossTarget(pt.to) })).filter((q) => q.b);
+        if (tg.length < 2) return;
+        tg.sort((a, b) => a.b.x0 - b.b.x0);
+        const rowBot = Math.max.apply(null, tg.map((q) => q.b.bot));
+        // Each label starts centred under its symbol; overlapping neighbours are pushed apart evenly (not all to
+        // the right), so every label stays as close to its symbol as it can and the leaders stay short.
+        const placed = tg.map((q) => {
+          const w = labelWidthOf(q.pt.text, noteS) + 6;
+          const cx = (q.b.x0 + q.b.x1) / 2;
+          return { x: cx - w / 2, w: w, cx: cx, top: q.b.bot, text: q.pt.text };
+        });
+        const GAP = 16;
+        for (let it = 0; it < 40; it++) {
+          let moved = false;
+          for (let k = 1; k < placed.length; k++) {
+            const a = placed[k - 1], b = placed[k], ov = a.x + a.w + GAP - b.x;
+            if (ov > 0.5) { a.x -= ov / 2; b.x += ov / 2; moved = true; }
+          }
+          const lo = marginX + 8 - placed[0].x, last = placed[placed.length - 1], hi = last.x + last.w - (maxX + 4);
+          if (lo > 0) { placed.forEach((pl) => { pl.x += lo; }); moved = true; }
+          else if (hi > 0) { placed.forEach((pl) => { pl.x -= hi; }); moved = true; }
+          if (!moved) break;
+        }
+        const prevRight = placed[placed.length - 1].x + placed[placed.length - 1].w;
+        if (placed[0].x < marginX + 7) return;  // too many labels for the width: no labels
+        // Deep enough under the line that each leader rises steeply to its symbol instead of running sideways.
+        const spread = Math.max.apply(null, placed.map((pl) => Math.abs(pl.x + pl.w / 2 - pl.cx)));
+        let ly = null;
+        for (const dy of spread > 40 ? [1.35, 1.7] : [0.95, 1.3]) {
+          const yy = rowBot + pitch * dy;
+          if (placed.every((pl) => free(pl.x, yy - H1, pl.x + pl.w, yy + D1))) { ly = yy; break; }
+        }
+        if (ly == null || prevRight > maxX + 4) return;  // no clean room under the line: no labels
+        const sn2 = snapshot();
+        speedMul = 4;
+        placed.forEach((pl) => {
+          // Leave the label from the point nearest its symbol, so the leader is as short and upright as it can be.
+          const sx = Math.max(pl.x + 10, Math.min(pl.x + pl.w - 10, pl.cx));
+          arrow(sx, ly - H1 - 3, pl.cx, pl.top + 5, 0, { head: 6, kind: 1, w: 1.6, marker: "teal" });
+          text(pl.text, pl.x, ly, noteS, { align: "left", maxX: maxX, fit: true, minSize: 2.4, marker: "teal" });
+        });
+        speedMul = 1;
+        const box2 = inkBoxSince(sn2);
+        if (!box2) return;
+        const ids = [];
+        for (let k = sn2.n; k < strokes.length; k++) ids.push(k);
+        pendingErase.push({ idx: ids, x0: box2.x0, y0: box2.y0, x1: box2.x1, y1: box2.y1 });
+        inkTimes.push({ step: idx, kind: "gloss", text: "parts", t0: sn2.cur, t1: cur });
+        return;
+      }
       let spot = null;
       if (tgt) {
         let rowRight = tgt.x1;
@@ -3737,10 +3790,10 @@ function buildFromTutorSteps(steps, styleId, options) {
     };
     // A gloss about something already on the board goes down first (the tutor says the word early); one
     // about this step's own writing goes down after it.
-    let glossLater = null;
-    if (st && st.gloss && st.gloss.text) {
+    const glossLater = [];
+    if (st && st.gloss && (st.gloss.text || st.gloss.parts)) {
       if (st.gloss.to && glossTarget(st.gloss.to)) drawGloss(st.gloss);
-      else glossLater = st.gloss;
+      else glossLater.push(st.gloss);
     }
     const stepMarker = normalizeMarker(st && st.color);
     const drawMode = String((st && (st.draw || st.draw_mode)) || "draw_vector").toLowerCase().replace(/-/g, "_");
@@ -3985,6 +4038,18 @@ function buildFromTutorSteps(steps, styleId, options) {
       layout.push(Object.assign({ kind: "line", text: textStr }, placed.box || {}));
       inkTimes.push({ step: idx, kind: "line", text: textStr, t0: tLine0, t1: cur });
       if (lineGlyphs && lineGlyphs.length) glyphPool.push({ page: pageIndex, glyphs: lineGlyphs });
+      if (line && typeof line === "object" && Array.isArray(line.parts) && line.parts.length >= 2 && lineGlyphs && lineGlyphs.length) {
+        // Labelled right after the formula is written, like a teacher; if more writing follows in this step it
+        // goes below the labels (the labels are rubbed out when the tutor moves on).
+        const before = pendingErase.length;
+        drawGloss({ parts: line.parts, glyphs: lineGlyphs });
+        if (pendingErase.length > before && (lineIdx < stepLines.length - 1 || (st && st.diagram))) {
+          // Step past the labels (they sit one or two rows down) so the next line never lands on them.
+          const eb = pendingErase[pendingErase.length - 1];
+          cursorY += pitch;
+          for (let g = 0; g < 3 && cursorY - pitch * 0.7 < eb.y1; g++) cursorY += pitch;
+        }
+      }
       if (placed.box) lineBoxes[lineIdx] = { x1: res.x1, y0: placed.box.y0, y1: placed.box.y1, page: pageIndex };
       lastInkBottom = placed.box ? placed.box.y1 : null;
       cursorY += Math.max(pitch, res.lines * pitch) + (tallMath ? pitch * 0.5 : 0) + (extraRow ? pitch : 0);
@@ -4115,7 +4180,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       if (cur > tDia0) inkTimes.push({ step: idx, kind: "diagram", text: String(st.diagram.type || ""), t0: tDia0, t1: cur });
       lastWasEquation = false;
     }
-    if (glossLater) drawGloss(glossLater);
+    glossLater.forEach((g) => drawGloss(g));
     if (st && Array.isArray(st.arrows)) {
       st.arrows.forEach((a) => {
         const am = normalizeMarker(a.color) || stepMarker;
@@ -4130,6 +4195,11 @@ function buildFromTutorSteps(steps, styleId, options) {
       outSteps[outSteps.length - 1].narration = (st && (st.narration || st.speech || st.say)) || "";
       // Ensure step window covers washes started during this step
       outSteps[outSteps.length - 1].end = Math.max(outSteps[outSteps.length - 1].end || stepStart, cur);
+      // A step that only talks (nothing to write) still gets its own moment on the timeline. With no length it
+      // shared its start with the next step, so its "step" event never fired: the tutor skipped the sentence and
+      // the pen raced on (heard as a glitch after a Quick Check).
+      const os = outSteps[outSteps.length - 1];
+      if (os.end - os.start < 0.25) { cur = os.start + 0.3; os.end = cur; }
     }
   });
 

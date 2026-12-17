@@ -167,7 +167,7 @@ def test_pen_waits_for_the_word_that_says_the_move():
             {"narration": "Subtract 7 from both sides.", "lines": []}]
     out, _ = run_stream(raws[:2])
     m = out[1]["_math"]
-    words = raws[1]["narration"].split()
+    words = out[1]["narration"].split()
     assert words[m["cue_word"]] == "subtracting" and m["cue_of"] == len(words)
     out, _ = run_stream([raws[0], raws[2]])
     assert "cue_word" not in out[1]["_math"]  # said right away: the pen just starts with the voice
@@ -175,18 +175,95 @@ def test_pen_waits_for_the_word_that_says_the_move():
 
 def test_gloss_once_per_word_never_on_a_quick_check():
     st = bp.new_stream_state()
-    a = bp.polish_step({"narration": "Let's solve 3x + 7 = 22.", "lines": [{"text": "3x + 7 = 22"}]}, st)
+    a = bp.polish_step({"narration": "Let's solve 7 - 2x = 15.", "lines": [{"text": "7 - 2x = 15"}]}, st)
     b = bp.polish_step({"narration": "First, we need to eliminate the constant on the left. Subtract 7.", "lines": []}, st)
     c = bp.polish_step({"narration": "The constant is gone now.", "lines": []}, st)
     q = bp.polish_step({"narration": "What is the coefficient?", "lines": [],
-                        "check_in": {"prompt": "What is the coefficient?", "choices": ["3", "7"], "answer": "3"}}, st)
+                        "check_in": {"prompt": "What is the coefficient?", "choices": ["-2", "7"], "answer": "-2"}}, st)
     assert b["_gloss"]["text"].startswith("constant:") and b["_gloss"]["to"] == "7"
     assert "_gloss" not in c and "_gloss" not in q and "_gloss" not in a
 
 
 def test_constant_gloss_points_at_the_row_the_move_acts_on():
     st = bp.new_stream_state()
-    bp.polish_step({"narration": "Let's solve 3x + 7 = 22.", "lines": [{"text": "3x + 7 = 22"}]}, st)
+    bp.polish_step({"narration": "Let's solve 7 - 2x = 15.", "lines": [{"text": "7 - 2x = 15"}]}, st)
     b = bp.polish_step({"narration": "First, we want to eliminate the constant term. Subtract 7 from both sides, "
-                                     "so 3x = 15.", "lines": []}, st)
+                                     "so -2x = 8.", "lines": []}, st)
     assert b["_math"]["upto"] == 3 and b["_gloss"]["to"] == "7"
+
+
+def test_equation_lesson_writes_the_problem_not_a_flow_and_labels_its_parts():
+    st = bp.new_stream_state()
+    st["question"] = "Solve 3x + 7 = 22 step by step"
+    a = bp.polish_step({"narration": "Let's start solving the equation 3x + 7 = 22. The goal is to isolate x. "
+                                     "This process is essential in algebra.", "lines": [],
+                        "visual": {"type": "flow", "boxes": ["Identify the equation", "Isolate x", "Find x"]}}, st)
+    assert a.get("visual") is None and a["_math"]["rows"][0]["eq"] == "3x + 7 = 22"
+    assert [p["text"] for p in a["_gloss"]["parts"]] == ["coefficient", "variable", "constant"]
+    assert "essential" not in a["narration"]
+
+
+def test_your_turn_working_is_written_as_it_is_explained():
+    st = bp.new_stream_state()
+    q = bp.polish_step({"narration": "Your turn!", "lines": [{"text": "_Your turn: 3x + 5 = 20_"}],
+                        "check_in": {"prompt": "Solve 3x + 5 = 20. What is x?", "choices": ["5", "3"], "answer": "5"}}, st)
+    s = bp.polish_step({"narration": "First, subtract 5 from both sides, then divide by 3.", "lines": []}, st)
+    assert s["_math"]["rows"][0]["eq"] == "3x + 5 = 20" and s["_math"]["upto"] >= 4
+
+
+def test_filler_and_repeats_are_trimmed():
+    st = bp.new_stream_state()
+    a = bp.polish_step({"narration": "Whatever you do to one side, you must do to the other. Subtract 7.", "lines": []}, st)
+    b = bp.polish_step({"narration": "Now divide by 3. Remember, whatever you do to one side, you must do to the other. "
+                                     "This step is crucial because it isolates x.", "lines": []}, st)
+    assert b["narration"] == "Now divide by 3."
+
+
+def test_equals_line_joins_and_action_notes_drop():
+    import board_polish as bp
+    st = bp.new_stream_state()
+    o = bp.polish_step({"narration": "Check", "lines": [
+        {"text": "3(5) + 7 = 15 + 7", "note": "Calculating left side."}, {"text": "= 22"}]}, st)
+    assert len(o["lines"]) == 1
+    assert bp._text(o["lines"][0]).startswith("3(5) + 7 = 15 + 7 = ")
+    assert not o["lines"][0].get("note")
+
+
+def _lesson(raws, q="Solve 3x + 7 = 22"):
+    st = bp.new_stream_state()
+    st["question"] = q
+    out = []
+    for r in raws:
+        p = bp.polish_step(r, st)
+        out.extend(p.pop("_before", None) or [])
+        out.append(p)
+    return out
+
+
+def test_balance_first_then_symbols_and_moves_tied_to_it():
+    out = _lesson([
+        {"narration": "Let's solve 3x + 7 = 22. Think of it like a balancing scale.", "lines": [{"text": "3x + 7 = 22"}]},
+        {"narration": "First, we need to eliminate the constant. We can do this by subtracting 7 from both sides.",
+         "lines": []},
+        {"narration": "Now we have 3x = 15. Divide both sides by 3.", "lines": []},
+    ])
+    assert out[0]["_math"]["type"] == "figure" and out[0]["_math"]["kind"] == "balance"
+    assert "3 bags" in out[0]["narration"] and "22 blocks" in out[0]["narration"]
+    assert "scale" not in out[1]["narration"] and out[1]["narration"].startswith("Now let's write")
+    assert out[2]["narration"].startswith("What's in the way of getting x alone? The plus 7.")
+    assert "7 blocks off each side" in out[2]["narration"]
+    assert out[3]["narration"].startswith("Now we have 3x = 15. 3x means 3 times x. How do we undo times 3?")
+    for o in out[1:]:  # every pen cue still points at the word that says the move
+        m = o.get("_math") or {}
+        if "cue_word" in m:
+            assert m["cue_of"] == len(bp._spoken(o["narration"]).split())
+
+
+def test_no_picture_for_equations_a_balance_cannot_show():
+    out = _lesson([{"narration": "Let's solve 7 - 2x = 15.", "lines": [{"text": "7 - 2x = 15"}]}], q="Solve 7 - 2x = 15")
+    assert all((o.get("_math") or {}).get("type") != "figure" for o in out)
+
+
+def test_tutor_talks_not_reads():
+    assert bp.conversational("Let us check. We will see that it is 5. In order to do this we do not guess.") == \
+        "Let's check. We'll see that it's 5. To do this we don't guess."

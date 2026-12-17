@@ -208,6 +208,9 @@ LINE_SCHEMA = _obj(
         "note_color": {"type": "string", "enum": NOTE_COLORS},
         "note_to": _S,
         "lead": _S,
+        # Symbols a student may not know, labelled under them the first time a formula is written
+        # (F = m × a -> F: force, m: mass, a: acceleration). Empty for ordinary lines.
+        "parts": _arr(_obj({"to": _S, "label": _S})),
     }
 )
 BRACE_SCHEMA = _obj({"first": _I, "last": _I, "note": _S})
@@ -1498,8 +1501,18 @@ def repair_lines(lines: Any) -> List[Any]:
         color = ln.get("color") if ln.get("color") in LINE_COLORS else "ink"
         note = _short(ln.get("note"), 26) if str(ln.get("note") or "").strip() else ""
         lead = _lead_word(ln.get("lead"))
-        if note or mark == "check" or lead:
+        parts = []
+        for pt in (ln.get("parts") or [])[:4]:
+            if not isinstance(pt, dict):
+                continue
+            to = normalize_board_text(pt.get("to") or "").strip()
+            lab = re.sub(r"\s+", " ", str(pt.get("label") or "")).strip(" .:;,")[:18]
+            if to and lab and target_in_line(to, text) and _match_key(to) != _match_key(text):
+                parts.append({"to": to, "text": lab})
+        if note or mark == "check" or lead or len(parts) >= 2:
             item = {"text": text, "color": color if color != "ink" else None}
+            if len(parts) >= 2:
+                item["parts"] = parts
             if note:
                 item["note"] = note
                 item["note_color"] = ln.get("note_color") if ln.get("note_color") in NOTE_COLORS else "orange"

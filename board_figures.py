@@ -1023,6 +1023,50 @@ def compile_sketch(v: Dict[str, Any], locate=None) -> Dict[str, Any]:
     return figure("sketch", dw + (440 if labels else 20), max(dh, y) + 20, items, subject=subject)
 
 
+def compile_balance(v: Dict[str, Any]) -> Dict[str, Any]:
+    """A balance for a one-step or two-step equation ax + b = c: a bags marked x and a block of b on the left,
+    a block of c on the right, level. The concrete picture a tutor sketches before the symbols."""
+    try:
+        a, b, c = int(v.get("a")), int(v.get("b") or 0), int(v.get("c"))
+    except (TypeError, ValueError):
+        raise FigureError("balance needs whole numbers a, b, c")
+    var = _clean(v.get("var") or "x", 2) or "x"
+    if not (1 <= a <= 5 and 0 <= b <= 99 and 1 <= c <= 999):
+        raise FigureError("balance only for small positive numbers")
+    items: List[Dict[str, Any]] = []
+    bag, gap = 62, 10
+    beam_y = bag + 44          # room above the blocks so they never crowd the page title
+    H = beam_y + 50 + 4
+
+    def block(x0, n, color, tint):
+        w = max(66, 32 * len(str(n)) + 32)
+        pts = [(x0, beam_y - 4), (x0 + w, beam_y - 4), (x0 + w, beam_y - 4 - bag), (x0, beam_y - 4 - bag)]
+        items.append(wash(pts, tint))
+        items.extend(edges(pts, True, color))
+        items.append(L(str(n), x0 + w / 2, beam_y - 4 - bag / 2 + 11, 5.4, "center", w - 6, color))
+        return w
+
+    left_w = a * (bag + gap) + (max(66, 32 * len(str(b)) + 32) if b else 0)
+    right_w = max(66, 32 * len(str(c)) + 32)
+    half = max(left_w, right_w) + 60
+    W = 2 * half + 40
+    mid = W / 2
+    items.append(ln((mid - half, beam_y), (mid + half, beam_y), None, 2.4))       # the beam, level
+    items.extend(edges([(mid, beam_y), (mid + 32, beam_y + 50), (mid - 32, beam_y + 50)], True))  # the stand
+    items.append(ln((mid - 64, beam_y + 50), (mid + 64, beam_y + 50)))
+    x = mid - 30 - left_w
+    for _ in range(a):
+        pts = [(x, beam_y - 4), (x + bag, beam_y - 4), (x + bag, beam_y - 4 - bag), (x, beam_y - 4 - bag)]
+        items.append(wash(pts, "blue"))
+        items.extend(edges(pts, True, "blue"))
+        items.append(L(var, x + bag / 2, beam_y - 4 - bag / 2 + 11, 5.4, "center", bag - 6, "blue"))
+        x += bag + gap
+    if b:
+        block(x, b, "orange", "yellow")
+    block(mid + 30 + (half - 30 - right_w) / 2, c, "orange", "yellow")
+    return figure("balance", W, H, items, id="balance")
+
+
 COMPILERS = {
     "network": compile_network,
     "tree": compile_tree,
@@ -1032,4 +1076,5 @@ COMPILERS = {
     "lewis": compile_lewis,
     "illustration": compile_illustration,
     "sketch": compile_sketch,
+    "balance": compile_balance,
 }
