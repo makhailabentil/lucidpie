@@ -3690,7 +3690,7 @@ function buildFromTutorSteps(steps, styleId, options) {
         for (let j = 0; j < sk.y.length; j++) { if (sk.y[j] < y0) y0 = sk.y[j]; if (sk.y[j] > y1) y1 = sk.y[j]; if (sk.x[j] < x0) x0 = sk.x[j]; if (sk.x[j] > x1) x1 = sk.x[j]; }
         if (y1 >= pageTop && y0 <= pageBot) boxes.push([x0, y0, x1, y1]);
       }
-      const free = (x0, y0, x1, y1) => x1 <= maxX + 4 && x0 >= 20 && y0 >= pageTop + 60 &&
+      const free = (x0, y0, x1, y1) => x1 <= maxX + 4 && x0 >= marginX + 4 && y0 >= pageTop + 60 &&
         !boxes.some((bx) => bx[0] < x1 + 10 && bx[2] > x0 - 10 && bx[1] < y1 + 10 && bx[3] > y0 - 10);
       const H1 = 7 * noteS, D1 = 2.2 * noteS;  // a note line's height above / below its baseline
       if (Array.isArray(g.parts) && g.parts.length) {
@@ -3714,13 +3714,13 @@ function buildFromTutorSteps(steps, styleId, options) {
             const a = placed[k - 1], b = placed[k], ov = a.x + a.w + GAP - b.x;
             if (ov > 0.5) { a.x -= ov / 2; b.x += ov / 2; moved = true; }
           }
-          const lo = 20 - placed[0].x, last = placed[placed.length - 1], hi = last.x + last.w - (maxX + 4);
+          const lo = marginX + 8 - placed[0].x, last = placed[placed.length - 1], hi = last.x + last.w - (maxX + 4);
           if (lo > 0) { placed.forEach((pl) => { pl.x += lo; }); moved = true; }
           else if (hi > 0) { placed.forEach((pl) => { pl.x -= hi; }); moved = true; }
           if (!moved) break;
         }
         const prevRight = placed[placed.length - 1].x + placed[placed.length - 1].w;
-        if (placed[0].x < 19) return;  // too many labels for the width: no labels
+        if (placed[0].x < marginX + 7) return;  // too many labels for the width: no labels
         // Deep enough under the line that each leader rises steeply to its symbol instead of running sideways.
         const spread = Math.max.apply(null, placed.map((pl) => Math.abs(pl.x + pl.w / 2 - pl.cx)));
         let ly = null;

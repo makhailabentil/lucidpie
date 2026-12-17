@@ -482,8 +482,13 @@
   function synthesizeCheckIn(step) {
     if (!step) return null;
     if (step.check_in && step.check_in.prompt) return null;
+    // Structured lessons plan their own Quick Checks; a question the tutor asks there is part of the talk.
+    if (step.contract) return null;
     if (stepRevealsAnswer(step)) return null;
     const narr = stepNarrationText(step);
+    // A question the tutor answers right away ("What's in the way? The plus 7.") is rhetorical, not a check.
+    const q = narr.lastIndexOf("?");
+    if (q >= 0 && /[A-Za-z0-9]/.test(narr.slice(q + 1))) return null;
     const say = (step.say || step.cap || "").trim();
     const source = looksLikeLearnerQuestion(narr) ? narr : looksLikeLearnerQuestion(say) ? say : "";
     if (!source) return null;

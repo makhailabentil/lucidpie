@@ -2524,14 +2524,42 @@ async def _stream_structured_lesson(
                     r = polish_state[0].polish_step(raw, polish_state[1])
                 except Exception:  # noqa: BLE001
                     r = raw
-            st = bc.to_engine_step(r, idx, question=question, regenerate=regenerate, state=guard.state)
+            before = []
+            if isinstance(r, dict) and r.get("_before"):
+                # A step the tutor says first (the balance before the equation): its own board step, ahead of this one.
+                for k, b in enumerate(r.pop("_before") or []):
+                    try:
+                        bs = bc.to_engine_step(b, idx + len(before), question=question, state=guard.state)
+                    except Exception:  # noqa: BLE001
+                        bs = None
+                    if bs:
+                        if b.get("_math") and not bs.get("diagram"):
+                            bs["diagram"] = b["_math"]
+                        bs = guard.apply(bs)
+                        if bs:
+                            before.append(bs)
+            idx2 = idx + len(before)
+            st = bc.to_engine_step(r, idx2, question=question, regenerate=regenerate, state=guard.state)
             if st and isinstance(r, dict) and r.get("_math") and not st.get("diagram"):
                 st["diagram"] = r["_math"]  # preview: worked math drawn the human way (numbers from code)
             if st and isinstance(r, dict) and r.get("_gloss"):
                 st["gloss"] = r["_gloss"]  # a quick margin note for a word the student may not know
-            return guard.apply(st) if st else None
+            st = guard.apply(st) if st else None
+            if before:
+                st = dict(st or {}, _before_steps=before) if st else {"_only_before": before}
+            return st
 
         return await loop.run_in_executor(None, _mbind(work))
+
+    async def _convert_all(raw: Dict[str, Any], idx: int) -> List[Dict[str, Any]]:
+        """Every board step one planned step becomes, in order (usually one)."""
+        st = await _convert(raw, idx)
+        if not st:
+            return []
+        if "_only_before" in st:
+            return list(st["_only_before"])
+        before = st.pop("_before_steps", None) or []
+        return before + [st]
 
     fut = loop.run_in_executor(None, _mbind(_producer))
     # Preview: the "your turn" plan (worked example + a new problem + its solution) is made alongside the lesson,
@@ -2560,13 +2588,14 @@ async def _stream_structured_lesson(
                 raise payload
             got_text = True
             for raw in extractor.feed(payload):
-                step = await _convert(raw, index)
-                step = finalize(step, index) if step else None
-                if not step:
-                    continue
-                emitted.append(step)
-                yield _sse({"type": "step", "index": index, "step": step})
-                index += 1
+                for step in await _convert_all(raw, index):
+                    step["index"] = index
+                    step = finalize(step, index) if step else None
+                    if not step:
+                        continue
+                    emitted.append(step)
+                    yield _sse({"type": "step", "index": index, "step": step})
+                    index += 1
         await fut
         # A worked problem whose last moves the tutor never got to: write them now, with one closing line.
         if polish_state is not None and not cancel.is_set():

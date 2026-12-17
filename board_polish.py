@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import copy
 import re
-from typing import Any, Dict, List, Optional
+from typing import Tuple, Any, Dict, List, Optional
 
 ARROW = re.compile(r"\s*(?:->|→|=>)\s*")
 DEF = re.compile(r"^\s*([^:=]{2,28}?)\s*(?::|=| - )\s*(.{2,60})$")
@@ -225,6 +225,8 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
     for ln in st["lines"]:
         if isinstance(ln, dict) and _kind(ln) == "text":
             ln["text"] = shorthand(_text(ln))
+    if st.get("narration"):
+        st["narration"] = conversational(str(st["narration"]))
     trim_talk(st, state)
     # A lesson that solves an equation: the worked solution IS the visual. A flow of "Identify / Isolate / Find"
     # boxes is filler that takes the place of writing the problem, so it is dropped.
@@ -261,6 +263,20 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
         pass
     finally:
         state.pop("_step_from", None)
+    m0 = st.get("_math") or {}
+    if m0.get("id") and not state.get("eq_rows"):
+        state["eq_rows"] = m0.get("rows") or []
+    elif m0.get("id") and state.get("qc_rows") and (m0.get("rows") or [{}])[0].get("eq") == state["qc_rows"][0].get("eq"):
+        state["qc_rows_used"] = True  # the student's turn: no leading questions, no picture
+    try:
+        if state.get("eq_lesson") and not m0.get("id"):
+            _ask_first(st, state)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        add_balance(st, state)
+    except Exception:  # noqa: BLE001
+        pass
     p = state.get("pending_solve")
     if p:
         state["last_rows"] = p["rows"]
@@ -750,7 +766,8 @@ _FILLER = re.compile(
     r"\b(?:is|are) (?:a )?fundamental (?:skill|concept)|practice (?:will|makes)|"
     r"^this (?:verification )?step (?:is|helps|allows)|^this (?:process|method) (?:is|allows|helps)|"
     r"^(?:this|that) confirms that our steps|"
-    r"^understanding this (?:concept|step|process)", re.I)
+    r"^understanding this (?:concept|step|process)|"
+    r"^this is where we (?:find|get|see)\b|\bwill help us understand\b|^the next step is to isolate\b", re.I)
 
 
 def _sentences(text: str) -> List[str]:
@@ -967,3 +984,191 @@ def _attach_math_new(st: Dict[str, Any], state: Dict[str, Any]) -> None:
                 st["lines"] = [x for j, x in enumerate(lines) if j != i]
                 st["_math"] = dict(work, type="column")
                 return
+
+
+# ---------------------------------------------------------------------------
+# The concrete picture first (concreteness fading): a balance for ax + b = c
+# ---------------------------------------------------------------------------
+
+_SCALE_TALK = re.compile(r"\b(balanc\w*|scales?|seesaw|teeter)\b", re.I)
+_LEVEL_RULE = re.compile(r"whatever (?:we|you) do to one side", re.I)
+
+
+def _balance_parts(eq: str) -> Optional[Tuple[int, int, int, str]]:
+    m = re.match(r"^\s*(\d*)\s*([a-zA-Z])\s*(?:\+\s*(\d+))?\s*=\s*(\d+)\s*$", eq or "")
+    if not m:
+        return None
+    a, b, c = int(m.group(1) or 1), int(m.group(3) or 0), int(m.group(4))
+    if not (1 <= a <= 5 and b < c and (a > 1 or b > 0) and (c - b) % a == 0):
+        return None
+    return a, b, c, m.group(2)
+
+
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def add_balance(st: Dict[str, Any], state: Dict[str, Any]) -> None:
+    """Before the first equation is written, sketch it as a level balance and say what is on each side; then tie
+    the first moves back to it ("that's taking 7 blocks off each side"). Only for the worked example: the
+    student's own turn is done with symbols alone (the picture fades)."""
+    bal = state.get("balance")
+    m = st.get("_math") or {}
+    if bal is None and state.get("eq_lesson") and m.get("id") and not state.get("balance_off"):
+        eq = str((m.get("rows") or [{}])[0].get("eq", ""))
+        got = _balance_parts(eq)
+        state["balance"] = bal = {"done": True}
+        if not got:
+            return
+        a, b, c, v = got
+        bal.update(a=a, b=b, c=c, v=v, moves=0)
+        try:
+            from lucidpie import board_figures as F  # type: ignore
+        except Exception:  # noqa: BLE001
+            import board_figures as F  # type: ignore
+        fig = F.compile_balance({"a": a, "b": b, "c": c, "var": v})
+        left = _plural(a, "bag") + (", each holding the same mystery number, " + v if a > 1 else " holding a mystery number, " + v)
+        if b:
+            left += f", and {_plural(b, 'block')}"
+        talk = (f"Before the symbols, let's picture {eq} as a balance. On the left: {left}. "
+                f"On the right: {_plural(c, 'block')}. It's level, so both sides weigh the same. "
+                f"Whatever we take off one side, we take off the other, so it stays level.")
+        st["_before"] = [{"narration": talk, "say": "Picture it as a balance", "lines": [], "_math": fig,
+                          "new_page": bool(st.get("new_page"))}]
+        st["new_page"] = False  # the picture and its equation share a page
+        bal["named"] = True
+        _set_narration(st, re.sub(r"^(?:Let's|We'll|Now,? let's)\s+(?:start\s+(?:by\s+)?)?solv\w*\s+(?:the\s+equation\s+)?",
+                                  "Now let's write the same thing in math: ", str(st.get("narration") or ""), count=1))
+        # The tutor said the picture; now the board draws it. Drop the spoken-only version from this step.
+        sents = re.split(r"(?<=[.!?])\s+", str(st.get("narration") or "").strip())
+        kept = [x for x in sents if not (_SCALE_TALK.search(x) or _LEVEL_RULE.search(x))]
+        if kept and len(kept) < len(sents):
+            _set_narration(st, " ".join(kept))
+        return
+    if bal and "a" in bal:
+        sents = re.split(r"(?<=[.!?])\s+", str(st.get("narration") or "").strip())
+        kept = [x for x in sents if not (_LEVEL_RULE.search(x) or (_SCALE_TALK.search(x) and "our balance" not in x
+                                                                      and "On the balance" not in x))]
+        if kept and len(kept) < len(sents):
+            _set_narration(st, " ".join(kept))
+        if m.get("id") and not bal.get("named"):
+            bal["named"] = True
+            _set_narration(st, re.sub(r"^(?:Let's|Let us|We'll|We will|Now,? let's)\s+(?:start\s+(?:by\s+)?)?solv\w*\s+(?:the\s+equation\s+)?",
+                                      "Now let's write the same thing in math: ", str(st.get("narration") or ""), count=1))
+    if not bal or "a" not in bal or bal.get("moves", 0) >= 2 or st.get("check_in"):
+        return
+    words = str(st.get("narration") or "")
+    a, b, c = bal["a"], bal["b"], bal["c"]
+    if b and bal["moves"] == 0 and re.search(r"\b(subtract|take away|minus|remove)\w*\b", words, re.I) and str(b) in words:
+        _set_narration(st, words.rstrip() + f" On our balance, that's taking {b} blocks off each side. Still level.")
+        bal["moves"] = 1
+    elif a > 1 and re.search(r"\bdivid\w*\b|\bsplit\b", words, re.I) and str(a) in words:
+        each = (c - b) // a
+        _set_narration(st, words.rstrip() + f" On the balance, {c - b} blocks shared by {_plural(a, 'bag')}: "
+                                            f"{each} in each bag.")
+        bal["moves"] = 2
+
+
+# Tutors talk, they don't read a textbook aloud (Mayer's personalization principle: conversational words teach
+# better than formal ones). Only swaps that keep the meaning exactly.
+_CONVERSATIONAL = [
+    (r"\bLet us\b", "Let's"), (r"\blet us\b", "let's"),
+    (r"\b([Ww]e|[Yy]ou|[Tt]hey) will\b", r"\1'll"), (r"\b([Ww]e|[Yy]ou|[Tt]hey) are\b", r"\1're"),
+    (r"\b([Ww]e|[Yy]ou|[Tt]hey) have (found|got|seen|shown|learned)\b", r"\1've \2"),
+    (r"\b([Ii]t|[Tt]hat|[Tt]here|[Ww]hat|[Hh]ere) is\b(?!\s*[,.!?])", r"\1's"),
+    (r"\b(do|does|is|are|can|did|was|were) not\b", r"\1n't"), (r"\bcann't\b", "can't"),
+    (r"\b[Ii]n order to\b", lambda m: "To" if m.group(0)[0] == "I" else "to"),
+    (r"\bTo ensure (?:that )?our (?:solution|answer) is correct\b", "To check our answer"),
+    (r"\b([Ee])liminate\b", lambda m: "Get rid of" if m.group(1) == "E" else "get rid of"),
+    (r"\b([Uu])tiliz(e|es|ing)\b", lambda m: m.group(1).replace("U", "U").replace("u", "u") + "s" + {"e": "e", "es": "es", "ing": "ing"}[m.group(2)]),
+    (r"\bIt is important to (?:note|remember) that\s+(\w)", lambda m: m.group(1).upper()),
+]
+
+
+def conversational(text: str) -> str:
+    out = text
+    for pat, rep in _CONVERSATIONAL:
+        out = re.sub(pat, rep, out)
+    return out
+
+
+_ASKED = re.compile(r"\?")
+
+
+def _ask_first(st: Dict[str, Any], state: Dict[str, Any]) -> None:
+    """Expert tutors ask before they tell (the Socratic move in Lepper's INSPIRE study; math tutoring is mostly
+    leading questions). Before each move of the worked example, Graham asks what's in the way, then answers it.
+    The student's own turn is left alone."""
+    rows = state.get("eq_rows") or []
+    asked = state.setdefault("asked_moves", 0)
+    if st.get("check_in") or asked >= len(rows) - 1 or state.get("qc_rows_used"):
+        return
+    words = str(st.get("narration") or "")
+    if _ASKED.search(words.split(".")[0] if words else ""):
+        return
+    row = rows[asked + 1] if asked + 1 < len(rows) else {}
+    mv = str(row.get("move") or "").strip()
+    prev = str(rows[asked].get("eq") or "")
+    m = re.match(r"^([-+−÷×*/])\s*(\d+(?:\.\d+)?)$", mv)
+    if not m:
+        return
+    op, n = m.group(1), m.group(2)
+    if not re.search(r"(?<![0-9.])" + re.escape(n) + r"(?![0-9])", words):
+        return
+    var = (re.search(r"[a-zA-Z]", prev) or [None])[0] if prev else None
+    if not var:
+        return
+    verb = {"-": "subtract", "−": "subtract", "+": "add", "÷": "divid", "/": "divid"}.get(op, "multipl")
+    answered = re.search(r"\b" + verb, words, re.I)
+    if op in "-−":
+        q = f"What's in the way of getting {var} alone? The plus {n}."
+    elif op == "+":
+        q = f"What's in the way of getting {var} alone? The minus {n}."
+    elif op in "÷/":
+        q = f"{n}{var} means {n} times {var}. How do we undo times {n}?" + ("" if answered else f" We divide by {n}.")
+    else:
+        q = f"Right now {var} is divided by {n}. How do we undo that?" + ("" if answered else f" We multiply by {n}.")
+    sents = _sentences(words)
+    lead = []
+    if sents and re.match(r"^(?:Now|So)?,?\s*(?:we (?:now )?have|we're left with|that leaves)\b", sents[0], re.I):
+        lead, sents = [sents[0]], sents[1:]  # "Now we have 3x = 15." says where we are: it goes before the question
+    if sents and re.match(r"^(?:First|Next|Now|Then)\b", sents[0]) and \
+            not re.search(r"(?<![0-9.])" + re.escape(n) + r"(?![0-9])", sents[0]):
+        sents = sents[1:]  # "First, we need to get rid of the constant." is what the question just asked
+    ING = {"subtracting": "subtract", "adding": "add", "dividing": "divide", "multiplying": "multiply",
+           "taking": "take", "removing": "remove"}
+    if sents:
+        sents[0] = re.sub(r"^(?:We|we) can do (?:this|that) by (\w+ing)\b",
+                          lambda mm: "So we " + ING.get(mm.group(1).lower(), mm.group(1)), sents[0])
+        sents[0] = re.sub(r"^To do (?:this|that), we (?:need to|have to|can|will|'ll)\s+", "So we ", sents[0])
+    if sents and q.endswith("?"):
+        sents[0] = re.sub(r"^So we ", "We ", sents[0])  # the answer to the question just asked
+    _set_narration(st, " ".join(lead + [q] + sents))
+    state["asked_moves"] = asked + 1
+
+
+def _set_narration(st: Dict[str, Any], new: str) -> None:
+    """Change what the tutor says after the board was already told which word to wait for: move each cue to the
+    same words in the new sentence (or drop it, so the pen simply starts with the voice)."""
+    old = str(st.get("narration") or "")
+    for key, tok in (("_math", _spoken), ("_gloss", lambda t: t)):
+        h = st.get(key)
+        if not isinstance(h, dict) or not isinstance(h.get("cue_word"), int):
+            continue
+        ow, nw = tok(old).split(), tok(new).split()
+        k, idx = h["cue_word"], None
+        for n in (3, 2, 1):
+            ph = [w.lower() for w in ow[k:k + n]]
+            if len(ph) < n:
+                continue
+            hits = [i for i in range(len(nw) - n + 1) if [w.lower() for w in nw[i:i + n]] == ph]
+            if hits:
+                want = k + (len(nw) - len(ow))
+                idx = min(hits, key=lambda i: abs(i - want))
+                break
+        if idx is None:
+            h.pop("cue_word", None)
+            h.pop("cue_of", None)
+        else:
+            h["cue_word"], h["cue_of"] = idx, len(nw)
+    st["narration"] = new

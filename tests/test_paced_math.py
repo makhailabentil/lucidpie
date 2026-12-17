@@ -167,7 +167,7 @@ def test_pen_waits_for_the_word_that_says_the_move():
             {"narration": "Subtract 7 from both sides.", "lines": []}]
     out, _ = run_stream(raws[:2])
     m = out[1]["_math"]
-    words = raws[1]["narration"].split()
+    words = out[1]["narration"].split()
     assert words[m["cue_word"]] == "subtracting" and m["cue_of"] == len(words)
     out, _ = run_stream([raws[0], raws[2]])
     assert "cue_word" not in out[1]["_math"]  # said right away: the pen just starts with the voice
@@ -227,3 +227,43 @@ def test_equals_line_joins_and_action_notes_drop():
     assert len(o["lines"]) == 1
     assert bp._text(o["lines"][0]).startswith("3(5) + 7 = 15 + 7 = ")
     assert not o["lines"][0].get("note")
+
+
+def _lesson(raws, q="Solve 3x + 7 = 22"):
+    st = bp.new_stream_state()
+    st["question"] = q
+    out = []
+    for r in raws:
+        p = bp.polish_step(r, st)
+        out.extend(p.pop("_before", None) or [])
+        out.append(p)
+    return out
+
+
+def test_balance_first_then_symbols_and_moves_tied_to_it():
+    out = _lesson([
+        {"narration": "Let's solve 3x + 7 = 22. Think of it like a balancing scale.", "lines": [{"text": "3x + 7 = 22"}]},
+        {"narration": "First, we need to eliminate the constant. We can do this by subtracting 7 from both sides.",
+         "lines": []},
+        {"narration": "Now we have 3x = 15. Divide both sides by 3.", "lines": []},
+    ])
+    assert out[0]["_math"]["type"] == "figure" and out[0]["_math"]["kind"] == "balance"
+    assert "3 bags" in out[0]["narration"] and "22 blocks" in out[0]["narration"]
+    assert "scale" not in out[1]["narration"] and out[1]["narration"].startswith("Now let's write")
+    assert out[2]["narration"].startswith("What's in the way of getting x alone? The plus 7.")
+    assert "7 blocks off each side" in out[2]["narration"]
+    assert out[3]["narration"].startswith("Now we have 3x = 15. 3x means 3 times x. How do we undo times 3?")
+    for o in out[1:]:  # every pen cue still points at the word that says the move
+        m = o.get("_math") or {}
+        if "cue_word" in m:
+            assert m["cue_of"] == len(bp._spoken(o["narration"]).split())
+
+
+def test_no_picture_for_equations_a_balance_cannot_show():
+    out = _lesson([{"narration": "Let's solve 7 - 2x = 15.", "lines": [{"text": "7 - 2x = 15"}]}], q="Solve 7 - 2x = 15")
+    assert all((o.get("_math") or {}).get("type") != "figure" for o in out)
+
+
+def test_tutor_talks_not_reads():
+    assert bp.conversational("Let us check. We will see that it is 5. In order to do this we do not guess.") == \
+        "Let's check. We'll see that it's 5. To do this we don't guess."
