@@ -9143,6 +9143,13 @@ async def live_tutor_stream(
                 print(f"[live-tutor] owner preview {preview_variant}")
     except Exception:  # noqa: BLE001
         preview_variant = ""
+    # The newer board rules (v3: worked problems paced with the voice, Quick Checks that never show their
+    # answer, the human-style math) are the default for everyone. The owner can still compare with
+    # ?preview=classic; LUCIDPIE_BOARD_STYLE="" in Render turns them off for everyone.
+    if preview_variant == "classic":
+        preview_variant = ""
+    elif not preview_variant:
+        preview_variant = os.getenv("LUCIDPIE_BOARD_STYLE", "v3").strip()[:20]
     course_label = str(body.get("course_label") or body.get("courseLabel") or "").strip()[:80]
     learning_style_raw = body.get("learning_style") or body.get("learningStyle") or []
     learning_style: List[str] = []

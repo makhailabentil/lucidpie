@@ -155,7 +155,8 @@
       // Diagram labels are drawn in 1200-unit board space; on a phone that is ~3x smaller.
       labelScale: w <= 480 ? 1.45 : 1,
       // Sample lessons (for visitors) were taught with the newest board rules, so they draw with the newest layout.
-      layoutV2: !!state.sampleId || (function () { try { return !!localStorage.getItem("lucidpie-preview"); } catch (_) { return false; } })(),
+      // The newer board layout is on for everyone (the owner can compare with ?preview=classic).
+      layoutV2: !!state.sampleId || (function () { try { return localStorage.getItem("lucidpie-preview") !== "classic"; } catch (_) { return true; } })(),
     };
   }
   refreshBoardOptions();
@@ -3774,11 +3775,13 @@
       const q = new URLSearchParams(location.search).get("preview");
       if (q === "off") localStorage.removeItem("lucidpie-preview");
       else if (q) localStorage.setItem("lucidpie-preview", q.slice(0, 20));
+      // v3 is now what everyone gets: a stored "v3" is no longer a preview.
+      if (localStorage.getItem("lucidpie-preview") === "v3") localStorage.removeItem("lucidpie-preview");
       const on = localStorage.getItem("lucidpie-preview");
       if (!on) return;
       const tag = document.createElement("div");
       tag.className = "lt-preview-tag";
-      tag.textContent = "Preview: new lesson rules (" + on + ")";
+      tag.textContent = on === "classic" ? "Preview: old lesson rules" : "Preview: new lesson rules (" + on + ")";
       tag.title = "Only you see this. Add ?preview=off to the address to turn it off.";
       document.body.appendChild(tag);
     } catch (_) { /* ignore */ }
