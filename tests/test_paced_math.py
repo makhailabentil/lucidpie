@@ -120,3 +120,33 @@ def test_letter_on_the_right_stays_on_the_right():
     out, st = run_stream(raws)
     assert [r["eq"] for r in out[0]["_math"]["rows"]] == ["17 = 3 + 2m", "14 = 2m", "7 = m"]
     assert parts(out) == [(0, 1), (1, 3), (3, 5)] and "pending_solve" not in st
+
+
+def test_problem_said_out_loud_is_written_as_it_is_said():
+    raws = [{"narration": "Let's start by solving the equation x/3 + 2 = 7. The goal is to isolate x.", "lines": []},
+            {"narration": "To eliminate the 2, subtract 2 from both sides.", "lines": [{"text": "x/3 = 5"}]},
+            {"narration": "Multiplying both sides by 3 gives x = 15.", "lines": []}]
+    out, st = run_stream(raws)
+    assert out[0]["_math"]["rows"][0]["eq"] == "x/3 + 2 = 7"
+    assert parts(out) == [(0, 1), (1, 3), (3, 5)] and not out[1]["lines"]
+
+
+def test_quick_check_step_writes_its_moves_but_not_its_answer():
+    base = SAMPLE[:4]
+    other = {"narration": "We find that x = 5. Quick check: what was the first step?", "lines": [{"text": "x = 5"}],
+             "check_in": {"prompt": "What was the first step?", "choices": ["Subtract 7", "Divide by 3"], "answer": "Subtract 7"}}
+    out, st = run_stream(base + [other])
+    assert out[4]["_math"]["from"] == 4 and out[4]["_math"]["upto"] == 5 and not out[4]["lines"]
+    asks = {"narration": "Divide both sides by 3. What is x?", "lines": [],
+            "check_in": {"prompt": "What is x?", "choices": ["3", "5", "15"], "answer": "5"}}
+    out, st = run_stream(base[:3] + [asks])
+    assert out[3]["_math"]["upto"] == 4  # the ÷3 goes down, the x = 5 waits for the answer
+
+
+def test_quick_check_answer_comes_from_the_math():
+    raw = {"narration": "Your turn!", "lines": [],
+           "check_in": {"prompt": "Solve 3(2x + 2) - 5 = 4x + 1. What is x?", "choices": [], "answer": "x = 1"}}
+    out = bp.polish_step(raw, bp.new_stream_state())
+    assert out["check_in"]["answer"] == "x = 0"
+    raw["check_in"] = {"prompt": "Solve 2x + 1 = 9", "choices": ["3", "4", "5"], "answer": "5"}
+    assert bp.polish_step(raw, bp.new_stream_state())["check_in"]["answer"] == "4"
