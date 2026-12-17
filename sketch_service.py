@@ -98,6 +98,31 @@ STYLE_CANDIDATES: Dict[str, Dict[str, str]] = {
         ) + _ON_PAPER,
     },
 }
+# Simple educational cartoon (her pick, Dec 2026): one artist's hand on every topic. It has its own base prompt,
+# because the shared one asks for "detailed... textbook-level" art, and it sends reference pictures from the
+# approved set so every new picture copies their look (style only, never their content).
+STYLE_CANDIDATES["cartoon"] = {
+    "name": "Simple cartoon",
+    "blurb": "Kids' science-video cartoon: thick outlines, flat bright colors, very few parts.",
+    "base": "Educational illustration of {subject}.{style}{people}{simpler}",
+    "lock": (
+        " Style (this overrides anything above): a simple, friendly educational cartoon like the illustrations in a "
+        "kids' science video. Every drawing in this series is by the SAME artist. Reduce the subject to its simplest "
+        "recognizable shapes, the way a cartoon would: a heart is one red heart shape with two or three tubes on top "
+        "(no chambers, no valves, no inner parts), a cell is a round blob with a nucleus and three or four simple "
+        "parts, a building is a few rectangles, a big structure is drawn once with one or two pieces beside it. Never "
+        "more than about six separate parts in the whole picture, no small details, no repeated tiny objects, "
+        "nothing realistic. Thick, even, smooth black outlines on every shape. Bright flat colors that suit the "
+        "subject, one flat color per part, with no shading, no gradients, no texture, no hatching and no "
+        "highlights. If people are needed, draw at most two simple rounded cartoon people with dot eyes. Plain white "
+        "background, nothing else on the page, the subject centered and filling about two thirds of the square. No "
+        "text, letters, numbers, arrows or labels anywhere."
+    ),
+    # Approved pictures from her Dec 17 style test, on the server's persistent disk (sketch cache): the animal cell
+    # (holds biology topics to cartoon simplicity), the bank (how people look) and the circuit (objects).
+    # Missing files are skipped and the picture is made from the words alone.
+    "ref_keys": "387e3e84e6a6a57170b177ff,c38ffec5c462c8f3308f040e,2f6fa95a624803beed08df18",
+}
 DEFAULT_STYLE_ID = "notebook"
 STYLE_LAB_SUBJECTS = ("plant vs animal cell", "subduction and volcano", "the human heart", "photosynthesis in a leaf",
                       "the water cycle", "how bees make honey")
@@ -194,12 +219,34 @@ def locked_notebook_prompt(subject: str, *, people: Sequence[str] = (), simpler:
         who = " Real people / places shown (keep their true likeness): " + "; ".join(str(p)[:80] for p in people[:4]) + "."
         if reference:
             who += " Use the attached reference photo for likeness and proportions; redraw it in this notebook style."
-    return NOTEBOOK_SKETCH_PROMPT_TEMPLATE.format(
+    cand = STYLE_CANDIDATES[style_id if style_id in STYLE_CANDIDATES else active_style_id()]
+    refs = bool(cand.get("ref_keys")) and bool(style_reference_images(style_id))
+    style_text = cand["lock"] + (
+        " The attached pictures show this artist's style: match their line, color and simplicity exactly, but draw "
+        "the new subject; do not copy anything they show." if refs else "")
+    return cand.get("base", NOTEBOOK_SKETCH_PROMPT_TEMPLATE).format(
         subject=(subject or "educational diagram").strip()[:200],
-        style=STYLE_CANDIDATES[style_id if style_id in STYLE_CANDIDATES else active_style_id()]["lock"],
+        style=style_text,
         people=who,
         simpler=SIMPLER_RULES if simpler else "",
     )
+
+
+def style_reference_images(style_id: Optional[str] = None) -> List[bytes]:
+    """The approved example pictures sent with every request in a style (empty when it has none or they're missing)."""
+    sid = style_id if style_id in STYLE_CANDIDATES else active_style_id()
+    out: List[bytes] = []
+    for key in str(STYLE_CANDIDATES.get(sid, {}).get("ref_keys") or "").split(","):
+        key = key.strip()
+        if not key:
+            continue
+        try:
+            path = image_path(key)
+            if path:
+                out.append(path.read_bytes())
+        except Exception:  # noqa: BLE001
+            continue
+    return out[:3]
 
 
 def normalize_draw_mode(value: Any) -> str:
@@ -352,11 +399,13 @@ def generate_notebook_sketch_image(subject: str, *, people: Sequence[str] = (), 
     if not provider:
         return None
     prompt = locked_notebook_prompt(subject, people=people, simpler=simpler, reference=bool(reference), style_id=style_id)
+    style_refs = style_reference_images(style_id) if STYLE_CANDIDATES.get(
+        style_id if style_id in STYLE_CANDIDATES else active_style_id(), {}).get("ref_keys") else []
     global LAST_ERROR
     LAST_ERROR = ""
     try:
         if provider == "openai":
-            return _generate_openai_image(prompt, reference=reference)
+            return _generate_openai_image(prompt, reference=reference, style_refs=style_refs)
         if provider == "gemini":
             return _generate_gemini_image(prompt)
         if provider == "xai":
@@ -400,7 +449,8 @@ def openai_image_models() -> List[str]:
     return out or list(DEFAULT_OPENAI_IMAGE_MODELS)
 
 
-def _generate_openai_image(prompt: str, reference: Optional[bytes] = None) -> Optional[bytes]:
+def _generate_openai_image(prompt: str, reference: Optional[bytes] = None,
+                           style_refs: Optional[Sequence[bytes]] = None) -> Optional[bytes]:
     from openai import OpenAI
 
     client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"), timeout=float(os.getenv("OPENAI_IMAGE_TIMEOUT", "90")), max_retries=1)
@@ -413,9 +463,12 @@ def _generate_openai_image(prompt: str, reference: Optional[bytes] = None) -> Op
     result = None
     for model in models:
         extra = {"quality": quality} if quality and quality != "auto" else {}
+        images = [("style_%d.png" % i, b, "image/png") for i, b in enumerate(style_refs or [])]
         if reference:
+            images.append(("reference.png", reference, "image/png"))
+        if images:
             try:
-                result = client.images.edit(model=model, image=("reference.png", reference, "image/png"), prompt=prompt,
+                result = client.images.edit(model=model, image=images if len(images) > 1 else images[0], prompt=prompt,
                                             size=size, n=1, **extra)
             except Exception as exc:  # noqa: BLE001
                 logger.warning("image edit with reference failed (%s): %s; generating without it", model, _err_text(exc))
