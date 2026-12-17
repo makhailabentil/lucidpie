@@ -3341,7 +3341,7 @@
   }
 
   // ---------- "tap me to start!" (sound blocked until a tap) ----------
-  const GATE_RATE = 8; // pen speed for the start button (fast items draw faster still)
+  const GATE_RATE = 4.5; // pen speed for the start button (fast items draw faster still)
   let gateDone = false;
   let gateBtn = null;
   let gateDrawing = false;
