@@ -175,18 +175,55 @@ def test_pen_waits_for_the_word_that_says_the_move():
 
 def test_gloss_once_per_word_never_on_a_quick_check():
     st = bp.new_stream_state()
-    a = bp.polish_step({"narration": "Let's solve 3x + 7 = 22.", "lines": [{"text": "3x + 7 = 22"}]}, st)
+    a = bp.polish_step({"narration": "Let's solve 7 - 2x = 15.", "lines": [{"text": "7 - 2x = 15"}]}, st)
     b = bp.polish_step({"narration": "First, we need to eliminate the constant on the left. Subtract 7.", "lines": []}, st)
     c = bp.polish_step({"narration": "The constant is gone now.", "lines": []}, st)
     q = bp.polish_step({"narration": "What is the coefficient?", "lines": [],
-                        "check_in": {"prompt": "What is the coefficient?", "choices": ["3", "7"], "answer": "3"}}, st)
+                        "check_in": {"prompt": "What is the coefficient?", "choices": ["-2", "7"], "answer": "-2"}}, st)
     assert b["_gloss"]["text"].startswith("constant:") and b["_gloss"]["to"] == "7"
     assert "_gloss" not in c and "_gloss" not in q and "_gloss" not in a
 
 
 def test_constant_gloss_points_at_the_row_the_move_acts_on():
     st = bp.new_stream_state()
-    bp.polish_step({"narration": "Let's solve 3x + 7 = 22.", "lines": [{"text": "3x + 7 = 22"}]}, st)
+    bp.polish_step({"narration": "Let's solve 7 - 2x = 15.", "lines": [{"text": "7 - 2x = 15"}]}, st)
     b = bp.polish_step({"narration": "First, we want to eliminate the constant term. Subtract 7 from both sides, "
-                                     "so 3x = 15.", "lines": []}, st)
+                                     "so -2x = 8.", "lines": []}, st)
     assert b["_math"]["upto"] == 3 and b["_gloss"]["to"] == "7"
+
+
+def test_equation_lesson_writes_the_problem_not_a_flow_and_labels_its_parts():
+    st = bp.new_stream_state()
+    st["question"] = "Solve 3x + 7 = 22 step by step"
+    a = bp.polish_step({"narration": "Let's start solving the equation 3x + 7 = 22. The goal is to isolate x. "
+                                     "This process is essential in algebra.", "lines": [],
+                        "visual": {"type": "flow", "boxes": ["Identify the equation", "Isolate x", "Find x"]}}, st)
+    assert a.get("visual") is None and a["_math"]["rows"][0]["eq"] == "3x + 7 = 22"
+    assert [p["text"] for p in a["_gloss"]["parts"]] == ["coefficient", "variable", "constant"]
+    assert "essential" not in a["narration"]
+
+
+def test_your_turn_working_is_written_as_it_is_explained():
+    st = bp.new_stream_state()
+    q = bp.polish_step({"narration": "Your turn!", "lines": [{"text": "_Your turn: 3x + 5 = 20_"}],
+                        "check_in": {"prompt": "Solve 3x + 5 = 20. What is x?", "choices": ["5", "3"], "answer": "5"}}, st)
+    s = bp.polish_step({"narration": "First, subtract 5 from both sides, then divide by 3.", "lines": []}, st)
+    assert s["_math"]["rows"][0]["eq"] == "3x + 5 = 20" and s["_math"]["upto"] >= 4
+
+
+def test_filler_and_repeats_are_trimmed():
+    st = bp.new_stream_state()
+    a = bp.polish_step({"narration": "Whatever you do to one side, you must do to the other. Subtract 7.", "lines": []}, st)
+    b = bp.polish_step({"narration": "Now divide by 3. Remember, whatever you do to one side, you must do to the other. "
+                                     "This step is crucial because it isolates x.", "lines": []}, st)
+    assert b["narration"] == "Now divide by 3."
+
+
+def test_equals_line_joins_and_action_notes_drop():
+    import board_polish as bp
+    st = bp.new_stream_state()
+    o = bp.polish_step({"narration": "Check", "lines": [
+        {"text": "3(5) + 7 = 15 + 7", "note": "Calculating left side."}, {"text": "= 22"}]}, st)
+    assert len(o["lines"]) == 1
+    assert bp._text(o["lines"][0]).startswith("3(5) + 7 = 15 + 7 = ")
+    assert not o["lines"][0].get("note")

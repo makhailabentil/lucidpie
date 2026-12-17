@@ -2478,6 +2478,7 @@ async def _stream_structured_lesson(
                 messages[0] = {"role": "system", "content": messages[0]["content"] + "\n" + _le.VARIANTS[variant]}
                 if variant in _le.POLISHED:
                     polish_state = (_bp, _bp.new_stream_state())
+                    polish_state[1]["question"] = question
         except Exception:  # noqa: BLE001
             logger.warning("preview variant %s not applied", variant, exc_info=True)
     regenerate, regenerate_for_type = bc.make_regenerator(client, model, question)

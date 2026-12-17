@@ -209,9 +209,38 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
             state["seen"].add(key)
         keep.append(ln)
     st["lines"] = keep
+    # "= 22" on its own line continues the line above ("3(5) + 7 = 15 + 7 = 22"), as a person writes it
+    joined: List[Any] = []
+    for ln in st["lines"]:
+        t = _text(ln).strip()
+        if joined and re.match(r"^=\s*\S", t) and "=" in _text(joined[-1]) and len(_text(joined[-1]) + t) < 40:
+            prev = joined[-1]
+            if isinstance(prev, dict):
+                prev["text"] = _text(prev).rstrip() + " " + t
+            else:
+                joined[-1] = str(prev).rstrip() + " " + t
+            continue
+        joined.append(ln)
+    st["lines"] = joined
     for ln in st["lines"]:
         if isinstance(ln, dict) and _kind(ln) == "text":
             ln["text"] = shorthand(_text(ln))
+    trim_talk(st, state)
+    # A lesson that solves an equation: the worked solution IS the visual. A flow of "Identify / Isolate / Find"
+    # boxes is filler that takes the place of writing the problem, so it is dropped.
+    if state.get("eq_lesson") is None:
+        q = str(state.get("question") or "")
+        state["eq_lesson"] = any((_mw().solve_steps(e) or [None, None])[1:] for e in _eqs_in_words(q))
+    vis = st.get("visual")
+    if state.get("eq_lesson") and isinstance(vis, dict) and vis.get("type") in ("flow", "steps", "process", "chain"):
+        st["visual"] = None
+    if isinstance(ci, dict):
+        # "Your turn: solve 3x + 5 = 20": the next step's explanation writes that working on the board.
+        for e in _eqs_in_words(str(ci.get("prompt") or "")):
+            rows = _mw().solve_steps(e)
+            if rows and len(rows) >= 2:
+                state["qc_rows"] = rows
+                break
     # Worked math the human way, every number computed in code (math_work.py).
     for e in _eqs_in_words(str(st.get("narration") or "")):
         state.setdefault("eqs", []).append(e)  # a problem said out loud counts as the start of its working
@@ -282,8 +311,12 @@ def _tidy_notes(st: Dict[str, Any]) -> None:
         if not note:
             continue
         words = _note_words(note)
-        if note.lower().strip(".!") in FILLER_NOTES or (words and words <= _note_words(_text(ln))):
-            ln["note"], ln["note_to"] = "", ""  # filler, or only repeats the line's own words
+        action = re.match(r"^(calculat|simplif|substitut|solv|plug|add|subtract|multipl|divid|comput|evaluat|work)\w*\b",
+                          note.lower()) and len(note.split()) <= 4
+        if note.lower().strip(".!") in FILLER_NOTES or action or (words and words <= _note_words(_text(ln))):
+            ln["note"], ln["note_to"] = "", ""  # filler, names the action, or only repeats the line's own words
+        elif note.endswith(".") and not note.endswith(".."):
+            ln["note"] = note[:-1]  # notes are jotted, not sentences
     # "So x" / "Therefore x": the connecting word moves to the left margin
     for ln in lines:
         m = LEADS.match(_text(ln))
@@ -353,7 +386,9 @@ def _said_eq(eq: str, text: str) -> bool:
     left, right = k.split("=", 1)
     keys = {k, right + "=" + left}  # "7 = m" said as "m = 7"
     keys |= {re.sub(r"(\d)([a-z])(?![a-z])", r"\1 \2", x) for x in list(keys)}  # "two x equals fourteen"
-    return any(re.search(r"(?<![a-z0-9.])" + re.escape(x) + r"(?![0-9]|\.\d)", t) for x in keys)
+    # a key that starts with a sign ("-2x=8") may follow a word ("so-2x=8" once spaces around operators go)
+    return any(re.search((r"(?<![0-9.])" if x[:1] in "-+" else r"(?<![a-z0-9.])") + re.escape(x) + r"(?![0-9]|\.\d)", t)
+               for x in keys)
 
 
 def _said_move(mv: str, text: str) -> bool:
@@ -666,12 +701,30 @@ def _gloss_target(kind: Optional[str], state: Dict[str, Any]) -> str:
     return ""
 
 
+def _parts_of(eq: str) -> List[Dict[str, str]]:
+    """The parts of "3x + 7 = 22" a tutor labels when introducing it: coefficient 3, variable x, constant 7."""
+    m = re.match(r"^\s*(\d+(?:\.\d+)?)\s*([a-zA-Z])\s*([+\-−])\s*(\d+(?:\.\d+)?)\s*=\s*-?\d+(?:\.\d+)?\s*$", eq or "")
+    if not m:
+        return []
+    return [{"to": m.group(1), "text": "coefficient"}, {"to": m.group(2), "text": "variable"},
+            {"to": m.group(4), "text": "constant"}]
+
+
 def attach_gloss(st: Dict[str, Any], state: Dict[str, Any]) -> None:
     """At most one margin gloss per step, each word once per lesson, never on a Quick Check step."""
     if st.get("check_in"):
         return
     words = str(st.get("narration") or "")
     used = state.setdefault("glossed", set())
+    m = st.get("_math") or {}
+    if m.get("id") and not state.get("parts_done"):
+        # Introducing the problem: label its parts under it (erased when the tutor moves on).
+        parts = _parts_of((m.get("rows") or [{}])[0].get("eq", ""))
+        if parts:
+            state["parts_done"] = True
+            used.update(p["text"] for p in parts)
+            st["_gloss"] = {"parts": parts, "text": "parts"}
+            return
     for pat, label, meaning, kind in GLOSSARY:
         if label in used:
             continue
@@ -686,6 +739,40 @@ def attach_gloss(st: Dict[str, Any], state: Dict[str, Any]) -> None:
             g["cue_of"] = len(words.split())
         st["_gloss"] = g
         return
+
+
+# ---- Talk like a tutor at the table, not a textbook ------------------------------------------------------------
+# Real tutors (worked-example videos: Khan Academy, etc.) say the move, the reason and the arithmetic aloud; they
+# don't pad with "This step is crucial" or repeat the same reminder every step. Those sentences are dropped.
+_FILLER = re.compile(
+    r"^(?:this|that|it)(?:\s+\w+){0,3}\s+is\s+(?:a\s+|an\s+|very\s+|so\s+|really\s+)?(?:crucial|important|essential|key|"
+    r"fundamental|vital|critical)\b|"
+    r"\b(?:is|are) (?:a )?fundamental (?:skill|concept)|practice (?:will|makes)|"
+    r"^this (?:verification )?step (?:is|helps|allows)|^this (?:process|method) (?:is|allows|helps)|"
+    r"^(?:this|that) confirms that our steps|"
+    r"^understanding this (?:concept|step|process)", re.I)
+
+
+def _sentences(text: str) -> List[str]:
+    return [x for x in re.split(r"(?<=[.!?])\s+", str(text or "").strip()) if x.strip()]
+
+
+def trim_talk(st: Dict[str, Any], state: Dict[str, Any]) -> None:
+    sents = _sentences(st.get("narration") or "")
+    if len(sents) < 2:
+        return
+    said = state.setdefault("said_keys", [])
+    keep = []
+    for x in sents:
+        k = set(re.findall(r"[a-z0-9]+", x.lower()))
+        repeat = len(k) >= 5 and any(len(k & old) / max(1, len(k | old)) >= 0.7 for old in said)
+        if (_FILLER.search(x.strip()) or repeat) and len(sents) - (len(sents) - len(keep)) >= 0:
+            continue
+        keep.append(x)
+    if keep and len(keep) < len(sents):
+        st["narration"] = " ".join(keep)
+    for x in keep:
+        said.append(set(re.findall(r"[a-z0-9]+", x.lower())))
 
 
 def _hide_check_answer(st: Dict[str, Any]) -> int:
@@ -793,6 +880,15 @@ def _canon(eq: str) -> str:
 def _start_from_words(st: Dict[str, Any], state: Dict[str, Any]) -> bool:
     """"Let's solve x/3 + 2 = 7" with nothing written: the problem goes on the board as it is said."""
     words = str(st.get("narration") or "")
+    qr = state.get("qc_rows")
+    if qr and not any("=" in _text(ln) for ln in (st.get("lines") or [])):
+        var = re.findall(r"(?<![A-Za-z])[A-Za-z](?![A-Za-z])", qr[0]["eq"])[0]
+        if {u for u in _units_said(qr, words, [], var) if u > 0}:
+            state.pop("qc_rows", None)
+            state.setdefault("solved", {})[var] = _canon(qr[-1]["eq"])
+            state.setdefault("solved_rows", {})[var] = {_eqkey(r["eq"]) for r in qr}
+            _start_paced(st, state, qr, var)
+            return True
     if any("=" in _text(ln) for ln in (st.get("lines") or [])) or not re.search(r"\b(solv|equation)", words, re.I):
         return False
     mw = _mw()

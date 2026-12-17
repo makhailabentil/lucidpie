@@ -96,6 +96,21 @@ WRITING (the "lines" field)
 - The recap is ONE short summary visual (steps, table or cycle) that ties the lesson together, not old lines
   rewritten.
 
+INTRODUCE IT LIKE A TUTOR (from studying real tutors' worked-example lessons)
+- Write the problem, formula or key equation itself FIRST, in step 1. Never a flow or plan of steps in its place.
+- The first time a formula or equation with symbols appears, label its parts: "parts" lists each symbol or chunk
+  copied EXACTLY from the line with a 1-2 word meaning (F = m × a -> F: force, m: mass, a: acceleration;
+  6CO2 + 6H2O -> C6H12O6 + 6O2 -> C6H12O6: glucose, O2: oxygen; PV = nRT -> P: pressure, V: volume, T: temperature).
+  2-4 parts, only for symbols a student may not know, never for plain sentences. The board writes them under the
+  symbols and rubs them out when you move on, so say each one as it is written ("F is the force...").
+- Say what makes the problem tricky and the goal in one sentence ("the + 7 is in the way of x").
+- Each move: the move and its reason in one short sentence, then the arithmetic aloud ("22 minus 7 is 15").
+- Use one everyday picture for the idea (a balance scale, a pizza cut in slices) and draw it if it helps.
+- Warn about the one mistake students make right where it happens, as a margin note.
+- Check the answer by plugging it back in. For "Your turn", the next step works it out the same way.
+- Talk like a person at the table: 2-4 short sentences per step. No filler ("This step is crucial",
+  "This is important in algebra", "Practice makes perfect"), and never repeat a reminder you already said.
+
 SAY IT AS YOU WRITE IT (the "narration" field)
 - Every board line's key words are spoken in that step's narration, in the same order as the lines, and the
   sentence that explains a line STARTS with its key words ("Variation first: no two rabbits are alike, because…").

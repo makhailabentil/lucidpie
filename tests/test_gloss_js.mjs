@@ -48,3 +48,18 @@ for (const opt of [{ pitch: 80, marginX: 140, topY: 100, stepGap: 0, layoutV2: t
   });
 }
 console.log("gloss: ok");
+
+// A formula's parts are labelled under it (F: force, m: mass, a: acceleration) and rubbed out at the next step.
+{
+  const st2 = [
+    { narration: "Newton's second law.", lines: [{ text: "F = m × a", parts: [{ to: "F", text: "force" }, { to: "m", text: "mass" }, { to: "a", text: "acceleration" }] }, "F = 20 N"] },
+    { narration: "Plug in.", lines: ["a = 20 / 5 = 4"] },
+  ];
+  const sc = API.buildFromTutorSteps(st2, "default", { pitch: 80, marginX: 140, topY: 100, stepGap: 0, layoutV2: true });
+  const g = (sc.inkTimes || []).filter((it) => it.kind === "gloss");
+  if (g.length !== 1 || (sc.erases || []).length !== 1) fail("formula parts not labelled / not erased");
+  const line2 = sc.layout.find((b) => b.kind === "line" && b.text === "F = 20 N");
+  const e = sc.erases[0];
+  if (line2 && line2.y0 < e.y1 - 2) fail("the next line was written over the labels");
+}
+console.log("formula parts: ok");
