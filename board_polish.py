@@ -228,6 +228,9 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
     if st.get("narration"):
         st["narration"] = conversational(str(st["narration"]))
     trim_talk(st, state)
+    if state.get("solved_keys"):
+        # "x = 5" again under a worked problem that already wrote (and circled) it: once is enough.
+        st["lines"] = [ln for ln in st["lines"] if _eqkey(_text(ln).strip().strip("*=_").strip()) not in state["solved_keys"]]
     # A lesson that solves an equation: the worked solution IS the visual. A flow of "Identify / Isolate / Find"
     # boxes is filler that takes the place of writing the problem, so it is dropped.
     if state.get("eq_lesson") is None:
@@ -275,6 +278,10 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
         pass
     try:
         add_balance(st, state)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        pace_solve_talk(st)
     except Exception:  # noqa: BLE001
         pass
     p = state.get("pending_solve")
@@ -506,8 +513,10 @@ def _units_said(rows: List[Dict[str, str]], text: str, lines: List[Any], var: st
     """Which units of this worked problem the step talks about. What the tutor says it is doing now comes
     first; then the step's own board lines; then what it says it is about to do."""
     sentences = [x for x in re.split(r"(?<=[.!?])\s+", str(text or "")) if x.strip()]
-    action = set().union(*[_units_in(rows, x) for x in sentences if not _PLAN.search(x)] or [set()])
-    plan = set().union(*[_units_in(rows, x) for x in sentences if _PLAN.search(x)] or [set()])
+    # A question ("How do we get rid of the 7?") comes before the pen moves, like a plan: it never writes.
+    asks = lambda x: x.rstrip().endswith("?")  # noqa: E731
+    action = set().union(*[_units_in(rows, x) for x in sentences if not _PLAN.search(x) and not asks(x)] or [set()])
+    plan = set().union(*[_units_in(rows, x) for x in sentences if _PLAN.search(x) or asks(x)] or [set()])
     out = set()
     try:
         try:
@@ -558,15 +567,24 @@ def _step_words(st: Dict[str, Any]) -> str:
     return " ".join(str(st.get(k) or "") for k in ("narration", "say"))
 
 
+def _with_result(upto: int, total: int, st: Dict[str, Any]) -> int:
+    """A move ("-7 on both sides") is written together with what it leaves ("3x = 15"), the way a person writes
+    it: the pen never stops under a half-done move to wait for the next step. Not on a Quick Check step."""
+    if upto % 2 == 0 and upto < total and not st.get("check_in"):
+        return upto + 1
+    return upto
+
+
 def _start_paced(st: Dict[str, Any], state: Dict[str, Any], rows: List[Dict[str, str]], var: str) -> None:
     """A new worked problem: write the units this step talks about; hold the rest for the steps that say them."""
     total = _solve_units(rows)
     said = _units_said(rows, _step_words(st), st.get("lines") or [], var)
-    upto = max(said | {0}) + 1
+    upto = _with_result(max(said | {0}) + 1, total, st)
     state["solve_n"] = state.get("solve_n", 0) + 1
     if upto >= total:
         st["_math"] = {"type": "solve", "rows": rows}
         state.pop("pending_solve", None)
+        state.setdefault("solved_keys", set()).update(_eqkey(r.get("eq", "")) for r in rows[1:])
         return
     sid = f"solve{state['solve_n']}"
     st["_math"] = {"type": "solve", "rows": rows, "id": sid, "upto": upto}
@@ -582,7 +600,7 @@ def _continue_paced(st: Dict[str, Any], state: Dict[str, Any], force: bool = Fal
     said = {u for u in _units_said(rows, _step_words(st), st.get("lines") or [], var) if u >= shown}
     if not said and not force:
         return False
-    upto = total if force else max(said) + 1
+    upto = total if force else _with_result(max(said) + 1, total, st)
     st["lines"] = [ln for ln in (st.get("lines") or []) if not _is_this_problem(ln, rows, var)]
     st["_math"] = {"type": "solve", "rows": rows, "anchor": p["id"], "from": shown, "upto": upto}
     cue = None if force else _cue_word(rows, shown, upto, str(st.get("narration") or ""))
@@ -593,6 +611,7 @@ def _continue_paced(st: Dict[str, Any], state: Dict[str, Any], force: bool = Fal
     p["last"] = st
     if upto >= total:
         state.pop("pending_solve", None)
+        state.setdefault("solved_keys", set()).update(_eqkey(r.get("eq", "")) for r in rows[1:])
     return True
 
 
@@ -879,6 +898,8 @@ def _attach_math(st: Dict[str, Any], state: Dict[str, Any]) -> None:
             return
         # A new problem (or the lesson moved on twice): the rest of the held one is written now, so the
         # board never keeps half a solution.
+        # A line of the held problem itself ("3x = 15", already written with its move) is not a new problem.
+        st["lines"] = [ln for ln in (st.get("lines") or []) if not _is_this_problem(ln, p["rows"], p["var"])]
         new_eq = any("=" in _text(ln) and re.search(r"(?<![A-Za-z])[A-Za-z](?![A-Za-z])", _text(ln))
                      for ln in (st.get("lines") or []))
         p["waits"] += 1
@@ -1172,3 +1193,90 @@ def _set_narration(st: Dict[str, Any], new: str) -> None:
         else:
             h["cue_word"], h["cue_of"] = idx, len(nw)
     st["narration"] = new
+
+
+# ---------------------------------------------------------------------------
+# Say it before, while, or after writing it
+# ---------------------------------------------------------------------------
+# How tutors time talk and ink (Mayer's temporal contiguity: words and the marks they describe together):
+#   BEFORE the pen moves: the question ("What's in the way of x?") and where we are ("Now we have 3x = 15").
+#   WHILE it writes: the move as it goes down ("subtract 7 from both sides") and the result as it is written
+#     ("that leaves 3x = 15"). Each part of the working waits for its own words.
+#   AFTER, with the pen at rest: the why, the picture link ("that's 7 blocks off each side"), the sense check.
+
+_RESULT_SAID = r"(?:is|equals|=|gives(?: us)?|leaves(?: us)?(?: with)?|makes|we get|get|left with)\s+"
+
+
+def _result_pos(row: Dict[str, str], text: str, after: int) -> Optional[int]:
+    """Where the tutor says what a move leaves: "3x = 15" itself, or the arithmetic ("22 minus 7 is 15")."""
+    p = _eq_pos(row.get("eq", ""), text)
+    if p is not None:
+        return p
+    rhs = str(row.get("eq", "")).split("=")[-1].strip()
+    if not re.fullmatch(r"-?\d+(?:\.\d+)?", rhs):
+        return None
+    t = _spoken(text)
+    m = re.compile(_RESULT_SAID + re.escape(rhs) + r"(?![0-9]|\.\d)").search(t, after)
+    return m.start() if m else None
+
+
+def pace_solve_talk(st: Dict[str, Any]) -> None:
+    m = st.get("_math")
+    if not isinstance(m, dict) or m.get("type") != "solve" or st.get("check_in"):
+        return
+    rows = m.get("rows") or []
+    lo = int(m.get("from") or 0)
+    hi = int(m["upto"]) if m.get("upto") is not None else 2 * len(rows) - 1
+    # Questions are asked before the pen moves: their words never cue ink (masked, word count kept).
+    mask = lambda x: re.sub(r"[^\s.!?]*[^.!?]*\?", lambda q: re.sub(r"[^\s?]", "_", q.group(0)), x)  # noqa: E731
+    text = mask(str(st.get("narration") or ""))
+    # The result of a move this step writes is said as it goes down: add "That leaves 3x = 15." right after the
+    # sentence that makes the move, when the tutor never says it.
+    for u in range(max(lo, 1), hi):
+        if u % 2 or u == 0:
+            continue
+        row = rows[u // 2]
+        mp = _move_pos(row.get("move", ""), text) if (u - 1) >= lo else None
+        if _result_pos(row, text, mp or 0) is not None or mp is None:
+            continue
+        t = _spoken(text)
+        cut = re.search(r"[.!?](?:\s|$)", t[mp:])
+        sents = re.split(r"(?<=[.!?])\s+", text.strip())
+        # the sentence holding the move, counted in the original text
+        acc, k = 0, 0
+        for k, x in enumerate(sents):
+            acc += len(_spoken(x)) + 1
+            if acc > mp:
+                break
+        # "Subtract 5, then divide by 3." says two moves in one breath: no result squeezed in between.
+        others = [_move_pos(rows[(v + 1) // 2].get("move", ""), sents[k]) for v in range(lo, hi) if v % 2 and v != u - 1]
+        if any(o is not None for o in others):
+            continue
+        eq = str(row.get("eq", "")).strip()
+        real = re.split(r"(?<=[.!?])\s+", str(st.get("narration") or "").strip())
+        if len(real) == len(sents):
+            real.insert(k + 1, f"That leaves {eq}.")
+            _set_narration(st, " ".join(real))
+        text = mask(str(st.get("narration") or ""))
+    # Each part waits for its own words.
+    t = _spoken(text)
+    cues: Dict[str, int] = {}
+    last = 0
+    for u in range(lo, hi):
+        i = (u + 1) // 2
+        if u % 2:
+            p = _move_pos(rows[i].get("move", ""), text)
+        else:
+            p = _result_pos(rows[i], text, last) if u else _eq_pos(rows[0].get("eq", ""), text)
+        if p is None:
+            continue
+        w = len(t[:p].split())
+        if cues and w < max(cues.values()):
+            continue  # said before the part ahead of it: it just follows that part (the pen writes in order)
+        last = p
+        if w >= 3:
+            cues[str(u)] = w
+    if cues:
+        m["unit_cues"] = cues
+        m["cue_of"] = len(t.split())
+        m.pop("cue_word", None)  # the parts carry their own cues now

@@ -33,7 +33,8 @@ def run_stream(raws):
 
 def test_each_step_writes_what_it_says():
     for out in (run_stream(SAMPLE)[0], bp.polish_lesson(SAMPLE)["steps"]):
-        assert parts(out)[:5] == [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)]
+        # a move goes down with what it leaves (−7 and 3x = 15 together); the step that only repeats it writes nothing
+        assert parts(out)[:5] == [(0, 1), (1, 3), (None, None), (3, 5), (None, None)]
         assert all(not s["lines"] for s in out[:5])  # the block writes them, nothing twice
 
 
@@ -62,7 +63,7 @@ def test_moves_in_words_and_number_words():
             {"narration": "Then we undo the times 2.", "lines": []},
             {"narration": "And x is 7.", "lines": []}]
     out, st = run_stream(raws)
-    assert parts(out) == [(0, 1), (1, 3), (3, 4), (4, 5)]
+    assert parts(out) == [(0, 1), (1, 3), (3, 5), (None, None)]
 
 
 def test_aside_waits_then_new_problem_flushes():
@@ -71,14 +72,14 @@ def test_aside_waits_then_new_problem_flushes():
             {"narration": "Subtract 7 from both sides.", "lines": []},
             {"narration": "Your turn: solve 2y + 1 = 9.", "lines": [{"text": "2y + 1 = 9"}]}]
     out, st = run_stream(raws)
-    assert parts(out)[:3] == [(0, 1), (None, None), (1, 2)]
-    assert out[3]["_math"]["from"] == 2 and out[3]["_math"]["upto"] == 5  # the rest, before the new problem
+    assert parts(out)[:3] == [(0, 1), (None, None), (1, 3)]
+    assert out[3]["_math"]["from"] == 3 and out[3]["_math"]["upto"] == 5  # the rest, before the new problem
 
 
 def test_stream_end_writes_the_rest():
     out, st = run_stream(SAMPLE[:2])
     tail = bp.flush_paced(st)
-    assert tail["_math"]["from"] == 2 and tail["_math"]["upto"] == 5
+    assert tail["_math"]["from"] == 3 and tail["_math"]["upto"] == 5
     assert "x equals 5" in tail["narration"]
 
 
@@ -96,7 +97,7 @@ def test_plan_sentence_waits_for_the_doing_sentence():
             {"narration": "Let's divide both sides by 3. This will give us x = 5.", "lines": []},
             {"narration": "So x = 5.", "lines": []}]
     out, _ = run_stream(raws)
-    assert parts(out) == [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)]
+    assert parts(out) == [(0, 1), (1, 3), (None, None), (3, 5), (None, None)]
 
 
 def test_numbered_recap_line_is_not_new_math():
@@ -136,7 +137,7 @@ def test_quick_check_step_writes_its_moves_but_not_its_answer():
     other = {"narration": "We find that x = 5. Quick check: what was the first step?", "lines": [{"text": "x = 5"}],
              "check_in": {"prompt": "What was the first step?", "choices": ["Subtract 7", "Divide by 3"], "answer": "Subtract 7"}}
     out, st = run_stream(base + [other])
-    assert out[4]["_math"]["from"] == 4 and out[4]["_math"]["upto"] == 5 and not out[4]["lines"]
+    assert not out[4].get("_math") and not out[4]["lines"]  # x = 5 is already down (and circled): not again
     asks = {"narration": "Divide both sides by 3. What is x?", "lines": [],
             "check_in": {"prompt": "What is x?", "choices": ["3", "5", "15"], "answer": "5"}}
     out, st = run_stream(base[:3] + [asks])
@@ -168,9 +169,21 @@ def test_pen_waits_for_the_word_that_says_the_move():
     out, _ = run_stream(raws[:2])
     m = out[1]["_math"]
     words = out[1]["narration"].split()
-    assert words[m["cue_word"]] == "subtracting" and m["cue_of"] == len(words)
+    # the move waits for "subtracting"; its result is said as it goes down ("That leaves 3x = 15.")
+    assert words[m["unit_cues"]["1"]] == "subtracting" and m["cue_of"] == len(words)
+    assert "That leaves 3x = 15." in out[1]["narration"] and words[m["unit_cues"]["2"]] == "3x"
     out, _ = run_stream([raws[0], raws[2]])
-    assert "cue_word" not in out[1]["_math"]  # said right away: the pen just starts with the voice
+    assert "1" not in (out[1]["_math"].get("unit_cues") or {})  # said right away: the pen starts with the voice
+
+
+def test_questions_come_before_the_pen():
+    raws = [{"narration": "Let's solve 3x + 7 = 22.", "lines": [{"text": "3x + 7 = 22"}]},
+            {"narration": "How do we get rid of the plus 7? We subtract 7 from both sides. 22 minus 7 is 15.",
+             "lines": []}]
+    out, _ = run_stream(raws)
+    m, words = out[1]["_math"], out[1]["narration"].split()
+    assert words[m["unit_cues"]["1"]] == "subtract"  # not the question's "get rid of the plus 7"
+    assert words[m["unit_cues"]["2"]] == "is" and "That leaves" not in out[1]["narration"]
 
 
 def test_gloss_once_per_word_never_on_a_quick_check():
@@ -208,7 +221,7 @@ def test_your_turn_working_is_written_as_it_is_explained():
     q = bp.polish_step({"narration": "Your turn!", "lines": [{"text": "_Your turn: 3x + 5 = 20_"}],
                         "check_in": {"prompt": "Solve 3x + 5 = 20. What is x?", "choices": ["5", "3"], "answer": "5"}}, st)
     s = bp.polish_step({"narration": "First, subtract 5 from both sides, then divide by 3.", "lines": []}, st)
-    assert s["_math"]["rows"][0]["eq"] == "3x + 5 = 20" and s["_math"]["upto"] >= 4
+    assert s["_math"]["rows"][0]["eq"] == "3x + 5 = 20" and s["_math"].get("upto", 5) >= 4
 
 
 def test_filler_and_repeats_are_trimmed():

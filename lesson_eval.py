@@ -131,6 +131,11 @@ BY SUBJECT (what good tutors draw while they talk)
 - Writing and reading: the sentence itself, with the parts underlined and labelled in the margin.
 
 SAY IT AS YOU WRITE IT (the "narration" field)
+- Order each step's narration the way a tutor's hand moves: BEFORE the pen moves, the question and where we are
+  ("What's in the way of x?" / "Now we have 3x = 15."); WHILE it writes, the words of what goes down, in the same
+  order ("subtract 7 from both sides... that leaves 3x = 15"; "F is the force..."; "first the light hits the
+  leaf..."); AFTER, with the pen resting, the why, the link to the picture, and the sense check.
+- Never talk about one thing while the board writes another.
 - Every board line's key words are spoken in that step's narration, in the same order as the lines, and the
   sentence that explains a line STARTS with its key words ("Variation first: no two rabbits are alike, because…").
 - Then add what the board can't hold: the why, a concrete example or analogy, a question to the student.
