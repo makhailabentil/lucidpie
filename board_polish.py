@@ -228,6 +228,10 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
     if st.get("narration"):
         st["narration"] = conversational(str(st["narration"]))
     trim_talk(st, state)
+    try:
+        recap_once(st, state)
+    except Exception:  # noqa: BLE001
+        pass
     if state.get("solved_keys"):
         # "x = 5" again under a worked problem that already wrote (and circled) it: once is enough.
         st["lines"] = [ln for ln in st["lines"] if _eqkey(_text(ln).strip().strip("*=_").strip()) not in state["solved_keys"]]
@@ -1327,3 +1331,67 @@ def set_beat(st: Dict[str, Any], state: Dict[str, Any]) -> None:
     state["_prev_end"] = "answer" if wrote_answer else ("question" if words.rstrip().endswith("?")
                                                          and not st.get("check_in") else "")
     state["_steps_seen"] = state.get("_steps_seen", 0) + 1
+
+
+# ---------------------------------------------------------------------------
+# A recap says it once, short
+# ---------------------------------------------------------------------------
+# A tutor's recap points back at the work already on the board ("subtract, divide, check"); it doesn't copy the
+# working out again, and it doesn't write the same list twice (as lines and again as boxes).
+
+_RECAP = re.compile(r"\b(recap|summar\w*|to review|let's review|review the steps|the steps (?:we|were|are)|"
+                    r"in short|remember the steps|what we did|steps we took)\b", re.I)
+_NUMBERED = re.compile(r"^\s*(?:\d+[.)]|step\s*\d+\s*[:.)-])\s*", re.I)
+
+
+def _eq_keys_in(text: str) -> List[str]:
+    out = []
+    for part in re.split(r"[:;]", str(text or "")):
+        part = re.sub(r"^\s*(?:\d+[.)]|step\s*\d+\s*[:.)-])", "", part, flags=re.I).strip().strip("*_✓✔ ")
+        if "=" in part and re.search(r"\d|[a-z]", part, re.I):
+            out.append(_eqkey(part))
+    return out
+
+
+def recap_once(st: Dict[str, Any], state: Dict[str, Any]) -> None:
+    lines = st.get("lines") or []
+    for ln in lines:  # every equation on the board so far, so a later recap can tell what it repeats
+        state.setdefault("board_eqs", set()).update(_eq_keys_in(_text(ln)))
+    words = str(st.get("narration") or "") + " " + str(st.get("say") or "")
+    numbered = sum(1 for ln in lines if _NUMBERED.match(_text(ln)))
+    if not (_RECAP.search(words) or numbered >= 2):
+        _remember_board(st, state)
+        return
+    seen = set(state.get("board_eqs_before") or set()) | set(state.get("solved_keys") or set())
+    for rows in (state.get("solved_rows") or {}).values():
+        seen |= set(rows)
+    for key in ("eq_rows", "last_rows"):
+        seen |= {_eqkey(r.get("eq", "")) for r in (state.get(key) or []) if isinstance(r, dict)}
+    keep = []
+    for ln in lines:
+        keys = _eq_keys_in(_text(ln))
+        # a line that only copies working already written ("2. Subtract 7: 3x = 15") goes
+        if keys and all(k in seen for k in keys):
+            continue
+        keep.append(ln)
+    vis = st.get("visual")
+    boxes = []
+    if isinstance(vis, dict) and vis.get("type") in ("flow", "steps", "process", "chain"):
+        boxes = [str(b.get("text") if isinstance(b, dict) else b) for b in (vis.get("boxes") or vis.get("steps") or [])]
+    if boxes:
+        # One representation: the boxes repeat the list (or the working) when most of them say what is already
+        # written or already said in a line here.
+        written = " ".join(_text(ln) for ln in keep).lower()
+        dup = sum(1 for b in boxes if (all(k in seen for k in _eq_keys_in(b)) and _eq_keys_in(b))
+                  or re.sub(r"[^a-z]", "", b.lower().split(":")[0]) in re.sub(r"[^a-z]", "", written))
+        if keep and dup * 2 >= len(boxes):
+            st["visual"] = None
+    st["lines"] = keep
+    _remember_board(st, state)
+
+
+def _remember_board(st: Dict[str, Any], state: Dict[str, Any]) -> None:
+    state["board_eqs_before"] = set(state.get("board_eqs") or set())
+    m = st.get("_math") or {}
+    for r in (m.get("rows") or []):
+        state["board_eqs_before"].add(_eqkey(r.get("eq", "")))

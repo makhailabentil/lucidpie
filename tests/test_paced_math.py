@@ -306,3 +306,24 @@ def test_beats_between_ideas():
     beats = [o.get("beat") for o in out]
     assert beats[0] is None and beats[2] == 0.4   # nothing before the opening; a breath between moves
     assert beats[4] == 1.0 and beats[5] == 1.2    # the answer lands; then a breath before the student's turn
+
+
+def test_recap_points_back_once():
+    out = _lesson([
+        {"narration": "Let's solve 3x + 7 = 22.", "lines": [{"text": "3x + 7 = 22"}]},
+        {"narration": "Subtract 7 from both sides.", "lines": []},
+        {"narration": "Divide by 3, so x = 5.", "lines": []},
+        {"narration": "Let's recap the steps we took.",
+         "lines": [{"text": "Steps: Subtract, Divide, Verify"}, {"text": "1. Start: 3x + 7 = 22"},
+                   {"text": "2. Subtract 7: 3x = 15"}, {"text": "3. Divide by 3: x = 5"}],
+         "visual": {"type": "flow", "boxes": ["Start: 3x + 7 = 22", "Subtract 7: 3x = 15", "Divide by 3: x = 5"]}},
+    ])
+    last = out[-1]
+    assert [bp._text(x) for x in last["lines"]] == ["Steps: Subtract, Divide, Verify"] and not last.get("visual")
+
+
+def test_a_recap_of_new_ideas_keeps_one_list():
+    st = bp.new_stream_state()
+    p = bp.polish_step({"narration": "To recap.", "lines": [{"text": "1. Light in"}, {"text": "2. Sugar out"}],
+                        "visual": {"type": "flow", "boxes": ["Light in", "Sugar out"]}}, st)
+    assert len(p["lines"]) == 2 and not p.get("visual")  # the same list twice: written once
