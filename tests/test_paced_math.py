@@ -182,3 +182,11 @@ def test_gloss_once_per_word_never_on_a_quick_check():
                         "check_in": {"prompt": "What is the coefficient?", "choices": ["3", "7"], "answer": "3"}}, st)
     assert b["_gloss"]["text"].startswith("constant:") and b["_gloss"]["to"] == "7"
     assert "_gloss" not in c and "_gloss" not in q and "_gloss" not in a
+
+
+def test_constant_gloss_points_at_the_row_the_move_acts_on():
+    st = bp.new_stream_state()
+    bp.polish_step({"narration": "Let's solve 3x + 7 = 22.", "lines": [{"text": "3x + 7 = 22"}]}, st)
+    b = bp.polish_step({"narration": "First, we want to eliminate the constant term. Subtract 7 from both sides, "
+                                     "so 3x = 15.", "lines": []}, st)
+    assert b["_math"]["upto"] == 3 and b["_gloss"]["to"] == "7"
