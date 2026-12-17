@@ -346,19 +346,29 @@ def _said_eq(eq: str, text: str) -> bool:
 
 
 def _said_move(mv: str, text: str) -> bool:
+    return _move_pos(mv, text) is not None
+
+
+def _first(pats: List[str], t: str) -> Optional[int]:
+    hits = [m.start() for m in (re.search(p, t) for p in pats) if m]
+    return min(hits) if hits else None
+
+
+def _move_pos(mv: str, text: str) -> Optional[int]:
+    """Where in the (spoken-form) words the tutor says this move, or None."""
     t = _spoken(text)
     mv = str(mv or "").strip().replace("−", "-")
     if mv == "expand":
-        return re.search(r"\b(expand|distribut|multiply out|multiplying out|open (?:up )?the (?:brackets|parenthes))", t) is not None
+        return _first([r"\b(expand|distribut|multiply out|multiplying out|open (?:up )?the (?:brackets|parenthes))"], t)
     if mv == "combine":
-        return re.search(r"\b(combine|collect)\w*\b.{0,20}\b(like terms|terms)\b", t) is not None
+        return _first([r"\b(combine|collect)\w*\b.{0,20}\b(like terms|terms)\b"], t)
     m = re.match(r"^([-+×÷])\(?(.+?)\)?$", mv)
     if not m:
-        return False
+        return None
     op, val = m.group(1), m.group(2).strip().lstrip("+")
     v = re.escape(val.replace(" ", "")).replace(r"\-", r"-\s*")
     num = r"(?<![\w.])[-+]?\s*" + v + r"(?!\w|\.\d)"
-    gap = r"(?:\W+\w+){0,5}?\W+"
+    gap = r"(?:\W+\w+){0,8}?\W+"
     pats = {
         "-": [r"\bsubtract\w*" + gap + num, r"\bminus\s+" + num, r"\btak\w+\s+away" + gap + num,
               r"\btak\w+\s+" + num + r"\s+away", r"\b(?:get(?:ting)? rid of|undo\w*|cancel\w*|remov\w*|mov\w*)\s+(?:the\s+)?(?:plus\s+|\+\s*)?" + num,
@@ -370,7 +380,43 @@ def _said_move(mv: str, text: str) -> bool:
         "×": [r"\bmultipl\w*" + gap + num, r"\btimes\s+" + num, r"×\s*" + num, r"\bdoubl\w*" if val == "2" else r"$^",
               r"\b(?:undo\w*|get(?:ting)? rid of|cancel\w*)\s+(?:the\s+)?(?:divid\w*(?:\s+by)?|over)\s+" + num],
     }[op]
-    return any(re.search(p, t) for p in pats)
+    return _first(pats, t)
+
+
+def _eq_pos(eq: str, text: str) -> Optional[int]:
+    """Where in the (spoken-form) words the tutor says this equation ("3x = 15", "3x equals 15"), or None."""
+    k = _eqkey(eq)
+    if "=" not in k:
+        return None
+    t = _spoken(text)
+    sides = k.split("=", 1)
+    best = None
+    for a, b in (sides, sides[::-1]):
+        pat = r"\s*".join(re.escape(ch) for ch in a) + r"\s*(?:=|equals|is equal to|is|gives(?: us)?|makes)\s*" + \
+            r"\s*".join(re.escape(ch) for ch in b)
+        m = re.search(r"(?<![a-z0-9.])" + pat + r"(?![0-9]|\.\d)", t)
+        if m and (best is None or m.start() < best):
+            best = m.start()
+    return best
+
+
+def _cue_word(rows: List[Dict[str, str]], first: int, last: int, text: str) -> Optional[int]:
+    """The word of the narration where the pen should start this part: the first time the tutor says one of
+    units first..last-1. None when it is said at the very start (the pen just starts with the voice)."""
+    t = _spoken(text)
+    pos = []
+    for u in range(first, last):
+        i = (u + 1) // 2
+        if u % 2:
+            p = _move_pos(rows[i].get("move", ""), text)
+        else:
+            p = _eq_pos(rows[i].get("eq", ""), text)
+        if p is not None:
+            pos.append(p)
+    if not pos:
+        return None
+    n = len(t[:min(pos)].split())
+    return n if n >= 3 else None
 
 
 def _solve_units(rows: List[Dict[str, str]]) -> int:
@@ -477,6 +523,10 @@ def _continue_paced(st: Dict[str, Any], state: Dict[str, Any], force: bool = Fal
     upto = total if force else max(said) + 1
     st["lines"] = [ln for ln in (st.get("lines") or []) if not _is_this_problem(ln, rows, var)]
     st["_math"] = {"type": "solve", "rows": rows, "anchor": p["id"], "from": shown, "upto": upto}
+    cue = None if force else _cue_word(rows, shown, upto, str(st.get("narration") or ""))
+    if cue is not None:
+        st["_math"]["cue_word"] = cue  # the board waits for this word of the narration before writing
+        st["_math"]["cue_of"] = len(_spoken(str(st.get("narration") or "")).split())
     p["shown"] = upto
     p["last"] = st
     if upto >= total:
@@ -609,6 +659,10 @@ def _continue_on_check(st: Dict[str, Any], state: Dict[str, Any]) -> None:
         return
     st["lines"] = [ln for ln in (st.get("lines") or []) if not _is_this_problem(ln, rows, p["var"])]
     st["_math"] = {"type": "solve", "rows": rows, "anchor": p["id"], "from": shown, "upto": upto}
+    cue = _cue_word(rows, shown, upto, str(st.get("narration") or ""))
+    if cue is not None:
+        st["_math"]["cue_word"] = cue
+        st["_math"]["cue_of"] = len(_spoken(str(st.get("narration") or "")).split())
     p["shown"] = upto
     p["last"] = st
     if upto >= _solve_units(rows):

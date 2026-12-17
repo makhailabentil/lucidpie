@@ -1912,6 +1912,8 @@ function buildFromTutorSteps(steps, styleId, options) {
   let lastWasEquation = false;
   let lastDiagramKey = "";
   const layout = [];
+  // When each line / drawing of each step is written (board time), so the pen can wait for the words that say it.
+  const inkTimes = [];
 
   const normalizeBoardLine = (s) =>
     String(s || "")
@@ -3757,6 +3759,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       const noteBelow = V2 && !!note && !!noteTo && !matchKey(textStr).endsWith(matchKey(noteTo)) && matchKey(textStr).indexOf(matchKey(noteTo)) >= 0;
       let extraRow = false;
       const chain = V2 && /-\([^()]{1,28}\)->/.test(textStr) ? textStr.split(/-\(([^()]{1,28})\)->/) : null;
+      const tLine0 = cur;
       const placed = V2 && chain ? placeBlock(() => {
         // A chain with the operation written ON each arrow: grams -(÷ molar mass)-> moles.
         let s1 = pitch / 11.4;
@@ -3864,6 +3867,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       });
       recordBlock("line", placed.box, idx, textStr);
       layout.push(Object.assign({ kind: "line", text: textStr }, placed.box || {}));
+      inkTimes.push({ step: idx, kind: "line", text: textStr, t0: tLine0, t1: cur });
       if (placed.box) lineBoxes[lineIdx] = { x1: res.x1, y0: placed.box.y0, y1: placed.box.y1, page: pageIndex };
       lastInkBottom = placed.box ? placed.box.y1 : null;
       cursorY += Math.max(pitch, res.lines * pitch) + (tallMath ? pitch * 0.5 : 0) + (extraRow ? pitch : 0);
@@ -3885,6 +3889,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     // Vector diagrams: primary for draw_vector; after notebook base, prefer callout overlays
     // (arrows/labels/lines) so filled shapes do not redraw on top of the traced sketch.
     if (st && st.diagram && besideBottom == null) {
+      const tDia0 = cur;
       let diagram = st.diagram;
       if (isNotebook && st.notebook_sketch && diagram.type === "sketch" && Array.isArray(diagram.items)) {
         const overlayTypes = { arrow: 1, label: 1, line: 1, dashed: 1, dot: 1 };
@@ -3990,6 +3995,7 @@ function buildFromTutorSteps(steps, styleId, options) {
           cursorY = onRule(placed.bottom + pitch * 0.8);
         }
       }
+      if (cur > tDia0) inkTimes.push({ step: idx, kind: "diagram", text: String(st.diagram.type || ""), t0: tDia0, t1: cur });
       lastWasEquation = false;
     }
     if (st && Array.isArray(st.arrows)) {
@@ -4024,6 +4030,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     pageStarts: pageStarts,
     pageOffsets: pageOffsets,
     layout: layout,
+    inkTimes: inkTimes,
     blocks: blocks,
     labelScale: LS0,
   };
@@ -4420,6 +4427,16 @@ function createEngine(canvas, wrap) {
      * `promise` resolves. If narration finishes first, clear the hold so playback continues.
      * A newer holdUntil / cancelHold supersedes the previous one.
      */
+    /** Let the pen write up to board time t and wait there (moving the limit later lets it go on). Cancels any
+     * pending holdUntil. Used to keep each line waiting for the words that say it. */
+    setLimit(t) {
+      E.holdGen = (E.holdGen || 0) + 1;
+      E.stopAt = Math.max(0, t);
+      if (!E.playing && !E.checkInPaused && E.t < E.stopAt - 1e-4) {
+        E.playing = true;
+        emit("playing", true);
+      }
+    },
     holdUntil(t, promise) {
       const gen = (E.holdGen = (E.holdGen || 0) + 1);
       if (typeof t === "number" && t >= 0) E.stopAt = t;
