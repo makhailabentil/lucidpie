@@ -224,6 +224,13 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
             tt = _text(ln).strip().strip("*=_").strip()
             if "=" in tt:
                 state.setdefault("eqs", []).append(tt)
+    try:
+        attach_gloss(st, state)
+    except Exception:  # noqa: BLE001
+        pass
+    p = state.get("pending_solve")
+    if p:
+        state["last_rows"] = p["rows"]
     if not st.get("visual") and not st.get("check_in"):
         heads = [ln for ln in keep if _kind(ln) == "heading"]
         body = [ln for ln in keep if _kind(ln) == "text"]
@@ -601,6 +608,76 @@ def _fix_check_answer(st: Dict[str, Any]) -> bool:
             ci["choices"] = [fixed if c == ans else c for c in choices]
         ci["answer"] = fixed
     return True
+
+
+# ---- Margin glosses: a quick note for a word the student may not know, erased when the tutor moves on ----------
+# Kid-friendly, short, and true. (term pattern, label, meaning, what to point at)
+GLOSSARY = [
+    (r"constants?", "constant", "just a number", "constant"),
+    (r"coefficients?", "coefficient", "the number in front", "coefficient"),
+    (r"variables?", "variable", "the unknown", "variable"),
+    (r"isolat(?:e|es|ed|ing)", "isolate", "get it alone", "variable"),
+    (r"inverse operations?", "inverse operation", "the undo move", None),
+    (r"like terms", "like terms", "same letter", None),
+    (r"distribut(?:e|es|ed|ing)", "distribute", "multiply each part", None),
+    (r"numerators?", "numerator", "the top number", None),
+    (r"denominators?", "denominator", "the bottom number", None),
+    (r"reciprocals?", "reciprocal", "the flipped fraction", None),
+    (r"quotients?", "quotient", "a division answer", None),
+    (r"exponents?", "exponent", "times it multiplies", None),
+    (r"slope", "slope", "rise over run", None),
+    (r"y-intercept", "y-intercept", "where it crosses y", None),
+    (r"acceleration", "acceleration", "how fast speed changes", None),
+    (r"net force", "net force", "all forces added up", None),
+    (r"chlorophyll", "chlorophyll", "catches the light", None),
+    (r"wavelengths?", "wavelength", "peak to peak", None),
+]
+
+
+def _gloss_target(kind: Optional[str], state: Dict[str, Any]) -> str:
+    """The thing on the board a gloss points at ("7" for constant in 3x + 7), or ""."""
+    p = state.get("pending_solve") or {}
+    rows = p.get("rows") or state.get("last_rows") or []
+    if not rows or not kind:
+        return ""
+    shown = p.get("shown", 2 * len(rows) - 1)
+    i = max(0, min(len(rows) - 1, (shown - 1) // 2))
+    eq = rows[i].get("eq", "")
+    left = eq.split("=")[0]
+    var = (re.findall(r"(?<![A-Za-z])[A-Za-z](?![A-Za-z])", eq) or [""])[0]
+    if kind == "variable":
+        return var
+    if kind == "coefficient":
+        m = re.search(r"(\d+(?:\.\d+)?)\s*" + re.escape(var), left) if var else None
+        return m.group(1) if m else ""
+    if kind == "constant":
+        for side in (left, eq.split("=")[-1]):
+            m = re.search(r"[+\-−]\s*(\d+(?:\.\d+)?)\s*$", side.strip()) or re.search(r"^\s*(\d+(?:\.\d+)?)\s*[+\-−]", side.strip())
+            if m and not re.search(re.escape(m.group(1)) + r"\s*" + re.escape(var or "@"), side):
+                return m.group(1)
+    return ""
+
+
+def attach_gloss(st: Dict[str, Any], state: Dict[str, Any]) -> None:
+    """At most one margin gloss per step, each word once per lesson, never on a Quick Check step."""
+    if st.get("check_in"):
+        return
+    words = str(st.get("narration") or "")
+    used = state.setdefault("glossed", set())
+    for pat, label, meaning, kind in GLOSSARY:
+        if label in used:
+            continue
+        m = re.search(r"\b" + pat + r"\b", words, re.I)
+        if not m:
+            continue
+        used.add(label)
+        g: Dict[str, Any] = {"text": f"{label}: {meaning}", "to": _gloss_target(kind, state)}
+        n = len(words[:m.start()].split())
+        if n >= 3:
+            g["cue_word"] = n
+            g["cue_of"] = len(words.split())
+        st["_gloss"] = g
+        return
 
 
 def _hide_check_answer(st: Dict[str, Any]) -> int:

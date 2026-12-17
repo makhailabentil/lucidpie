@@ -1691,7 +1691,7 @@ const renderFrame = (E) => {
   lctx.setTransform(k, 0, 0, k, 0, 0);
   while (E.committed < sc.strokes.length && sc.strokes[E.committed].t1 <= t) {
     const st = sc.strokes[E.committed];
-    if (!(E.replay && E.replay.set[E.committed])) drawStroke(lctx, st, 1, resolveStrokeColor(st, E.ink), wMul);
+    if (!(E.replay && E.replay.set[E.committed]) && st.gone == null) drawStroke(lctx, st, 1, resolveStrokeColor(st, E.ink), wMul);
     E.committed++;
   }
   E.layerT = t;
@@ -1708,10 +1708,28 @@ const renderFrame = (E) => {
   ctx.globalCompositeOperation = "source-over";
   ctx.drawImage(layer, 0, 0);
   ctx.setTransform(k, 0, 0, k, 0, 0);
+  // Strokes that get rubbed out (margin glosses): drawn live until the eraser passes over them.
+  let erasing = null;
+  (sc.erases || []).forEach((e) => {
+    if (t >= e.t1) return;
+    const sweep = t >= e.t0 ? e.x0 - 30 + (e.x1 - e.x0 + 70) * ((t - e.t0) / Math.max(1e-3, e.t1 - e.t0)) : null;
+    ctx.save();
+    if (sweep != null) { ctx.beginPath(); ctx.rect(sweep, e.y0 - 400, 6000, e.y1 - e.y0 + 800); ctx.clip(); }
+    e.idx.forEach((q) => { const s2 = sc.strokes[q]; if (s2 && s2.t1 <= t) drawStroke(ctx, s2, 1, resolveStrokeColor(s2, E.ink), wMul); });
+    ctx.restore();
+    if (sweep != null) erasing = { e: e, x: sweep };
+  });
   if (E.replay) { renderReplay(E, ctx, wMul); return; }
   // Notebook / product: hide the pencil whenever we are not actively writing so a parked
   // diagonal nib cannot look like a stray stroke on top of equations.
   if (E.hideIdleNib && !E.playing) { E.nibY = null; return; }
+  if (erasing) {
+    const ey = (erasing.e.y0 + erasing.e.y1) / 2 + Math.sin(t * 38) * Math.min(14, (erasing.e.y1 - erasing.e.y0) / 3);
+    drawEraser(ctx, erasing.x, ey);
+    E.nibX = erasing.x;
+    E.nibY = ey;
+    return;
+  }
   // Drawing finished (nothing more streaming in): put the pen away. A parked pen on a finished
   // drawing reads as part of the picture.
   if (sc.total > 0 && t >= sc.total - 1e-3 && !E.awaitingMore) { E.nibY = null; E.activeMarker = null; return; }
@@ -1914,6 +1932,10 @@ function buildFromTutorSteps(steps, styleId, options) {
   const layout = [];
   // When each line / drawing of each step is written (board time), so the pen can wait for the words that say it.
   const inkTimes = [];
+  // Margin glosses ("constant: a plain number, no letter") are erased when the tutor moves on to the next step.
+  const erases = [];
+  let pendingErase = [];
+  const glyphPool = [];  // where each written letter is, so a gloss can point at the "7" it explains
 
   const normalizeBoardLine = (s) =>
     String(s || "")
@@ -2843,9 +2865,11 @@ function buildFromTutorSteps(steps, styleId, options) {
         }
         const yRow = y;
         unit(ri === 0 ? 0 : 2 * ri, (ink) => {
-          lastL = text(parts[0].trim(), xEq - 26, yRow, sz, Object.assign({ align: "right" }, mo));
+          const gL = [], gR = [];
+          lastL = text(parts[0].trim(), xEq - 26, yRow, sz, Object.assign({ align: "right", glyphs: gL }, mo));
           text("=", xEq, yRow, sz, mo);
-          lastR = text(parts[1].trim(), xEq + 48, yRow, sz, Object.assign({ align: "left", maxX: maxX }, mo));
+          lastR = text(parts[1].trim(), xEq + 48, yRow, sz, Object.assign({ align: "left", maxX: maxX, glyphs: gR }, mo));
+          if (ink) glyphPool.push({ page: pageIndex, glyphs: gL.concat(gR) });
           if (r.answer) {
             const cx = (lastL.x0 + lastR.x1) / 2, rx = (lastR.x1 - lastL.x0) / 2 + 22;
             ellipse(cx, yRow - sz * 3.2, rx, sz * 5.2, Object.assign({ kind: 0, w: 2.2, wob: 1.2, pre: 0.1 }, { marker: "red" }));
@@ -3627,6 +3651,97 @@ function buildFromTutorSteps(steps, styleId, options) {
     cursorY = onRule(cursorY);
     const stepStart = cur;
     stepCap((st && (st.say || st.cap)) || "", idx === 0 ? 0.35 : 0.75);
+    // The tutor moves on: last step's margin gloss is rubbed out first (pencil flipped to its eraser).
+    if (pendingErase.length && st && ((Array.isArray(st.lines) && st.lines.length) || st.diagram || st.gloss)) {
+      const e0 = cur;
+      cur += 0.6;
+      pendingErase.forEach((pe) => {
+        erases.push({ t0: e0, t1: cur, x0: pe.x0, y0: pe.y0, x1: pe.x1, y1: pe.y1, idx: pe.idx });
+        pe.idx.forEach((k) => { if (strokes[k]) strokes[k].gone = cur; });
+      });
+      pendingErase = [];
+    }
+    const glossTarget = (to) => {
+      if (!to) return null;
+      for (let q = glyphPool.length - 1; q >= 0; q--) {
+        if (glyphPool[q].page !== pageIndex) continue;
+        const hit = findTarget(glyphPool[q].glyphs, to);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    const drawGloss = (g) => {
+      const label = String(g.text || "").trim();
+      if (!label) return;
+      const noteS = (pitch / 11.4) * 0.62;
+      const tgt = glossTarget(g.to);
+      const cut = label.indexOf(": ");
+      const two = cut > 0 ? [label.slice(0, cut + 1), label.slice(cut + 2)] : [label];
+      const w1 = labelWidthOf(label, noteS) + 10;
+      const w2 = Math.max.apply(null, two.map((l) => labelWidthOf(l, noteS))) + 10;
+      // Never on top of anything: a spot is used only if no ink is there (ink still to come in this step goes
+      // below the row, so the spots sit on or above the row).
+      const boxes = [];
+      const pageTop = pageIndex * PAGE_H, pageBot = pageTop + PAGE_H;
+      for (let k = 0; k < strokes.length; k++) {
+        const sk = strokes[k];
+        if (sk.gone != null) continue;
+        let y0 = Infinity, y1 = -Infinity, x0 = Infinity, x1 = -Infinity;
+        for (let j = 0; j < sk.y.length; j++) { if (sk.y[j] < y0) y0 = sk.y[j]; if (sk.y[j] > y1) y1 = sk.y[j]; if (sk.x[j] < x0) x0 = sk.x[j]; if (sk.x[j] > x1) x1 = sk.x[j]; }
+        if (y1 >= pageTop && y0 <= pageBot) boxes.push([x0, y0, x1, y1]);
+      }
+      const free = (x0, y0, x1, y1) => x1 <= maxX + 4 && x0 >= 20 && y0 >= pageTop + 60 &&
+        !boxes.some((bx) => bx[0] < x1 + 10 && bx[2] > x0 - 10 && bx[1] < y1 + 10 && bx[3] > y0 - 10);
+      const H1 = 7 * noteS, D1 = 2.2 * noteS;  // a note line's height above / below its baseline
+      let spot = null;
+      if (tgt) {
+        let rowRight = tgt.x1;
+        glyphPool.forEach((gp) => {
+          if (gp.page !== pageIndex) return;
+          gp.glyphs.forEach((gl) => { if (Math.abs(gl.base - tgt.base) < pitch * 0.3) rowRight = Math.max(rowRight, gl.x1); });
+        });
+        const b = tgt.base, x = rowRight + 56, lh = pitch * 0.42;
+        const cands = [
+          { lines: [label], ys: [b], w: w1 },
+          { lines: two, ys: [b - lh, b], w: w2 },
+          { lines: two, ys: [b - 2 * lh, b - lh], w: w2 },
+        ];
+        for (const c of cands) {
+          if (c.lines.length !== c.ys.length) continue;
+          if (free(x, c.ys[0] - H1, x + c.w, c.ys[c.ys.length - 1] + D1)) { spot = Object.assign({ x: x }, c); break; }
+        }
+      } else {
+        const y = Math.max(pageTop + 90, cursorY - pitch * 1.2);
+        const x = maxX - w2;
+        if (two.length === 2 && free(x, y - pitch * 0.42 - H1, x + w2, y + D1)) spot = { x: x, lines: two, ys: [y - pitch * 0.42, y], w: w2 };
+      }
+      if (!spot) return;  // no clean room for it: better no note than a crowded board
+      const sn = snapshot();
+      speedMul = 4;  // a quick margin note: written briskly, like a teacher's aside
+      if (tgt) {
+        const cx = (tgt.x0 + tgt.x1) / 2, cy = (tgt.top + tgt.bot) / 2;
+        ellipse(cx, cy, (tgt.x1 - tgt.x0) / 2 + 9, (tgt.bot - tgt.top) / 2 + 7, { kind: 0, w: 1.8, wob: 0.8, pre: 0.05, marker: "teal" });
+      }
+      spot.lines.forEach((l, q) => text(l, spot.x, spot.ys[q], noteS, { align: "left", maxX: maxX, fit: true, minSize: 2.4, marker: "teal" }));
+      if (tgt) {
+        const cx = (tgt.x0 + tgt.x1) / 2;
+        arrow(spot.x - 8, spot.ys[0] - H1 * 0.55, cx + 6, tgt.top - 10, -0.42, { head: 8, kind: 1, w: 1.9, marker: "teal" });
+      }
+      speedMul = 1;
+      const box = inkBoxSince(sn);
+      if (!box) return;
+      const idxs = [];
+      for (let k = sn.n; k < strokes.length; k++) idxs.push(k);
+      pendingErase.push({ idx: idxs, x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1 });
+      inkTimes.push({ step: idx, kind: "gloss", text: label, t0: sn.cur, t1: cur });
+    };
+    // A gloss about something already on the board goes down first (the tutor says the word early); one
+    // about this step's own writing goes down after it.
+    let glossLater = null;
+    if (st && st.gloss && st.gloss.text) {
+      if (st.gloss.to && glossTarget(st.gloss.to)) drawGloss(st.gloss);
+      else glossLater = st.gloss;
+    }
     const stepMarker = normalizeMarker(st && st.color);
     const drawMode = String((st && (st.draw || st.draw_mode)) || "draw_vector").toLowerCase().replace(/-/g, "_");
     const figSketch = !!(st && st.diagram && st.diagram.type === "figure" && st.diagram.sketch_key);
@@ -3760,6 +3875,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       let extraRow = false;
       const chain = V2 && /-\([^()]{1,28}\)->/.test(textStr) ? textStr.split(/-\(([^()]{1,28})\)->/) : null;
       const tLine0 = cur;
+      let lineGlyphs = null;
       const placed = V2 && chain ? placeBlock(() => {
         // A chain with the operation written ON each arrow: grams -(÷ molar mass)-> moles.
         let s1 = pitch / 11.4;
@@ -3792,7 +3908,7 @@ function buildFromTutorSteps(steps, styleId, options) {
         // No room for the line and its note side by side: the note goes on the next rule as "↳ note".
         const noteUnder = !!(note && !noteBelow && !inBrace && labelWidthOf(textStr, s1) > maxX - lineX - reserve - (check ? 64 : 0));
         if (noteUnder) reserve = 0;
-        const glyphs = [];
+        const glyphs = (lineGlyphs = []);
         res = text(textStr, lineX, cursorY, s1, {
           wrap: !eq, step: pitch, maxX: maxX - reserve - (check ? 64 : 0), marker: lineMarker, maxLines: eq ? 1 : 3, glyphs: glyphs,
         });
@@ -3868,6 +3984,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       recordBlock("line", placed.box, idx, textStr);
       layout.push(Object.assign({ kind: "line", text: textStr }, placed.box || {}));
       inkTimes.push({ step: idx, kind: "line", text: textStr, t0: tLine0, t1: cur });
+      if (lineGlyphs && lineGlyphs.length) glyphPool.push({ page: pageIndex, glyphs: lineGlyphs });
       if (placed.box) lineBoxes[lineIdx] = { x1: res.x1, y0: placed.box.y0, y1: placed.box.y1, page: pageIndex };
       lastInkBottom = placed.box ? placed.box.y1 : null;
       cursorY += Math.max(pitch, res.lines * pitch) + (tallMath ? pitch * 0.5 : 0) + (extraRow ? pitch : 0);
@@ -3998,6 +4115,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       if (cur > tDia0) inkTimes.push({ step: idx, kind: "diagram", text: String(st.diagram.type || ""), t0: tDia0, t1: cur });
       lastWasEquation = false;
     }
+    if (glossLater) drawGloss(glossLater);
     if (st && Array.isArray(st.arrows)) {
       st.arrows.forEach((a) => {
         const am = normalizeMarker(a.color) || stepMarker;
@@ -4031,6 +4149,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     pageOffsets: pageOffsets,
     layout: layout,
     inkTimes: inkTimes,
+    erases: erases,
     blocks: blocks,
     labelScale: LS0,
   };

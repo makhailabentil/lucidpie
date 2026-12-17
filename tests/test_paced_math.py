@@ -171,3 +171,14 @@ def test_pen_waits_for_the_word_that_says_the_move():
     assert words[m["cue_word"]] == "subtracting" and m["cue_of"] == len(words)
     out, _ = run_stream([raws[0], raws[2]])
     assert "cue_word" not in out[1]["_math"]  # said right away: the pen just starts with the voice
+
+
+def test_gloss_once_per_word_never_on_a_quick_check():
+    st = bp.new_stream_state()
+    a = bp.polish_step({"narration": "Let's solve 3x + 7 = 22.", "lines": [{"text": "3x + 7 = 22"}]}, st)
+    b = bp.polish_step({"narration": "First, we need to eliminate the constant on the left. Subtract 7.", "lines": []}, st)
+    c = bp.polish_step({"narration": "The constant is gone now.", "lines": []}, st)
+    q = bp.polish_step({"narration": "What is the coefficient?", "lines": [],
+                        "check_in": {"prompt": "What is the coefficient?", "choices": ["3", "7"], "answer": "3"}}, st)
+    assert b["_gloss"]["text"].startswith("constant:") and b["_gloss"]["to"] == "7"
+    assert "_gloss" not in c and "_gloss" not in q and "_gloss" not in a
