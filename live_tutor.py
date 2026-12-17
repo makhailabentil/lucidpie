@@ -771,7 +771,8 @@ def _plain_line_text(line: Any) -> str:
 
 
 def _strip_markup(text: str) -> str:
-    t = re.sub(r"[*_~=`]+", "", text or "")
+    # "==highlight==" marks go; a single "=" is part of what was said ("3x + 7 = 22")
+    t = re.sub(r"={2,}|[*_~`]+", "", text or "")
     return re.sub(r"\s{2,}", " ", t).strip()
 
 
@@ -2564,6 +2565,19 @@ async def _stream_structured_lesson(
                 yield _sse({"type": "step", "index": index, "step": step})
                 index += 1
         await fut
+        # A worked problem whose last moves the tutor never got to: write them now, with one closing line.
+        if polish_state is not None and not cancel.is_set():
+            try:
+                tail = polish_state[0].flush_paced(polish_state[1])
+            except Exception:  # noqa: BLE001
+                tail = None
+            if tail:
+                step = await _convert(tail, index)
+                step = finalize(step, index) if step else None
+                if step:
+                    emitted.append(step)
+                    yield _sse({"type": "step", "index": index, "step": step})
+                    index += 1
         # The lesson called for a picture that was still being drawn while the words streamed (a new
         # drawing takes ~15-25 s, the words ~10 s): wait for it and send it as the next thing the pen
         # draws, so pictures come without the student asking for them.
