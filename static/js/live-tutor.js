@@ -3171,6 +3171,8 @@
       let w = -1;
       if (it.kind === "diagram" && step.diagram && typeof step.diagram.cue_word === "number") {
         w = Math.round(step.diagram.cue_word * words.length / Math.max(1, step.diagram.cue_of || words.length));
+      } else if (it.kind === "gloss" && step.gloss && typeof step.gloss.cue_word === "number") {
+        w = Math.round(step.gloss.cue_word * words.length / Math.max(1, step.gloss.cue_of || words.length));
       } else if (it.kind === "line") {
         w = lineCueWord(it.text, words);
       }

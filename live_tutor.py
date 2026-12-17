@@ -2526,6 +2526,8 @@ async def _stream_structured_lesson(
             st = bc.to_engine_step(r, idx, question=question, regenerate=regenerate, state=guard.state)
             if st and isinstance(r, dict) and r.get("_math") and not st.get("diagram"):
                 st["diagram"] = r["_math"]  # preview: worked math drawn the human way (numbers from code)
+            if st and isinstance(r, dict) and r.get("_gloss"):
+                st["gloss"] = r["_gloss"]  # a quick margin note for a word the student may not know
             return guard.apply(st) if st else None
 
         return await loop.run_in_executor(None, _mbind(work))
