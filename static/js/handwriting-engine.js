@@ -3700,16 +3700,31 @@ function buildFromTutorSteps(steps, styleId, options) {
         if (tg.length < 2) return;
         tg.sort((a, b) => a.b.x0 - b.b.x0);
         const rowBot = Math.max.apply(null, tg.map((q) => q.b.bot));
-        let prevRight = -1e9;
+        // Each label starts centred under its symbol; overlapping neighbours are pushed apart evenly (not all to
+        // the right), so every label stays as close to its symbol as it can and the leaders stay short.
         const placed = tg.map((q) => {
           const w = labelWidthOf(q.pt.text, noteS) + 6;
           const cx = (q.b.x0 + q.b.x1) / 2;
-          const lx = Math.max(cx - w / 2, prevRight + 18);
-          prevRight = lx + w;
-          return { x: lx, w: w, cx: cx, top: q.b.bot, text: q.pt.text };
+          return { x: cx - w / 2, w: w, cx: cx, top: q.b.bot, text: q.pt.text };
         });
+        const GAP = 16;
+        for (let it = 0; it < 40; it++) {
+          let moved = false;
+          for (let k = 1; k < placed.length; k++) {
+            const a = placed[k - 1], b = placed[k], ov = a.x + a.w + GAP - b.x;
+            if (ov > 0.5) { a.x -= ov / 2; b.x += ov / 2; moved = true; }
+          }
+          const lo = 20 - placed[0].x, last = placed[placed.length - 1], hi = last.x + last.w - (maxX + 4);
+          if (lo > 0) { placed.forEach((pl) => { pl.x += lo; }); moved = true; }
+          else if (hi > 0) { placed.forEach((pl) => { pl.x -= hi; }); moved = true; }
+          if (!moved) break;
+        }
+        const prevRight = placed[placed.length - 1].x + placed[placed.length - 1].w;
+        if (placed[0].x < 19) return;  // too many labels for the width: no labels
+        // Deep enough under the line that each leader rises steeply to its symbol instead of running sideways.
+        const spread = Math.max.apply(null, placed.map((pl) => Math.abs(pl.x + pl.w / 2 - pl.cx)));
         let ly = null;
-        for (const dy of [0.72, 1.05]) {
+        for (const dy of spread > 40 ? [1.35, 1.7] : [0.95, 1.3]) {
           const yy = rowBot + pitch * dy;
           if (placed.every((pl) => free(pl.x, yy - H1, pl.x + pl.w, yy + D1))) { ly = yy; break; }
         }
@@ -3717,7 +3732,9 @@ function buildFromTutorSteps(steps, styleId, options) {
         const sn2 = snapshot();
         speedMul = 4;
         placed.forEach((pl) => {
-          arrow(pl.x + pl.w / 2, ly - H1 - 2, pl.cx, pl.top + 4, 0, { head: 6, kind: 1, w: 1.6, marker: "teal" });
+          // Leave the label from the point nearest its symbol, so the leader is as short and upright as it can be.
+          const sx = Math.max(pl.x + 10, Math.min(pl.x + pl.w - 10, pl.cx));
+          arrow(sx, ly - H1 - 3, pl.cx, pl.top + 5, 0, { head: 6, kind: 1, w: 1.6, marker: "teal" });
           text(pl.text, pl.x, ly, noteS, { align: "left", maxX: maxX, fit: true, minSize: 2.4, marker: "teal" });
         });
         speedMul = 1;
@@ -4026,7 +4043,12 @@ function buildFromTutorSteps(steps, styleId, options) {
         // goes below the labels (the labels are rubbed out when the tutor moves on).
         const before = pendingErase.length;
         drawGloss({ parts: line.parts, glyphs: lineGlyphs });
-        if (pendingErase.length > before && (lineIdx < stepLines.length - 1 || (st && st.diagram))) cursorY += pitch;
+        if (pendingErase.length > before && (lineIdx < stepLines.length - 1 || (st && st.diagram))) {
+          // Step past the labels (they sit one or two rows down) so the next line never lands on them.
+          const eb = pendingErase[pendingErase.length - 1];
+          cursorY += pitch;
+          for (let g = 0; g < 3 && cursorY - pitch * 0.7 < eb.y1; g++) cursorY += pitch;
+        }
       }
       if (placed.box) lineBoxes[lineIdx] = { x1: res.x1, y0: placed.box.y0, y1: placed.box.y1, page: pageIndex };
       lastInkBottom = placed.box ? placed.box.y1 : null;
