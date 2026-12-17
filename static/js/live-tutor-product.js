@@ -3341,6 +3341,7 @@
   }
 
   // ---------- "tap me to start!" (sound blocked until a tap) ----------
+  const GATE_RATE = 12; // pen speed for the start button (fast items draw faster still)
   let gateDone = false;
   let gateBtn = null;
   let gateDrawing = false;
@@ -3461,9 +3462,17 @@
     S.steps = [];
     gateDrawing = true;
     gateDrawnSig = gateSig();
-    writeSteps(gateSteps(), { fresh: true, rate: 12 })
+    writeSteps(gateSteps(), { fresh: true, rate: GATE_RATE })
       .then(() => { gateDrawing = false; if (greetPhase === "gate") placeGateButton(); })
       .catch(() => { gateDrawing = false; });
+    // Keep the button's speed while it's drawn: a board redraw (Safari's address bar settling, saved settings
+    // loading) resets the pen to the lesson speed, which made the button take several seconds on phones.
+    const pin = () => {
+      if (!gateDrawing || greetPhase !== "gate") return;
+      if (S.engine) S.engine.setRate(GATE_RATE);
+      requestAnimationFrame(pin);
+    };
+    requestAnimationFrame(pin);
     const wrap = $("ltCanvasWrap");
     if (!wrap) return;
     gateBtn = document.createElement("button");
