@@ -3414,8 +3414,8 @@
     // Same look as the first version (watercolor button, brown triangle); the pen now rides along the color.
     const items = [
       { t: "polygon", pts: pts, tint: "#f5a25d", colorAfter: true },
-      { t: "polygon", pts: tri, tint: "#7a3410", colorAfter: true, fast: 5 },
-      lab(q.text, q.x0 + q.padX + 13 * q.sz, q.l0.y, q.sz, null, { align: "left", fast: 4 }),
+      { t: "polygon", pts: tri, tint: "#7a3410", colorAfter: true, fast: 2.5 },
+      lab(q.text, q.x0 + q.padX + 13 * q.sz, q.l0.y, q.sz, null, { align: "left", fast: 2 }),
     ];
     placeHero(q.g);
     return [{ say: "", diagram: marks(0, items), id: "greet", tap: false }];
