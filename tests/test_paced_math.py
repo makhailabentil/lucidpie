@@ -150,3 +150,11 @@ def test_quick_check_answer_comes_from_the_math():
     assert out["check_in"]["answer"] == "x = 0"
     raw["check_in"] = {"prompt": "Solve 2x + 1 = 9", "choices": ["3", "4", "5"], "answer": "5"}
     assert bp.polish_step(raw, bp.new_stream_state())["check_in"]["answer"] == "4"
+
+
+def test_x_used_as_times_is_not_solved():
+    import math_work as mw
+    assert mw.solve_steps("13 x 6 = 78") is None
+    assert mw.solve_steps("3x + 6 = 78") is not None
+    out, st = run_stream([{"narration": "13 goes into 84 six times.", "lines": [{"text": "13 x 6 = 78"}]}])
+    assert not out[0].get("_math") and [ln["text"] for ln in out[0]["lines"]] == ["13 x 6 = 78"]

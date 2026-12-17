@@ -160,6 +160,8 @@ def solve_steps(equation: str) -> Optional[List[Dict[str, str]]]:
     equation = re.sub(r"^\s*(?:step\s*)?\d{1,2}\s*[.):]\s+(?=\S)", "", equation, flags=re.I)
     if equation.count("=") != 1:
         return None
+    if re.search(r"\d\s+[xX]\s+\d", equation):
+        return None  # "13 x 6 = 78": that x is "times", not a letter to solve for
     if re.search(r"[^0-9A-Za-z\s().+\-*/×÷·=−]", equation):
         return None  # powers, roots, inequalities: not a linear one-variable equation
     if re.search(r"[A-Za-z]\s*\(", equation):
