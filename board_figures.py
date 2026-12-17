@@ -1034,20 +1034,20 @@ def compile_balance(v: Dict[str, Any]) -> Dict[str, Any]:
     if not (1 <= a <= 5 and 0 <= b <= 99 and 1 <= c <= 999):
         raise FigureError("balance only for small positive numbers")
     items: List[Dict[str, Any]] = []
-    bag, gap = 62, 10
-    beam_y = bag + 44          # room above the blocks so they never crowd the page title
+    bag, gap = 84, 12
+    beam_y = bag + 36          # room above the blocks so they never crowd the page title
     H = beam_y + 50 + 4
 
     def block(x0, n, color, tint):
-        w = max(66, 32 * len(str(n)) + 32)
+        w = max(96, 36 * len(str(n)) + 60)
         pts = [(x0, beam_y - 4), (x0 + w, beam_y - 4), (x0 + w, beam_y - 4 - bag), (x0, beam_y - 4 - bag)]
         items.append(wash(pts, tint))
         items.extend(edges(pts, True, color))
-        items.append(L(str(n), x0 + w / 2, beam_y - 4 - bag / 2 + 11, 5.4, "center", w - 6, color))
+        items.append(L(str(n), x0 + w / 2, beam_y - 4 - bag / 2 + 11, 5.2, "center", w - 6, color))
         return w
 
-    left_w = a * (bag + gap) + (max(66, 32 * len(str(b)) + 32) if b else 0)
-    right_w = max(66, 32 * len(str(c)) + 32)
+    left_w = a * (bag + gap) + (max(96, 36 * len(str(b)) + 60) if b else 0)
+    right_w = max(96, 36 * len(str(c)) + 60)
     half = max(left_w, right_w) + 60
     W = 2 * half + 40
     mid = W / 2
@@ -1059,7 +1059,7 @@ def compile_balance(v: Dict[str, Any]) -> Dict[str, Any]:
         pts = [(x, beam_y - 4), (x + bag, beam_y - 4), (x + bag, beam_y - 4 - bag), (x, beam_y - 4 - bag)]
         items.append(wash(pts, "blue"))
         items.extend(edges(pts, True, "blue"))
-        items.append(L(var, x + bag / 2, beam_y - 4 - bag / 2 + 11, 5.4, "center", bag - 6, "blue"))
+        items.append(L(var, x + bag / 2, beam_y - 4 - bag / 2 + 11, 5.2, "center", bag - 6, "blue"))
         x += bag + gap
     if b:
         block(x, b, "orange", "yellow")

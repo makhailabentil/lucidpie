@@ -2829,7 +2829,13 @@ function buildFromTutorSteps(steps, styleId, options) {
       const from = Math.max(0, Number(diagram.from) || 0);
       const upto = diagram.upto != null ? Number(diagram.upto) : 1e9;
       const unit = (u, fn) => {
-        if (u >= from && u < upto) return fn(true);
+        if (u >= from && u < upto) {
+          // When each part goes down, so the pen can wait for the words that say it (the move, then its result).
+          const t0u = cur;
+          const r = fn(true);
+          if (cur > t0u && outSteps.length) inkTimes.push({ step: outSteps.length - 1, kind: "unit", unit: u, t0: t0u, t1: cur });
+          return r;
+        }
         const sn = snapshot();
         const r = fn(false);
         rollback(sn);
@@ -2848,6 +2854,10 @@ function buildFromTutorSteps(steps, styleId, options) {
           const hasMove = mv && mv !== "expand" && mv !== "combine" && lastL && lastR;
           const yMove = y;
           unit(2 * ri - 1, (ink) => {
+            // The small marks (−7 under each side, the line, the side note) go down quickly, the way a hand does,
+            // so the result is written while the tutor is still saying it.
+            const sm0 = speedMul;
+            speedMul = Math.max(sm0, 1.8);
             if (hasMove) {
               // the move, small and orange, under each side of the previous line, then a line across
               const ms = sz * 0.72;
@@ -2860,6 +2870,7 @@ function buildFromTutorSteps(steps, styleId, options) {
               text("← " + String(r.note), noteX, noteY, sz * 0.62, { align: "left", maxX: maxX, marker: "teal" });
             }
             if (ink) endY = yMove - pitch * 0.2;
+            speedMul = sm0;
           });
           if (hasMove) y += pitch * 0.55;
         }
@@ -3528,10 +3539,11 @@ function buildFromTutorSteps(steps, styleId, options) {
   const snapshot = () => ({
     n: strokes.length, w: washes.length, l: layout.length, cur: cur, pend: pend, penX: penX, penY: penY,
     counter: counter, lineCounter: lineCounter, contentBottom: contentBottom, inkBottom: inkBottom,
-    sketchAnchor: sketchAnchor, stepEnd: outSteps.length ? outSteps[outSteps.length - 1].end : null,
+    sketchAnchor: sketchAnchor, stepEnd: outSteps.length ? outSteps[outSteps.length - 1].end : null, it: inkTimes.length,
   });
   const rollback = (sn) => {
     strokes.length = sn.n; washes.length = sn.w; layout.length = sn.l;
+    if (sn.it != null) inkTimes.length = sn.it;  // a measured-then-undone drawing leaves no timing behind
     cur = sn.cur; pend = sn.pend; penX = sn.penX; penY = sn.penY; counter = sn.counter; lineCounter = sn.lineCounter;
     contentBottom = sn.contentBottom; inkBottom = sn.inkBottom; sketchAnchor = sn.sketchAnchor;
     if (outSteps.length && sn.stepEnd != null) outSteps[outSteps.length - 1].end = sn.stepEnd;

@@ -3180,6 +3180,9 @@
         w = Math.round(step.gloss.cue_word * words.length / Math.max(1, step.gloss.cue_of || words.length));
       } else if (it.kind === "line") {
         w = lineCueWord(it.text, words);
+      } else if (it.kind === "unit" && step.diagram && step.diagram.unit_cues && typeof step.diagram.unit_cues[it.unit] === "number") {
+        // each part of a worked problem waits for its own words: "minus 7" for the move, "15" for its result
+        w = Math.round(step.diagram.unit_cues[it.unit] * words.length / Math.max(1, step.diagram.cue_of || words.length));
       }
       const t0 = firstInk(it.t0, Math.max(it.t1, it.t0 + 1e-3));
       if (w >= 3 && isFinite(t0)) out.push({ t0: t0, share: w / words.length });
