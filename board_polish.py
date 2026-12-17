@@ -752,7 +752,7 @@ def attach_gloss(st: Dict[str, Any], state: Dict[str, Any]) -> None:
     words = str(st.get("narration") or "")
     used = state.setdefault("glossed", set())
     m = st.get("_math") or {}
-    if m.get("id") and not state.get("parts_done"):
+    if m.get("id") and not state.get("parts_done") and "parts" not in (state.get("familiar") or ()):
         # Introducing the problem: label its parts under it (erased when the tutor moves on).
         parts = _parts_of((m.get("rows") or [{}])[0].get("eq", ""))
         if parts:
@@ -1035,6 +1035,12 @@ def add_balance(st: Dict[str, Any], state: Dict[str, Any]) -> None:
     student's own turn is done with symbols alone (the picture fades)."""
     bal = state.get("balance")
     m = st.get("_math") or {}
+    if bal is None and state.get("eq_lesson") and m.get("id") and "balance" in (state.get("familiar") or ()):
+        # They've already been walked through the balance: straight to the symbols, with one line saying so.
+        state["balance"] = {"done": True}
+        _set_narration(st, "You've seen how a balance works, so let's go straight to the symbols. "
+                       + str(st.get("narration") or ""))
+        return
     if bal is None and state.get("eq_lesson") and m.get("id") and not state.get("balance_off"):
         eq = str((m.get("rows") or [{}])[0].get("eq", ""))
         got = _balance_parts(eq)
@@ -1051,9 +1057,10 @@ def add_balance(st: Dict[str, Any], state: Dict[str, Any]) -> None:
         left = _plural(a, "bag") + (", each holding the same mystery number, " + v if a > 1 else " holding a mystery number, " + v)
         if b:
             left += f", and {_plural(b, 'block')}"
-        talk = (f"Before the symbols, let's picture {eq} as a balance. On the left: {left}. "
-                f"On the right: {_plural(c, 'block')}. It's level, so both sides weigh the same. "
-                f"Whatever we take off one side, we take off the other, so it stays level.")
+        # The lesson's opening: what we're doing, then each part of the picture as the pen draws it.
+        talk = (f"Let's solve {eq} together. First, a picture: a balance. On the left, {left}. "
+                f"On the right, {_plural(c, 'block')}. It's level, so both sides weigh the same, and "
+                f"whatever we take off one side, we take off the other.")
         st["_before"] = [{"narration": talk, "say": "Picture it as a balance", "lines": [], "_math": fig,
                           "new_page": bool(st.get("new_page"))}]
         st["new_page"] = False  # the picture and its equation share a page

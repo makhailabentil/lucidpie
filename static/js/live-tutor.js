@@ -447,6 +447,25 @@
     return stepNarrationText(stepOrInfo);
   }
 
+  // Ideas this student has already been walked through on this device (the balance picture, the part labels).
+  // A later lesson on the same kind of problem skips that slow introduction.
+  const SEEN_KEY = "lucidpie-seen-ideas";
+  function seenIdeas() {
+    try { return Object.keys(JSON.parse(localStorage.getItem(SEEN_KEY) || "{}")).slice(0, 10); } catch (_) { return []; }
+  }
+  function markSeen(step) {
+    if (!step || state.sampleId) return;  // a sample played on the home page teaches nothing to remember
+    const add = [];
+    if (step.diagram && step.diagram.kind === "balance") add.push("balance");
+    if (step.gloss && Array.isArray(step.gloss.parts) && step.gloss.parts.length) add.push("parts");
+    if (!add.length) return;
+    try {
+      const m = JSON.parse(localStorage.getItem(SEEN_KEY) || "{}");
+      add.forEach((k) => { m[k] = (m[k] || 0) + 1; });
+      localStorage.setItem(SEEN_KEY, JSON.stringify(m));
+    } catch (_) { /* private mode: every lesson gets the full introduction */ }
+  }
+
   function looksLikeLearnerQuestion(text) {
     const t = String(text || "").trim();
     if (!t || t.length > 180) return false;
@@ -2013,6 +2032,7 @@
           context: contextForAsk,
           materials: materialsForAsk,
           session_id: state.sessionId || null,
+          seen: seenIdeas(),
           section: state.sectionId || null,
           web_search: state.webSearch || undefined,
           // Owner-only preview of new lesson rules (the server ignores it for everyone else).
@@ -2454,6 +2474,7 @@
       // while a saved lesson is being reopened.
       // The greeting is voiced by the product once per fresh page (sayGreeting), never from board
       // redraws, and never while a saved lesson is being reopened.
+      if (stepIdx != null && state.steps && state.steps[stepIdx]) markSeen(state.steps[stepIdx]);
       if (narr && !isGreet) {
         const key = "step-" + (stepIdx != null ? stepIdx : narr.slice(0, 24));
         const spoken = speakNarration(narr, key);

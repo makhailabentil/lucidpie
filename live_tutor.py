@@ -2125,6 +2125,7 @@ async def stream_live_tutor_events(
     web_search: bool = False,
     course_label: str = "",
     variant: str = "",
+    seen: Optional[List[str]] = None,
 ) -> AsyncIterator[str]:
     """
     Yield SSE strings for a live tutor session. `variant` (owner preview only) tries candidate planner rules.
@@ -2224,6 +2225,7 @@ async def stream_live_tutor_events(
             course_label=course_label or "",
             finalize=_finalize_step,
             variant=variant or "",
+            seen=seen,
         ):
             if frame is _STRUCTURED_UNSUPPORTED:
                 unsupported = True
@@ -2440,6 +2442,7 @@ async def _stream_structured_lesson(
     course_label: str,
     finalize: Any,
     variant: str = "",
+    seen: Optional[List[str]] = None,
 ):
     """
     Stream a lesson under the strict board contract.
@@ -2479,6 +2482,7 @@ async def _stream_structured_lesson(
                 if variant in _le.POLISHED:
                     polish_state = (_bp, _bp.new_stream_state())
                     polish_state[1]["question"] = question
+                    polish_state[1]["familiar"] = set(seen or [])
         except Exception:  # noqa: BLE001
             logger.warning("preview variant %s not applied", variant, exc_info=True)
     regenerate, regenerate_for_type = bc.make_regenerator(client, model, question)
