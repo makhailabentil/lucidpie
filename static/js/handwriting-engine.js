@@ -4456,7 +4456,8 @@ function createEngine(canvas, wrap) {
       const prevT = E.t;
       let nextT = prevT + dt * E.rate;
       if (E.stopAt >= 0 && nextT >= E.stopAt) {
-        nextT = E.stopAt;
+        // A limit the pen has already passed only stops it where it is: the pen never jumps back.
+        nextT = Math.max(prevT, E.stopAt);
         E.stopAt = -1;
         E.playing = false;
         // Pen waits for the narration queue. Emitting "playing" false pauses TTS and cuts Graham off.
@@ -4533,6 +4534,7 @@ function createEngine(canvas, wrap) {
         let maxY = H; (script.strokes || []).forEach((st) => st.y.forEach((yy) => { if (yy > maxY) maxY = yy; })); return Math.ceil(maxY + 80);
       })());
       const keep = opts.preserveTime ? E.t : 0;
+      const oldSteps = (E.script && E.script.steps) || [];
       E.script = Object.assign({}, EMPTY_SCRIPT, script || {});
       if (!opts.preserveTime) {
         E.emittedSteps = Object.create(null);
@@ -4553,7 +4555,13 @@ function createEngine(canvas, wrap) {
           if (s && typeof s.start === "number" && s.start < E.t - 1e-6) idx = i;
         });
         const st0 = (E.script.steps || [])[idx];
-        const fresh = st0 && !(E.emittedSteps && E.emittedSteps[idx]) && typeof st0.start === "number" && E.t - st0.start < 3.0;
+        // Only a step that has just arrived (new in this script, or a placeholder that now has words) can be
+        // announced late. An older step of the lesson is never re-announced: that scrolled back to an old page
+        // and wound the pen back to it.
+        const before = oldSteps[idx];
+        const arrived = idx >= oldSteps.length || !(before && (before.narration || before.cap));
+        const fresh = st0 && arrived && !(E.emittedSteps && E.emittedSteps[idx]) && typeof st0.start === "number" &&
+          E.t - st0.start < 3.0;
         E.stepIdx = fresh ? idx - 1 : idx;
       }
       E.layerDirty = true; E.dirty = true; E.stopAt = -1;
@@ -4648,7 +4656,7 @@ function createEngine(canvas, wrap) {
      * pending holdUntil. Used to keep each line waiting for the words that say it. */
     setLimit(t) {
       E.holdGen = (E.holdGen || 0) + 1;
-      E.stopAt = Math.max(0, t);
+      E.stopAt = Math.max(0, t, E.t);  // never behind the pen
       if (!E.playing && !E.checkInPaused && E.t < E.stopAt - 1e-4) {
         E.playing = true;
         emit("playing", true);
@@ -4656,7 +4664,7 @@ function createEngine(canvas, wrap) {
     },
     holdUntil(t, promise) {
       const gen = (E.holdGen = (E.holdGen || 0) + 1);
-      if (typeof t === "number" && t >= 0) E.stopAt = t;
+      if (typeof t === "number" && t >= 0) E.stopAt = Math.max(t, E.t);  // never behind the pen
       const p = promise && typeof promise.then === "function" ? promise : Promise.resolve();
       p.then(
         () => {
