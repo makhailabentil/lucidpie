@@ -158,3 +158,16 @@ def test_x_used_as_times_is_not_solved():
     assert mw.solve_steps("3x + 6 = 78") is not None
     out, st = run_stream([{"narration": "13 goes into 84 six times.", "lines": [{"text": "13 x 6 = 78"}]}])
     assert not out[0].get("_math") and [ln["text"] for ln in out[0]["lines"]] == ["13 x 6 = 78"]
+
+
+def test_pen_waits_for_the_word_that_says_the_move():
+    raws = [{"narration": "Let's solve 3x + 7 = 22.", "lines": [{"text": "3x + 7 = 22"}]},
+            {"narration": "First, we need to eliminate the constant on the left side. We can do this by subtracting 7 "
+                          "from both sides of the equation.", "lines": []},
+            {"narration": "Subtract 7 from both sides.", "lines": []}]
+    out, _ = run_stream(raws[:2])
+    m = out[1]["_math"]
+    words = raws[1]["narration"].split()
+    assert words[m["cue_word"]] == "subtracting" and m["cue_of"] == len(words)
+    out, _ = run_stream([raws[0], raws[2]])
+    assert "cue_word" not in out[1]["_math"]  # said right away: the pen just starts with the voice

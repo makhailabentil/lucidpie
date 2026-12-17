@@ -542,6 +542,7 @@
   }
 
   function stopVoice() {
+    state.cueGen = (state.cueGen || 0) + 1;  // any pen waiting for a word stops waiting
     state.lastNarrationKey = "";
     state.spokenStepKeys = {};
     state.voicePausedByUser = false;
@@ -2375,6 +2376,7 @@
       tutor: state.tutor,
       audioEl: audioEl,
       onVisemeStart: (text, getTime, getDur, getPauses) => {
+        state.lastSpeech = { text: text, getTime: getTime, getDur: getDur, getPauses: getPauses };
         // Let the board follow the voice (the greeting pen is paced to these word timings).
         try {
           document.dispatchEvent(new CustomEvent("lp:speech", { detail: { text: text, getTime: getTime, getDur: getDur, getPauses: getPauses } }));
@@ -2453,7 +2455,7 @@
         // Pace board strokes to the narration queue: finish this step's ink, then hold until TTS completes.
         const end = typeof info.end === "number" ? info.end : null;
         if (spoken && state.engine && typeof state.engine.holdUntil === "function" && end != null) {
-          state.engine.holdUntil(end, spoken);
+          holdStep(stepIdx, narr, end, spoken);
         }
         prefetchUpcoming(stepIdx != null ? stepIdx : 0);
       }
@@ -3119,6 +3121,109 @@
     return state.engine && state.engine.getState ? state.engine.getState() : null;
   }
 
+  // ---- The pen waits for the words that say each thing it writes ----
+  // A teacher writes "-7  -7" as they say "subtracting 7", not while they are still introducing the step. Each
+  // line or drawing of a step is matched to the word of the narration that says it (computed here at play time,
+  // so it works for every lesson, saved or recorded); the pen moves to the spot and waits for that word.
+  const NUMW = { zero: "0", one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9",
+    ten: "10", eleven: "11", twelve: "12", thirteen: "13", fourteen: "14", fifteen: "15", sixteen: "16", seventeen: "17",
+    eighteen: "18", nineteen: "19", twenty: "20", thirty: "30", forty: "40", fifty: "50", hundred: "100" };
+  const STOP = { the: 1, and: 1, for: 1, are: 1, but: 1, not: 1, you: 1, all: 1, can: 1, her: 1, was: 1, one: 0, our: 1,
+    out: 1, has: 1, his: 1, how: 1, its: 1, who: 1, this: 1, that: 1, with: 1, from: 1, they: 1, have: 1, into: 1,
+    then: 1, than: 1, what: 1, when: 1, where: 1, which: 1, will: 1, your: 1, both: 1, sides: 1, side: 1, each: 1 };
+  const ORD = { "1st": "first", "2nd": "second", "3rd": "third", "4th": "fourth", "5th": "fifth" };
+  function cueTokens(text) {
+    return String(text || "").toLowerCase().replace(/[−–]/g, "-").replace(/\b(1st|2nd|3rd|4th|5th)\b/g, (m) => ORD[m])
+      .replace(/\^2\b/g, " squared ").replace(/\^3\b/g, " cubed ")
+      .replace(/[*_=~`]+/g, " ").match(/[a-z]+|\d+(?:\.\d+)?/g) || [];
+  }
+  function spokenTokens(text) {
+    return cueTokens(text).map((w) => NUMW[w] || w);
+  }
+  /** Index of the narration word where this board line is said, or -1. */
+  function lineCueWord(line, words) {
+    const key = spokenTokens(line).filter((w) => /\d/.test(w) || (w.length >= 3 && !STOP[w]));
+    if (!key.length) return -1;
+    const need = key.length === 1 ? 1 : Math.max(2, Math.ceil(key.length * 0.6));
+    if (key.length === 1 && !/\d/.test(key[0]) && key[0].length < 4) return -1;
+    for (let j = 0; j < words.length; j++) {
+      if (key.indexOf(words[j]) < 0) continue;
+      const win = words.slice(j, j + key.length + 6);
+      const hit = key.filter((k) => win.indexOf(k) >= 0).length;
+      if (hit >= need) return j;
+    }
+    return -1;
+  }
+  /** This step's ink, in writing order, each with the narration word it waits for (share of the way in). */
+  function stepInkCues(i, narr, eng) {
+    const sc = eng.getScript() || {};
+    const step = state.steps && state.steps[i];
+    const words = spokenTokens(narr);
+    if (!step || words.length < 4) return [];
+    const strokes = sc.strokes || [];
+    const firstInk = (a, b) => {
+      let f = Infinity;
+      for (let k = 0; k < strokes.length; k++) { const t = strokes[k].t0; if (t >= a && t < b && t < f) f = t; }
+      return f;
+    };
+    const out = [];
+    (sc.inkTimes || []).filter((it) => it.step === i).forEach((it) => {
+      let w = -1;
+      if (it.kind === "diagram" && step.diagram && typeof step.diagram.cue_word === "number") {
+        w = Math.round(step.diagram.cue_word * words.length / Math.max(1, step.diagram.cue_of || words.length));
+      } else if (it.kind === "line") {
+        w = lineCueWord(it.text, words);
+      }
+      const t0 = firstInk(it.t0, Math.max(it.t1, it.t0 + 1e-3));
+      if (w >= 3 && isFinite(t0)) out.push({ t0: t0, share: w / words.length });
+    });
+    return out.sort((a, b) => a.t0 - b.t0);
+  }
+
+  /** Hold the pen for this step: each line waits for its words, then the step waits for the sentence to end. */
+  function holdStep(i, narr, end, spoken) {
+    const eng = state.engine;
+    const mine = (state.cueGen = (state.cueGen || 0) + 1);
+    let items = [];
+    try { items = state.voice ? stepInkCues(i, narr, eng) : []; } catch (_) { items = []; }
+    if (!items.length || typeof eng.setLimit !== "function") { eng.holdUntil(end, spoken); return; }
+    // The voice may say a slightly different text (math read out in words), so match on how it starts.
+    const norm = (x) => String(x || "").toLowerCase().replace(/[^a-z]+/g, "").slice(0, 24);
+    const t0 = performance.now();
+    let k = 0;
+    let lastLimit = -1;
+    let over = false;
+    const finish = () => {
+      if (over || mine !== state.cueGen) return;
+      over = true;
+      eng.setLimit(end);  // a pen waiting at a line goes on
+      eng.holdUntil(end, spoken);
+    };
+    Promise.resolve(spoken).then(finish, finish);
+    const tick = () => {
+      if (over || mine !== state.cueGen) return;
+      const sp = state.lastSpeech;
+      const ours = sp && norm(sp.text) === norm(narr);
+      if (!ours && performance.now() - t0 > 4000) { finish(); return; }  // the voice never started: just write
+      if (ours) {
+        const at = Number(sp.getTime && sp.getTime()) || 0;
+        const info = (sp.getPauses && sp.getPauses()) || null;
+        const W = (info && Array.isArray(info.words) ? info.words : []).filter((w) => /\w/.test(String(w[0])));
+        const dur = Number(sp.getDur && sp.getDur()) || 0;
+        while (k < items.length) {
+          const when = W.length ? Number(W[Math.min(W.length - 1, Math.round(items[k].share * W.length))][1])
+            : (dur > 0 ? dur * items[k].share : Infinity);
+          if (at >= when - 0.15) k += 1; else break;
+        }
+      }
+      if (k >= items.length) { finish(); return; }
+      const limit = Math.max(0, items[k].t0 - 0.02);
+      if (!state.userPaused && limit !== lastLimit) { lastLimit = limit; eng.setLimit(limit); }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
   /** Index of the step the playhead is in (same rule the engine uses for its step events). */
   function stepIndexAt(t) {
     const s = lessonState();
@@ -3146,7 +3251,7 @@
         if (state.stepHoldIdx === i) state.stepSpeechDone = true;
       });
     } else if (narr) {
-      state.engine.holdUntil(step.end, spoken);
+      holdStep(i, narr, step.end, spoken);
     }
   }
 
