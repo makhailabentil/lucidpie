@@ -225,9 +225,13 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
             if "=" in tt:
                 state.setdefault("eqs", []).append(tt)
     try:
+        m = st.get("_math") or {}
+        state["_step_from"] = m.get("from") if m.get("anchor") else (0 if m.get("id") else None)
         attach_gloss(st, state)
     except Exception:  # noqa: BLE001
         pass
+    finally:
+        state.pop("_step_from", None)
     p = state.get("pending_solve")
     if p:
         state["last_rows"] = p["rows"]
@@ -640,8 +644,12 @@ def _gloss_target(kind: Optional[str], state: Dict[str, Any]) -> str:
     rows = p.get("rows") or state.get("last_rows") or []
     if not rows or not kind:
         return ""
-    shown = p.get("shown", 2 * len(rows) - 1)
-    i = max(0, min(len(rows) - 1, (shown - 1) // 2))
+    # The row this step's moves act on: the one just above the first unit it writes (a "constant" said while
+    # subtracting 7 is the 7 in 3x + 7 = 22, not the 3x = 15 that the step ends on).
+    first = state.get("_step_from")
+    if first is None:
+        first = p.get("shown", 2 * len(rows) - 1)
+    i = max(0, min(len(rows) - 1, (int(first) - 1) // 2))
     eq = rows[i].get("eq", "")
     left = eq.split("=")[0]
     var = (re.findall(r"(?<![A-Za-z])[A-Za-z](?![A-Za-z])", eq) or [""])[0]
