@@ -280,3 +280,29 @@ def test_no_picture_for_equations_a_balance_cannot_show():
 def test_tutor_talks_not_reads():
     assert bp.conversational("Let us check. We will see that it is 5. In order to do this we do not guess.") == \
         "Let's check. We'll see that it's 5. To do this we don't guess."
+
+
+def test_returning_student_skips_the_picture_and_labels():
+    st = bp.new_stream_state()
+    st["question"], st["familiar"] = "Solve 3x + 7 = 22", {"balance", "parts"}
+    p = bp.polish_step({"narration": "Let's solve 3x + 7 = 22.", "lines": [{"text": "3x + 7 = 22"}]}, st)
+    assert not p.get("_before") and not p.get("_gloss")
+    assert p["narration"].startswith("You've seen how a balance works")
+
+
+def test_picture_step_opens_the_lesson():
+    out = _lesson([{"narration": "Let's solve 3x + 7 = 22.", "lines": [{"text": "3x + 7 = 22"}]}])
+    assert out[0]["narration"].startswith("Let's solve 3x + 7 = 22 together. First, a picture: a balance.")
+
+
+def test_beats_between_ideas():
+    out = _lesson([
+        {"narration": "Let's solve 3x + 7 = 22.", "lines": [{"text": "3x + 7 = 22"}]},
+        {"narration": "Subtract 7 from both sides.", "lines": []},
+        {"narration": "Divide both sides by 3, so x = 5.", "lines": []},
+        {"narration": "We found x = 5.", "lines": []},
+        {"narration": "Your turn! Solve 2x + 1 = 9.", "lines": [{"text": "Your turn: 2x + 1 = 9"}]},
+    ])
+    beats = [o.get("beat") for o in out]
+    assert beats[0] is None and beats[2] == 0.4   # nothing before the opening; a breath between moves
+    assert beats[4] == 1.0 and beats[5] == 1.2    # the answer lands; then a breath before the student's turn

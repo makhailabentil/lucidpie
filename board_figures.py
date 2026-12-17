@@ -480,15 +480,15 @@ def compile_forces(v: Dict[str, Any]) -> Dict[str, Any]:
         foot = rot(-260, half + 2)
         top = rot(240, half + 2)
         corner = (top[0], foot[1])
-        items.append(wash([foot, top, corner], "ochre"))
         items.extend(edges([foot, top, corner]))
+        items.append(wash([foot, top, corner], "ochre"))
         arc = [(foot[0] + 70 * math.cos(-th * t / 6), foot[1] + 70 * math.sin(-th * t / 6)) for t in range(7)]
         items.append(poly(arc, color="purple"))
         items.append(L(f"{incline:g}°", foot[0] - 14, foot[1] - 4, 3.6, "right", 70, "purple"))  # outside the corner, off every line
     else:
         items.append(ln((cx - 200, cy + half + 2), (cx + 200, cy + half + 2)))
-    items.append(wash(box, "blue"))
     items.extend(edges(box))
+    items.append(wash(box, "blue"))
     extra_items: List[str] = []
     if v.get("object"):
         # "cart, m = 5 kg": the name inside the box, the given values beside it (they never fit in the box)
@@ -1041,8 +1041,8 @@ def compile_balance(v: Dict[str, Any]) -> Dict[str, Any]:
     def block(x0, n, color, tint):
         w = max(96, 36 * len(str(n)) + 60)
         pts = [(x0, beam_y - 4), (x0 + w, beam_y - 4), (x0 + w, beam_y - 4 - bag), (x0, beam_y - 4 - bag)]
-        items.append(wash(pts, tint))
         items.extend(edges(pts, True, color))
+        items.append(wash(pts, tint))  # outline first, then the pen colors it in
         items.append(L(str(n), x0 + w / 2, beam_y - 4 - bag / 2 + 11, 5.2, "center", w - 6, color))
         return w
 
@@ -1057,8 +1057,8 @@ def compile_balance(v: Dict[str, Any]) -> Dict[str, Any]:
     x = mid - 30 - left_w
     for _ in range(a):
         pts = [(x, beam_y - 4), (x + bag, beam_y - 4), (x + bag, beam_y - 4 - bag), (x, beam_y - 4 - bag)]
-        items.append(wash(pts, "blue"))
         items.extend(edges(pts, True, "blue"))
+        items.append(wash(pts, "blue"))
         items.append(L(var, x + bag / 2, beam_y - 4 - bag / 2 + 11, 5.2, "center", bag - 6, "blue"))
         x += bag + gap
     if b:

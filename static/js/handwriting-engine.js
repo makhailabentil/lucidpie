@@ -2201,7 +2201,12 @@ function buildFromTutorSteps(steps, styleId, options) {
   };
   const fill = (pts, tint, hold) => {
     // Balanced Field: translucent vector wash (2 glazes via diagonal swipes) — never hatch ImageData.
+    // The pen always does the coloring: it stays over the shape until the color is down (a fill never keeps
+    // spreading after the pen has gone somewhere else). Shapes without an explicit pace are colored in a
+    // time that fits their size, so a row of small boxes doesn't take as long as one big region.
     if (!pts || pts.length < 3) return;
+    const sized = hold == null;
+    hold = true;
     pts = densify(pts);
     counter++;
     let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
@@ -2212,7 +2217,8 @@ function buildFromTutorSteps(steps, styleId, options) {
     const pad = 8;
     const box = [x0 - pad, y0 - pad, Math.max(24, x1 - x0 + pad * 2), Math.max(24, y1 - y0 + pad * 2)];
     const tWash = cur + 0.05;
-    const swipes = hold ? planBrushSwipes(box, seedBase + counter * 97, tWash, speedMul) : planWashSwipes(box, seedBase + counter * 97, tWash);
+    const sizeF = sized ? Math.max(0.22, Math.min(1, Math.sqrt(box[2] * box[3]) / 240)) : 1;
+    const swipes = hold ? planBrushSwipes(box, seedBase + counter * 97, tWash, speedMul / sizeF) : planWashSwipes(box, seedBase + counter * 97, tWash);
     washes.push({
       brush: !!hold,
       pts: pts.map((p) => [p[0], p[1]]),
@@ -2681,17 +2687,17 @@ function buildFromTutorSteps(steps, styleId, options) {
       } else if (it.t === "poly") {
         const pts = (it.pts || []).map((p) => [X(p[0]), Y(p[1])]);
         if (pts.length < 2) return;
+        // Outline first, then the pen colors it in (a wash-only item colors the shape its edges just drew).
+        if (it.stroke !== false) poly(it.closed ? pts.concat([pts[0]]) : pts, Object.assign({ kind: 0, w: 2.5, wob: 0.7, pre: 0.08 }, m));
         if (it.tint && pts.length >= 3) fill(pts, it.tint);
-        if (it.stroke === false) return; // wash only (edges are drawn as separate sharp lines)
-        poly(it.closed ? pts.concat([pts[0]]) : pts, Object.assign({ kind: 0, w: 2.5, wob: 0.7, pre: 0.08 }, m));
       } else if (it.t === "ellipse") {
         const cx = X(it.x), cy = Y(it.y), rx = it.rx * T.sc, ry = (it.ry || it.rx) * T.sc;
+        ellipse(cx, cy, rx, ry, Object.assign(it.hand ? { kind: 0, w: 2.8, wob: 1.0, pre: 0.1 } : { kind: 0, w: 2.5, wob: 0.6, pre: 0.08 }, m));
         if (it.tint) {
           const w0 = [];
           for (let k = 0; k < 36; k++) w0.push([cx + Math.cos((k / 36) * 6.2832) * (rx - 2), cy + Math.sin((k / 36) * 6.2832) * (ry - 2)]);
           fill(w0, it.tint);
         }
-        ellipse(cx, cy, rx, ry, Object.assign(it.hand ? { kind: 0, w: 2.8, wob: 1.0, pre: 0.1 } : { kind: 0, w: 2.5, wob: 0.6, pre: 0.08 }, m));
       } else if (it.t === "dot") {
         const r = (it.r || 4) * Math.max(0.75, T.sc);
         ellipse(X(it.x), Y(it.y), r * 0.5, r * 0.5, Object.assign({ kind: 0, w: r * 1.3, wob: 0, pre: 0.03, v: 260 }, m));
@@ -3595,7 +3601,9 @@ function buildFromTutorSteps(steps, styleId, options) {
     if (t === "area" || t === "table") return 250;
     if (t === "solve") {
       const n = (d.rows || []).length, u0 = Number(d.from) || 0, u1 = d.upto != null ? Math.min(Number(d.upto), 2 * n - 1) : 2 * n - 1;
-      return 30 + Math.max(1, Math.ceil((u1 - u0) / 2)) * 105;
+      // A first guess only (placeBlock measures the real ink and flips if it truly doesn't fit): a high guess
+      // flipped "Your turn" working away from its heading by a few units.
+      return 20 + Math.max(1, Math.ceil((u1 - u0) / 2)) * 92;
     }
     if (t === "column") return 40 + (3 + ((d.partials || []).length)) * 80;
     if (t === "graph") return 360;
@@ -4413,6 +4421,9 @@ function createEngine(canvas, wrap) {
   let raf = 0, last = 0;
   const emitStepMeta = (idx) => {
     const step = E.script.steps[idx] || {};
+    // Only a step that had words counts as said: an empty placeholder step 0 (the board waiting for the lesson)
+    // must not use up the real first step's turn to speak.
+    if (step.narration || step.cap) (E.emittedSteps || (E.emittedSteps = Object.create(null)))[idx] = true;
     emit("step", {
       index: idx,
       cap: step.cap || "",
@@ -4524,6 +4535,7 @@ function createEngine(canvas, wrap) {
       const keep = opts.preserveTime ? E.t : 0;
       E.script = Object.assign({}, EMPTY_SCRIPT, script || {});
       if (!opts.preserveTime) {
+        E.emittedSteps = Object.create(null);
         E.t = 0; E.committed = 0; E.layerT = 0; E.stepIdx = -1; E.prog = 0;
         E.dismissedCheckIns = {}; E.checkInPaused = false; E.pageOverride = null;
       }
@@ -4533,12 +4545,16 @@ function createEngine(canvas, wrap) {
           E.t = Math.min(opts.seekAtLeast, script.total || 0);
         }
         E.committed = 0; E.layerT = 0; E.layerDirty = true;
-        // Keep stepIdx aligned to the playhead without re-firing past narrations.
+        // Keep stepIdx aligned to the playhead without re-firing past narrations. A step the pen has only just
+        // begun (the first lesson step arriving while the board clock already ticks) was never said: leave it
+        // to the frame loop, which announces it, so its words are spoken while it is drawn.
         let idx = 0;
         (E.script.steps || []).forEach((s, i) => {
           if (s && typeof s.start === "number" && s.start < E.t - 1e-6) idx = i;
         });
-        E.stepIdx = idx;
+        const st0 = (E.script.steps || [])[idx];
+        const fresh = st0 && !(E.emittedSteps && E.emittedSteps[idx]) && typeof st0.start === "number" && E.t - st0.start < 3.0;
+        E.stepIdx = fresh ? idx - 1 : idx;
       }
       E.layerDirty = true; E.dirty = true; E.stopAt = -1;
       if (opts.autoplay !== false) { E.playing = true; emit("playing", true); }

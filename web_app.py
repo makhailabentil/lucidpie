@@ -9115,6 +9115,10 @@ async def live_tutor_stream(
     history = body.get("conversation_history") or body.get("history") or []
     context = (body.get("context") or body.get("notes") or "").strip()
     session_id = body.get("session_id")
+    # Ideas this student has already been walked through on this device (the balance picture, part labels):
+    # a repeat lesson skips the slow introduction it no longer needs.
+    _seen_ideas = [str(x)[:20] for x in (body.get("seen") or []) if isinstance(x, str)][:10] \
+        if isinstance(body.get("seen"), list) else []
     section_id = (body.get("section") or "").strip()
 
     # A section handoff from LucidNotes explains only that part of a saved note.
@@ -9219,6 +9223,7 @@ async def live_tutor_stream(
             web_search=web_search,
             course_label=course_label,
             variant=preview_variant,
+            seen=_seen_ideas,
         ):
             yield event
 

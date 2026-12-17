@@ -284,6 +284,10 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
         pace_solve_talk(st)
     except Exception:  # noqa: BLE001
         pass
+    try:
+        set_beat(st, state)
+    except Exception:  # noqa: BLE001
+        pass
     p = state.get("pending_solve")
     if p:
         state["last_rows"] = p["rows"]
@@ -752,7 +756,7 @@ def attach_gloss(st: Dict[str, Any], state: Dict[str, Any]) -> None:
     words = str(st.get("narration") or "")
     used = state.setdefault("glossed", set())
     m = st.get("_math") or {}
-    if m.get("id") and not state.get("parts_done"):
+    if m.get("id") and not state.get("parts_done") and "parts" not in (state.get("familiar") or ()):
         # Introducing the problem: label its parts under it (erased when the tutor moves on).
         parts = _parts_of((m.get("rows") or [{}])[0].get("eq", ""))
         if parts:
@@ -1035,6 +1039,12 @@ def add_balance(st: Dict[str, Any], state: Dict[str, Any]) -> None:
     student's own turn is done with symbols alone (the picture fades)."""
     bal = state.get("balance")
     m = st.get("_math") or {}
+    if bal is None and state.get("eq_lesson") and m.get("id") and "balance" in (state.get("familiar") or ()):
+        # They've already been walked through the balance: straight to the symbols, with one line saying so.
+        state["balance"] = {"done": True}
+        _set_narration(st, "You've seen how a balance works, so let's go straight to the symbols. "
+                       + str(st.get("narration") or ""))
+        return
     if bal is None and state.get("eq_lesson") and m.get("id") and not state.get("balance_off"):
         eq = str((m.get("rows") or [{}])[0].get("eq", ""))
         got = _balance_parts(eq)
@@ -1051,9 +1061,10 @@ def add_balance(st: Dict[str, Any], state: Dict[str, Any]) -> None:
         left = _plural(a, "bag") + (", each holding the same mystery number, " + v if a > 1 else " holding a mystery number, " + v)
         if b:
             left += f", and {_plural(b, 'block')}"
-        talk = (f"Before the symbols, let's picture {eq} as a balance. On the left: {left}. "
-                f"On the right: {_plural(c, 'block')}. It's level, so both sides weigh the same. "
-                f"Whatever we take off one side, we take off the other, so it stays level.")
+        # The lesson's opening: what we're doing, then each part of the picture as the pen draws it.
+        talk = (f"Let's solve {eq} together. First, a picture: a balance. On the left, {left}. "
+                f"On the right, {_plural(c, 'block')}. It's level, so both sides weigh the same, and "
+                f"whatever we take off one side, we take off the other.")
         st["_before"] = [{"narration": talk, "say": "Picture it as a balance", "lines": [], "_math": fig,
                           "new_page": bool(st.get("new_page"))}]
         st["new_page"] = False  # the picture and its equation share a page
@@ -1280,3 +1291,39 @@ def pace_solve_talk(st: Dict[str, Any]) -> None:
         m["unit_cues"] = cues
         m["cue_of"] = len(t.split())
         m.pop("cue_word", None)  # the parts carry their own cues now
+
+
+# ---------------------------------------------------------------------------
+# A beat between ideas
+# ---------------------------------------------------------------------------
+# Tutors don't rush from one thing to the next: they let an answer land, and pause before something new
+# (the student's turn, a check, a recap, a fresh page). "beat" is the quiet, in seconds, before the step's voice
+# and pen start. Within a step, a question gets its own think time in the voice itself (deepinfra_tts).
+
+_NEW_PART = re.compile(r"^\s*(?:your turn|now (?:it's )?your turn|let's check|to check|now,? let's check|quick check|"
+                       r"let's try (?:one|another|a)|now let's try|try this|to recap|let's recap|in summary|so,? to sum up|"
+                       r"here's the big idea|the big idea|now,? let's (?:look at|move on|see what)|next,? let's look)", re.I)
+
+
+def set_beat(st: Dict[str, Any], state: Dict[str, Any]) -> None:
+    words = str(st.get("narration") or "")
+    beat = 0.0
+    prev = state.get("_prev_end") or ""
+    if _NEW_PART.search(words) or st.get("new_page"):
+        beat = 1.2            # something new starts: a breath first
+    elif prev == "answer":
+        beat = 1.0            # the answer was just circled: let it land
+    elif prev == "question":
+        beat = 0.8            # the last step ended on a question: a moment to think
+    else:
+        beat = 0.4            # a breath between sentences of thought, never a run-on
+    if beat and state.get("_steps_seen"):
+        st["beat"] = beat
+    m = st.get("_math") or {}
+    rows = m.get("rows") or []
+    hi = int(m["upto"]) if m.get("upto") is not None else (2 * len(rows) - 1 if rows else 0)
+    wrote_answer = bool(rows) and hi >= 2 * len(rows) - 1 and any(r.get("answer") for r in rows[-1:])
+    # After a Quick Check the student has already stopped to answer: no extra wait for that.
+    state["_prev_end"] = "answer" if wrote_answer else ("question" if words.rstrip().endswith("?")
+                                                         and not st.get("check_in") else "")
+    state["_steps_seen"] = state.get("_steps_seen", 0) + 1

@@ -307,7 +307,7 @@ def voice_signature(tutor: str) -> str:
     return (voice_for(tutor) + (f"@{p:+.2f}" if p else "") + (f"~{a},{b}" if (a or b) else "")
             + (f"x{sp:.2f}" if sp != 1.0 else "") + ("+" + "+".join(fx) if fx else "")
             + (f"^{lf:.1f}" if lf else "") + (f"~{mv}:{mst:.2f}" if mv and mst else "")
-            + (f"*{xg:.2f}" if xg > 1.0 else ""))
+            + (f"*{xg:.2f}" if xg > 1.0 else "") + (f"?{think_ms()}" if think_ms() else ""))
 
 
 def shift_pitch(audio: bytes, semitones: float, fmt: str = "mp3") -> bytes:
@@ -357,16 +357,34 @@ def _pause_plan(words: List[Dict[str, Any]], sentence_ms: int, comma_ms: int) ->
     return [(t, add) for t, add, _a, _b in _pause_spans(words, sentence_ms, comma_ms)]
 
 
-def _pause_spans(words: List[Dict[str, Any]], sentence_ms: int, comma_ms: int) -> List[Tuple[float, float, float, float]]:
+def think_ms() -> int:
+    """Silence after a question the tutor answers himself ("What's in the way? ... The plus 7."): time to think.
+    KOKORO_THINK_MS, default 900."""
+    try:
+        return max(0, min(2000, int(float(os.getenv("KOKORO_THINK_MS") or 900))))
+    except ValueError:
+        return 900
+
+
+def _has_question(words: List[Dict[str, Any]]) -> bool:
+    toks = [str(w.get("text", "")).strip() for w in (words or [])]
+    return any("?" in t and any(re.search(r"\w", x) for x in toks[i + 1:]) for i, t in enumerate(toks))
+
+
+def _pause_spans(words: List[Dict[str, Any]], sentence_ms: int, comma_ms: int,
+                 question_ms: int = 0) -> List[Tuple[float, float, float, float]]:
     """(middle of the gap, seconds to add, gap start, gap end) for each sentence/comma that needs a longer pause."""
     plan: List[Tuple[float, float, float, float]] = []
     real = [i for i, w in enumerate(words) if re.search(r"\w", str(w.get("text", "")))]
     for i, w in enumerate(words):
         tok = str(w.get("text", "")).strip()
         target = sentence_ms if _SENT_END.match(tok) else comma_ms if _CLAUSE.match(tok) else 0
+        if question_ms and "?" in tok:
+            target = max(target, question_ms)
         if not target:
             continue
-        prev = next((words[j] for j in reversed(real) if j < i), None)
+        # "alone?" as one token: the pause goes right after that word
+        prev = w if re.search(r"\w", tok) else next((words[j] for j in reversed(real) if j < i), None)
         nxt = next((words[j] for j in real if j > i), None)
         if not prev or not nxt:
             continue  # nothing follows: no pause needed at the very end
@@ -427,7 +445,8 @@ def reshape(audio: bytes, words: List[Dict[str, Any]], semitones: float = 0.0,
             contour: Optional[List[Tuple[float, float]]] = None) -> Tuple[bytes, List[Dict[str, Any]]]:
     """Pitch and pauses in one pass. Silence is added inside the existing gaps (never inside a word) and every
     later word timing moves by the same amount, so subtitles and the mouth stay exact."""
-    spans = _pause_spans(words, *pauses) if words and any(pauses) else []
+    qms = think_ms() if words and _has_question(words) else 0
+    spans = _pause_spans(words, pauses[0], pauses[1], qms) if words and (any(pauses) or qms) else []
     plan = [(t, add) for t, add, _a, _b in spans]
     fx = [x for x in (fx or []) if x in FX_CHAINS]
     lift_script = _lift_cmds(words or [], float(lift), 2 ** (float(semitones) / 12.0)) if lift else ""
@@ -518,7 +537,7 @@ def synthesize(text: str, tutor: str = "graham", speed: float = 1.0, fmt: str = 
     pz = pauses_for(tutor) if pauses is None else pauses
     fxs = fx_for(tutor) if fx is None else [x for x in fx if x in FX_CHAINS]
     lf = lift_for(tutor) if lift is None else max(0.0, min(5.0, float(lift)))
-    if semis or any(pz) or fxs or lf or contour:
+    if semis or any(pz) or fxs or lf or contour or (think_ms() and _has_question(got[2] or [])):
         audio, media, words = got
         audio, words = reshape(audio, words, semis, pz, fmt, fxs, lf, contour)
         return audio, media, words

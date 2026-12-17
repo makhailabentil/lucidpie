@@ -76,7 +76,7 @@ def test_settings_from_env(monkeypatch):
     monkeypatch.setenv("KOKORO_PAUSE_GRAHAM", "350,150")
     monkeypatch.setenv("KOKORO_VOICE_GRAHAM", "am_michael")
     assert d.pitch_for("graham") == 1.5 and d.pauses_for("graham") == (350, 150)
-    assert d.voice_signature("graham") == "am_michael@+1.50~350,150"
+    assert d.voice_signature("graham") == "am_michael@+1.50~350,150?900"
     assert d.pitch_for("ginger") == 0.0 and d.pauses_for("am_puck") == (0, 0)
 
 
@@ -95,7 +95,7 @@ def test_speed_and_fx_settings(monkeypatch):
     monkeypatch.delenv("KOKORO_VOICE_GRAHAM", raising=False)
     assert d.speed_for("graham") == 0.92 and d.fx_for("graham") == ["denoise", "warm"]
     assert d.speed_for("am_puck") == 1.0 and d.fx_for("ginger") == []
-    assert d.voice_signature("graham") == "am_pucksx0.92+denoise+warm".replace("pucks", "puck")
+    assert d.voice_signature("graham") == "am_pucksx0.92+denoise+warm?900".replace("pucks", "puck")
 
 
 def test_lift_script_rises_on_word_before_comma():
@@ -217,3 +217,14 @@ def test_backup_host_uses_same_voice_and_retries_without_speed(monkeypatch):
     got = d.synthesize_backup("Hello there", "graham")
     assert got and got[1] == "audio/mpeg" and got[2] == []
     assert seen[0]["voice"] == "am_puck" and "speed" in seen[0] and "speed" not in seen[1]
+
+
+def test_a_question_the_tutor_answers_gets_think_time():
+    import deepinfra_tts as dd
+    w = [{"text": "What's", "start": 0.0, "end": 0.2}, {"text": "in", "start": 0.2, "end": 0.3},
+         {"text": "the", "start": 0.3, "end": 0.4}, {"text": "way?", "start": 0.4, "end": 0.6},
+         {"text": "The", "start": 0.65, "end": 0.8}, {"text": "plus", "start": 0.8, "end": 1.0},
+         {"text": "7.", "start": 1.0, "end": 1.2}]
+    spans = dd._pause_spans(w, 0, 0, dd.think_ms())
+    assert len(spans) == 1 and spans[0][2] == 0.6 and abs(spans[0][1] - 0.85) < 1e-6
+    assert not dd._has_question(w[:4])  # a question with nothing after it (the student answers) is left alone

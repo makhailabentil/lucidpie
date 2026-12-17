@@ -1608,6 +1608,9 @@ def to_engine_step(raw: Dict[str, Any], index: int, *, question: str = "",
     }
     if nb:
         attach_notebook_sketch(step, nb)
+    beat = raw.get("beat")
+    if isinstance(beat, (int, float)) and 0 < beat <= 2.5:
+        step["beat"] = float(beat)  # a quiet moment before this step (a new part, or after the answer lands)
     check_in = lt.normalize_check_in(raw.get("check_in"))
     if check_in:
         step["check_in"] = check_in
