@@ -125,8 +125,40 @@ def _side(a: Fraction, b: Fraction, var: str) -> str:
     return " ".join(parts)
 
 
+def _terms(side: str) -> List[str]:
+    """Top-level signed terms of one side ("3x - 2 + x" -> ["3x", "-2", "x"])."""
+    out, depth, cur = [], 0, ""
+    for ch in side.replace("−", "-").replace(" ", ""):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        if ch in "+-" and depth == 0 and cur:
+            out.append(cur)
+            cur = "-" if ch == "-" else ""
+            continue
+        cur += ch
+    if cur:
+        out.append(cur)
+    return [t.lstrip("+") for t in out]
+
+
+def _needs_tidy(side: str, tidy: str) -> bool:
+    """True unless the tidy form is the same terms in another order ("3 + 2m" vs "2m + 3")."""
+    return sorted(_terms(side)) != sorted(_terms(tidy))
+
+
+def _flip(eq: str) -> str:
+    left, right = [x.strip() for x in eq.split("=")]
+    return f"{right} = {left}"
+
+
 def solve_steps(equation: str) -> Optional[List[Dict[str, str]]]:
-    if not isinstance(equation, str) or equation.count("=") != 1:
+    if not isinstance(equation, str):
+        return None
+    # "2. 3x = 15" in a numbered recap: the "2." is the list number, not part of the equation
+    equation = re.sub(r"^\s*(?:step\s*)?\d{1,2}\s*[.):]\s+(?=\S)", "", equation, flags=re.I)
+    if equation.count("=") != 1:
         return None
     if re.search(r"[^0-9A-Za-z\s().+\-*/×÷·=−]", equation):
         return None  # powers, roots, inequalities: not a linear one-variable equation
@@ -147,9 +179,18 @@ def solve_steps(equation: str) -> Optional[List[Dict[str, str]]]:
     lv, rv = bool(re.search(var, left_s)), bool(re.search(var, right_s))
     if (left_s.strip() == var and not rv) or (right_s.strip() == var and not lv):
         return None  # "Z = (130 - 100)/15" is working out a value, not solving: keep the tutor's lines
+    if rv and not lv:
+        # "17 = 3 + 2m": a person keeps the letter on the right (14 = 2m, 7 = m) rather than moving it across
+        flipped = solve_steps(f"{right_s} = {left_s}")
+        if not flipped:
+            return None
+        for r in flipped:
+            r["eq"] = _flip(r["eq"])
+        return flipped
     rows: List[Dict[str, str]] = [{"eq": f"{left_s} = {right_s}"}]
     expanded = f"{_side(a, b, var)} = {_side(c, d, var)}"
-    if re.sub(r"\s+", "", expanded) != re.sub(r"\s+", "", rows[0]["eq"]):
+    if (re.sub(r"\s+", "", expanded) != re.sub(r"\s+", "", rows[0]["eq"])
+            and (_needs_tidy(left_s, _side(a, b, var)) or _needs_tidy(right_s, _side(c, d, var)))):
         rows.append({"move": "expand" if "(" in equation else "combine", "eq": expanded})
     if c != 0:  # variable terms to the left
         mv = f"-{_fmt(c)}{var}" if c > 0 else f"+{_fmt(-c)}{var}"

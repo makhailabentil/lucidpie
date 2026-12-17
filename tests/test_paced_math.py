@@ -86,3 +86,37 @@ def test_batch_end_flush_without_room_puts_it_back_whole():
     raws = SAMPLE[:1]
     out = bp.polish_lesson(raws)["steps"]
     assert out[0]["_math"].get("upto") is None and out[0]["_math"].get("id") is None
+
+
+def test_plan_sentence_waits_for_the_doing_sentence():
+    raws = [{"narration": "Let's solve 3x + 7 = 22.", "lines": [{"text": "3x + 7 = 22"}]},
+            {"narration": "First, subtract 7 from both sides.", "lines": []},
+            {"narration": "Simplifying gives us 3x = 15. The next step is to isolate x by dividing both sides by 3.",
+             "lines": []},
+            {"narration": "Let's divide both sides by 3. This will give us x = 5.", "lines": []},
+            {"narration": "So x = 5.", "lines": []}]
+    out, _ = run_stream(raws)
+    assert parts(out) == [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)]
+
+
+def test_numbered_recap_line_is_not_new_math():
+    raws = SAMPLE[:5] + [{"narration": "To recap the steps.", "lines": [{"text": "1. Subtract 7: 3x + 7 - 7 = 22 - 7"},
+                                                                     {"text": "2. 3x = 15"}, {"text": "3. x = 5"}]}]
+    out, st = run_stream(raws)
+    assert not out[5].get("_math") and bp.flush_paced(st) is None
+
+
+def test_new_problem_with_the_same_answer_is_its_own_problem():
+    raws = SAMPLE[:5] + [{"narration": "Your turn: subtract 5 from both sides, then divide by 3.",
+                          "lines": [{"text": "3x + 5 = 20"}]}]
+    out, _ = run_stream(raws)
+    assert out[5]["_math"]["rows"][0]["eq"] == "3x + 5 = 20"
+
+
+def test_letter_on_the_right_stays_on_the_right():
+    raws = [{"narration": "The fare gives us 17 = 3 + 2m.", "lines": [{"text": "17 = 3 + 2m"}]},
+            {"narration": "Subtract 3 from both sides, so 14 = 2m.", "lines": []},
+            {"narration": "Divide both sides by 2: m = 7.", "lines": []}]
+    out, st = run_stream(raws)
+    assert [r["eq"] for r in out[0]["_math"]["rows"]] == ["17 = 3 + 2m", "14 = 2m", "7 = m"]
+    assert parts(out) == [(0, 1), (1, 3), (3, 5)] and "pending_solve" not in st

@@ -328,8 +328,10 @@ def _said_eq(eq: str, text: str) -> bool:
     k, t = _eqkey(eq), _eqkey(text)
     if not k or "=" not in k:
         return False
-    spaced = re.sub(r"(\d)([a-z])(?![a-z])", r"\1 \2", k)  # "two x equals fourteen"
-    return any(re.search(r"(?<![a-z0-9.])" + re.escape(x) + r"(?![0-9]|\.\d)", t) for x in {k, spaced})
+    left, right = k.split("=", 1)
+    keys = {k, right + "=" + left}  # "7 = m" said as "m = 7"
+    keys |= {re.sub(r"(\d)([a-z])(?![a-z])", r"\1 \2", x) for x in list(keys)}  # "two x equals fourteen"
+    return any(re.search(r"(?<![a-z0-9.])" + re.escape(x) + r"(?![0-9]|\.\d)", t) for x in keys)
 
 
 def _said_move(mv: str, text: str) -> bool:
@@ -364,14 +366,32 @@ def _solve_units(rows: List[Dict[str, str]]) -> int:
     return 2 * len(rows) - 1
 
 
-def _units_said(rows: List[Dict[str, str]], text: str, lines: List[Any], var: str) -> set:
-    """Which units of this worked problem the step talks about (in its words or its own board lines)."""
+# A sentence about what comes next ("The next step is to divide by 3", "This will give us x = 5") is a plan,
+# not the move itself: the pen waits for the sentence that does it.
+_PLAN = re.compile(r"\b(next step|the next|next,|then we|we(?:'ll| will| need to| have to| want to| can| could| should)|"
+                   r"you(?:'ll| will| can| could| should)|will (?:give|let|help|leave|get|tell|show)|in order to|is to|"
+                   r"goal|try to|going to)\b", re.I)
+
+
+def _units_in(rows: List[Dict[str, str]], text: str) -> set:
     out = set()
     for i, r in enumerate(rows):
         if i > 0 and r.get("move") and _said_move(r["move"], text):
             out.add(2 * i - 1)
         if _said_eq(r.get("eq", ""), text):
             out.add(2 * i if i else 0)
+    return out
+
+
+def _units_said(rows: List[Dict[str, str]], text: str, lines: List[Any], var: str) -> set:
+    """Which units of this worked problem the step talks about. What the tutor says it is doing now comes
+    first; then the step's own board lines; then what it says it is about to do."""
+    sentences = [x for x in re.split(r"(?<=[.!?])\s+", str(text or "")) if x.strip()]
+    action = set().union(*[_units_in(rows, x) for x in sentences if not _PLAN.search(x)] or [set()])
+    plan = set().union(*[_units_in(rows, x) for x in sentences if _PLAN.search(x)] or [set()])
+    if action:
+        return action
+    out = set()
     try:
         try:
             from lucidpie import math_work as mw  # type: ignore
@@ -393,7 +413,7 @@ def _units_said(rows: List[Dict[str, str]], text: str, lines: List[Any], var: st
         # "3x + 7 - 7 = 22 - 7": the move written out on both sides; it simplifies to a row of ours
         if er and len(er) >= 2 and er[1].get("move") in ("combine", "expand") and _eqkey(er[1]["eq"]) in keys[1:]:
             out.add(2 * keys.index(_eqkey(er[1]["eq"])) - 1)
-    return out
+    return out or plan
 
 
 def _is_this_problem(line: Any, rows: List[Dict[str, str]], var: str) -> bool:
@@ -411,7 +431,7 @@ def _is_this_problem(line: Any, rows: List[Dict[str, str]], var: str) -> bool:
         er = mw.solve_steps(t)
     except Exception:  # noqa: BLE001
         er = None
-    return bool(er and er[-1]["eq"] == rows[-1]["eq"])
+    return bool(er and _canon(er[-1]["eq"]) == _canon(rows[-1]["eq"]))
 
 
 def _step_words(st: Dict[str, Any]) -> str:
@@ -487,7 +507,11 @@ def flush_paced(state: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     p = state.get("pending_solve")
     if not p:
         return None
-    st: Dict[str, Any] = {"lines": [], "narration": "So " + p["rows"][-1]["eq"].replace("=", "equals") + "."}
+    last = p["rows"][-1]["eq"]
+    m = re.match(r"^\s*(\S+)\s*=\s*([A-Za-z])\s*$", last)
+    if m:
+        last = f"{m.group(2)} = {m.group(1)}"
+    st: Dict[str, Any] = {"lines": [], "narration": "So " + last.replace("=", "equals") + "."}
     _continue_paced(st, state, force=True)
     return st
 
@@ -506,6 +530,12 @@ def _attach_math(st: Dict[str, Any], state: Dict[str, Any]) -> None:
             _continue_paced(st, state, force=True)
             return
     _attach_math_new(st, state)
+
+
+def _canon(eq: str) -> str:
+    """"7 = m" and "m = 7" are the same result."""
+    m = re.match(r"^\s*(\S+)\s*=\s*([A-Za-z])\s*$", eq or "")
+    return f"{m.group(2)} = {m.group(1)}" if m else (eq or "")
 
 
 def _attach_math_new(st: Dict[str, Any], state: Dict[str, Any]) -> None:
@@ -534,17 +564,22 @@ def _attach_math_new(st: Dict[str, Any], state: Dict[str, Any]) -> None:
             return _attach_math_new(st, state)
         if rows and len(rows) >= 2:
             var = re.findall(r"(?<![A-Za-z])[A-Za-z](?![A-Za-z])", t)[0]
-            if solved.get(var) == rows[-1]["eq"]:
+            seen_rows = state.setdefault("solved_rows", {}).get(var, set())
+            if solved.get(var) == _canon(rows[-1]["eq"]) and {_eqkey(r["eq"]) for r in rows[:1] + [r for r in rows[1:2] if r.get("move") in ("combine", "expand")]} & seen_rows:
                 # the same equation, a few moves later: it is already worked out on the board
                 st["lines"] = [x for j, x in enumerate(lines) if j != i]
                 return _attach_math_new(st, state)
             # the tutor wrote the problem earlier and is now part-way through: work it from the start
+            # (only when this line really is a later line of that problem, not a new one with the same answer)
+            here = {_eqkey(r["eq"]) for r in rows[:1] + [r for r in rows[1:2] if r.get("move") in ("combine", "expand")]}
             for e in eqs:
                 er = mw.solve_steps(e)
-                if er and er[-1]["eq"] == rows[-1]["eq"] and er[0]["eq"] != rows[0]["eq"]:
+                if er and _canon(er[-1]["eq"]) == _canon(rows[-1]["eq"]) and er[0]["eq"] != rows[0]["eq"] and \
+                        here & {_eqkey(r["eq"]) for r in er[1:]}:
                     rows = er
                     break
-            solved[var] = rows[-1]["eq"]
+            solved[var] = _canon(rows[-1]["eq"])
+            state.setdefault("solved_rows", {})[var] = {_eqkey(r["eq"]) for r in rows}
             # the model's own working of the same equation on this step is replaced by the computed one
             keep = [x for j, x in enumerate(lines) if j < i or (j > i and not (
                 "=" in _text(x) and re.search(rf"(?<![A-Za-z]){var}(?![A-Za-z])", _text(x))))]
