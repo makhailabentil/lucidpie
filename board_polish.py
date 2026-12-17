@@ -67,11 +67,13 @@ def polish_lesson(raws: List[Dict[str, Any]]) -> Dict[str, Any]:
     steps = copy.deepcopy([s for s in raws if isinstance(s, dict)])
     fixes = {"walls_to_visuals": 0, "choices_removed": 0, "repeats_dropped": 0, "marks_added": 0}
 
-    # 1) Quick Check choices never belong on the board.
+    # 1) Quick Check choices never belong on the board, and neither does the answer it is asking for.
     for st in steps:
         ci = st.get("check_in")
         if not isinstance(ci, dict):
             continue
+        if _hide_check_answer(st):
+            fixes["check_answers_hidden"] = fixes.get("check_answers_hidden", 0) + 1
         choices = {_norm(str(c)) for c in (ci.get("choices") or []) if str(c).strip()}
         keep = []
         for ln in st.get("lines") or []:
@@ -119,6 +121,24 @@ def polish_lesson(raws: List[Dict[str, Any]]) -> Dict[str, Any]:
             if st.get("_math"):
                 fixes["worked_math"] = fixes.get("worked_math", 0) + 1
                 fixes["math_lines_replaced"] = fixes.get("math_lines_replaced", 0) + before - len(st.get("lines") or [])
+    p = mstate.get("pending_solve")
+    if p:
+        # The lesson ended with part of a worked problem unsaid: the rest goes on the last step after the
+        # one that wrote the most so far (or, if there is none, the whole problem goes back on its first step).
+        after = steps.index(p.get("last") or p["origin"]) if (p.get("last") or p["origin"]) in steps else len(steps)
+        spot = next((st for st in reversed(steps[after + 1:])
+                     if not st.get("visual") and not st.get("check_in") and not st.get("_math")), None)
+        if spot is not None:
+            _continue_paced(spot, mstate, force=True)
+        else:
+            m = p["origin"].get("_math") or {}
+            m.pop("id", None)
+            m.pop("upto", None)
+            for st in steps:
+                if (st.get("_math") or {}).get("anchor") == p["id"]:
+                    st.pop("_math", None)
+            mstate.pop("pending_solve", None)
+        fixes["worked_math_flushed"] = fixes.get("worked_math_flushed", 0) + 1
 
     # 4) A board with no teacher marks gets the basics: underline the first key term, circle results.
     def has_marks() -> bool:
@@ -132,7 +152,7 @@ def polish_lesson(raws: List[Dict[str, Any]]) -> Dict[str, Any]:
                 if not isinstance(ln, dict):
                     continue
                 t = _text(ln)
-                if not done_underline and _kind(ln) == "text" and 2 <= len(t) <= 30 and not _looks_math(t):
+                if not done_underline and _kind(ln) == "text" and 2 <= len(t) <= 30 and not _looks_math(t) and "=" not in t:
                     ln["mark"] = "underline"
                     done_underline = True
                     fixes["marks_added"] += 1
@@ -169,6 +189,7 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
     n_lines = len(st.get("lines") or [])
     ci = st.get("check_in")
     if isinstance(ci, dict):
+        _hide_check_answer(st)
         choices = {_norm(str(c)) for c in (ci.get("choices") or []) if str(c).strip()}
         st["lines"] = [ln for ln in (st.get("lines") or [])
                        if not (_norm(_text(ln)) in choices or (LETTER.match(_text(ln)) and len(choices) >= 2))]
@@ -275,7 +296,219 @@ def _tidy_notes(st: Dict[str, Any]) -> None:
 COLUMN = re.compile(r"^\s*\$?(\d[\d,]*(?:\.\d+)?)\s*([×x*+\-−])\s*\$?(\d[\d,]*(?:\.\d+)?)\s*(?:=.*)?$")
 
 
+# ---- Worked problems paced with the voice -------------------------------------------------------------------
+# A worked solution is a list of rows: the problem, then (move, result) pairs. The board writes it in "units":
+# unit 0 is the problem, unit 2i-1 is the move under row i-1 (the "-7  -7" and the line), unit 2i is row i's
+# result. The planner often puts the whole problem on the intro step and narrates each move on later steps, so
+# the pen used to finish everything while the tutor was still introducing it. Now each step only writes the
+# units its own words talk about; the rest wait for the step that says them.
+
+_NUMWORDS = {w: str(i) for i, w in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen "
+    "seventeen eighteen nineteen twenty".split())}
+_NUMWORDS.update({"thirty": "30", "forty": "40", "fifty": "50", "sixty": "60", "seventy": "70", "eighty": "80",
+                  "ninety": "90", "hundred": "100", "half": "1/2"})
+
+
+def _spoken(s: str) -> str:
+    t = str(s or "").lower().replace("−", "-").replace("–", "-")
+    t = re.sub(r"\b(" + "|".join(sorted(_NUMWORDS, key=len, reverse=True)) + r")\b", lambda m: _NUMWORDS[m.group(1)], t)
+    return re.sub(r"\s+", " ", t)
+
+
+def _eqkey(s: str) -> str:
+    t = _spoken(s)
+    t = re.sub(r"\b(?:is equal to|equals|equal to|is|gives(?: us)?|makes)\b", "=", t)
+    t = t.replace("*", "×").replace("·", "×").replace("/", "÷")
+    t = re.sub(r"[^a-z0-9=+\-×÷.()]+", " ", t)
+    return re.sub(r"\s*([=+\-×÷()])\s*", r"\1", t).strip()
+
+
+def _said_eq(eq: str, text: str) -> bool:
+    k, t = _eqkey(eq), _eqkey(text)
+    if not k or "=" not in k:
+        return False
+    spaced = re.sub(r"(\d)([a-z])(?![a-z])", r"\1 \2", k)  # "two x equals fourteen"
+    return any(re.search(r"(?<![a-z0-9.])" + re.escape(x) + r"(?![0-9]|\.\d)", t) for x in {k, spaced})
+
+
+def _said_move(mv: str, text: str) -> bool:
+    t = _spoken(text)
+    mv = str(mv or "").strip().replace("−", "-")
+    if mv == "expand":
+        return re.search(r"\b(expand|distribut|multiply out|multiplying out|open (?:up )?the (?:brackets|parenthes))", t) is not None
+    if mv == "combine":
+        return re.search(r"\b(combine|collect)\w*\b.{0,20}\b(like terms|terms)\b", t) is not None
+    m = re.match(r"^([-+×÷])\(?(.+?)\)?$", mv)
+    if not m:
+        return False
+    op, val = m.group(1), m.group(2).strip().lstrip("+")
+    v = re.escape(val.replace(" ", "")).replace(r"\-", r"-\s*")
+    num = r"(?<![\w.])[-+]?\s*" + v + r"(?!\w|\.\d)"
+    gap = r"(?:\W+\w+){0,5}?\W+"
+    pats = {
+        "-": [r"\bsubtract\w*" + gap + num, r"\bminus\s+" + num, r"\btak\w+\s+away" + gap + num,
+              r"\btak\w+\s+" + num + r"\s+away", r"\b(?:get(?:ting)? rid of|undo\w*|cancel\w*|remov\w*|mov\w*)\s+(?:the\s+)?(?:plus\s+|\+\s*)?" + num,
+              num + r"\s+(?:from|off)\s+(?:both|each)\s+sides?"],
+        "+": [r"\badd\w*" + gap + num, r"\bplus\s+" + num, num + r"\s+to\s+(?:both|each)\s+sides?",
+              r"\b(?:get(?:ting)? rid of|undo\w*|cancel\w*|mov\w*)\s+(?:the\s+)?(?:minus\s+|-\s*)" + num],
+        "÷": [r"\bdivid\w*" + gap + num, r"\bsplit\w*" + gap + num, r"÷\s*" + num,
+              r"\b(?:undo\w*|get(?:ting)? rid of|cancel\w*)\s+(?:the\s+)?(?:times|multipl\w*(?:\s+by)?)\s+" + num],
+        "×": [r"\bmultipl\w*" + gap + num, r"\btimes\s+" + num, r"×\s*" + num, r"\bdoubl\w*" if val == "2" else r"$^",
+              r"\b(?:undo\w*|get(?:ting)? rid of|cancel\w*)\s+(?:the\s+)?(?:divid\w*(?:\s+by)?|over)\s+" + num],
+    }[op]
+    return any(re.search(p, t) for p in pats)
+
+
+def _solve_units(rows: List[Dict[str, str]]) -> int:
+    return 2 * len(rows) - 1
+
+
+def _units_said(rows: List[Dict[str, str]], text: str, lines: List[Any], var: str) -> set:
+    """Which units of this worked problem the step talks about (in its words or its own board lines)."""
+    out = set()
+    for i, r in enumerate(rows):
+        if i > 0 and r.get("move") and _said_move(r["move"], text):
+            out.add(2 * i - 1)
+        if _said_eq(r.get("eq", ""), text):
+            out.add(2 * i if i else 0)
+    try:
+        try:
+            from lucidpie import math_work as mw  # type: ignore
+        except Exception:  # noqa: BLE001
+            import math_work as mw  # type: ignore
+    except Exception:  # noqa: BLE001
+        mw = None
+    keys = [_eqkey(r.get("eq", "")) for r in rows]
+    for ln in lines:
+        t = _text(ln).strip().strip("*=_").strip()
+        if "=" not in t:
+            continue
+        k = _eqkey(t)
+        if k in keys:
+            j = keys.index(k)
+            out.add(2 * j if j else 0)
+            continue
+        er = mw.solve_steps(t) if mw else None
+        # "3x + 7 - 7 = 22 - 7": the move written out on both sides; it simplifies to a row of ours
+        if er and len(er) >= 2 and er[1].get("move") in ("combine", "expand") and _eqkey(er[1]["eq"]) in keys[1:]:
+            out.add(2 * keys.index(_eqkey(er[1]["eq"])) - 1)
+    return out
+
+
+def _is_this_problem(line: Any, rows: List[Dict[str, str]], var: str) -> bool:
+    """A board line that is part of this worked problem (the block writes it, so the line is dropped)."""
+    t = _text(line).strip().strip("*=_").strip()
+    if "=" not in t or not re.search(rf"(?<![A-Za-z]){re.escape(var)}(?![A-Za-z])", t):
+        return False
+    if _eqkey(t) in [_eqkey(r.get("eq", "")) for r in rows]:
+        return True
+    try:
+        try:
+            from lucidpie import math_work as mw  # type: ignore
+        except Exception:  # noqa: BLE001
+            import math_work as mw  # type: ignore
+        er = mw.solve_steps(t)
+    except Exception:  # noqa: BLE001
+        er = None
+    return bool(er and er[-1]["eq"] == rows[-1]["eq"])
+
+
+def _step_words(st: Dict[str, Any]) -> str:
+    return " ".join(str(st.get(k) or "") for k in ("narration", "say"))
+
+
+def _start_paced(st: Dict[str, Any], state: Dict[str, Any], rows: List[Dict[str, str]], var: str) -> None:
+    """A new worked problem: write the units this step talks about; hold the rest for the steps that say them."""
+    total = _solve_units(rows)
+    said = _units_said(rows, _step_words(st), st.get("lines") or [], var)
+    upto = max(said | {0}) + 1
+    state["solve_n"] = state.get("solve_n", 0) + 1
+    if upto >= total:
+        st["_math"] = {"type": "solve", "rows": rows}
+        state.pop("pending_solve", None)
+        return
+    sid = f"solve{state['solve_n']}"
+    st["_math"] = {"type": "solve", "rows": rows, "id": sid, "upto": upto}
+    state["pending_solve"] = {"id": sid, "rows": rows, "shown": upto, "var": var, "waits": 0, "origin": st}
+
+
+def _continue_paced(st: Dict[str, Any], state: Dict[str, Any], force: bool = False) -> bool:
+    """Write the next units of the held worked problem if this step talks about them. True if it wrote some."""
+    p = state.get("pending_solve")
+    if not p:
+        return False
+    rows, var, shown, total = p["rows"], p["var"], p["shown"], _solve_units(p["rows"])
+    said = {u for u in _units_said(rows, _step_words(st), st.get("lines") or [], var) if u >= shown}
+    if not said and not force:
+        return False
+    upto = total if force else max(said) + 1
+    st["lines"] = [ln for ln in (st.get("lines") or []) if not _is_this_problem(ln, rows, var)]
+    st["_math"] = {"type": "solve", "rows": rows, "anchor": p["id"], "from": shown, "upto": upto}
+    p["shown"] = upto
+    p["last"] = st
+    if upto >= total:
+        state.pop("pending_solve", None)
+    return True
+
+
+def _hide_check_answer(st: Dict[str, Any]) -> int:
+    """A Quick Check never shows its own answer on the board while it asks: "3(5) + 7 = 22" becomes
+    "3(5) + 7 = ?", and any other line that gives the answer away waits (it is dropped from this step)."""
+    ci = st.get("check_in")
+    if not isinstance(ci, dict):
+        return 0
+    ans = str(ci.get("answer") or ci.get("correct") or "").strip()
+    ans = re.sub(r"^\s*(?:[A-Da-d][).:]|\(?[A-Da-d]\))\s+", "", ans)
+    key = _eqkey(ans)
+    prompt = _eqkey(str(ci.get("prompt") or ci.get("question") or ""))
+    if not key or len(key) > 40:
+        return 0
+    pat = re.compile(r"(?<![a-z0-9.])" + re.escape(key) + r"(?![a-z0-9]|\.\d)")
+    if pat.search(prompt):
+        return 0  # the question itself names it ("Is 22 right?")
+    keep, n = [], 0
+    for ln in st.get("lines") or []:
+        t = _text(ln)
+        if not pat.search(_eqkey(t)):
+            keep.append(ln)
+            continue
+        n += 1
+        m = re.match(r"^(.*=)\s*([^=]+)$", t)
+        if m and _eqkey(m.group(2)) == key and pat.search(_eqkey(m.group(1))) is None:
+            q = m.group(1).rstrip() + " ?"
+            keep.append(dict(ln, text=q, mark="none") if isinstance(ln, dict) else q)
+    st["lines"] = keep
+    return n
+
+
+def flush_paced(state: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """End of a streamed lesson with part of a worked problem still unwritten: a short closing step for it."""
+    p = state.get("pending_solve")
+    if not p:
+        return None
+    st: Dict[str, Any] = {"lines": [], "narration": "So " + p["rows"][-1]["eq"].replace("=", "equals") + "."}
+    _continue_paced(st, state, force=True)
+    return st
+
+
 def _attach_math(st: Dict[str, Any], state: Dict[str, Any]) -> None:
+    p = state.get("pending_solve")
+    if p:
+        if _continue_paced(st, state):
+            return
+        # A new problem (or the lesson moved on twice): the rest of the held one is written now, so the
+        # board never keeps half a solution.
+        new_eq = any("=" in _text(ln) and re.search(r"(?<![A-Za-z])[A-Za-z](?![A-Za-z])", _text(ln))
+                     for ln in (st.get("lines") or []))
+        p["waits"] += 1
+        if new_eq or p["waits"] >= 2:
+            _continue_paced(st, state, force=True)
+            return
+    _attach_math_new(st, state)
+
+
+def _attach_math_new(st: Dict[str, Any], state: Dict[str, Any]) -> None:
     try:
         try:
             from lucidpie import math_work as mw  # type: ignore
@@ -298,13 +531,13 @@ def _attach_math(st: Dict[str, Any], state: Dict[str, Any]) -> None:
                 f"{am.group(1)} = {mw.value_of(am.group(2))}" == solved[am.group(1)]:
             # "x = 15 ÷ 3", "x = 5" after the worked solution: already on the board
             st["lines"] = [x for j, x in enumerate(lines) if j != i]
-            return _attach_math(st, state)
+            return _attach_math_new(st, state)
         if rows and len(rows) >= 2:
             var = re.findall(r"(?<![A-Za-z])[A-Za-z](?![A-Za-z])", t)[0]
             if solved.get(var) == rows[-1]["eq"]:
                 # the same equation, a few moves later: it is already worked out on the board
                 st["lines"] = [x for j, x in enumerate(lines) if j != i]
-                return _attach_math(st, state)
+                return _attach_math_new(st, state)
             # the tutor wrote the problem earlier and is now part-way through: work it from the start
             for e in eqs:
                 er = mw.solve_steps(e)
@@ -316,9 +549,9 @@ def _attach_math(st: Dict[str, Any], state: Dict[str, Any]) -> None:
             keep = [x for j, x in enumerate(lines) if j < i or (j > i and not (
                 "=" in _text(x) and re.search(rf"(?<![A-Za-z]){var}(?![A-Za-z])", _text(x))))]
             st["lines"] = keep
-            st["_math"] = {"type": "solve", "rows": rows}
             for r in rows:
                 state["seen"].add(_norm(r["eq"]))
+            _start_paced(st, state, rows, var)
             return
         m = COLUMN.match(t)
         if m and (len(m.group(1)) >= 3 or len(m.group(3)) >= 3 or "." in m.group(1) + m.group(3)):

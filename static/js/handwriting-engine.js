@@ -2527,6 +2527,9 @@ function buildFromTutorSteps(steps, styleId, options) {
    * later steps can add to the same drawing (progressive build, traces).
    */
   const figAnchors = Object.create(null);
+  // Worked problems written a few lines at a time (one part per step): where each one is on the board.
+  const solveAnchors = Object.create(null);
+  let lastSolveTop = 0;
   const sketchPayloads = Object.create(null); // sketch_key -> notebook sketch strokes (sent once per drawing)
   const drawFigureItems = (items, T, mo) => {
     const X = (x) => T.x0 + x * T.sc, Y = (y) => T.y0 + y * T.sc;
@@ -2793,10 +2796,23 @@ function buildFromTutorSteps(steps, styleId, options) {
     const mo = { marker: marker };
     // Solving the way people do: = signs lined up, the same move written under both sides, answer circled.
     if (diagram.type === "solve" && Array.isArray(diagram.rows) && diagram.rows.length) {
+      // Written in "units" so the pen can keep pace with the voice: unit 0 is the problem, unit 2i-1 the move
+      // under row i-1 (with its side note), unit 2i row i's result. diagram.from / diagram.upto pick the units
+      // this step writes; the others are laid out (so everything lines up) but not inked.
+      lastSolveTop = topY;
       const sz = pitch / 11.4;
       const xEq = marginX + Math.min(460, (maxX - marginX) * 0.42);
+      const from = Math.max(0, Number(diagram.from) || 0);
+      const upto = diagram.upto != null ? Number(diagram.upto) : 1e9;
+      const unit = (u, fn) => {
+        if (u >= from && u < upto) return fn(true);
+        const sn = snapshot();
+        const r = fn(false);
+        rollback(sn);
+        return r;
+      };
       let y = topY + pitch * 0.95;
-      let lastL = null, lastR = null;
+      let lastL = null, lastR = null, endY = null;
       diagram.rows.forEach((r, ri) => {
         const parts = String(r.eq || "").split("=");
         if (parts.length !== 2) return;
@@ -2804,28 +2820,39 @@ function buildFromTutorSteps(steps, styleId, options) {
         let noteY = null, noteX = 0;
         if (ri > 0 && lastR) { noteY = y - pitch * 0.42; noteX = Math.max(lastR.x1, xEq + 140) + 50; }
         if (ri > 0 && (mv === "expand" || mv === "combine")) { y += pitch * 0.4; noteY = y - pitch * 0.42; }
-        if (ri > 0 && mv && mv !== "expand" && mv !== "combine" && lastL && lastR) {
-          // the move, small and orange, under each side of the previous line, then a line across
-          const ms = sz * 0.72;
-          text(mv.replace(/^-/, "−"), lastL.x1, y - pitch * 0.42, ms, { align: "right", marker: "orange" });
-          text(mv.replace(/^-/, "−"), lastR.x1, y - pitch * 0.42, ms, { align: "right", marker: "orange" });
-          poly([[Math.min(lastL.x0, xEq - 40) - 6, y - pitch * 0.3], [Math.max(lastR.x1, xEq + 60) + 8, y - pitch * 0.3]], Object.assign({ kind: 0, w: 1.6, wob: 0.6, pre: 0.08 }, mo));
-          y += pitch * 0.55;
+        if (ri > 0) {
+          const hasMove = mv && mv !== "expand" && mv !== "combine" && lastL && lastR;
+          const yMove = y;
+          unit(2 * ri - 1, (ink) => {
+            if (hasMove) {
+              // the move, small and orange, under each side of the previous line, then a line across
+              const ms = sz * 0.72;
+              text(mv.replace(/^-/, "−"), lastL.x1, yMove - pitch * 0.42, ms, { align: "right", marker: "orange" });
+              text(mv.replace(/^-/, "−"), lastR.x1, yMove - pitch * 0.42, ms, { align: "right", marker: "orange" });
+              poly([[Math.min(lastL.x0, xEq - 40) - 6, yMove - pitch * 0.3], [Math.max(lastR.x1, xEq + 60) + 8, yMove - pitch * 0.3]], Object.assign({ kind: 0, w: 1.6, wob: 0.6, pre: 0.08 }, mo));
+            }
+            if (r.note && noteY != null) {
+              // the move in words beside the step, with a little arrow, like a teacher's side note
+              text("← " + String(r.note), noteX, noteY, sz * 0.62, { align: "left", maxX: maxX, marker: "teal" });
+            }
+            if (ink) endY = yMove - pitch * 0.2;
+          });
+          if (hasMove) y += pitch * 0.55;
         }
-        lastL = text(parts[0].trim(), xEq - 26, y, sz, Object.assign({ align: "right" }, mo));
-        text("=", xEq, y, sz, mo);
-        lastR = text(parts[1].trim(), xEq + 48, y, sz, Object.assign({ align: "left", maxX: maxX }, mo));
-        if (ri > 0 && r.note && noteY != null) {
-          // the move in words beside the step, with a little arrow, like a teacher's side note
-          text("← " + String(r.note), noteX, noteY, sz * 0.62, { align: "left", maxX: maxX, marker: "teal" });
-        }
-        if (r.answer) {
-          const cx = (lastL.x0 + lastR.x1) / 2, rx = (lastR.x1 - lastL.x0) / 2 + 22;
-          ellipse(cx, y - sz * 3.2, rx, sz * 5.2, Object.assign({ kind: 0, w: 2.2, wob: 1.2, pre: 0.1 }, { marker: "red" }));
-        }
+        const yRow = y;
+        unit(ri === 0 ? 0 : 2 * ri, (ink) => {
+          lastL = text(parts[0].trim(), xEq - 26, yRow, sz, Object.assign({ align: "right" }, mo));
+          text("=", xEq, yRow, sz, mo);
+          lastR = text(parts[1].trim(), xEq + 48, yRow, sz, Object.assign({ align: "left", maxX: maxX }, mo));
+          if (r.answer) {
+            const cx = (lastL.x0 + lastR.x1) / 2, rx = (lastR.x1 - lastL.x0) / 2 + 22;
+            ellipse(cx, yRow - sz * 3.2, rx, sz * 5.2, Object.assign({ kind: 0, w: 2.2, wob: 1.2, pre: 0.1 }, { marker: "red" }));
+          }
+          if (ink) endY = yRow + pitch * (/\//.test(r.eq) ? 1.1 : 0.6);
+        });
         y += pitch * (/\//.test(r.eq) ? 1.5 : 1);
       });
-      return y - pitch * 0.4;
+      return endY == null ? topY : endY;
     }
     // Column arithmetic: numbers right-aligned, the operation on the left, a line, the answer.
     if (diagram.type === "column" && Array.isArray(diagram.rows) && diagram.rows.length === 2) {
@@ -3528,7 +3555,10 @@ function buildFromTutorSteps(steps, styleId, options) {
     if (t === "tree") return 70 + ((d.levels || []).length || 2) * 95;
     if (t === "fraction_bars" || t === "fraction_bar" || t === "bars" || t === "number_line" || t === "timeline") return 180;
     if (t === "area" || t === "table") return 250;
-    if (t === "solve") return 30 + (d.rows || []).length * 105;
+    if (t === "solve") {
+      const n = (d.rows || []).length, u0 = Number(d.from) || 0, u1 = d.upto != null ? Math.min(Number(d.upto), 2 * n - 1) : 2 * n - 1;
+      return 30 + Math.max(1, Math.ceil((u1 - u0) / 2)) * 105;
+    }
     if (t === "column") return 40 + (3 + ((d.partials || []).length)) * 80;
     if (t === "graph") return 360;
     if (t === "labeled_diagram") return 320;
@@ -3872,7 +3902,43 @@ function buildFromTutorSteps(steps, styleId, options) {
           diagram = Object.assign({}, diagram, { items: diagram.full, id: diagram.anchor, anchor: null, delta: null });
         }
         const anchorT = diagram.type === "figure" && diagram.anchor ? figAnchors[diagram.anchor] : null;
-        if (anchorT && anchorT.page === pageIndex && Array.isArray(diagram.delta)) {
+        let solvePart = null;
+        if (diagram.type === "solve" && Array.isArray(diagram.rows) && (diagram.id || diagram.anchor)) {
+          // A worked problem written over several steps. Each part goes right under the part before it when
+          // nothing else was written in between on this page; otherwise the problem picks up again from its
+          // last line (rewritten, as a person would) wherever the pen is now.
+          const sa = diagram.anchor ? solveAnchors[diagram.anchor] : null;
+          const off = sa ? sa.offset : 0;
+          const from = Number(diagram.from) || 0;
+          const local = (o) => diagram.rows.slice(o).map((r, k) => (k === 0 ? { eq: r.eq } : r));
+          if (sa && sa.page === pageIndex && sa.blocks === blocks.length) {
+            const sn = snapshot();
+            const part = Object.assign({}, diagram, { rows: local(off), from: from - 2 * off, upto: diagram.upto != null ? diagram.upto - 2 * off : null });
+            const bottom = drawDiagram(part, sa.top, stepMarker);
+            const box = inkBoxSince(sn);
+            if (bottom <= pageFloor()) {
+              solvePart = { bottom: bottom, box: box, sa: sa };
+            } else {
+              rollback(sn);
+            }
+          }
+          if (!solvePart) {
+            const o = diagram.anchor ? Math.max(0, Math.ceil(from / 2) - 1) : 0;
+            // (the problem's last written line goes down again first, then the new moves)
+            diagram = Object.assign({}, diagram, { rows: local(o), from: 0,
+              upto: diagram.upto != null ? diagram.upto - 2 * o : null, _solveId: diagram.anchor || diagram.id, _off: o });
+          }
+        }
+        if (solvePart) {
+          let bk = null;
+          for (let q = blocks.length - 1; q >= 0 && !bk; q--) if (blocks[q].kind === "diagram" && blocks[q].solve === solvePart.sa.id) bk = blocks[q];
+          if (bk && solvePart.box) {
+            bk.x0 = Math.min(bk.x0, solvePart.box.x0); bk.y0 = Math.min(bk.y0, solvePart.box.y0);
+            bk.x1 = Math.max(bk.x1, solvePart.box.x1); bk.y1 = Math.max(bk.y1, solvePart.box.y1);
+          }
+          solvePart.sa.blocks = blocks.length;
+          cursorY = onRule(Math.max(solvePart.bottom, solvePart.box ? solvePart.box.y1 : 0) + pitch * 0.8);
+        } else if (anchorT && anchorT.page === pageIndex && Array.isArray(diagram.delta)) {
           // Progressive build: add the new parts onto the drawing already on this page.
           const sn = snapshot();
           drawFigureItems(diagram.delta, anchorT, { marker: stepMarker });
@@ -3916,6 +3982,10 @@ function buildFromTutorSteps(steps, styleId, options) {
           LS = LS0;
           recordBlock("diagram", placed.box, idx, diagram.type === "figure" ? (diagram.kind || "figure") : diagram.type);
           if (diagram.type === "figure" && diagram.id) blocks[blocks.length - 1].anchor = diagram.id;
+          if (diagram.type === "solve" && diagram._solveId) {
+            solveAnchors[diagram._solveId] = { id: diagram._solveId, page: pageIndex, top: lastSolveTop, offset: diagram._off || 0, blocks: blocks.length };
+            if (placed.box) blocks[blocks.length - 1].solve = diagram._solveId;
+          }
           // Next baseline clears the real ink (labels can sit below the template's own bottom).
           cursorY = onRule(placed.bottom + pitch * 0.8);
         }
