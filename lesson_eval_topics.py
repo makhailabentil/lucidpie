@@ -317,7 +317,33 @@ TOPICS = [
     ("z23", "hard", "help me understand circuits i keep getting the current wrong in parallel"),
     ("z24", "hard", "translate and explain 'cogito ergo sum'"),
     ("z25", "hard", "how do you read music notes"),
+    # ---- harder still: proofs, mechanisms, multi-step reasoning, contested history, abstract ideas ----
+    ("y01", "harder", "prove that the square root of 2 is irrational"),
+    ("y02", "harder", "solve 2(3x - 4) + 5 = 4x - 7 and explain every step"),
+    ("y03", "harder", "how does an SN2 reaction work and why does it invert the carbon"),
+    ("y04", "harder", "explain Bayes theorem with a medical test example"),
+    ("y05", "harder", "why does the integral of 1/x give ln x"),
+    ("y06", "harder", "derive the quadratic formula by completing the square"),
+    ("y07", "harder", "how does the Krebs cycle make energy"),
+    ("y08", "harder", "what were the causes of the fall of the Roman Empire and how do historians disagree"),
+    ("y09", "harder", "explain eigenvalues and eigenvectors intuitively"),
+    ("y10", "harder", "how do vaccines train the immune system at the cellular level"),
+    ("y11", "harder", "why is entropy always increasing"),
+    ("y12", "harder", "explain the double slit experiment and why it is weird"),
+    ("y13", "harder", "how do you balance a redox reaction in acidic solution"),
+    ("y14", "harder", "what is a p-value and why do people misuse it"),
+    ("y15", "harder", "explain how recursion works with factorial"),
+    ("y16", "harder", "how does supply and demand set a price when a tax is added"),
+    ("y17", "harder", "solve the system 2x + 3y = 12 and x - y = 1"),
+    ("y18", "harder", "what is the chain rule and why does it work"),
+    ("y19", "harder", "how does an action potential travel down a neuron"),
+    ("y20", "harder", "explain the causes of World War I without just listing them"),
+    ("y21", "harder", "how do I analyze the theme of a poem"),
+    ("y22", "harder", "what is the difference between correlation and causation with examples"),
+    ("y23", "harder", "how does Big O notation compare bubble sort and merge sort"),
+    ("y24", "harder", "find the area under y = x^2 from 0 to 3"),
+    ("y25", "harder", "how does natural selection lead to new species"),
 ]
 
-assert len(TOPICS) == 300, len(TOPICS)
-assert len({t[0] for t in TOPICS}) == 300
+assert len(TOPICS) == 325, len(TOPICS)
+assert len({t[0] for t in TOPICS}) == 325

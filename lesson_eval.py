@@ -303,12 +303,28 @@ def plan_lesson(client: Any, model: str, question: str, variant: str = "") -> Di
         raws = bc.StepArrayExtractor().feed(text)
     fixes = None
     if polish and raws:
+        # The same fixes a student gets, in the same order: one step at a time as the lesson streams.
         try:
-            from lucidpie.board_polish import polish_lesson  # type: ignore
+            from lucidpie import board_polish as _bp  # type: ignore
         except Exception:  # noqa: BLE001
-            from board_polish import polish_lesson  # type: ignore
-        out = polish_lesson(raws)
-        raws, fixes = out["steps"], out["fixes"]
+            import board_polish as _bp  # type: ignore
+        st = _bp.new_stream_state()
+        st["question"] = question
+        out_steps: List[Dict[str, Any]] = []
+        for r in raws:
+            try:
+                p = _bp.polish_step(r, st)
+            except Exception:  # noqa: BLE001
+                p = r
+            out_steps.extend(b for b in (p.pop("_before", None) or []) if isinstance(b, dict))
+            out_steps.append(p)
+        try:
+            tail = _bp.flush_paced(st)
+        except Exception:  # noqa: BLE001
+            tail = None
+        if tail:
+            out_steps.append(tail)
+        raws, fixes = out_steps, {"stream": True}
     if practice_job is not None and raws:
         try:
             added = _ls.missing_steps(raws, practice_job.result(timeout=15))
@@ -631,6 +647,69 @@ def grade(question: str, raws: List[Dict[str, Any]], meta: Optional[Dict[str, An
     }
 
 
+_FORMAL = re.compile(r"\b(in order to|it is important to|utiliz\w*|the goal is to isolate|let us|we will|it is|do not|"
+                     r"does not|is not|furthermore|moreover|thus,|hence,|therefore,)\b", re.I)
+_ANALOGY = re.compile(r"\b(think of (?:it|this) (?:like|as)|imagine|picture (?:a|an|it|this)|it's like a|like a (?:balance|scale|seesaw))\b", re.I)
+
+
+def tutor_checks(question: str, raws: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Free checks for how a tutor sounds and when the pen moves (the before / while / after rule)."""
+    steps = [s for s in raws if isinstance(s, dict)]
+    said = [str(s.get("narration") or "") for s in steps]
+    sents = [x for t in said for x in re.split(r"(?<=[.!?])\s+", t) if x.strip()]
+    n = max(1, len(sents))
+    asked = [i for i, t in enumerate(said) if "?" in t and not steps[i].get("check_in")]
+    answered = sum(1 for i in asked if re.search(r"\?\s+\S", said[i]))
+    solve = [s for s in steps if isinstance(s.get("_math"), dict) and s["_math"].get("type") == "solve"]
+    eq_lesson = bool(solve)
+    out: Dict[str, Any] = {
+        "formal_per_10_sentences": round(10 * sum(len(_FORMAL.findall(x)) for x in sents) / n, 2),
+        "contractions_share": round(sum(1 for x in sents if re.search(r"\w'(?:s|re|ll|ve|t|d)\b", x)) / n, 2),
+        "tutor_questions": len(asked),
+        "questions_answered_in_turn": answered,
+        "steps": len(steps),
+        "analogy_not_drawn": sum(1 for s in steps if _ANALOGY.search(str(s.get("narration") or ""))
+                                 and not s.get("visual") and not s.get("_math")),
+        "flow_in_equation_lesson": sum(1 for s in steps if eq_lesson and isinstance(s.get("visual"), dict)
+                                       and s["visual"].get("type") in ("flow", "steps", "process", "chain")),
+    }
+    if solve:
+        # Each move written together with its result; each part cued to its own words; question words never cue ink.
+        halves = 0
+        cued = 0
+        parts = 0
+        for s in solve:
+            m = s["_math"]
+            lo = int(m.get("from") or 0)
+            hi = int(m["upto"]) if m.get("upto") is not None else 2 * len(m.get("rows") or []) - 1
+            if not s.get("check_in") and hi % 2 == 0 and hi < 2 * len(m.get("rows") or []) - 1 and hi - 1 >= lo:
+                halves += 1  # a move whose result waits for a later step
+            for u in range(lo, hi):
+                parts += 1
+                if str(u) in (m.get("unit_cues") or {}):
+                    cued += 1
+        out.update(moves_waiting_for_result=halves, parts_cued=round(cued / max(1, parts), 2),
+                   balance_drawn=any(isinstance(s.get("_math"), dict) and s["_math"].get("kind") == "balance"
+                                     for s in steps),
+                   parts_labelled=any((s.get("_gloss") or {}).get("parts") for s in steps))
+    else:
+        out["parts_labelled"] = any((s.get("_gloss") or {}).get("parts") or any(isinstance(ln, dict) and ln.get("parts")
+                                    for ln in (s.get("lines") or [])) for s in steps)
+    issues = []
+    if out["formal_per_10_sentences"] > 1.5:
+        issues.append("sounds like a textbook")
+    if out["steps"] >= 4 and out["tutor_questions"] == 0:
+        issues.append("never asks the student anything")
+    if out["analogy_not_drawn"]:
+        issues.append("describes a picture it doesn't draw")
+    if out["flow_in_equation_lesson"]:
+        issues.append("flowchart in an equation lesson")
+    if out.get("moves_waiting_for_result"):
+        issues.append("a move waits for the next step to write its result")
+    out["issues"] = issues
+    return out
+
+
 def _attach_stats(raws: List[Dict[str, Any]]) -> Dict[str, int]:
     """How the lesson attached its notes: arrows to real words, made-up targets, braces, margin words, ↳ lines."""
     try:
@@ -747,6 +826,12 @@ def run_one(client: Any, model: str, run: str, tid: str, question: str, *, use_j
     except Exception as exc:  # noqa: BLE001
         return {"id": tid, "q": question, "error": str(exc)[:300], "score": 0}
     g = grade(question, lesson["raw"], lesson)
+    try:
+        tc = tutor_checks(question, lesson["raw"])
+        g["metrics"]["tutor"] = tc
+        g["issues"] = list(g.get("issues") or []) + ["tutor: " + x for x in tc["issues"]]
+    except Exception as exc:  # noqa: BLE001
+        g["metrics"]["tutor"] = {"error": str(exc)[:120]}
     review = None
     if use_judge and lesson["raw"]:
         try:
