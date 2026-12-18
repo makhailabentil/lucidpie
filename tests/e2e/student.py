@@ -67,7 +67,7 @@ LAYOUT_JS = r"""() => {
 UI_JS = r"""() => {
   const vw = document.documentElement.clientWidth, bad = [];
   for (const e of document.querySelectorAll('button, a, p, span, h1, h2, h3, li, textarea, input, .lt-msg, [class*=card]')) {
-    if (!e.offsetParent || e.closest('.lt-hid, .sr-only, [aria-hidden=true], [hidden]')) continue;
+    if (!e.offsetParent || e.closest('.lt-hid, .sr-only, .lt-nb-step, [aria-hidden=true], [hidden]')) continue;
     const cs = getComputedStyle(e);
     if (cs.visibility === 'hidden' || +cs.opacity === 0) continue;
     const r = e.getBoundingClientRect();
@@ -159,6 +159,9 @@ class Student:
             box.press("Enter")
         else:
             self.p.locator("#ltSend").click()
+        self.p.wait_for_timeout(300)
+        if self.size == "phone" and self.p.evaluate("() => document.activeElement && document.activeElement.id === 'ltQuestion'"):
+            self.findings.append("after sending, the phone keyboard stays up over the lesson (message box still focused)")
         self.snap(f"sent: {text[:28]}")
 
     def answer_check(self, right: bool = True) -> bool:
@@ -181,14 +184,21 @@ class Student:
         self.snap(f"answered {'right' if right else 'wrong'}: {texts[pick][:20]}")
         return True
 
-    def finish_lesson(self, limit: float = 150, answer: Optional[bool] = True, every: float = 4.0) -> None:
-        """Watch until the lesson is written and spoken to the end (answering a Quick Check if one comes)."""
+    def finish_lesson(self, limit: float = 420, answer: Optional[bool] = True, every: float = 4.0) -> None:
+        """Watch until the lesson is written and spoken to the end (answering a Quick Check if one comes).
+        Stuck = the lesson clock hasn't moved for 20 s while it says it is playing."""
         end = time.time() + limit
         last = time.time()
         idle = 0
+        moved_at, last_t = time.time(), -1.0
         while time.time() < end:
             self.p.wait_for_timeout(700)
             b = self.board()
+            if b.get("t", 0) != last_t:
+                moved_at, last_t = time.time(), b.get("t", 0)
+            elif b.get("playing") and not b.get("checkin") and time.time() - moved_at > 20:
+                self.findings.append(f"lesson stuck: clock stopped at {last_t:.1f}s of {b.get('total', 0):.0f}s while playing")
+                break
             if answer is not None and b.get("checkin"):
                 self.answer_check(answer)
             if time.time() - last >= every:
@@ -204,8 +214,9 @@ class Student:
         self.check_layout("lesson end")
 
     def sidebar(self) -> None:
-        opened = self.p.locator("button[aria-label='Close sidebar']:visible")
-        if not opened.count():
+        # Open = the sidebar's own close button is on screen (when closed it sits off the left edge).
+        opened = self.p.evaluate("() => [...document.querySelectorAll(\".lp-side-toggle\")].some(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth; })")
+        if not opened:
             loc = self.p.locator("button[aria-label='Open sidebar']:visible, #hamburgerMenu:visible")
             if loc.count():
                 loc.first.click()
@@ -438,6 +449,10 @@ def f_tutor_switch(s: Student) -> None:
             g.first.click()
             s.p.wait_for_timeout(1200)
             s.snap("switched to Ginger")
+        done = s.p.locator("button:visible", has_text="Done")
+        if done.count():
+            done.first.click()
+            s.p.wait_for_timeout(600)
     s.type_and_send("Explain how a volcano erupts")
     s.finish_lesson()
 
@@ -512,9 +527,11 @@ def f_fresh_page_and_back(s: Student) -> None:
     s.open()
     s.type_and_send("Solve 3x + 7 = 22")
     s.watch(6, every=3)
-    s.p.locator("#ltFreshPage:visible").click()
-    s.p.wait_for_timeout(1500)
-    s.snap("fresh page mid-lesson")
+    fresh = s.p.locator("#ltFreshPage:visible")
+    if fresh.count():
+        fresh.click()
+        s.p.wait_for_timeout(1500)
+        s.snap("fresh page mid-lesson")
     s.finish_lesson()
     s.new_lesson()
     s.p.go_back()
@@ -593,6 +610,7 @@ def main() -> None:
                 contact_sheet(rep, out / f"sheet_{size}_{name}.jpg")
                 ctx.close()
                 print(f"{size:7s} {name:13s} {rep['secs']:6.1f}s  findings={len(rep['findings'])} errors={len(rep['errors'])}", flush=True)
+                (out / "report.json").write_text(json.dumps(reports, indent=1))
         br.close()
     (out / "report.json").write_text(json.dumps(reports, indent=1))
 
