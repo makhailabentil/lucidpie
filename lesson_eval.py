@@ -245,7 +245,7 @@ ACCURACY
 POLISHED = {"v3"}  # variants that also get the automatic board fixes (board_polish.py)
 
 
-def plan_lesson(client: Any, model: str, question: str, variant: str = "") -> Dict[str, Any]:
+def plan_lesson(client: Any, model: str, question: str, variant: str = "", reasoning: str = "") -> Dict[str, Any]:
     messages = lt.build_structured_messages(question)
     if variant and variant in VARIANTS:
         messages[0] = {"role": "system", "content": messages[0]["content"] + "\n" + VARIANTS[variant]}
@@ -280,6 +280,7 @@ def plan_lesson(client: Any, model: str, question: str, variant: str = "") -> Di
         stream=True,
         stream_options={"include_usage": True},
         response_format=bc.response_format(),
+        **({"reasoning_effort": reasoning} if reasoning else {}),
     )
     for chunk in stream:
         usage = getattr(chunk, "usage", None)
@@ -836,9 +837,9 @@ def judge(client: Any, model: str, question: str, raws: List[Dict[str, Any]]) ->
 # ---------------------------------------------------------------- one lesson end to end
 
 def run_one(client: Any, model: str, run: str, tid: str, question: str, *, use_judge: bool = True,
-            judge_model: Optional[str] = None, variant: str = "") -> Dict[str, Any]:
+            judge_model: Optional[str] = None, variant: str = "", reasoning: str = "") -> Dict[str, Any]:
     try:
-        lesson = plan_lesson(client, model, question, variant)
+        lesson = plan_lesson(client, model, question, variant, reasoning)
     except Exception as exc:  # noqa: BLE001
         return {"id": tid, "q": question, "error": str(exc)[:300], "score": 0}
     g = grade(question, lesson["raw"], lesson)

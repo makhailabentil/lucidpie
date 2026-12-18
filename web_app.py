@@ -9317,7 +9317,8 @@ async def admin_eval_batch(request: Request, authorization: Optional[str] = Head
     def work():
         with _cf.ThreadPoolExecutor(max_workers=6) as ex:
             futs = [ex.submit(le.run_one, proc.client, model, run, tid, q, use_judge=use_judge,
-                              judge_model=str(body.get("judge_model") or le.JUDGE_MODEL), variant=variant)
+                              judge_model=str(body.get("judge_model") or le.JUDGE_MODEL), variant=variant,
+                              reasoning=str(body.get("reasoning") or "")[:12])
                     for tid, _cat, q in picked]
             return [f.result() for f in futs]
 

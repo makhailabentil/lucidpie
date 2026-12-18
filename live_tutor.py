@@ -2138,6 +2138,10 @@ def _iter_openai_text_deltas(
     )
     if response_format:
         kwargs["response_format"] = response_format
+    effort = (os.getenv("LUCIDPIE_TUTOR_REASONING") or "").strip()
+    if effort:
+        # Thinking models: how long they think before the first word (the board waits for it). "low"/"minimal".
+        kwargs["reasoning_effort"] = effort
     try:
         from lucidpie.model_compat import create_chat
     except Exception:  # noqa: BLE001
