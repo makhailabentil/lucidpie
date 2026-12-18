@@ -52,7 +52,7 @@ PLANS: Dict[str, Dict[str, Any]] = {
         "name": "Pro",
         "tagline": "For exam season and heavy courseloads",
         "weekly_credits": 3000,
-        "weekly_cost_cap": 18.0,
+        "weekly_cost_cap": 9.0,  # real dollars a week: keeps a maxed-out Pro year below its price (Dec 2026)
         "price_month": 49.99,
         "price_year": 499.0,
         "features": [
