@@ -217,8 +217,12 @@ BRACE_SCHEMA = _obj({"first": _I, "last": _I, "note": _S})
 
 CHECK_IN_SCHEMA = _obj({"prompt": _S, "choices": _arr(_S), "answer": _S, "hint": _S})
 
+# A question the tutor asks the student before explaining (then answers it after a short think pause).
+ASK_SCHEMA = _obj({"question": _S, "answer": _S})
+
 STEP_SCHEMA = _obj(
     {
+        "ask": {"anyOf": [ASK_SCHEMA, {"type": "null"}]},
         "narration": _S,
         "say": _S,
         "new_page": {"type": "boolean"},
@@ -255,6 +259,11 @@ BOARD_CONTRACT_PROMPT = """
 BOARD CONTRACT (strict JSON — you never draw freehand)
 ════════════════════════════════════════
 Return ONE JSON object {"steps":[...]} that matches the schema. Each step:
+- "ask": a short question you ask the student BEFORE you explain this step, and its one-sentence answer that you
+    give after a pause ({"question": "Where do you think the oxygen comes from?", "answer": "From the water."}).
+    Fill it on at least every other teaching step, in every subject (a prediction, a why, a "what comes next"),
+    never on the Quick Check step, and never a question the narration then asks again. The narration continues
+    straight on from the answer. null when the step doesn't need one.
 - "narration": the warm spoken teacher script (2–5 sentences). Never read the board aloud word for word.
 - "say": one short caption (6–14 words).
 - "new_page": true only for the first step of the main worked board when a lesson needs a second page.
@@ -1544,6 +1553,25 @@ def _live():
 # ---------------------------------------------------------------------------
 
 
+def merge_ask(raw: Dict[str, Any]) -> str:
+    """The step's spoken words: its question and answer first (asked before the pen moves), then the narration."""
+    narration = str(raw.get("narration") or "").strip()
+    ask = raw.get("ask")
+    if not isinstance(ask, dict) or raw.get("check_in"):
+        return narration
+    q = str(ask.get("question") or "").strip()
+    a = str(ask.get("answer") or "").strip()
+    if not q or len(q) > 160:
+        return narration
+    if not q.endswith("?"):
+        q = q.rstrip(".!") + "?"
+    if q.lower()[:30] in narration.lower():
+        return narration  # already said (merged earlier, or the narration asks it itself)
+    if a and not a[-1] in ".!?":
+        a += "."
+    return " ".join(x for x in (q, a if len(a) <= 200 else "", narration) if x)
+
+
 def to_engine_step(raw: Dict[str, Any], index: int, *, question: str = "",
                    regenerate: Optional[Callable[[str, Dict[str, Any], str], Optional[Dict[str, Any]]]] = None,
                    report: Optional[List[Dict[str, Any]]] = None,
@@ -1552,7 +1580,7 @@ def to_engine_step(raw: Dict[str, Any], index: int, *, question: str = "",
     if not isinstance(raw, dict):
         return None
     lt = _live()
-    narration = str(raw.get("narration") or "").strip()
+    narration = merge_ask(raw)
     say = normalize_board_text(raw.get("say") or "").strip()
     lines = repair_lines(raw.get("lines"))
     diagram = None
@@ -1589,7 +1617,21 @@ def to_engine_step(raw: Dict[str, Any], index: int, *, question: str = "",
         narration = say or "Watch the board."
     if not say or say == narration:
         say = lt.short_caption_from_narration(narration)
+    before_fix = [ln if isinstance(ln, str) else (ln or {}).get("text", "") for ln in lines]
     lines = lt.correct_board_lines(lines)
+    # A corrected result on the board is corrected in what the tutor says too (the voice never contradicts it),
+    # and arithmetic said in words ("19 minus 3 is 15") is checked the same way.
+    try:
+        after_fix = [ln if isinstance(ln, str) else (ln or {}).get("text", "") for ln in lines]
+        for b, a in zip(before_fix, after_fix):
+            if b != a:
+                wb = re.findall(r"[\d][\d,]*\.?\d*", b)
+                wa = re.findall(r"[\d][\d,]*\.?\d*", a)
+                if wb and wa and wb[-1] != wa[-1]:
+                    narration = re.sub(r"(?<![\d.,])" + re.escape(wb[-1]) + r"(?![\d]|\.\d)", wa[-1], narration)
+        narration = lt.correct_spoken_arithmetic(narration)
+    except Exception:  # noqa: BLE001
+        pass
     for ln in lines:
         # A correction can change the line; an arrow must only point at words still written there.
         if isinstance(ln, dict) and ln.get("note_to") and not target_in_line(ln["note_to"], ln.get("text", "")):

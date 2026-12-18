@@ -327,3 +327,49 @@ def test_a_recap_of_new_ideas_keeps_one_list():
     p = bp.polish_step({"narration": "To recap.", "lines": [{"text": "1. Light in"}, {"text": "2. Sugar out"}],
                         "visual": {"type": "flow", "boxes": ["Light in", "Sugar out"]}}, st)
     assert len(p["lines"]) == 2 and not p.get("visual")  # the same list twice: written once
+
+
+def test_ask_slot_is_said_first_in_any_subject():
+    import board_contract as bc
+    r = {"ask": {"question": "Where does the oxygen come from", "answer": "From the water"},
+         "narration": "Plants split water using light.", "lines": ["H2O -> O2"]}
+    p = bp.polish_step(r, bp.new_stream_state())
+    assert p["narration"].startswith("Where does the oxygen come from? From the water. Plants")
+    assert bc.to_engine_step(p, 0)["narration"].count("Where does the oxygen") == 1
+    qc = {"ask": {"question": "What is x?", "answer": "5"}, "narration": "Pick one.",
+          "check_in": {"prompt": "What is x?", "choices": ["5", "6"], "answer": "5"}}
+    assert "What is x? 5" not in bp.polish_step(qc, bp.new_stream_state())["narration"]
+
+
+def test_never_points_at_a_missing_picture():
+    st = bp.new_stream_state()
+    p = bp.polish_step({"narration": "Picture a seesaw. As you can see in the diagram, both sides match. "
+                                     "So we keep it level.", "lines": []}, st)
+    assert p["narration"] == "Think of a seesaw. So we keep it level."
+    st2 = bp.new_stream_state()
+    bp.polish_step({"narration": "Here is the heart.", "lines": [],
+                    "visual": {"type": "sketch", "subject": "heart", "parts": [], "arrows": [], "highlight": [], "zoom": ""}}, st2)
+    q = bp.polish_step({"narration": "As you can see in the diagram, blood enters here.", "lines": []}, st2)
+    assert "As you can see" in q["narration"]  # the picture is on the board from the last step
+
+
+def test_long_plain_writing_becomes_a_picture():
+    st = bp.new_stream_state()
+    bp.polish_step({"narration": "a", "lines": [{"text": "Rome grew too big"}, {"text": "Taxes rose"}]}, st)
+    p = bp.polish_step({"narration": "b", "lines": [{"text": "Armies split"}, {"text": "Invasions came"}]}, st)
+    assert p["visual"] == {"type": "steps", "items": ["Armies split", "Invasions came"]} and not p["lines"]
+
+
+def test_arithmetic_is_checked_on_the_board_and_in_speech():
+    import live_tutor as lt
+    import board_contract as bc
+    assert lt.correct_equation_text("4*7 + 5*9 + 6*11 = 122") == "4*7 + 5*9 + 6*11 = 139"  # * is times, not markdown
+    assert lt.correct_equation_text("0.009 / 0.099 ≈ 0.909") == "0.009 / 0.099 ≈ 0.091"
+    assert lt.correct_equation_text("10% of 30,000 = 4,000") == "10% of 30,000 = 3,000"
+    assert lt.correct_equation_text("Speed = 120 / 3 = 50 km/h") == "Speed = 120 / 3 = 40 km/h"
+    assert lt.correct_equation_text("7.5 / 9.8 = 0.77") == "7.5 / 9.8 = 0.77"  # rounded is fine
+    for ok in ("x = 5", "F = 20 N", "Fraction = part/whole", "6x - 4x = -7 + 3"):
+        assert lt.correct_equation_text(ok) == ok
+    assert lt.correct_spoken_arithmetic("So 22 minus 7 is 14.") == "So 22 minus 7 is 15."
+    e = bc.to_engine_step({"narration": "The first element is 122.", "lines": ["4 × 7 + 5 × 9 + 6 × 11 = 122"]}, 0)
+    assert e["lines"] == ["4 × 7 + 5 × 9 + 6 × 11 = 139"] and "139" in e["narration"]

@@ -116,20 +116,26 @@ INTRODUCE IT LIKE A TUTOR (from studying real tutors' worked-example lessons)
 SOUND LIKE A TUTOR, NOT A TEXTBOOK (expert tutoring studies: Lepper's INSPIRE, Graesser's tutoring frame)
 - Use "we" and "you", contractions and everyday words: "We want x by itself. What's in the way? The + 7."
   not "The goal is to isolate the variable x on one side."
-- Ask before you tell. Before a move or a new idea, ask the student a short question, then answer it yourself
-  ("Do we know the mass? Yes, 70 kg." / "Where do you think the oxygen comes from? From the water.").
-  Math and physics: about every move. Other subjects: every 2-3 steps.
+- Ask before you tell: fill each step's "ask" with a short question and its answer ("Do we know the mass?" /
+  "Yes, 70 kg."; "Where do you think the oxygen comes from?" / "From the water."). Math and physics: about every
+  move. Other subjects: at least every other step.
 - Break a new word into its parts when that explains it ("photo means light, synthesis means making").
 - End a worked answer with a sense check ("Does 2 m/s² down make sense for an elevator slowing to a stop? Yes.").
 - Never describe a picture you don't draw. If you say "think of it like…", the same step's visual draws it;
   otherwise leave the comparison out.
 
+PICTURES EARLY AND OFTEN
+- A visual in step 1 or 2 of every lesson, then a visual (or a built-up version of it) on at least every other
+  teaching step. Never more than 4 plain lines in a row without one.
+
 BY SUBJECT (what good tutors draw while they talk)
 - Algebra: the equation, then each move under it; a balance or bar model for the idea.
 - Physics: a free-body diagram BEFORE the formula, then "do I know m? do I know a?", then plug in with units.
 - Chemistry: the balanced equation first, then conversions written as a chain with units that cancel.
-- Biology: the inputs and outputs with arrows, then a labelled sketch of where it happens.
-- History and social studies: a timeline or a cause-and-effect web with dates and names, not a paragraph.
+- Biology and anatomy: the inputs and outputs with arrows, then a sketch of the structure in step 1 or 2,
+  BUILT UP on later steps (same subject, next parts and arrows).
+- History and social studies: a timeline in step 1 or 2, then a steps visual for cause and effect or a table to
+  compare sides, with dates and names, not a paragraph.
 - Writing and reading: the sentence itself, with the parts underlined and labelled in the margin.
 
 SAY IT AS YOU WRITE IT (the "narration" field)
@@ -649,7 +655,18 @@ def grade(question: str, raws: List[Dict[str, Any]], meta: Optional[Dict[str, An
 
 _FORMAL = re.compile(r"\b(in order to|it is important to|utiliz\w*|the goal is to isolate|let us|we will|it is|do not|"
                      r"does not|is not|furthermore|moreover|thus,|hence,|therefore,)\b", re.I)
-_ANALOGY = re.compile(r"\b(think of (?:it|this) (?:like|as)|imagine|picture (?:a|an|it|this)|it's like a|like a (?:balance|scale|seesaw))\b", re.I)
+# Pointing at a picture that is not on the board (a comparison in words is fine teaching).
+_ANALOGY = re.compile(r"\b(as you can see|look at (?:the|this|our) (?:diagram|picture|drawing|sketch|image)|"
+                      r"in (?:the|this|our) (?:diagram|picture|drawing|sketch|image))\b", re.I)
+
+
+def _phantom_pictures(steps: List[Dict[str, Any]]) -> int:
+    n, drew = 0, False
+    for s in steps:
+        drew = drew or bool(s.get("visual")) or isinstance(s.get("_math"), dict)
+        if not drew and _ANALOGY.search(str(s.get("narration") or "")):
+            n += 1
+    return n
 
 
 def tutor_checks(question: str, raws: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -668,8 +685,7 @@ def tutor_checks(question: str, raws: List[Dict[str, Any]]) -> Dict[str, Any]:
         "tutor_questions": len(asked),
         "questions_answered_in_turn": answered,
         "steps": len(steps),
-        "analogy_not_drawn": sum(1 for s in steps if _ANALOGY.search(str(s.get("narration") or ""))
-                                 and not s.get("visual") and not s.get("_math")),
+        "analogy_not_drawn": _phantom_pictures(steps),
         "flow_in_equation_lesson": sum(1 for s in steps if eq_lesson and isinstance(s.get("visual"), dict)
                                        and s["visual"].get("type") in ("flow", "steps", "process", "chain")),
     }
