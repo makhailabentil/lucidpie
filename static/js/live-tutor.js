@@ -2968,7 +2968,14 @@
     if (form) {
       form.addEventListener("submit", (e) => {
         e.preventDefault();
-        askQuestion(ta ? ta.value : "", { freshPage: state.freshPageOn });
+        const sentText = ta ? ta.value : "";
+        askQuestion(sentText, { freshPage: state.freshPageOn });
+        // Phones: close the keyboard once the question is sent, like a chat app, so the board and its lesson
+        // controls are on screen while the tutor teaches (the keyboard stayed up over the lesson).
+        try {
+          const touch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+          if (touch && String(sentText).trim() && ta && document.activeElement === ta) ta.blur();
+        } catch (_) { /* ignore */ }
         if (state.fullscreen && !state.fsChatOpen) setChatBadge(true);
         if (state.freshPageOn) setFreshPageToggle(false);
       });
