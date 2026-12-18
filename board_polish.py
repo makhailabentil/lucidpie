@@ -258,6 +258,11 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
     vis = st.get("visual")
     if state.get("eq_lesson") and isinstance(vis, dict) and vis.get("type") in ("flow", "steps", "process", "chain"):
         st["visual"] = None
+    if state.get("fixes_v4"):
+        try:
+            drop_echo_picture(st)
+        except Exception:  # noqa: BLE001
+            pass
     if isinstance(ci, dict):
         # "Your turn: solve 3x + 5 = 20": the next step's explanation writes that working on the board.
         for e in _eqs_in_words(str(ci.get("prompt") or "")):
@@ -351,8 +356,110 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
     if st.get("brace") and len(st.get("lines") or []) != n_lines:
         st["brace"] = None  # its line numbers pointed at lines that moved or went away
     _tidy_notes(st)
+    if state.get("fixes_v4"):
+        try:
+            split_long_list(st)
+        except Exception:  # noqa: BLE001
+            pass
     return st
 
+
+
+# ---------------------------------------------------------------- pictures that fit and say something
+_PIC_LIMIT = 6  # the board draws at most 6 rows, boxes, events or labelled parts in one picture
+
+
+def _pic_items(v: Dict[str, Any]) -> List[str]:
+    t = v.get("type")
+    if t == "cycle":
+        return [str(x) for x in (v.get("stages") or [])]
+    if t == "steps":
+        return [str(x) for x in (v.get("items") or [])]
+    return []
+
+
+def _words_of(s: str) -> set:
+    return {w for w in re.findall(r"[a-z][a-z0-9]+", s.lower()) if len(w) > 2}
+
+
+def drop_echo_picture(st: Dict[str, Any]) -> bool:
+    """A flow or cycle whose boxes only repeat the line written beside it (a two-box "cycle" under
+    "Citrate -> Isocitrate") is a second copy, not a picture: the line stays, the copy goes."""
+    v = st.get("visual")
+    if not isinstance(v, dict) or v.get("type") not in ("cycle", "steps"):
+        return False
+    items = [i for i in _pic_items(v) if i.strip()]
+    written = " ".join(_text(ln) for ln in (st.get("lines") or []))
+    if not items or not written.strip():
+        return False
+    iw = set().union(*(_words_of(i) for i in items))
+    if not iw:
+        return False
+    if len(iw & _words_of(written)) / len(iw) >= 0.8:
+        st["visual"] = None
+        return True
+    return False
+
+
+def _rest_said(first: str, last: str) -> str:
+    a, b = first.strip(), last.strip()
+    if a and b and len(a) <= 14 and len(b) <= 14:
+        return f"And the rest, {a} to {b}."
+    return "And here's the rest of the list."
+
+
+def split_long_list(st: Dict[str, Any]) -> None:
+    """A list longer than one picture can hold is split over two pictures, never cut short (a Bill of Rights
+    table of ten rows showed only six). A labelled diagram with too many parts becomes a two-column table."""
+    v = st.get("visual")
+    if not isinstance(v, dict) or st.get("check_in"):
+        return
+    t = v.get("type")
+    if t == "labeled_diagram":
+        parts = [p for p in (v.get("parts") or []) if isinstance(p, dict) and str(p.get("label") or "").strip()]
+        if len(parts) <= _PIC_LIMIT:
+            return
+        labels = [str(p.get("label") or "").strip() for p in parts]
+        head = "Name"
+        firsts = {lb.split(" ", 1)[0].lower() for lb in labels}
+        if len(firsts) == 1 and all(" " in lb for lb in labels):
+            # "Amendment 1 … Amendment 10": the shared word heads the column, each cell keeps what differs
+            # (a narrow column of "Amendment 1" wrapped into tiny print).
+            head = labels[0].split(" ", 1)[0]
+            labels = [lb.split(" ", 1)[1] for lb in labels]
+        v = {"type": "table", "headers": [head, "What it is"],
+             "rows": [[lb, str(p.get("note") or "")] for lb, p in zip(labels, parts)]}
+        st["visual"] = v
+        t = "table"
+    if t == "table":
+        rows = [r for r in (v.get("rows") or []) if isinstance(r, list)]
+        if len(rows) <= _PIC_LIMIT:
+            return
+        rows = rows[: 2 * _PIC_LIMIT]
+        half = (len(rows) + 1) // 2
+        first = dict(v, rows=rows[:half])
+        second = dict(v, rows=rows[half:])
+        label = lambda r: str(r[0]) if r else ""  # noqa: E731
+    elif t in ("steps", "timeline"):
+        key = "items" if t == "steps" else "events"
+        seq = list(v.get(key) or [])
+        if len(seq) <= _PIC_LIMIT:
+            return
+        seq = seq[: 2 * _PIC_LIMIT]
+        half = (len(seq) + 1) // 2
+        first, second = dict(v, **{key: seq[:half]}), dict(v, **{key: seq[half:]})
+        label = (lambda e: str(e.get("when") or e.get("label") or "") if isinstance(e, dict) else str(e))  # noqa: E731
+        rows = seq
+    else:
+        return
+    before = {k: val for k, val in st.items() if k not in ("check_in", "_before")}
+    before["visual"] = first
+    st.setdefault("_before", []).append(before)
+    st["visual"] = second
+    st["lines"] = []
+    st["brace"] = None
+    st["narration"] = _rest_said(label(rows[half]), label(rows[-1]))
+    st.pop("say", None)
 
 FILLER_NOTES = {"key concept", "important", "key point", "calculate", "first step", "second step", "third step",
                 "next step", "final step", "remember", "note", "definition", "example", "formula", "result",
