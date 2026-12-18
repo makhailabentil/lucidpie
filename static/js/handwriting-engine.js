@@ -3382,21 +3382,25 @@ function buildFromTutorSteps(steps, styleId, options) {
       if (!center || parts.length < 2) return topY;
       const rowMax = Math.max(260, maxX - marginX);
       const cx = marginX + rowMax / 2;
-      const cy = topY + 150;
       let size = 4.4 * LS;
       let cw = labelWidthOf(center, size);
       while (cw > 260 && size > 2.6) { size *= 0.92; cw = labelWidthOf(center, size); }
       const rx = Math.max(90, cw / 2 + 30), ry = 46;
+      const slotsL = Math.ceil(parts.length / 2), slotsR = Math.floor(parts.length / 2);
+      const sL = 3.7 * LS, sN = 2.9 * LS;
+      const colW = Math.min(300, (rowMax - rx * 2) / 2 - 26);
+      // A note wider than its slot (already at the smallest print) wraps to two lines instead of running into
+      // the oval or off the board ("No unreasonable searches" on a phone); rows make room for that.
+      const noteTwo = V2 && parts.some((p) => p.note && labelWidthOf(String(p.note), sN) > colW - 14);
+      const rowStep = Math.max(96, LABEL_H * (sL + sN * (noteTwo ? 2 : 1)) + 18);
+      // The top row of labels starts below topY (it reached up into the heading when rows grew).
+      const cy = topY + Math.max(150, ((Math.max(slotsL, slotsR) - 1) * rowStep) / 2 + 8.1 * sL + 16);
       const wash = [];
       for (let a = 0; a < 36; a++) wash.push([cx + Math.cos((a / 36) * 6.2832) * (rx - 3), cy + Math.sin((a / 36) * 6.2832) * (ry - 3)]);
       fill(wash, "blue");
       ellipse(cx, cy, rx, ry, Object.assign({ kind: 0, w: 2.7, wob: 0.8, pre: 0.1 }, mo));
       recordBox(cx - rx, cy - ry, cx + rx, cy + ry, center);
       placeLabel(center, cx, cy + size * 1.5, size, { x0: cx - rx + 10, y0: cy - ry, x1: cx + rx - 10, y1: cy + ry }, mo);
-      const slotsL = Math.ceil(parts.length / 2), slotsR = Math.floor(parts.length / 2);
-      const sL = 3.7 * LS, sN = 2.9 * LS;
-      const rowStep = Math.max(96, LABEL_H * (sL + sN) + 18);
-      const colW = Math.min(300, (rowMax - rx * 2) / 2 - 26);
       parts.forEach((p, i) => {
         const right = i % 2 === 1;
         const k = Math.floor(i / 2);
@@ -3407,7 +3411,9 @@ function buildFromTutorSteps(steps, styleId, options) {
         const tx = (bx0 + bx1) / 2;
         const lab = placeLabel(String(p.label), tx, ly - 4, sL, { x0: bx0, y0: ly - 4 - 8.1 * sL, x1: bx1, y1: ly - 4 + 3.6 * sL }, Object.assign({}, mo, { marker: "purple" }));
         const nb = ly - 4 + 3.6 * sL + 8.1 * sN + 4;
-        if (p.note) placeLabel(String(p.note), tx, nb, sN, { x0: bx0, y0: nb - 8.1 * sN, x1: bx1, y1: nb + 3.6 * sN }, mo);
+        if (p.note && noteTwo && labelWidthOf(String(p.note), sN) > colW - 14) {
+          placeLabelWrapped(String(p.note), tx, nb, sN, { x0: bx0, y0: nb - 8.1 * sN, x1: bx1, y1: nb + 3.6 * sN + LABEL_H * sN }, mo);
+        } else if (p.note) placeLabel(String(p.note), tx, nb, sN, { x0: bx0, y0: nb - 8.1 * sN, x1: bx1, y1: nb + 3.6 * sN }, mo);
         // Leader line from the label edge to the ellipse rim.
         const ex = right ? lab.x0 - 8 : lab.x1 + 8;
         const ang = Math.atan2(ly - 14 - cy, (right ? bx0 : bx1) - cx);
@@ -3416,7 +3422,7 @@ function buildFromTutorSteps(steps, styleId, options) {
         ellipse(rimX, rimY, 3, 3, Object.assign({ kind: 0, w: 2, wob: 0.1, pre: 0.02 }, mo));
       });
       const half = Math.max(slotsL, slotsR);
-      return Math.max(cy + ry + 30, cy + ((half - 1) * rowStep) / 2 + LABEL_H * (sL + sN));
+      return Math.max(cy + ry + 30, cy + ((half - 1) * rowStep) / 2 + LABEL_H * (sL + sN * (noteTwo ? 2 : 1)));
     }
     if (diagram.type === "molecule") {
       const atoms = (diagram.atoms || []).slice(0, 12).map((a, i) => ({

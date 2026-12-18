@@ -122,3 +122,14 @@ def test_the_reviewer_sees_what_each_picture_shows_as_the_board_draws_it():
 def test_v4_rules_are_a_preview_on_top_of_what_students_get():
     assert "never skipping one" in le.VARIANTS["v4"] and "never skipping one" not in le.VARIANTS["v3"]
     assert "v4" in le.POLISHED and le.FIXES_V4 == {"v4"}
+
+
+def test_a_caption_that_repeats_a_written_line_is_written_once():
+    raw = {"narration": "Water is bent, about 104.5 degrees.", "lines": [{"kind": "heading", "text": "H2O shape"}, {"text": "bent, 104.5°"}],
+           "visual": {"type": "molecule", "formula": "H2O", "atoms": [{"el": "H", "x": 0, "y": 0}, {"el": "O", "x": 1, "y": 1}, {"el": "H", "x": 2, "y": 0}],
+                      "bonds": [{"a": 0, "b": 1, "order": 1}, {"a": 1, "b": 2, "order": 1}]}}
+    eng = BC.to_engine_step(raw, 0, question="Draw a water molecule and explain its shape")
+    assert eng["diagram"]["type"] == "molecule" and not eng["diagram"].get("caption")
+    raw["lines"] = [{"kind": "heading", "text": "H2O shape"}]
+    eng = BC.to_engine_step(raw, 0, question="Draw a water molecule and explain its shape")
+    assert "bent" in (eng["diagram"].get("caption") or "")  # no line says it: the caption stays
