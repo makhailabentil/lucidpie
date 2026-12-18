@@ -192,6 +192,16 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
     if not isinstance(raw, dict):
         return raw
     st = copy.deepcopy(raw)
+    try:
+        # The step's question is part of what is said: it goes first, before anything else is timed to the words.
+        try:
+            from lucidpie.board_contract import merge_ask  # type: ignore
+        except Exception:  # noqa: BLE001
+            from board_contract import merge_ask  # type: ignore
+        st["narration"] = merge_ask(st)
+        st.pop("ask", None)
+    except Exception:  # noqa: BLE001
+        pass
     n_lines = len(st.get("lines") or [])
     ci = st.get("check_in")
     if isinstance(ci, dict):
@@ -227,6 +237,11 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
             ln["text"] = shorthand(_text(ln))
     if st.get("narration"):
         st["narration"] = conversational(str(st["narration"]))
+        if not st.get("visual"):
+            # (pointing back at a picture drawn on an earlier step is fine)
+            st["narration"] = no_phantom_picture(str(st["narration"]), drop_looks=not state.get("drew_picture"))
+    if st.get("visual"):
+        state["drew_picture"] = True
     trim_talk(st, state)
     try:
         recap_once(st, state)
@@ -303,6 +318,21 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
             if vis:
                 st["visual"] = vis
                 st["lines"] = heads
+        # Across steps too: after a long run of plain writing with no picture, a short list becomes a picture
+        # (the board never turns into a page of sentences).
+        plain = [ln for ln in (st.get("lines") or []) if _kind(ln) == "text" and not _looks_math(_text(ln))]
+        if not st.get("visual") and not st.get("_math"):
+            run = state.get("plain_run", 0) + len(plain)
+            if run >= 4 and len(plain) >= 2 and len(plain) == len(st.get("lines") or []) - len(heads):
+                items = [NUMBERED.sub("", LETTER.sub("", _text(x))).strip()[:40] for x in plain]
+                items = [i for i in items if i]
+                if 2 <= len(items) <= 6 and all(len(i) <= 40 for i in items):
+                    st["visual"] = {"type": "steps", "items": items}
+                    st["lines"] = heads
+                    run = 0
+            state["plain_run"] = run
+    if st.get("visual") or st.get("_math"):
+        state["plain_run"] = 0
     # Underline means "this is the key term": at most one per step, and never a whole sentence.
     under = 0
     for ln in st.get("lines") or []:
@@ -1395,3 +1425,23 @@ def _remember_board(st: Dict[str, Any], state: Dict[str, Any]) -> None:
     m = st.get("_math") or {}
     for r in (m.get("rows") or []):
         state["board_eqs_before"].add(_eqkey(r.get("eq", "")))
+
+
+# ---------------------------------------------------------------------------
+# Never point at a picture that isn't there
+# ---------------------------------------------------------------------------
+# A comparison in words is good teaching ("think of it like a highway"). Telling the student to look at a drawing
+# the board doesn't have is not: "as you can see in the diagram" goes, and "picture a ..." becomes "think of a ...".
+
+_LOOK = re.compile(r"[^.!?]*\b(?:as you can see|you can see (?:here|on the board|in the (?:diagram|picture|drawing))|"
+                   r"(?:look|looking) at (?:the|this|our) (?:diagram|picture|drawing|sketch|image)|"
+                   r"in (?:the|this|our) (?:diagram|picture|drawing|sketch|image)(?: (?:here|above|below))?)\b[^.!?]*[.!?]\s*", re.I)
+
+
+def no_phantom_picture(text: str, drop_looks: bool = True) -> str:
+    out = re.sub(r"\b([Pp])icture (?=(?:a|an|this|it|yourself|that)\b)", lambda m: "Think of " if m.group(1) == "P" else "think of ", text)
+    out = re.sub(r"\b([Vv])isuali[sz]e (?=(?:a|an|this|it|yourself|that)\b)", lambda m: "Imagine " if m.group(1) == "V" else "imagine ", out)
+    if not drop_looks:
+        return out
+    dropped = re.sub(r"([.!?])(?=[A-Z])", r"\1 ", _LOOK.sub("", out)).strip()
+    return dropped if len(dropped) >= 20 else out

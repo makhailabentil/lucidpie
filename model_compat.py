@@ -30,6 +30,18 @@ def _is_param_rejection(exc: Exception) -> bool:
 
 def create_chat(client: Any, **kwargs: Any) -> Any:
     """client.chat.completions.create(**kwargs), adapting parameters for models that need the newer form."""
+    if "reasoning_effort" in kwargs:
+        # Only thinking models take a reasoning effort: anything else gets the call without it.
+        try:
+            return _create(client, **kwargs)
+        except Exception as exc:  # noqa: BLE001
+            if "reasoning" not in str(exc).lower():
+                raise
+            kwargs = {k: v for k, v in kwargs.items() if k != "reasoning_effort"}
+    return _create(client, **kwargs)
+
+
+def _create(client: Any, **kwargs: Any) -> Any:
     model = str(kwargs.get("model") or "")
     with _lock:
         newer = _NEW_STYLE.get(model)

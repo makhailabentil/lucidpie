@@ -906,24 +906,134 @@ def correct_equation_text(text: str) -> str:
     ``3/4 ÷ 1/2 = 3/4`` becomes ``3/4 ÷ 1/2 = 3/2``.
     """
     raw = text or ""
-    # Keep "=". The shared markup stripper also deletes equals signs.
-    plain = re.sub(r"[*_~`]+", "", raw)
+    # Keep "=". Strip markdown emphasis only (**bold**, __x__, `code`): a single * between numbers is "times"
+    # (stripping it turned "4*7 + 5*9 = 73" into "47 + 59").
+    plain = re.sub(r"\*\*|__|~~|`", "", raw)
+    plain = re.sub(r"(?<![\w)])\*(?=\w)|(?<=\w)\*(?![\w(])", "", plain)
     plain = re.sub(r"\s{2,}", " ", plain).strip()
     match = _EQ_SPLIT.match(plain)
     if not match:
-        return raw
+        return _correct_decimal_text(raw, plain)
     lhs, rhs = match.group("lhs"), match.group("rhs")
     # A result line, not a definition like "Fraction = part/whole".
     if not re.search(r"[+\-*/÷×]", lhs):
-        return raw
+        return _correct_decimal_text(raw, plain)
     try:
         left = _eval_arith(lhs)
         right = _eval_arith(rhs)
     except (ValueError, ZeroDivisionError, ArithmeticError):
-        return raw
+        return _correct_decimal_text(raw, plain)
     if left == right:
         return raw
     return f"{lhs.strip()} = {_format_fraction(left)}"
+
+
+def _num_value(expr: str) -> Optional[Fraction]:
+    """Exact value of plain arithmetic written the everyday way: decimals, 1,000s commas, 3 x 4, 2(5), 10% of 30."""
+    import ast
+
+    t = (expr or "").strip()
+    t = t.replace("×", "*").replace("·", "*").replace("÷", "/").replace("−", "-").replace("–", "-")
+    t = re.sub(r"(?<=\d),(?=\d{3}\b)", "", t)
+    t = re.sub(r"(?<=[\d)])\s*[xX]\s*(?=[\d(])", "*", t)
+    t = re.sub(r"(\d+(?:\.\d+)?)\s*%\s*of\s*", r"(\1/100)*", t)
+    t = re.sub(r"(\d+(?:\.\d+)?)\s*%", r"(\1/100)", t)
+    t = re.sub(r"(?<=[\d)])\s*(?=\()", "*", t)
+    t = t.replace("$", "")
+    if not re.fullmatch(r"[\d.+\-*/() ]+", t) or not re.search(r"\d", t):
+        return None
+    try:
+        tree = ast.parse(t, mode="eval")
+    except SyntaxError:
+        return None
+
+    def ev(n):
+        if isinstance(n, ast.Expression):
+            return ev(n.body)
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)):
+            return Fraction(str(n.value))
+        if isinstance(n, ast.UnaryOp) and isinstance(n.op, (ast.USub, ast.UAdd)):
+            v = ev(n.operand)
+            return -v if isinstance(n.op, ast.USub) else v
+        if isinstance(n, ast.BinOp) and isinstance(n.op, (ast.Add, ast.Sub, ast.Mult, ast.Div)):
+            a, b = ev(n.left), ev(n.right)
+            if isinstance(n.op, ast.Add):
+                return a + b
+            if isinstance(n.op, ast.Sub):
+                return a - b
+            if isinstance(n.op, ast.Mult):
+                return a * b
+            return a / b
+        raise ValueError("not arithmetic")
+
+    try:
+        return ev(tree)
+    except (ValueError, ZeroDivisionError):
+        return None
+
+
+_SPOKEN_OP = {"plus": "+", "minus": "-", "times": "*", "multiplied by": "*", "divided by": "/", "over": "/"}
+
+
+def correct_spoken_arithmetic(text: str) -> str:
+    """"22 minus 7 is 14" -> "22 minus 7 is 15": a sum said out loud is checked like one written down."""
+    n = r"(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
+    pat = re.compile(r"(?<![\w.])" + n + r"\s+(plus|minus|times|multiplied by|divided by)\s+" + n +
+                     r"\s+(is|equals|gives(?: us| you)?|makes|leaves(?: us with)?|=)\s+" + n + r"(?![\d]|\.\d)", re.I)
+
+    def fix(m):
+        left = _num_value(f"{m.group(1)} {_SPOKEN_OP[m.group(2).lower()]} {m.group(3)}")
+        right = _num_value(m.group(5))
+        if left is None or right is None:
+            return m.group(0)
+        dec = re.search(r"\.(\d+)", m.group(5))
+        tol = Fraction(1, 2 * 10 ** len(dec.group(1))) * Fraction(101, 100) if dec else Fraction(1, 2)
+        if abs(left - right) <= tol:
+            return m.group(0)
+        return m.group(0)[: m.start(5) - m.start(0)] + _fmt_like(left, m.group(5))
+
+    return pat.sub(fix, text or "")
+
+
+def _fmt_like(value: Fraction, shown: str) -> str:
+    """The right value, written the way the wrong one was (same decimals; commas if it used them)."""
+    s = shown.strip()
+    m = re.search(r"\.(\d+)", s)
+    if m or value.denominator != 1:
+        d = len(m.group(1)) if m else 2
+        out = f"{float(value):.{d}f}"
+    else:
+        out = str(value.numerator)
+    if "," in s and value.denominator == 1:
+        out = f"{value.numerator:,}"
+    return ("$" + out) if s.startswith("$") else out
+
+
+def _correct_decimal_text(raw: str, plain: str) -> str:
+    """"0.009 / 0.099 ≈ 0.909" -> "≈ 0.091"; "4 × 7 + 5 × 9 = 122" -> "73". Rounded results are accepted
+    (2.35 for 2.3456); "≈" accepts about 1% either way. Only lines whose left side is plain arithmetic."""
+    m = re.match(r"^(?P<lhs>.*?[\d)%])\s*(?P<op>=|≈|~)\s*(?P<rhs>\$?-?[\d,]*\.?\d+%?)\s*(?P<tail>(?:[A-Za-z]{1,8}\b.*)?|\(.*\))$", plain)
+    if not m:
+        return raw
+    lhs = re.sub(r"^.*?(?:=|≈|:)\s*", "", m.group("lhs")) if re.search(r"[=≈:]", m.group("lhs")) else m.group("lhs")
+    if not re.search(r"[+\-*/÷×xX%]|\d\s*\(", lhs):
+        return raw
+    left = _num_value(lhs)
+    rhs = m.group("rhs")
+    right = _num_value(rhs.replace("%", "")) if rhs else None
+    if left is None or right is None:
+        return raw
+    if rhs.endswith("%"):
+        right = right / 100
+    dec = re.search(r"\.(\d+)", rhs)
+    tol = Fraction(1, 2 * 10 ** len(dec.group(1))) * Fraction(101, 100) if dec else Fraction(1, 2)
+    if m.group("op") != "=":
+        tol = max(tol, abs(left) / 100)
+    if abs(left - right) <= tol:
+        return raw
+    good = _fmt_like(left * 100 if rhs.endswith("%") else left, rhs.replace("%", "")) + ("%" if rhs.endswith("%") else "")
+    i = raw.rfind(rhs)
+    return raw[:i] + good + raw[i + len(rhs):] if i >= 0 else raw
 
 
 def _rewrite_line_text(line: Any, text: str) -> Any:
@@ -2047,6 +2157,10 @@ def _iter_openai_text_deltas(
     )
     if response_format:
         kwargs["response_format"] = response_format
+    effort = (os.getenv("LUCIDPIE_TUTOR_REASONING") or "").strip()
+    if effort:
+        # Thinking models: how long they think before the first word (the board waits for it). "low"/"minimal".
+        kwargs["reasoning_effort"] = effort
     try:
         from lucidpie.model_compat import create_chat
     except Exception:  # noqa: BLE001
@@ -2158,6 +2272,8 @@ async def stream_live_tutor_events(
 
     client = getattr(processor, "client", None) if processor is not None else None
     model = getattr(processor, "model", None) if processor is not None else None
+    # The lesson writer can be set on its own (LUCIDPIE_TUTOR_MODEL), without changing notes or other features.
+    model = (os.getenv("LUCIDPIE_TUTOR_MODEL") or "").strip() or model
 
     mat_list = materials if isinstance(materials, list) else None
     visual_count = 0
