@@ -1,0 +1,197 @@
+{
+ "match": [
+  "bill of rights",
+  "amendment"
+ ],
+ "prompt": "the 10 amendments in the bill of rights",
+ "structured": {
+  "steps": [
+   {
+    "narration": "The Bill of Rights is the first ten amendments to the U.S. Constitution. Here's the Constitution in the middle with all ten around it, so you can see the whole set at once.",
+    "new_page": true,
+    "lines": [
+     {
+      "text": "Bill of Rights Overview",
+      "kind": "heading"
+     }
+    ],
+    "visual": {
+     "type": "labeled_diagram",
+     "center": "U.S. Constitution",
+     "parts": [
+      {
+       "label": "Amendment 1",
+       "note": "Speech, religion, press"
+      },
+      {
+       "label": "Amendment 2",
+       "note": "Right to bear arms"
+      },
+      {
+       "label": "Amendment 3",
+       "note": "No quartering of soldiers"
+      },
+      {
+       "label": "Amendment 4",
+       "note": "No unreasonable searches"
+      },
+      {
+       "label": "Amendment 5",
+       "note": "Rights in criminal cases"
+      },
+      {
+       "label": "Amendment 6",
+       "note": "Right to a fair trial"
+      },
+      {
+       "label": "Amendment 7",
+       "note": "Jury trial in civil cases"
+      },
+      {
+       "label": "Amendment 8",
+       "note": "No cruel punishment"
+      },
+      {
+       "label": "Amendment 9",
+       "note": "Rights kept by the people"
+      },
+      {
+       "label": "Amendment 10",
+       "note": "Powers left to states"
+      }
+     ]
+    }
+   },
+   {
+    "narration": "1st Amendment: speech, religion, press, assembly and petition. It protects what you say and believe.",
+    "lines": [
+     {
+      "text": "1st: speech, religion, press, assembly, petition"
+     }
+    ]
+   },
+   {
+    "narration": "2nd Amendment: the right to keep and bear arms.",
+    "lines": [
+     {
+      "text": "2nd: right to keep and bear arms"
+     }
+    ]
+   },
+   {
+    "narration": "4th Amendment: no unreasonable searches or seizures without a warrant.",
+    "lines": [
+     {
+      "text": "4th: no unreasonable searches"
+     }
+    ]
+   },
+   {
+    "narration": "Which amendment do you think covers a fair trial?",
+    "lines": [],
+    "check_in": {
+     "prompt": "Which amendment covers a fair trial?",
+     "choices": [
+      "1st",
+      "6th",
+      "10th"
+     ],
+     "answer": "6th"
+    }
+   },
+   {
+    "narration": "6th Amendment: a speedy, public trial with a lawyer.",
+    "lines": [
+     {
+      "text": "6th: speedy, public trial"
+     }
+    ]
+   },
+   {
+    "narration": "8th Amendment: no cruel or unusual punishment.",
+    "lines": [
+     {
+      "text": "8th: no cruel/unusual punishment"
+     }
+    ]
+   },
+   {
+    "narration": "The 9th and 10th close it out: rights kept by the people, and powers left to the states.",
+    "lines": [],
+    "visual": {
+     "type": "steps",
+     "items": [
+      "9th: rights kept by people",
+      "10th: powers left to states"
+     ]
+    }
+   },
+   {
+    "narration": "Let's review all ten amendments in a summary table so you see the big picture.",
+    "lines": [
+     {
+      "text": "Bill of Rights Summary",
+      "kind": "heading"
+     }
+    ],
+    "visual": {
+     "type": "table",
+     "headers": [
+      "Amendment",
+      "Protects"
+     ],
+     "rows": [
+      [
+       "1",
+       "Speech, religion, press"
+      ],
+      [
+       "2",
+       "Right to bear arms"
+      ],
+      [
+       "3",
+       "No quartering soldiers"
+      ],
+      [
+       "4",
+       "No unreasonable searches"
+      ],
+      [
+       "5",
+       "Rights in criminal cases"
+      ],
+      [
+       "6",
+       "Fair, speedy trial"
+      ],
+      [
+       "7",
+       "Jury in civil cases"
+      ],
+      [
+       "8",
+       "No cruel punishment"
+      ],
+      [
+       "9",
+       "Rights kept by people"
+      ],
+      [
+       "10",
+       "Powers left to states"
+      ]
+     ]
+    }
+   },
+   {
+    "narration": "The Bill of Rights is the foundation of your civil liberties.",
+    "lines": [
+     {
+      "text": "Bill of Rights = foundation of civil liberties"
+     }
+    ]
+   }
+  ]
+ }
+}
