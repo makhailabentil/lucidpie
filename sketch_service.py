@@ -508,12 +508,62 @@ def _generate_openai_image(prompt: str, reference: Optional[bytes] = None,
 _IMG_KEY = re.compile(r"^[a-f0-9]{24}$")
 
 
+# Pictures are kept as WebP: about a tenth of the PNG size with no visible difference on the board (a full set of
+# one picture's layers went from ~6.9 MB to ~0.7 MB), so the library fits on the server's disk.
+WEBP_QUALITY = int(os.getenv("LUCIDPIE_WEBP_QUALITY") or 86)
+
+
+def to_webp(data: bytes) -> Optional[bytes]:
+    """The same image as WebP (transparency kept), or None if it can't be converted."""
+    try:
+        from io import BytesIO
+        from PIL import Image
+
+        im = Image.open(BytesIO(data))
+        im.load()
+        if im.mode not in ("RGB", "RGBA"):
+            im = im.convert("RGBA" if "A" in im.getbands() or im.mode == "P" else "RGB")
+        out = BytesIO()
+        im.save(out, "WEBP", quality=WEBP_QUALITY, method=4, alpha_quality=90)
+        return out.getvalue()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _stored(stem: str) -> Optional[Path]:
+    """A picture file by name, WebP first (new), then PNG (saved before WebP)."""
+    d = _ensure_cache_dir()
+    for ext in (".webp", ".png"):
+        p = d / f"{stem}{ext}"
+        if p.is_file():
+            return p
+    return None
+
+
+def _store(stem: str, data: bytes) -> Path:
+    """Save a picture under its name: as WebP when possible, else as given (PNG)."""
+    d = _ensure_cache_dir()
+    small = to_webp(data)
+    if small:
+        path = d / f"{stem}.webp"
+        path.write_bytes(small)
+        old = d / f"{stem}.png"
+        if old.is_file():
+            try:
+                old.unlink()
+            except OSError:
+                pass
+        return path
+    path = d / f"{stem}.png"
+    path.write_bytes(data)
+    return path
+
+
 def image_path(key: str) -> Optional[Path]:
     """The cached illustration file for a key (served by /api/live-tutor/sketch-image/<key>.png)."""
     if not _IMG_KEY.match(str(key or "")):
         return None
-    path = _ensure_cache_dir() / f"img_{key}.png"
-    return path if path.is_file() else None
+    return _stored(f"img_{key}")
 
 
 def ink_layer_png(data: bytes) -> Optional[bytes]:
@@ -601,8 +651,8 @@ def cut_path(key: str) -> Optional[Path]:
     """Transparent-paper colour layer for a cached illustration; made on first request."""
     if not _IMG_KEY.match(str(key or "")):
         return None
-    path = _ensure_cache_dir() / f"img_{key}_cut.png"
-    if path.is_file():
+    path = _stored(f"img_{key}_cut")
+    if path:
         return path
     src = image_path(key)
     if src is None:
@@ -611,18 +661,17 @@ def cut_path(key: str) -> Optional[Path]:
     if not data:
         return None
     try:
-        path.write_bytes(data)
+        return _store(f"img_{key}_cut", data)
     except Exception:  # noqa: BLE001
         return None
-    return path
 
 
 def ink_path(key: str) -> Optional[Path]:
     """Line-art layer for a cached illustration; made on first request from the stored image."""
     if not _IMG_KEY.match(str(key or "")):
         return None
-    path = _ensure_cache_dir() / f"img_{key}_ink.png"
-    if path.is_file():
+    path = _stored(f"img_{key}_ink")
+    if path:
         return path
     src = image_path(key)
     if src is None:
@@ -631,10 +680,9 @@ def ink_path(key: str) -> Optional[Path]:
     if not data:
         return None
     try:
-        path.write_bytes(data)
+        return _store(f"img_{key}_ink", data)
     except Exception:  # noqa: BLE001
         return None
-    return path
 
 
 COLOR_LAYERS = 4
@@ -692,9 +740,8 @@ def color_path(key: str, i: int) -> Optional[Path]:
     """One colour layer (0 = lightest) of a cached illustration; all layers are made on first request."""
     if not _IMG_KEY.match(str(key or "")) or not (0 <= int(i) < COLOR_LAYERS):
         return None
-    d = _ensure_cache_dir()
-    path = d / f"img_{key}_c{int(i)}.png"
-    if path.is_file():
+    path = _stored(f"img_{key}_c{int(i)}")
+    if path:
         return path
     src = image_path(key)
     if src is None:
@@ -704,10 +751,10 @@ def color_path(key: str, i: int) -> Optional[Path]:
         return None
     try:
         for j, data in enumerate(layers):
-            (d / f"img_{key}_c{j}.png").write_bytes(data)
+            _store(f"img_{key}_c{j}", data)
     except Exception:  # noqa: BLE001
         return None
-    return path if path.is_file() else None
+    return _stored(f"img_{key}_c{int(i)}")
 
 
 def save_image(key: str, data: bytes) -> Optional[str]:
@@ -715,9 +762,7 @@ def save_image(key: str, data: bytes) -> Optional[str]:
     if not _IMG_KEY.match(str(key or "")):
         return None
     try:
-        path = _ensure_cache_dir() / f"img_{key}.png"
-        path.write_bytes(data)
-        return str(path)
+        return str(_store(f"img_{key}", data))
     except Exception:  # noqa: BLE001
         logger.warning("could not save illustration %s", key, exc_info=True)
         return None
@@ -1463,3 +1508,33 @@ try:
     seed_reference_sketches()
 except Exception:  # noqa: BLE001
     pass
+
+
+def compact_images(limit: int = 0) -> Dict[str, Any]:
+    """Re-save pictures stored as PNG (before WebP) as WebP, removing each PNG only after its WebP is written
+    and opens. Returns what was done. limit > 0 stops after that many files."""
+    d = _ensure_cache_dir()
+    done, before, after, failed = 0, 0, 0, 0
+    for png in sorted(d.glob("img_*.png")):
+        if limit and done >= limit:
+            break
+        try:
+            raw = png.read_bytes()
+            small = to_webp(raw)
+            if not small or len(small) >= len(raw):
+                continue
+            webp = png.with_suffix(".webp")
+            webp.write_bytes(small)
+            from io import BytesIO
+            from PIL import Image
+
+            Image.open(BytesIO(webp.read_bytes())).load()  # the new file opens before the old one goes
+            png.unlink()
+            done += 1
+            before += len(raw)
+            after += len(small)
+        except Exception:  # noqa: BLE001
+            failed += 1
+    left = len(list(d.glob("img_*.png")))
+    return {"converted": done, "failed": failed, "png_left": left,
+            "mb_before": round(before / 1e6, 1), "mb_after": round(after / 1e6, 1)}

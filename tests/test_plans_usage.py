@@ -186,3 +186,24 @@ def test_apply_plan_order_once(meter, monkeypatch):
     assert again["ok"] and again.get("already") and users["a@b.c"]["plan_expires_at"] == exp
     top = payments.apply_plan_order("u6", "o2", order("credits_1000", amount="10.00"))
     assert top["ok"] and meter.bonus_left("u6") == 1000
+
+
+def test_reused_prompt_tokens_are_charged_at_the_discount(meter):
+    """Prompt caching: the shared start of the tutor prompt is billed cheaper, and the meter counts that."""
+    full = {"prompt_tokens": 5000, "completion_tokens": 1000}
+    cached = {"prompt_tokens": 5000, "completion_tokens": 1000, "prompt_tokens_details": {"cached_tokens": 4608}}
+    tok = meter.set_user("u-full")
+    meter._record_chat("gpt-4.1-mini", full, [], 0)
+    meter._user.reset(tok)
+    tok = meter.set_user("u-cached")
+    meter._record_chat("gpt-4.1-mini", cached, [], 0)
+    meter._user.reset(tok)
+    a = meter.week_usage("u-full")["cost"]
+    b = meter.week_usage("u-cached")["cost"]
+    pin, pout = meter._price("gpt-4.1-mini")
+    assert a == pytest.approx((5000 * pin + 1000 * pout) / 1e6, rel=1e-3)
+    assert b == pytest.approx(((5000 - 4608) * pin + 4608 * pin * 0.25 + 1000 * pout) / 1e6, rel=1e-3)
+    assert b < a
+    assert meter._cached_rate("gpt-4o-mini") == 0.5
+    assert meter._cached_tokens(SimpleNamespace(prompt_tokens_details=SimpleNamespace(cached_tokens=128))) == 128
+    assert meter._cached_tokens(None) == 0

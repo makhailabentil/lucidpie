@@ -242,7 +242,7 @@ POLISHED = {"v3"}  # variants that also get the automatic board fixes (board_pol
 def plan_lesson(client: Any, model: str, question: str, variant: str = "") -> Dict[str, Any]:
     messages = lt.build_structured_messages(question)
     if variant and variant in VARIANTS:
-        messages[0] = {"role": "system", "content": messages[0]["content"] + "\n" + VARIANTS[variant]}
+        messages[0] = {"role": "system", "content": lt.add_rules(messages[0]["content"], VARIANTS[variant])}
     polish = variant in POLISHED
     t0 = time.time()
     # Same as the live preview: the "your turn" plan runs alongside and fills in what the lesson left out.

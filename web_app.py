@@ -9277,6 +9277,30 @@ async def admin_usage(days: int = 30, authorization: Optional[str] = Header(None
     return JSONResponse(usage_meter.site_summary(max(1, min(120, int(days)))))
 
 
+@app.get("/api/admin/storage")
+async def admin_storage(authorization: Optional[str] = Header(None)):
+    """Owner-only: how full the server's disk is and what's using it."""
+    _eval_admin(authorization)
+    try:
+        from lucidpie.disk_usage import storage_report  # type: ignore
+    except Exception:  # noqa: BLE001
+        from disk_usage import storage_report  # type: ignore
+    loop = asyncio.get_running_loop()
+    return JSONResponse(await loop.run_in_executor(None, storage_report))
+
+
+@app.post("/api/admin/storage/compact-pictures")
+async def admin_compact_pictures(limit: int = 200, authorization: Optional[str] = Header(None)):
+    """Owner-only: re-save older PNG pictures as WebP (each PNG removed only after its WebP opens)."""
+    _eval_admin(authorization)
+    try:
+        from lucidpie.sketch_service import compact_images  # type: ignore
+    except Exception:  # noqa: BLE001
+        from sketch_service import compact_images  # type: ignore
+    loop = asyncio.get_running_loop()
+    return JSONResponse(await loop.run_in_executor(None, lambda: compact_images(max(1, min(int(limit), 2000)))))
+
+
 def _eval_admin(authorization: Optional[str]) -> None:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Authentication required")
@@ -10080,7 +10104,7 @@ async def live_tutor_illustration_status():
         "cache_dir": str(d),
         "cache_dir_from_env": bool(os.getenv("LUCIDPIE_SKETCH_CACHE_DIR")),
         "cache_writable": writable,
-        "cached_images": len(list(d.glob("img_*.png"))),
+        "cached_images": len([f for f in d.glob("img_*.*") if f.stem.count("_") == 1]),
         "reveal_tracer": st.available(),
         "style_version": ss.style_version(),
         "recent_attempts": sp.RECENT[:10],
@@ -10262,7 +10286,10 @@ async def live_tutor_sketch_image(name: str):
         path = image_path(key)
     if path is None:
         raise HTTPException(status_code=404, detail="illustration not found")
-    return FileResponse(str(path), media_type="image/png", headers={"Cache-Control": "public, max-age=31536000, immutable"})
+    # Library pictures are stored as WebP now (older ones are still PNG); the address keeps ".png" so saved
+    # lessons and links keep working, and the real type is sent so every browser reads it right.
+    media = "image/webp" if str(path).endswith(".webp") else "image/png"
+    return FileResponse(str(path), media_type=media, headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 @app.post("/api/live-tutor/sketch")
