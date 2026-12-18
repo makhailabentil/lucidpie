@@ -1636,6 +1636,16 @@ def to_engine_step(raw: Dict[str, Any], index: int, *, question: str = "",
             if diagram is None:
                 note["action"] = "dropped"
     nb = diagram.pop("_notebook_sketch", None) if isinstance(diagram, dict) else None
+    if isinstance(diagram, dict) and diagram.get("caption") and lines:
+        # The picture's caption says what a written line already says ("H2O: bent, 104.5°" under the molecule
+        # and "bent, 104.5°" beside it): write it once.
+        def _k(t: Any) -> str:
+            return re.sub(r"[^a-z0-9.]+", " ", normalize_board_text(str(t)).lower().replace("₂", "2")).strip()
+        cap = _k(diagram["caption"])
+        texts = [_k(ln.get("text") if isinstance(ln, dict) else ln) for ln in lines]
+        if any(len(t) >= 4 and t in cap for t in texts):
+            diagram = dict(diagram)
+            diagram.pop("caption", None)
     if diagram is not None and diagram.get("type") in ("fraction_bars", "area"):
         # Lines like "3/4 (shaded)" only narrate the picture the board already draws.
         lines = [ln for ln in lines if not re.match(r"^\s*\d+\s*/\s*\d+\s*\((?:is\s+)?shaded\)\s*$", ln if isinstance(ln, str) else ln.get("text", ""), re.I)]
