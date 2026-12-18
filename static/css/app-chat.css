@@ -231,6 +231,9 @@ body.lp-app .lt-ask-box:focus-within { border-color: #d6cdbf; box-shadow: 0 4px 
 }
 .lp-dlg-btns .is-primary { background: #1e1b18; border-color: #1e1b18; color: #fff; }
 .lp-dlg-btns .is-danger { background: #c2410c; border-color: #c2410c; color: #fff; }
+.lp-dlg-btns button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; position: relative; z-index: 1; }
+.lp-dlg-btns button:disabled { opacity: 0.6; }
+.lp-dlg .lp-dlg-err { margin: 10px 0 0; font-size: 0.86rem; font-weight: 700; color: #b42318; }
 
 /* Chat hidden: the top-bar toggle turns into "show chat" (points the other way). */
 @media (min-width: 960px) {
