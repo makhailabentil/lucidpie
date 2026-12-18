@@ -2252,6 +2252,8 @@ async def stream_live_tutor_events(
 
     client = getattr(processor, "client", None) if processor is not None else None
     model = getattr(processor, "model", None) if processor is not None else None
+    # The lesson writer can be set on its own (LUCIDPIE_TUTOR_MODEL), without changing notes or other features.
+    model = (os.getenv("LUCIDPIE_TUTOR_MODEL") or "").strip() or model
 
     mat_list = materials if isinstance(materials, list) else None
     visual_count = 0
