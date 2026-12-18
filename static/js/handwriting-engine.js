@@ -3179,6 +3179,14 @@ function buildFromTutorSteps(steps, styleId, options) {
         });
         colW.push(w);
       }
+      // Room to spare: each cell on one line (a narrow table of two-line cells took a whole page for 5 rows).
+      const natural = [];
+      for (let c = 0; c < cols; c++) {
+        let w = 48;
+        all.forEach((r) => { if (r[c]) w = Math.max(w, labelWidthOf(r[c], size) + 24); });
+        natural.push(w);
+      }
+      if (V2 && natural.reduce((s, w) => s + w, 0) <= rowMax) for (let c = 0; c < cols; c++) colW[c] = natural[c];
       let sum = colW.reduce((s, w) => s + w, 0);
       if (sum > rowMax) {
         const scale = rowMax / sum;
@@ -3188,7 +3196,7 @@ function buildFromTutorSteps(steps, styleId, options) {
       }
       const x0 = marginX + Math.max(0, (rowMax - sum) / 2);
       const needsTwo = all.some((r) => r.some((c, ci) => c && c.indexOf(" ") > 0 && !/[=^]/.test(c) && labelWidthOf(c, size) > (colW[ci] || 48) - 12));
-      const rh = needsTwo ? Math.ceil(2 * LABEL_H * size + 10) : Math.max(40, Math.ceil(size * LABEL_H + 8));
+      const rh = needsTwo ? Math.ceil(2 * LABEL_H * size + 10) : Math.max(V2 ? 50 : 40, Math.ceil(size * LABEL_H + (V2 ? 20 : 8)));
       let y = topY + 16;
       const paintRow = (cells, head) => {
         let x = x0;
@@ -3931,6 +3939,25 @@ function buildFromTutorSteps(steps, styleId, options) {
       // sentences used to each add an empty rule, which left pages a third full.
       const heading = /^_[^_].*_$/.test(textStr) && (!V2 || (lineIdx === 0 && textStr.length <= 36));
       if (heading && lastWrittenNorm && !atPageTop()) cursorY += pitch;
+      const dHead = st && st.diagram;
+      const nLines = ((st && st.lines) || []).length;
+      if (lineIdx === 0 && V2 && !atPageTop() && nLines <= 3 && dHead && !dHead.keep_cursor && !dHead.anchor && !dHead.delta) {
+        // Keep a step's opening lines with the picture under them. Measure the real picture (draw, look, undo); if
+        // it won't fit under the lines here but lines + picture fit on a fresh page, turn the page first (a
+        // "Summary" title was left alone at the foot of a page with its table on the next).
+        const sn = snapshot();
+        const top0 = onRule(cursorY) + pitch * (nLines - 1 + 0.55);
+        let h = 0;
+        try {
+          const declared = drawDiagram(dHead, top0, stepMarker);
+          const box = inkBoxSince(sn);
+          h = Math.max(declared || 0, box ? box.y1 : 0) - top0;
+        } catch (_) { h = 0; }
+        rollback(sn);
+        const usable = pageFloor() - (pageIndex * PAGE_H + topY0);
+        // On a fresh page the lines start at the top rule and the picture just under them (same spacing as here).
+        if (h > 0 && top0 + h > pageFloor() && pitch * (nLines - 0.45) + h <= usable) openFreshPage();
+      }
       // A stacked fraction is taller than a line of writing: give it room above and below.
       const tallMath = MATH_V2.on && /(\d|\))\s*\/\s*(\d|\()|=.*\b[a-z]\s*\/\s*[a-z]\b/i.test(textStr);
       if (tallMath && lastWrittenNorm && !atPageTop()) cursorY += pitch * 0.5;
