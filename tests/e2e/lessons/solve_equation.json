@@ -1,0 +1,13 @@
+{"match": ["3x", "solve", "equation"], "prompt": "Solve 3x + 7 = 22",
+ "structured": {"steps": [
+  {"ask": {"question": "What are we trying to find?", "answer": "The value of x that makes both sides equal."},
+   "narration": "We want x by itself. Here's our problem: 3x + 7 = 22.", "lines": [{"text": "3x + 7 = 22"}], "visual": null},
+  {"ask": {"question": "What's in the way of x?", "answer": "The + 7."},
+   "narration": "Subtract 7 from both sides, so 3x + 7 - 7 = 22 - 7. That leaves 3x = 15.", "lines": [{"text": "3x = 15"}], "visual": null},
+  {"ask": {"question": "Now what's stuck to x?", "answer": "The 3, multiplying it."},
+   "narration": "Divide both sides by 3. That leaves x = 5.", "lines": [{"text": "x = 5", "mark": "circle"}], "visual": null},
+  {"narration": "Let's check: 3 times 5 is 15, plus 7 is 22. Both sides match, so x = 5 is right.", "lines": [{"text": "3(5) + 7 = 22"}], "visual": null},
+  {"narration": "Your turn. Solve 2x + 5 = 13.", "lines": [], "visual": null,
+   "check_in": {"prompt": "Solve 2x + 5 = 13", "choices": ["x = 4", "x = 9", "x = 3"], "answer": "x = 4"}},
+  {"narration": "Subtract 5 from both sides to get 2x = 8, then divide by 2: x = 4.", "lines": [{"text": "2x + 5 = 13"}], "visual": null}
+ ]}}
