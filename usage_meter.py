@@ -209,6 +209,26 @@ def _msg_chars(messages: Any) -> int:
     return n
 
 
+def _cached_tokens(usage: Any) -> int:
+    """Input tokens the provider reused from an identical earlier prompt (billed at a discount)."""
+    if usage is None:
+        return 0
+    get = usage.get if isinstance(usage, dict) else (lambda k, d=None: getattr(usage, k, d))
+    det = get("prompt_tokens_details", None) or get("input_tokens_details", None)
+    if det is None:
+        return 0
+    v = det.get("cached_tokens") if isinstance(det, dict) else getattr(det, "cached_tokens", None)
+    try:
+        return max(0, int(v or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _cached_rate(model: str) -> float:
+    """Share of the input price charged for cached input: gpt-4o family 50%, newer families 25%."""
+    return 0.5 if str(model or "").startswith("gpt-4o") else 0.25
+
+
 def _record_chat(model: str, usage: Any, messages: Any, out_chars: int) -> None:
     tin, tout = _usage_numbers(usage)
     est = tin is None or tout is None
@@ -217,7 +237,9 @@ def _record_chat(model: str, usage: Any, messages: Any, out_chars: int) -> None:
     if tout is None:
         tout = max(0, out_chars // 4)
     pin, pout = _price(model)
-    record("chat", model, tokens_in=tin, tokens_out=tout, cost=tin * pin / 1e6 + tout * pout / 1e6, estimated=est)
+    cached = min(tin, _cached_tokens(usage))
+    cost = (tin - cached) * pin / 1e6 + cached * pin * _cached_rate(model) / 1e6 + tout * pout / 1e6
+    record("chat", model, tokens_in=tin, tokens_out=tout, cost=cost, estimated=est)
 
 
 class _MeteredStream:

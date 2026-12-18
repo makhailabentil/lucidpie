@@ -1930,16 +1930,21 @@ def fallback_steps_for_question(question: str, context: str = "") -> List[Dict[s
     return steps
 
 
-def build_messages(
-    question: str,
-    history: Optional[List[Dict[str, str]]] = None,
-    context: str = "",
-    *,
-    learning_style: Optional[List[str]] = None,
-    web_search: bool = False,
-    course_label: str = "",
-) -> List[Dict[str, str]]:
-    system = LIVE_TUTOR_SYSTEM_PROMPT
+# Everything that changes from lesson to lesson goes AFTER this line. The long, fixed instructions come first and
+# are identical for every lesson, so the AI provider can reuse them (prompt caching: ~75% cheaper, and faster).
+LESSON_MARK = "\n\n════════════════════════════════════════\nTHIS LESSON\n════════════════════════════════════════\n"
+
+
+def add_rules(system: str, rules: str) -> str:
+    """Add fixed rules to a system prompt: before the lesson-specific part, so the shared prefix stays cacheable."""
+    i = system.find(LESSON_MARK)
+    return system[:i] + "\n" + rules + system[i:] if i >= 0 else system + "\n" + rules
+
+
+def _lesson_extras(question: str, context: str = "", *, learning_style: Optional[List[str]] = None,
+                   web_search: bool = False, course_label: str = "") -> str:
+    """The parts of the tutor's instructions that depend on this student and question."""
+    system = ""
     if context.strip():
         system += (
             "\n\nSTUDY MATERIAL CONTEXT (use this when tutoring; do not dump it verbatim):\n"
@@ -1979,6 +1984,20 @@ def build_messages(
             "snippets or the student's materials. If a snippet is missing, say you could not confirm it. "
             "Do not invent citations or URLs.\n"
         )
+    return system
+
+
+def build_messages(
+    question: str,
+    history: Optional[List[Dict[str, str]]] = None,
+    context: str = "",
+    *,
+    learning_style: Optional[List[str]] = None,
+    web_search: bool = False,
+    course_label: str = "",
+) -> List[Dict[str, str]]:
+    system = LIVE_TUTOR_SYSTEM_PROMPT + _lesson_extras(question, context, learning_style=learning_style,
+                                                     web_search=web_search, course_label=course_label)
     messages: List[Dict[str, str]] = [{"role": "system", "content": system}]
     for turn in (history or [])[-16:]:
         role = turn.get("role")
@@ -2066,15 +2085,9 @@ def build_structured_messages(
         from lucidpie.board_contract import BOARD_CONTRACT_PROMPT  # type: ignore
     except Exception:  # noqa: BLE001
         from board_contract import BOARD_CONTRACT_PROMPT  # type: ignore
-    msgs = build_messages(
-        question,
-        history,
-        context,
-        learning_style=learning_style,
-        web_search=web_search,
-        course_label=course_label,
-    )
-    system = msgs[0]["content"]
+    # The fixed teaching brief only (no student details): they go after LESSON_MARK at the end.
+    msgs = build_messages(question, history, "")
+    system = LIVE_TUTOR_SYSTEM_PROMPT
     # Keep the teaching guidance (voice vs board, depth, check-ins, clinical safety) and
     # replace every freehand drawing instruction with the fixed visual contract.
     head = system.split("════════════════════════════════════════\nVOICE vs BOARD", 1)
@@ -2102,7 +2115,10 @@ def build_structured_messages(
         from lucidpie.board_contract import plan_prompt  # type: ignore
     except Exception:  # noqa: BLE001
         from board_contract import plan_prompt  # type: ignore
-    msgs[0] = {"role": "system", "content": teach + "\n" + BOARD_CONTRACT_PROMPT + plan_prompt(question)}
+    extras = _lesson_extras(question, context, learning_style=learning_style, web_search=web_search,
+                            course_label=course_label)
+    msgs[0] = {"role": "system", "content": teach + "\n" + BOARD_CONTRACT_PROMPT + LESSON_MARK + extras.strip()
+               + plan_prompt(question)}
     msgs[-1] = {
         "role": "user",
         "content": (
@@ -2478,7 +2494,7 @@ async def _stream_structured_lesson(
                 import lesson_eval as _le  # type: ignore
                 import board_polish as _bp  # type: ignore
             if variant in _le.VARIANTS:
-                messages[0] = {"role": "system", "content": messages[0]["content"] + "\n" + _le.VARIANTS[variant]}
+                messages[0] = {"role": "system", "content": add_rules(messages[0]["content"], _le.VARIANTS[variant])}
                 if variant in _le.POLISHED:
                     polish_state = (_bp, _bp.new_stream_state())
                     polish_state[1]["question"] = question
