@@ -367,13 +367,32 @@
     const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
     document.addEventListener("keydown", onKey, true);
     wrap.addEventListener("click", (e) => { if (e.target.closest("[data-dlg=cancel]")) close(); });
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
+    // The action runs from the button's own tap as well as from the form, so it never depends on the browser
+    // turning a tap into a form submit (on phones the Delete button could do nothing). A failure says so.
+    let busy = false;
+    const run = async (e) => {
+      if (e) e.preventDefault();
+      if (busy) return;
+      busy = true;
       const btn = form.querySelector("[type=submit]");
       if (btn) btn.disabled = true;
-      const ok = await onSubmit(form);
-      if (ok !== false) close(); else if (btn) btn.disabled = false;
-    });
+      let ok = false;
+      try { ok = await onSubmit(form); } catch (_) { ok = false; }
+      busy = false;
+      if (ok !== false) { close(); return; }
+      if (btn) btn.disabled = false;
+      let err = form.querySelector(".lp-dlg-err");
+      if (!err) {
+        err = document.createElement("p");
+        err.className = "lp-dlg-err";
+        err.setAttribute("role", "alert");
+        form.querySelector(".lp-dlg-btns").before(err);
+      }
+      err.textContent = "That didn’t work. Check your connection and try again.";
+    };
+    form.addEventListener("submit", run);
+    const sub = form.querySelector("[type=submit]");
+    if (sub) sub.addEventListener("click", run);
     const f = form.querySelector("input") || form.querySelector("[type=submit]");
     if (f) { f.focus(); if (f.select) f.select(); }
     return wrap;
@@ -393,7 +412,15 @@
     const days = (data.trash && data.trash.days) || 30;
     dialog('<h2>Delete lesson?</h2><p>“' + esc(x.title || "This lesson") + "” moves to Recently deleted. You can restore it for " + days + " days.</p>" +
       '<div class="lp-dlg-btns"><button type="button" data-dlg="cancel">Cancel</button><button type="submit" class="is-danger">Delete</button></div>',
-      async () => (P() && P().deleteLesson ? await P().deleteLesson(x.id) : false));
+      async () => {
+        if (P() && P().deleteLesson) return await P().deleteLesson(x.id);
+        // The tutor page isn't ready (or this page has no tutor): delete straight through the API.
+        const res = await fetch("/api/live-tutor/sessions/" + encodeURIComponent(x.id), {
+          method: "DELETE", headers: { Authorization: "Bearer " + localStorage.getItem("token") } });
+        if (!res.ok) return false;
+        load();
+        return true;
+      });
   }
 
   /* Desktop: the chat column has no header, so its tools (hide chat, export) live in the top bar. Phone: back in the chat head. */

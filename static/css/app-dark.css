@@ -1038,3 +1038,4 @@ html body.dark-mode:not(#q#q#q#q) .lt-gp-q { color: #f3ede6 !important; }
 html body.dark-mode:not(#q#q#q#q) .lt-gp-play { background: #3a2a1c !important; color: #f0a868 !important; }
 html body.dark-mode:not(#q#q#q#q) .lt-guest-strip-head { color: #a89b8c !important; }
 html body.dark-mode:not(#q#q#q#q) .lt-guest-pill-join { background: #f3ede6 !important; color: #1e1b18 !important; }
+html body.dark-mode.lp-app:not(#q#q#q#q):not(#q#q#q#q):not(#q) .lp-dlg .lp-dlg-err { color: #f87171 !important; }
