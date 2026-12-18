@@ -25,6 +25,7 @@ import copy
 import json
 import math
 import re
+import os
 from fractions import Fraction
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
@@ -1149,6 +1150,20 @@ def _pipeline():
     return SP, SL
 
 
+# Words that don't name the thing drawn ("nephron structure" and "cell structure" are different drawings).
+_GENERIC_SUBJECT_WORDS = {"structure", "structures", "diagram", "anatomy", "system", "process", "overview", "model",
+                          "part", "parts", "function", "view", "drawing", "sketch", "picture", "the", "of", "and",
+                          "a", "an", "in", "how", "basic", "simple", "human", "inside", "cross", "section", "labeled"}
+
+
+def max_drawings() -> int:
+    """New drawings one lesson may start (LUCIDPIE_MAX_DRAWINGS, default 2)."""
+    try:
+        return max(1, int(os.getenv("LUCIDPIE_MAX_DRAWINGS") or 2))
+    except ValueError:
+        return 2
+
+
 def compile_notebook(v: Dict[str, Any], question: str = "", state: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """A notebook drawing of any subject: starter set -> cache -> AI strokes (gated) -> traced image, then
     labels / arrows / circles as vector overlays, built up across steps. Nothing good enough -> a clean
@@ -1168,11 +1183,26 @@ def compile_notebook(v: Dict[str, Any], question: str = "", state: Optional[Dict
             raise VisualError(str(err)) from err
     key = topic or SP.canonical_subject(subject)
     payload = reg.get(key)
-    if payload is None and len(reg) == 1 and not topic:
+    cap = (state or {}).get("max_drawings")
+    if payload is None and len(reg) == 1 and not topic and not cap:
         # A later step naming the same drawing a little differently ("the nephron" vs "kidney nephron").
         only_key = next(iter(reg))
         if set(key.split()) & set(only_key.split()):
             key, payload = only_key, reg[only_key]
+    if payload is None and reg and not topic and cap:
+        # Same, across every drawing the lesson already has, ignoring words that don't name the thing.
+        mine = set(key.split()) - _GENERIC_SUBJECT_WORDS
+        for k in reg:
+            if mine & (set(k.split()) - _GENERIC_SUBJECT_WORDS):
+                key, payload = k, reg[k]
+                break
+    if payload is None and cap and len(reg) >= int(cap):
+        # Each new drawing is a paid picture and a big block of the page. A lesson gets a few and builds on
+        # them; past that the parts are shown as a clean diagram (free, and smaller on the page).
+        clean = [{"label": p, "note": ""} for p in parts]
+        if len(clean) >= 2:
+            return repair_visual({"type": "labeled_diagram", "center": subject, "parts": clean}, question)
+        raise VisualError(f"drawing limit reached for {subject!r}")
     if payload is None:
         resolver = (state or {}).get("resolver")
         try:

@@ -2614,11 +2614,14 @@ async def _stream_structured_lesson(
                 if variant in _le.POLISHED:
                     polish_state = (_bp, _bp.new_stream_state())
                     polish_state[1]["question"] = question
+                    polish_state[1]["fixes_v4"] = variant in getattr(_le, "FIXES_V4", ())
                     polish_state[1]["familiar"] = set(seen or [])
         except Exception:  # noqa: BLE001
             logger.warning("preview variant %s not applied", variant, exc_info=True)
     regenerate, regenerate_for_type = bc.make_regenerator(client, model, question)
     guard = bc.LessonGuard(question, regenerate_for_type=regenerate_for_type)
+    if polish_state is not None and polish_state[1].get("fixes_v4"):
+        guard.state["max_drawings"] = bc.max_drawings()  # a few drawings per lesson, built on (not one per step)
     strict_pics = bool(variant)  # owner preview: no pictures for abstract topics, only confident labels
     guard.state["locate"] = bc.make_locator(client, model, strict=strict_pics)  # label positions on generated sketches
     # Drawings for any subject: starter set -> cache -> AI strokes (quality-gated) -> traced image. The

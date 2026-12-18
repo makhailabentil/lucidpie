@@ -242,7 +242,24 @@ ACCURACY
 }
 
 
-POLISHED = {"v3"}  # variants that also get the automatic board fixes (board_polish.py)
+# v4 (owner preview until approved): room to breathe, no copy-pictures, at most 2 drawings, complete lists.
+_V4_OLD = """PICTURES (the "visual" field)
+- 2–3 visuals per lesson, and one of them in step 1 or step 2."""
+_V4_NEW = """PICTURES (the \"visual\" field)
+- 2–4 visuals per lesson, and one of them in step 1 or step 2. Not one on every step: between pictures a step
+  can be one or two written lines while you talk, so each page has room to breathe.
+- Never draw a picture that only repeats the line you wrote (a two-box flow under \"A -> B\"). A cycle has 3+
+  stages: draw the whole cycle ONCE, then point back at it while you go through the stages.
+- At most 2 different sketch subjects in a lesson; to show more parts, repeat the same subject with the next parts.
+- A list with a known count (\"the 10 amendments\", \"the 7 continents\", \"the 4 chambers of the heart\"): say EVERY
+  item, a few per step, never skipping one, and show the complete list once as a table (one row per item; the
+  board splits a long table over two pictures)."""
+VARIANTS["v4"] = VARIANTS["v3"].replace(_V4_OLD, _V4_NEW, 1)
+assert VARIANTS["v4"] != VARIANTS["v3"]
+# Variants with the newer automatic fixes (copy-pictures dropped, long lists split, a drawing limit).
+FIXES_V4 = {"v4"}
+
+POLISHED = {"v3", "v4"}  # variants that also get the automatic board fixes (board_polish.py)
 
 
 def plan_lesson(client: Any, model: str, question: str, variant: str = "", reasoning: str = "") -> Dict[str, Any]:
@@ -317,6 +334,7 @@ def plan_lesson(client: Any, model: str, question: str, variant: str = "", reaso
             import board_polish as _bp  # type: ignore
         st = _bp.new_stream_state()
         st["question"] = question
+        st["fixes_v4"] = variant in FIXES_V4
         out_steps: List[Dict[str, Any]] = []
         for r in raws:
             try:
@@ -773,7 +791,8 @@ def _shape_stats(raws: List[Dict[str, Any]]) -> Dict[str, bool]:
 # ---------------------------------------------------------------- AI review (cheap, one call per lesson)
 
 JUDGE_PROMPT = """You are a demanding head of tutoring reviewing one lesson from an AI whiteboard tutor.
-Each step has what the tutor SAYS (narration) and what it WRITES on the board (lines) plus a picture type.
+Each step has what the tutor SAYS (narration) and what it WRITES on the board (lines) plus a picture type and,
+in picture_shows, what that picture contains (as the board draws it; anything marked NOT shown is missing).
 Great tutoring: the board holds the skeleton (key terms, the worked step, the picture); the voice adds the why,
 an example and a question, in a warm natural way, never reading the board word for word. It is accurate,
 pitched at the student's level, and builds from concrete to abstract.
@@ -798,6 +817,36 @@ Return JSON: {"sounds_like_tutor":n,"explains_why":n,"example":n,"accuracy":n,"b
 "errors":["<each factual or math error, quoted briefly, with the correction>"]}"""
 
 
+BOARD_PICTURE_LIMIT = 6  # rows / boxes / events / labelled parts one picture can show on the board
+
+
+def picture_text(v: Any) -> str:
+    """What a picture shows, in words, cut the way the board cuts it (so a reviewer sees what students see)."""
+    if not isinstance(v, dict) or not v.get("type"):
+        return ""
+    t, cap = v.get("type"), BOARD_PICTURE_LIMIT
+
+    def capped(items: List[str]) -> str:
+        items = [str(i) for i in items if str(i).strip()]
+        more = len(items) - cap
+        out = "; ".join(items[:cap])
+        return out + (f" (+{more} more NOT shown: the board fits {cap})" if more > 0 else "")
+
+    if t == "table":
+        rows = [" | ".join(str(c) for c in r) for r in (v.get("rows") or []) if isinstance(r, list)]
+        return "columns: " + " | ".join(str(h) for h in (v.get("headers") or [])) + " / rows: " + capped(rows)
+    if t in ("steps", "cycle"):
+        return capped(v.get("items") or v.get("stages") or [])
+    if t == "timeline":
+        return capped([f"{e.get('when', '')} {e.get('label', '')}".strip() for e in (v.get("events") or []) if isinstance(e, dict)])
+    if t in ("labeled_diagram", "sketch", "illustration"):
+        parts = [(f"{p.get('label')}: {p.get('note')}" if p.get("note") else str(p.get("label"))) if isinstance(p, dict) else str(p)
+                 for p in (v.get("parts") or [])]
+        head = str(v.get("center") or v.get("subject") or "")
+        return (head + ": " if head else "") + capped(parts)
+    return json.dumps({k: val for k, val in v.items() if k != "type"}, ensure_ascii=False)[:300]
+
+
 def judge(client: Any, model: str, question: str, raws: List[Dict[str, Any]]) -> Dict[str, Any]:
     compact = []
     for i, st in enumerate(raws):
@@ -806,6 +855,7 @@ def judge(client: Any, model: str, question: str, raws: List[Dict[str, Any]]) ->
             "say": str(st.get("narration") or "")[:900],
             "board": [_line_text(x) for x in (st.get("lines") or [])],
             "picture": _visual_type(st),
+            "picture_shows": picture_text(st.get("visual")) or None,
             "quick_check": (st.get("check_in") or {}).get("prompt") if isinstance(st.get("check_in"), dict) else None,
         })
     try:
