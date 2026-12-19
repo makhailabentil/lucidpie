@@ -186,3 +186,26 @@ def test_recap_table_of_same_cards_not_redrawn():
     recap = bp.polish_step({"narration": "Summary.", "lines": [{"text": "Summary"}],
                             "visual": {"type": "table", "headers": ["Amendment", "Protects"], "rows": rows}}, state)
     assert recap.get("_math") is None and recap.get("visual") is None and not recap.get("_before")
+
+
+def test_every_chain_and_card_box_gets_a_corner_picture():
+    import story_figures as SF
+    chain = SF.chain([{"title": t} for t in ["Stock Market Crash", "Bank Failures", "Business Closures", "Mass Unemployment", "Zorbly thing"]])
+    # each box: its outline, then at least one icon shape before its title
+    curves_per_unit = []
+    n = -1
+    for it in chain["items"]:
+        if it.get("t") == "unit":
+            n += 1
+            curves_per_unit.append(0)
+        elif it.get("t") == "curve" and n >= 0:
+            curves_per_unit[n] += 1
+    assert all(c >= 1 for c in curves_per_unit), curves_per_unit
+    u = set()
+    picks = []
+    for t in ["Stock Market Crash", "Bank Failures", "Business Closures", "Mass Unemployment", "Less Spending"]:
+        p = SF.pick_icon(t, u)
+        u.add(p)
+        picks.append(p)
+    assert len(set(picks)) == 5 and "" not in picks
+    assert SF.pick_icon("work done by a force") == ""  # physics "work" is not a job

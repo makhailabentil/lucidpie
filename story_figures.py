@@ -282,6 +282,32 @@ def icon_items(name: str, x: float, y: float, size: float = 64, tint: str = "yel
         out.append(curve(pts2, False))
         for k in (2, 6, 10, 14):
             out.append(ln(pts1[k], pts2[k]))
+    elif name == "bank":  # a bank: roof, columns, step
+        out.append(c([(6, 22), (32, 6), (58, 22)], True, tint if tint != "yellow" else "orange"))
+        for cx in (14, 26, 38, 50):
+            out.append(Ln((cx, 26), (cx, 50)))
+        out.append(c([(4, 52), (60, 52), (60, 58), (4, 58)], True, None))
+    elif name == "shop":  # a shop front with a striped awning and a door
+        out.append(c([(8, 26), (56, 26), (56, 58), (8, 58)], True, None))
+        out.append(c([(4, 12), (60, 12), (60, 26), (4, 26)], True, "rose"))
+        for ax in (18, 32, 46):
+            out.append(Ln((ax, 12), (ax, 26)))
+        out.append(c([(26, 40), (38, 40), (38, 58), (26, 58)], True, "blue"))
+    elif name == "briefcase":  # work, a job
+        out.append(c([(6, 22), (58, 22), (58, 54), (6, 54)], True, "orange"))
+        out.append(c([(24, 22), (24, 14), (40, 14), (40, 22)], False, None))
+        out.append(Ln((6, 36), (58, 36)))
+    elif name == "crash":  # a line going up, then plunging
+        out.append(Ln((6, 6), (6, 58)))
+        out.append(Ln((6, 58), (60, 58)))
+        out.append(c([(10, 40), (20, 30), (28, 34), (38, 16), (44, 48)], False, None))
+        out.append(c([(38, 46), (44, 50), (48, 42)], False, None))
+    elif name == "cart":  # spending, buying
+        out.append(c([(4, 12), (14, 12), (20, 44), (52, 44), (58, 20), (16, 20)], False, None))
+        out.append(E(24, 52, 5, t="slate"))
+        out.append(E(48, 52, 5, t="slate"))
+    elif name == "spark":  # a little twinkle (nothing else fits, but every box gets a picture)
+        out.append(c([(32, 6), (37, 27), (58, 32), (37, 37), (32, 58), (27, 37), (6, 32), (27, 27)], True, tint if tint != "yellow" else "orange"))
     else:  # star
         pts = []
         for k in range(10):
@@ -294,6 +320,15 @@ def icon_items(name: str, x: float, y: float, size: float = 64, tint: str = "yel
 
 # keyword -> icon. The first matching word in the item (then the lesson question) picks the icon.
 _ICON_WORDS: List[Tuple[str, str]] = [
+    (r"crash|collaps|plung|recession|slump|bank run|panic selling|stock market", "crash"),
+    (r"speedy|prompt|quick|fast|delay", "clock"),
+    (r"committee|panel|council|board\b|delegat", "people"),
+    (r"review|check|examin|inspect|audit", "search"),
+    (r"chamber|senate|congress|capitol|legislat|parliament|house of", "bank"),
+    (r"banks?\b|banking|loans?\b|deposit|savings|credit|debt|lend", "bank"),
+    (r"business|shops?\b|store|compan|firms?\b|retail|closure|closing|bankrupt", "shop"),
+    (r"jobs?\b|unemploy|employ|workers?\b|workforce|labou?r\b|career|hiring|layoff|occupation", "briefcase"),
+    (r"spend|buy|consum|purchas|shopping|goods|customer", "cart"),
     (r"evaporat|heat|warm|hot|temperature|fire|burn|combust|flame|exotherm", "flame"),
     (r"sun|solar|light energy|sunlight|daylight", "sun"),
     (r"condens|cloud|vapou?r|fog", "cloud"),
@@ -431,7 +466,7 @@ def cards(items: Sequence[Dict[str, Any]], *, start: int = 0, total: Optional[in
         out.extend(edges([(x0, y0), (x0 + cw, y0), (x0 + cw, y0 + ch), (x0, y0 + ch)], True))
         out.append(wash([(x0 + 4, y0 + 4), (x0 + cw - 4, y0 + 4), (x0 + cw - 4, y0 + head), (x0 + 4, y0 + head)], tint))
         out.append(ln((x0, y0 + head), (x0 + cw, y0 + head)))
-        name = str(it.get("icon") or pick_icon(f"{it.get('title')} {it.get('note', '')}", used))
+        name = str(it.get("icon") or pick_icon(f"{it.get('title')} {it.get('note', '')}", used)) or "spark"
         used.add(name)
         out.extend(icon_items(name, x0 + 12, y0 + 12, 72, tint))
         tt = _clip(it["title"], 28)
@@ -488,6 +523,8 @@ def loop(stages: Sequence[Dict[str, Any]], *, title: str = "") -> Dict[str, Any]
         tint = TINTS[k % len(TINTS)]
         out.append(ell(x, y, R, tint=tint))
         name = str(s.get("icon") or pick_icon(f"{s.get('name')} {s.get('note', '')}", used))
+        if not name and any(pick_icon(f"{o.get('name')} {o.get('note', '')}") for o in stages):
+            name = "spark"  # the other stages have pictures: this one gets one too
         used.add(name)
         if name:
             out.extend(icon_items(name, x - 39, y - 39, 78, tint))
@@ -610,10 +647,9 @@ def chain(items: Sequence[Dict[str, Any]], *, start: int = 0) -> Dict[str, Any]:
         out.append(wash(shape, tint))
         out.append(ell(x0 + 34, y0 + 34, 24, tint="yellow" if tint != "yellow" else "orange"))
         out.append(IL(str(start + k + 1), x0 + 34, y0 + 49, 4.8, "center", 40))
-        name = str(it.get("icon") or pick_icon(f"{it.get('title')} {it.get('note', '')}", used))
+        name = str(it.get("icon") or pick_icon(f"{it.get('title')} {it.get('note', '')}", used)) or "spark"
         used.add(name)
-        if name:
-            out.extend(icon_items(name, x0 + bw - 70, y0 + 8, 54, tint))
+        out.extend(icon_items(name, x0 + bw - 70, y0 + 8, 54, tint))
         tl = wrap(_clip(it["title"], 44), 4.6, bw - 56, 2)
         for j, t in enumerate(tl):
             out.append(IL(t, x0 + bw / 2, y0 + (116 if len(tl) == 1 else 104 + j * 42), 4.6, "center", _gw(tl, bw - 44)[j]))
