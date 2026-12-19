@@ -174,3 +174,15 @@ def test_whole_card_set_not_redrawn_for_recap():
     recap = bp.polish_step({"narration": "To sum up, all ten protect you.", "lines": [{"text": "10 rights"}], "visual": dict(v)}, state)
     assert recap.get("_math") is None and recap.get("visual") is None and not recap.get("_before")
     assert recap["lines"]
+
+
+def test_recap_table_of_same_cards_not_redrawn():
+    bp, state = _v4_state()
+    notes = ["Speech, religion, press", "Right to bear arms", "No quartering of soldiers", "No unreasonable searches",
+             "Rights in criminal cases", "Right to a speedy trial", "Jury trial in civil cases", "No cruel punishment"]
+    parts = [{"label": f"Amendment {i}", "note": n} for i, n in enumerate(notes, 1)]
+    bp.polish_step({"narration": "Here they are.", "lines": [], "visual": {"type": "labeled_diagram", "center": "C", "parts": parts}}, state)
+    rows = [[str(i), n.replace("Right to a speedy trial", "Fair, speedy trial")] for i, n in enumerate(notes, 1)]
+    recap = bp.polish_step({"narration": "Summary.", "lines": [{"text": "Summary"}],
+                            "visual": {"type": "table", "headers": ["Amendment", "Protects"], "rows": rows}}, state)
+    assert recap.get("_math") is None and recap.get("visual") is None and not recap.get("_before")

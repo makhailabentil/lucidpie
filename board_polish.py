@@ -503,8 +503,9 @@ def story_pictures(st: Dict[str, Any], state: Dict[str, Any]) -> None:
             return
         # The whole set was already drawn (a recap of all ten amendments): never draw it all again over pages;
         # the words carry the recap.
-        drawn = {k for r in state.get("story_reg") or [] if r["fig"].get("kind") == "cards" for k in r["keys"]}
-        mine = [SF.norm_key(k) for pic in pics for k in pic.get("unit_keys") or []]
+        # Matched by the cards' names (a recap table often words the meanings a little differently).
+        drawn = {t for r in state.get("story_reg") or [] for t in r.get("titles") or []}
+        mine = [SF.norm_key(str(i["title"])) for i in items]
         if mine and all(k in drawn for k in mine):
             st["visual"] = None
             return
@@ -518,9 +519,10 @@ def story_pictures(st: Dict[str, Any], state: Dict[str, Any]) -> None:
                              for it in items[a:b])
             made.append({"narration": f"Next: {said}.", "lines": [], "visual": None, "_math": pic})
             SF.unit_cues(pic, made[-1]["narration"])
-        for pic in pics:
+        for (a, b), pic in zip(groups, pics):
             pic["id"] = f"story{len(state.setdefault('story_reg', [])) + 1}"
-            state["story_reg"].append({"id": pic["id"], "keys": [SF.norm_key(k) for k in pic.get("unit_keys") or []], "fig": pic})
+            state["story_reg"].append({"id": pic["id"], "keys": [SF.norm_key(k) for k in pic.get("unit_keys") or []], "fig": pic,
+                                       "titles": [SF.norm_key(str(i["title"])) for i in items[a:b]]})
         last = made.pop()
         st.setdefault("_before", []).extend(made)
         st["narration"], st["lines"], st["visual"], st["_math"] = last["narration"], [], None, last["_math"]
