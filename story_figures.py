@@ -380,6 +380,8 @@ def cards(items: Sequence[Dict[str, Any]], *, start: int = 0, total: Optional[in
         items = [dict(i, title=x.split(" ", 1)[1]) for i, x in zip(items, names)]
     if cols is None:
         cols = cards_layout(items)[0]
+    if math.ceil(n / max(1, cols)) > 2:
+        cols = 3  # never three rows: a taller picture gets shrunk and its print can't shrink with it
     cols = min(cols, max(2, n)) if n > 1 else 1
     gap = 26
     cw = (W - gap * (cols - 1)) / cols if cols > 1 else W * 0.5
