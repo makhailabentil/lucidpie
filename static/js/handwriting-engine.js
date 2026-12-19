@@ -3466,7 +3466,11 @@ function buildFromTutorSteps(steps, styleId, options) {
         const rr = atomR(a);
         ellipse(p[0], p[1], rr, rr * 0.86, Object.assign({ kind: 0, w: 2.2, wob: 0.5, pre: 0.05 }, mo));
         recordBox(p[0] - rr, p[1] - rr, p[0] + rr, p[1] + rr, a.el);
-        placeLabel(a.el, p[0], p[1] + 2.4 * 4.8 * LS, 4.8 * LS, { x0: p[0] - rr + 3, y0: p[1] - rr, x1: p[0] + rr - 3, y1: p[1] + rr }, mo);
+        // The letter is sized from its own circle (the circle's size is capped, the text scale isn't: on a phone the
+        // H and O outgrew their circles) and centred in it, with a clear gap to the outline.
+        const es = V2 ? Math.min(4.8 * LS, rr * (a.el.length > 1 ? 0.118 : 0.136)) : 4.8 * LS;
+        const eb = V2 ? p[1] + 3.3 * es : p[1] + 2.4 * 4.8 * LS;
+        placeLabel(a.el, p[0], eb, es, { x0: p[0] - rr + 5, y0: p[1] - rr, x1: p[0] + rr - 5, y1: p[1] + rr }, mo);
       });
       if (diagram.caption) {
         placeLabel(String(diagram.caption), x0 + bw / 2, y0 + bh + 34, 3.6 * LS, { x0: x0, y0: y0 + bh + 8, x1: x0 + bw, y1: y0 + bh + 48 }, Object.assign({}, mo, { marker: "red" }));
