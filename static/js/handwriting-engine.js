@@ -2564,8 +2564,16 @@ function buildFromTutorSteps(steps, styleId, options) {
   const drawFigureItems = (items, T, mo) => {
     const X = (x) => T.x0 + x * T.sc, Y = (y) => T.y0 + y * T.sc;
     const mk = (c) => ({ marker: c && MARKERS[c] ? c : (mo && mo.marker) || null });
+    // {"t": "unit", "u": k} splits a picture into parts: each part's ink is recorded so the pen can wait for the
+    // words that name it (a card when its title is said, a stage of a cycle when the tutor gets to it).
+    let unitNo = null, unitT0 = 0;
+    const closeUnit = () => {
+      if (unitNo !== null && cur > unitT0 && outSteps.length) inkTimes.push({ step: outSteps.length - 1, kind: "unit", unit: unitNo, t0: unitT0, t1: cur });
+      unitNo = null;
+    };
     (items || []).forEach((it) => {
       if (!it || !it.t) return;
+      if (it.t === "unit") { closeUnit(); unitNo = Number(it.u) || 0; unitT0 = cur; return; }
       const m = mk(it.color);
       if (it.t === "photo") {
         const dest = [X(it.box[0]), Y(it.box[1]), it.box[2] * T.sc, it.box[3] * T.sc];
@@ -2734,6 +2742,7 @@ function buildFromTutorSteps(steps, styleId, options) {
         }
       }
     });
+    closeUnit();
   };
   const drawFigure = (diagram, topY, mo) => {
     const avail = Math.max(200, maxX - marginX);
@@ -2744,12 +2753,17 @@ function buildFromTutorSteps(steps, styleId, options) {
     // picture used to sit alone on page one with the teaching starting on page two).
     const capH = V2 && (diagram.sketch_key || diagram.kind === "notebook_sketch") ? 0.7 : 1; // pictures only; labelled maps keep full size
     let sc = Math.min(1, avail / w, ((PAGE_H - topY0 - 70) * capH) / h);
+    if (diagram._fit > 0 && diagram._fit < 1) sc *= diagram._fit;  // shrunk a little to share a page with its heading
     // Shrink a little (down to 70%) to use the room left on this page instead of flipping.
     const room = pageFloor() - (topY + 12) - 8;
     // Shrink to use the room left on this page instead of flipping: down to 70% normally, and down to
     // 55% when the page so far holds only a heading (flipping would strand the title alone).
     const headingOnly = topY - pageIndex * PAGE_H < topY0 + pitch * 1.6;
-    const minFrac = headingOnly ? 0.55 : 0.7;
+    // Story pictures (cards, loop, side by side, chain, machine) keep their print at the readable floor, so their
+    // shapes can't shrink far around it: at most to 85%, else they go to the next page (with their heading).
+    // (A loop's names sit outside its circles and a chain's boxes are roomy: they can give a little more.)
+    const story = { cards: 0.85, versus: 0.85, loop: 0.7, chain: 0.75, machine: 0.75 }[diagram.kind];
+    const minFrac = story ? story : headingOnly ? 0.55 : 0.7;
     if (h * sc > room && h * sc * minFrac <= room) sc = room / h;
     const T = { x0: marginX + (avail - w * sc) / 2, y0: topY + 12, sc: sc, page: pageIndex };
     const snFig = strokes.length;
@@ -3865,8 +3879,10 @@ function buildFromTutorSteps(steps, styleId, options) {
     // instead of the equations above and the figure below.
     let lineX = marginX, besideBottom = null, besideSkip = -1;
     const BESIDE = { figure: 1, geometry: 1, molecule: 1, axes_curve: 1 };
+    // Story pictures (cards, a loop, side by side, a chain, a machine) are made to be read across the page.
+    const STORY = { cards: 1, loop: 1, versus: 1, chain: 1, machine: 1 };
     const sd = st && st.diagram;
-    if (V2 && sd && BESIDE[sd.type] && !sd.keep_cursor && !sd.id && !sd.anchor && !isNotebook &&
+    if (V2 && sd && BESIDE[sd.type] && !(sd.type === "figure" && STORY[sd.kind]) && !sd.keep_cursor && !sd.id && !sd.anchor && !isNotebook &&
         stepLines.filter((l) => !/^_[^_].*_$/.test(String((l && typeof l === "object" ? l.text : l) || "").trim())).length >= 1 &&
         stepLines.length <= 4 && !(st && st.brace)) {
       const colW = (maxX - marginX) * 0.42;
@@ -3966,7 +3982,12 @@ function buildFromTutorSteps(steps, styleId, options) {
         rollback(sn);
         const usable = pageFloor() - (pageIndex * PAGE_H + topY0);
         // On a fresh page the lines start at the top rule and the picture just under them (same spacing as here).
-        if (h > 0 && top0 + h > pageFloor() && pitch * (nLines - 0.45) + h <= usable) openFreshPage();
+        // A drawn figure a little too tall for that may shrink (to 85%) so it still goes with its heading.
+        const room = usable - pitch * (nLines - 0.45);
+        if (h > 0 && top0 + h > pageFloor()) {
+          if (h <= room) openFreshPage();
+          else if (dHead.type === "figure" && { cards: 1, loop: 1, versus: 1, chain: 1, machine: 1 }[dHead.kind] && h * 0.85 <= room) { dHead._fit = room / h; openFreshPage(); }
+        }
       }
       // A stacked fraction is taller than a line of writing: give it room above and below.
       const tallMath = MATH_V2.on && /(\d|\))\s*\/\s*(\d|\()|=.*\b[a-z]\s*\/\s*[a-z]\b/i.test(textStr);
