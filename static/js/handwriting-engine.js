@@ -2762,7 +2762,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     // Story pictures (cards, loop, side by side, chain, machine) keep their print at the readable floor, so their
     // shapes can't shrink far around it: at most to 85%, else they go to the next page (with their heading).
     // (A loop's names sit outside its circles and a chain's boxes are roomy: they can give a little more.)
-    const story = { cards: 0.85, versus: 0.85, loop: 0.7, chain: 0.75, machine: 0.75 }[diagram.kind];
+    const story = { cards: 0.85, versus: 0.85, loop: 0.7, chain: 0.75, machine: 0.75, timeline_story: 0.75 }[diagram.kind];
     const minFrac = story ? story : headingOnly ? 0.55 : 0.7;
     if (h * sc > room && h * sc * minFrac <= room) sc = room / h;
     const T = { x0: marginX + (avail - w * sc) / 2, y0: topY + 12, sc: sc, page: pageIndex };
@@ -3681,6 +3681,14 @@ function buildFromTutorSteps(steps, styleId, options) {
     return x + w * 2;
   };
 
+  // Circles pointing at parts of a picture already drawn are rubbed out when the tutor moves on, so only the
+  // parts being talked about now are circled.
+  const pointCircles = (sn, box) => {
+    if (!box) return;
+    const ids = [];
+    for (let k = sn.n; k < strokes.length; k++) ids.push(k);
+    if (ids.length) pendingErase.push({ idx: ids, x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1 });
+  };
   let lastInkBottom = null;
   (steps || []).forEach((st, idx) => {
     if (st && st.new_page && !(idx === 0 && atPageTop() && pageIndex === 0 && !lastWrittenNorm)) {
@@ -3880,7 +3888,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     let lineX = marginX, besideBottom = null, besideSkip = -1;
     const BESIDE = { figure: 1, geometry: 1, molecule: 1, axes_curve: 1 };
     // Story pictures (cards, a loop, side by side, a chain, a machine) are made to be read across the page.
-    const STORY = { cards: 1, loop: 1, versus: 1, chain: 1, machine: 1 };
+    const STORY = { cards: 1, loop: 1, versus: 1, chain: 1, machine: 1, timeline_story: 1 };
     const sd = st && st.diagram;
     if (V2 && sd && BESIDE[sd.type] && !(sd.type === "figure" && STORY[sd.kind]) && !sd.keep_cursor && !sd.id && !sd.anchor && !isNotebook &&
         stepLines.filter((l) => !/^_[^_].*_$/.test(String((l && typeof l === "object" ? l.text : l) || "").trim())).length >= 1 &&
@@ -3986,7 +3994,7 @@ function buildFromTutorSteps(steps, styleId, options) {
         const room = usable - pitch * (nLines - 0.45);
         if (h > 0 && top0 + h > pageFloor()) {
           if (h <= room) openFreshPage();
-          else if (dHead.type === "figure" && { cards: 1, loop: 1, versus: 1, chain: 1, machine: 1 }[dHead.kind] && h * 0.85 <= room) { dHead._fit = room / h; openFreshPage(); }
+          else if (dHead.type === "figure" && { cards: 1, loop: 1, versus: 1, chain: 1, machine: 1, timeline_story: 1 }[dHead.kind] && h * 0.85 <= room) { dHead._fit = room / h; openFreshPage(); }
         }
       }
       // A stacked fraction is taller than a line of writing: give it room above and below.
@@ -4163,8 +4171,11 @@ function buildFromTutorSteps(steps, styleId, options) {
         lastDiagramKey = dKey;
         if (diagram.type === "figure" && diagram.anchor && Array.isArray(diagram.full) &&
             !(figAnchors[diagram.anchor] && figAnchors[diagram.anchor].page === pageIndex)) {
-          // The first part of this drawing is on an earlier page: redraw it whole here.
-          diagram = Object.assign({}, diagram, { items: diagram.full, id: diagram.anchor, anchor: null, delta: null });
+          // The first part of this drawing is on an earlier page: redraw it whole here. Circles pointing at parts
+          // of it are drawn after it, so they can be rubbed out when the tutor moves on.
+          const hl = diagram.pointing && Array.isArray(diagram.delta) ? diagram.delta : null;
+          diagram = Object.assign({}, diagram, { items: hl ? diagram.full.slice(0, diagram.full.length - hl.length) : diagram.full,
+            id: diagram.anchor, anchor: null, delta: null, _then: hl });
         }
         const anchorT = diagram.type === "figure" && diagram.anchor ? figAnchors[diagram.anchor] : null;
         let solvePart = null;
@@ -4208,6 +4219,7 @@ function buildFromTutorSteps(steps, styleId, options) {
           const sn = snapshot();
           drawFigureItems(diagram.delta, anchorT, { marker: stepMarker });
           const box = inkBoxSince(sn);
+          if (diagram.pointing) pointCircles(sn, box);
           const parent = blocks.find((bk) => bk.kind === "diagram" && bk.anchor === diagram.anchor && bk.page === pageIndex);
           if (parent && box) {
             parent.x0 = Math.min(parent.x0, box.x0); parent.y0 = Math.min(parent.y0, box.y0);
@@ -4247,6 +4259,11 @@ function buildFromTutorSteps(steps, styleId, options) {
           LS = LS0;
           recordBlock("diagram", placed.box, idx, diagram.type === "figure" ? (diagram.kind || "figure") : diagram.type);
           if (diagram.type === "figure" && diagram.id) blocks[blocks.length - 1].anchor = diagram.id;
+          if (diagram._then && figAnchors[diagram.id]) {
+            const sn = snapshot();
+            drawFigureItems(diagram._then, figAnchors[diagram.id], { marker: stepMarker });
+            pointCircles(sn, inkBoxSince(sn));
+          }
           if (diagram.type === "solve" && diagram._solveId) {
             solveAnchors[diagram._solveId] = { id: diagram._solveId, page: pageIndex, top: lastSolveTop, offset: diagram._off || 0, blocks: blocks.length };
             if (placed.box) blocks[blocks.length - 1].solve = diagram._solveId;

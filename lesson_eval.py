@@ -426,7 +426,9 @@ def _visual_type(step: Dict[str, Any]) -> Optional[str]:
     if isinstance(v, dict):
         return v.get("type")
     m = step.get("_math")
-    if isinstance(m, dict) and m.get("type") == "figure" and m.get("kind") in ("cards", "loop", "versus", "chain", "machine"):
+    if isinstance(m, dict) and m.get("type") == "figure" and m.get("kind") in ("cards", "loop", "versus", "chain", "machine", "timeline_story"):
+        if m.get("pointing"):
+            return f"circle_{m['kind']}"  # circling parts of a story picture already on the board
         return f"story_{m['kind']}"  # a story picture the polish made from a plain one
     return None
 
@@ -872,6 +874,8 @@ def _story_text(m: Any) -> str:
     """A story picture (cards, loop, side by side, chain, machine) in words, for the reviewer."""
     if not isinstance(m, dict) or m.get("type") != "figure" or not m.get("unit_keys"):
         return ""
+    if m.get("pointing"):
+        return f"circles {'; '.join(str(k) for k in m['unit_keys'])} on the {m.get('kind')} already on the board"
     return f"{m.get('kind')}: " + "; ".join(str(k) for k in m["unit_keys"])
 
 

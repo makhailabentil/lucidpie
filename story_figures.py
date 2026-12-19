@@ -302,7 +302,9 @@ _ICON_WORDS: List[Tuple[str, str]] = [
     (r"cruel|punish|prison|jail|bail|cage|captiv|slave", "lock"),
     (r"states?\b|reserved|federal", "flag"),
     (r"quarter|house|home|property|land|shelter", "house"),
-    (r"arms|weapon|war|battle|army|militia|soldier|fight|conflict|military", "sword"),
+    (r"arms|weapon|war|battle|army|militia|soldier|fight|conflict|military|massacre|siege|invasion|attack|lexington|concord|yorktown", "sword"),
+    (r"protest|boycott|party|riot|rally|strike|march|revolt|rebellion|uprising", "people"),
+    (r"acts?\b|treaty|decree|proclamation|repeal", "scroll"),
     (r"search|seizure|privacy|warrant|investigat", "search"),
     (r"trial|court|jury|judge|crime|criminal|justice|law|legal|due process|punish", "gavel"),
     (r"fair\b|equal|justice|rights\b|vote", "scale"),
@@ -404,6 +406,7 @@ def cards(items: Sequence[Dict[str, Any]], *, start: int = 0, total: Optional[in
         out.append(ell(dx0 + k * dgap, dy, dr, tint=("green" if k < start else None)))
     x_off = 0 if cols > 1 else (W - cw) / 2
     used: set = set()
+    boxes: List[List[float]] = []
     for k, it in enumerate(items):
         r, c = divmod(k, cols)
         x0 = x_off + c * (cw + gap)
@@ -430,10 +433,12 @@ def cards(items: Sequence[Dict[str, Any]], *, start: int = 0, total: Optional[in
                 yy = y0 + head + (body / 2 + 14 if len(nl) == 1 else 46 + j * 46)
                 out.append(L(t, x0 + cw / 2, yy, MIN_SIZE, "center", cw - 24))
         out.append(ell(dx0 + (start + k) * dgap, dy, dr, tint="green"))  # collected
+        boxes.append([x0, y0, x0 + cw, y0 + ch])
     if start + n >= total and total >= 3:
         out.extend(icon_items("star", dx0 + (total - 1) * dgap + 20, dy - 22, 44, "yellow"))
     fig = figure("cards", W, H, out)
     fig["unit_keys"] = [f"{i['title']} {i.get('note', '')}" for i in items]
+    fig["boxes"] = boxes
     return fig
 
 
@@ -479,6 +484,7 @@ def loop(stages: Sequence[Dict[str, Any]], *, title: str = "") -> Dict[str, Any]
     out.append(link(n - 1, 0))  # round again
     fig = figure("loop", W, H, out)
     fig["unit_keys"] = [str(s["name"]) for s in stages]
+    fig["boxes"] = [[x - R, y - R, x + R, y + R] for x, y in pos]
     return fig
 
 
@@ -517,8 +523,10 @@ def versus(columns: Sequence[str], rows: Sequence[Dict[str, Any]]) -> Dict[str, 
         out.append(L(c, cx_, bh / 2 + 12, 5.0, "center", cw - (96 if name else 24)))
     y = bh + 18
     out.insert(0, unit(0))
+    boxes: List[List[float]] = [[lw, 0, W, bh]]
     for i, r in enumerate(rows):
         rh = rhs[i]
+        boxes.append([0, y - 4, W, y + rh - 6])
         out.append(unit(i + 1))
         if has_label:
             ll = wrap(_clip(r.get("label") or "", 34), MIN_SIZE, lw - 20, 2)
@@ -543,6 +551,7 @@ def versus(columns: Sequence[str], rows: Sequence[Dict[str, Any]]) -> Dict[str, 
         if i < len(rows) - 1:
             out.append({"t": "dashed", "a": [10, y - 2], "b": [W - 10, y - 2]})
     fig = figure("versus", W, H, out)
+    fig["boxes"] = boxes
     fig["unit_keys"] = [" ".join(cols)] + [str(r.get("label") or " ".join(map(str, r.get("values") or []))) for r in rows]
     return fig
 
@@ -595,6 +604,7 @@ def chain(items: Sequence[Dict[str, Any]], *, start: int = 0) -> Dict[str, Any]:
             out.append(L(t, x0 + bw / 2, y0 + (112 if len(tl) == 1 else 98 + j * 44), 4.6, "center", bw - 20))
     fig = figure("chain", W, H, out)
     fig["unit_keys"] = [str(i["title"]) for i in items]
+    fig["boxes"] = [[x0, y0, x0 + bw, y0 + bh] for x0, y0 in boxes]
     return fig
 
 
@@ -611,6 +621,7 @@ def machine(inputs: Sequence[str], name: str, outputs: Sequence[str]) -> Dict[st
     out: List[Dict[str, Any]] = []
     keys: List[str] = []
     used: set = set()
+    mboxes: List[List[float]] = []
 
     def side(labels: List[str], left: bool, k0: int) -> int:
         k = k0
@@ -629,6 +640,7 @@ def machine(inputs: Sequence[str], name: str, outputs: Sequence[str]) -> Dict[st
                 out.extend(icon_items(nm, W - 56, y - 28, 56, TINTS[(i + 3) % 8]))
                 out.append(L(t, W - 66 if nm else W - 10, y + 10, MIN_SIZE, "right", 190 if nm else 240))
             keys.append(t)
+            mboxes.append([0, y - 34, 250, y + 34] if left else [W - 250, y - 34, W, y + 34])
             k += 1
         return k
 
@@ -641,11 +653,81 @@ def machine(inputs: Sequence[str], name: str, outputs: Sequence[str]) -> Dict[st
     for j, t in enumerate(nl):
         out.append(L(t, (bx0 + bx1) / 2, H / 2 + 34 + j * 44, 4.6, "center", bx1 - bx0 - 30))
     keys.append(str(name))
+    mboxes.append([bx0, H / 2 - 110, bx1, H / 2 + 110])
     side(outs, False, k + 1)
     fig = figure("machine", W, H, out)
     fig["unit_keys"] = keys
+    fig["boxes"] = mboxes
     fig["n_in"] = len(ins)
     return fig
+
+
+def timeline(events: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    """Events in time order on a line: a coloured pin with an icon for each, pinned one by one as the tutor
+    gets to them. Labels take turns above and below the line so each has room for its words."""
+    evs = [e for e in events if isinstance(e, dict) and str(e.get("label") or "").strip()][:6]
+    n = len(evs)
+    if n < 2:
+        raise StoryError("a timeline needs 2+ events")
+    alt = n >= 4
+    lw = min(300.0, (W - 40) / (n / 2 if alt else n) - 16)  # room for each label
+    edge = min(lw / 2, (W - 40) / (2 * n)) + 10
+    xs = [edge + (W - 2 * edge) * (k / (n - 1)) for k in range(n)]
+    ly = 250 if alt else 150
+    H = ly + 190
+    out: List[Dict[str, Any]] = [arr((4, ly), (W - 4, ly), None, 0, 16)]
+    used: set = set()
+    boxes = []
+    for k, e in enumerate(evs):
+        x = xs[k]
+        tint = TINTS[k % len(TINTS)]
+        up = alt and k % 2 == 1
+        out.append(unit(k))
+        out.append(ell(x, ly, 26, tint=tint))
+        name = pick_icon(str(e.get("label")), used)
+        if name:
+            used.add(name)
+            out.extend(icon_items(name, x - 20, ly - 20, 40, tint))
+        lines = wrap(_clip(e.get("label"), 40), MIN_SIZE, lw - 10, 2)
+        when = _clip(e.get("when") or "", 12)
+        ink = INKS.get(tint) or "red"
+        if up:
+            out.append(ln((x, ly - 28), (x, ly - 40)))
+            top = ly - 60 - 46 * len(lines)
+            out.append(L(when, x, top - 8, 5.0, "center", lw, ink))
+            for j, t in enumerate(lines):
+                out.append(L(t, x, top + 44 + j * 46, MIN_SIZE, "center", lw))
+            boxes.append([x - lw / 2, top - 50, x + lw / 2, ly + 30])
+        else:
+            out.append(L(when, x, ly - 46, 5.0, "center", lw, ink))
+            for j, t in enumerate(lines):
+                out.append(L(t, x, ly + 74 + j * 46, MIN_SIZE, "center", lw))
+            boxes.append([x - lw / 2, ly - 90, x + lw / 2, ly + 74 + 46 * len(lines)])
+    fig = figure("timeline_story", W, H, out)
+    fig["unit_keys"] = [f"{e.get('when', '')} {e.get('label')}" for e in evs]
+    fig["boxes"] = boxes
+    return fig
+
+
+def norm_key(k: str) -> str:
+    return " ".join(w for w in _tok(k) if w not in _STOP)
+
+
+def highlight(fig: Dict[str, Any], units: Sequence[int], *, start_unit: int = 0) -> List[Dict[str, Any]]:
+    """A teacher circling parts of a picture already on the board: an orange loop round each named part, each
+    one waiting for its words."""
+    out: List[Dict[str, Any]] = []
+    boxes = fig.get("boxes") or []
+    for j, u in enumerate(units):
+        if u >= len(boxes):
+            continue
+        x0, y0, x1, y1 = boxes[u]
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        rx, ry = (x1 - x0) / 2 + 16, (y1 - y0) / 2 + 14
+        pts = [(cx + rx * math.cos(a), cy + ry * math.sin(a)) for a in [math.pi * 2 * t / 28 - 0.4 for t in range(31)]]
+        out.append(unit(start_unit + j))
+        out.append(curve(pts, False, None, "orange"))
+    return out
 
 
 # ---------------------------------------------------------------- plain visual -> story picture
@@ -733,6 +815,9 @@ def upgrade(visual: Dict[str, Any], question: str = "", *, start: int = 0, total
                 m = re.match(r"^(.*?)\s*\((.*)\)\s*$", nm)  # "Collection (runoff, lakes)": name + aside
                 stages.append({"name": m.group(1), "note": m.group(2)} if m and m.group(1) else {"name": nm})
             return loop(stages, title=str(visual.get("title") or visual.get("center") or ""))
+        if t == "timeline":
+            evs = [e for e in (visual.get("events") or []) if isinstance(e, dict)]
+            return timeline(evs) if len(evs) >= 2 else None
         if t == "steps":
             raw = [str(s).strip() for s in (visual.get("items") or []) if str(s).strip()]
             # "IN: sunlight, water" / "Photosynthesis" / "OUT: glucose, oxygen": a machine
@@ -837,3 +922,17 @@ def tour(fig: Dict[str, Any]) -> str:
     if kind == "cards" and len(keys) <= 4 and all(len(k) <= 40 for k in keys):
         return "Here they are: " + "; ".join(keys) + "."
     return ""
+
+
+def named_units(keys: Sequence[str], narration: str) -> List[int]:
+    """The parts a step's words name (anywhere in the sentence), in the order they are said."""
+    words = _tok(narration)
+    found = []
+    for u, key in enumerate(keys):
+        kw = [w for w in _tok(key) if w not in _STOP and (len(w) >= 3 or w.isdigit())]
+        if not kw:
+            continue
+        pos = [words.index(k) for k in kw if k in words]
+        if pos and len(pos) >= min(len(kw), 2):
+            found.append((min(pos), u))
+    return [u for _, u in sorted(found)]

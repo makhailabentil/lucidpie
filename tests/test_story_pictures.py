@@ -111,3 +111,48 @@ def test_a_picture_the_words_never_name_gets_a_short_tour():
     assert "Round it goes" not in out2["narration"]  # already said: no tour
     m = SF.upgrade({"type": "steps", "items": ["IN: sunlight, water", "Photosynthesis", "OUT: glucose, oxygen"]})
     assert SF.tour(m) == "In go sunlight and water; photosynthesis turns them into glucose and oxygen."
+
+
+def _v4_state():
+    import board_polish as bp
+    st = bp.new_stream_state()
+    st["question"] = "q"
+    st["fixes_v4"] = True
+    return bp, st
+
+
+def test_story_picture_drawn_once_then_circled():
+    bp, state = _v4_state()
+    chain = {"type": "steps", "items": ["Stock Market Crash", "Bank Failures", "Business Closures", "Mass Unemployment"]}
+    first = bp.polish_step({"narration": "It was a chain reaction.", "lines": [], "visual": chain}, state)
+    assert first["_math"]["id"] == "story1" and len(first["_math"]["boxes"]) == 4
+    second = bp.polish_step({"narration": "Then business closures led to mass unemployment.", "lines": [], "visual": chain}, state)
+    m = second["_math"]
+    assert m["anchor"] == "story1" and m["pointing"] and "items" not in m
+    assert m["unit_keys"] == ["Business Closures", "Mass Unemployment"]
+    assert len(m["full"]) == len([i for i in first["_math"]["items"] if i.get("t") != "unit"]) + len(m["delta"])
+
+
+def test_repeat_naming_nothing_adds_no_picture():
+    bp, state = _v4_state()
+    loop = {"type": "cycle", "stages": ["Evaporation", "Condensation", "Precipitation", "Collection"]}
+    bp.polish_step({"narration": "Round and round it goes.", "lines": [], "visual": loop}, state)
+    again = bp.polish_step({"narration": "So that is how water keeps moving.", "lines": [], "visual": loop}, state)
+    assert again.get("_math") is None and again.get("visual") is None
+
+
+def test_piece_of_timeline_circles_that_piece():
+    bp, state = _v4_state()
+    ev = [{"when": "1765", "label": "Stamp Act"}, {"when": "1770", "label": "Boston Massacre"},
+          {"when": "1773", "label": "Boston Tea Party"}, {"when": "1775", "label": "Lexington and Concord"}]
+    first = bp.polish_step({"narration": "The road to revolution.", "lines": [], "visual": {"type": "timeline", "events": ev}}, state)
+    assert first["_math"]["kind"] == "timeline_story"
+    part = bp.polish_step({"narration": "A protest over a tax.", "lines": [], "visual": {"type": "timeline", "events": ev[2:]}}, state)
+    assert part["_math"]["anchor"] == "story1" and len(part["_math"]["unit_keys"]) == 2
+
+
+def test_different_picture_is_new():
+    bp, state = _v4_state()
+    bp.polish_step({"narration": "x", "lines": [], "visual": {"type": "steps", "items": ["Alpha one", "Beta two", "Gamma three"]}}, state)
+    other = bp.polish_step({"narration": "y", "lines": [], "visual": {"type": "steps", "items": ["Delta four", "Epsilon five", "Zeta six"]}}, state)
+    assert other["_math"]["id"] == "story2"

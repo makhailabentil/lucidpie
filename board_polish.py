@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import copy
 import re
+import math
 from typing import Tuple, Any, Dict, List, Optional
 
 ARROW = re.compile(r"\s*(?:->|→|=>)\s*")
@@ -495,6 +496,8 @@ def story_pictures(st: Dict[str, Any], state: Dict[str, Any]) -> None:
             except SF.StoryError:
                 return
         if len(pics) == 1:
+            if _story_place(st, pics[0], state, SF):
+                return
             SF.unit_cues(pics[0], str(st.get("narration") or ""))
             st["_math"], st["visual"] = pics[0], None
             return
@@ -508,6 +511,9 @@ def story_pictures(st: Dict[str, Any], state: Dict[str, Any]) -> None:
                              for it in items[a:b])
             made.append({"narration": f"Next: {said}.", "lines": [], "visual": None, "_math": pic})
             SF.unit_cues(pic, made[-1]["narration"])
+        for pic in pics:
+            pic["id"] = f"story{len(state.setdefault('story_reg', [])) + 1}"
+            state["story_reg"].append({"id": pic["id"], "keys": [SF.norm_key(k) for k in pic.get("unit_keys") or []], "fig": pic})
         last = made.pop()
         st.setdefault("_before", []).extend(made)
         st["narration"], st["lines"], st["visual"], st["_math"] = last["narration"], [], None, last["_math"]
@@ -516,6 +522,8 @@ def story_pictures(st: Dict[str, Any], state: Dict[str, Any]) -> None:
         return
     fig = SF.upgrade(v, q)
     if fig:
+        if _story_place(st, fig, state, SF):
+            return
         SF.unit_cues(fig, str(st.get("narration") or ""))
         if not fig.get("unit_cues") and not st.get("check_in"):
             # The words never name the parts: the tutor tours the picture, so each part appears as it's said.
@@ -524,6 +532,38 @@ def story_pictures(st: Dict[str, Any], state: Dict[str, Any]) -> None:
                 _set_narration(st, (str(st.get("narration") or "").rstrip() + " " + extra).strip())
                 SF.unit_cues(fig, str(st.get("narration") or ""))
         st["_math"], st["visual"] = fig, None
+
+
+def _story_place(st: Dict[str, Any], fig: Dict[str, Any], state: Dict[str, Any], SF: Any) -> bool:
+    """A story picture the lesson already drew is never drawn again: the step points back at it, circling the
+    parts it names (each circle waiting for its words), or adds nothing when it names none. Returns True when
+    the step now points back (or was dropped); False for a new picture, which is remembered."""
+    reg = state.setdefault("story_reg", [])
+    keys = [SF.norm_key(k) for k in fig.get("unit_keys") or []]
+    narration = str(st.get("narration") or "")
+    for r in reg:
+        old = r["keys"]
+        overlap = [k for k in keys if k in old]
+        if not keys or len(overlap) < max(1, math.ceil(0.8 * len(keys))) or r["fig"].get("kind") != fig.get("kind"):
+            continue
+        named = SF.named_units(r["fig"].get("unit_keys") or [], narration)
+        if not named and len(keys) < len(old):
+            named = [old.index(k) for k in overlap]  # a piece of the bigger picture: circle that piece
+        if not named:
+            st["visual"] = None
+            st.pop("_math", None)
+            return True
+        delta = SF.highlight(r["fig"], named)
+        base = [it for it in r["fig"]["items"] if it.get("t") != "unit"]
+        m = {"type": "figure", "kind": r["fig"]["kind"], "w": r["fig"]["w"], "h": r["fig"]["h"], "anchor": r["id"],
+             "delta": delta, "full": base + delta,
+             "unit_keys": [r["fig"]["unit_keys"][u] for u in named], "pointing": True}
+        SF.unit_cues(m, narration)
+        st["_math"], st["visual"] = m, None
+        return True
+    fig["id"] = f"story{len(reg) + 1}"
+    reg.append({"id": fig["id"], "keys": keys, "fig": fig})
+    return False
 
 
 def _clip_note(s: Any) -> str:
