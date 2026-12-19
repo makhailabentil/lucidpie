@@ -501,7 +501,7 @@ def versus(columns: Sequence[str], rows: Sequence[Dict[str, Any]]) -> Dict[str, 
         if has_label:
             n_.append(len(wrap(_clip(r.get("label") or "", 34), MIN_SIZE, lw - 20, 2)))
         return max(n_)
-    rhs = [76 if row_lines(r) <= 1 else 112 for r in rows]
+    rhs = [76 if row_lines(r) <= 1 else 132 for r in rows]
     H = bh + 18 + sum(rhs) + 10
     out: List[Dict[str, Any]] = []
     used: set = set()
@@ -523,7 +523,7 @@ def versus(columns: Sequence[str], rows: Sequence[Dict[str, Any]]) -> Dict[str, 
         if has_label:
             ll = wrap(_clip(r.get("label") or "", 34), MIN_SIZE, lw - 20, 2)
             for k, t in enumerate(ll):
-                out.append(L(t, 0, y + (rh / 2 + 10 if len(ll) == 1 else 30 + k * 36), MIN_SIZE, "left", lw - 14, "purple"))
+                out.append(L(t, 0, y + (rh / 2 + 10 if len(ll) == 1 else 44 + k * 52), MIN_SIZE, "left", lw - 14, "purple"))
         for j in range(nc):
             vals = list(r.get("values") or [])
             v = str(vals[j]) if j < len(vals) else ""
@@ -537,7 +537,7 @@ def versus(columns: Sequence[str], rows: Sequence[Dict[str, Any]]) -> Dict[str, 
                 vs = 5.2 if len(v.strip()) <= 6 else 4.4
                 lines = wrap(_clip(v, 48), vs, cw - 24, 2)
                 for k, t in enumerate(lines):
-                    out.append(L(t, x0 + cw / 2, y + (rh / 2 + 12 if len(lines) == 1 else 32 + k * 38), vs, "center", cw - 12,
+                    out.append(L(t, x0 + cw / 2, y + (rh / 2 + 12 if len(lines) == 1 else 44 + k * 52), vs, "center", cw - 12,
                                  ["blue", "red", "green"][j]))
         y += rh
         if i < len(rows) - 1:
