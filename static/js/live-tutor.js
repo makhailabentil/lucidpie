@@ -735,6 +735,7 @@
     const speedF = LucidHandwriting.SPEED_F[state.speed] || 1;
     const styleRate = (LucidHandwriting.STYLES[state.style] || {}).rate || 1;
     state.engine.setRate(speedF * styleRate);
+    state.catchRate = speedF * styleRate;
   }
 
   function setSegActive(group, value) {
@@ -3230,12 +3231,43 @@
     return out.sort((a, b) => a.t0 - b.t0);
   }
 
+  /** The pen's normal speed (the student's speed setting and handwriting style). */
+  function baseRate() {
+    const H = window.LucidHandwriting || {};
+    return ((H.SPEED_F || {})[state.speed] || 1) * (((H.STYLES || {})[state.style] || {}).rate || 1);
+  }
+  // A pen that has fallen behind the voice draws faster until it has caught up (like a teacher who hurries to
+  // draw what they're already talking about), instead of drawing on in silence after the sentence ends.
+  // The further behind, the more it hurries: 2.5x one part behind, up to 4x.
+  const CATCH_UP = 2.5, CATCH_UP_MAX = 4;
+  function penCatchUp(on) {
+    const eng = state.engine;
+    if (!eng || typeof eng.setRate !== "function") return;
+    const boost = on === true ? CATCH_UP : on > 0 ? Math.min(CATCH_UP_MAX, CATCH_UP + 0.75 * (on - 1)) : 1;
+    const r = baseRate() * (!state.userPaused ? boost : 1);
+    if (state.catchRate !== r) { state.catchRate = r; eng.setRate(r); }
+  }
+  /** After the sentence is over, the rest of the step's ink goes down quickly, then the pen slows again. */
+  function catchUpAfterSpeech(mine, end) {
+    const eng = state.engine;
+    const step = () => {
+      if (mine !== state.cueGen) return;  // the next step took over
+      const st = eng.getState ? eng.getState() : null;
+      if (!st || st.t >= end - 0.05 || !st.playing) { penCatchUp(false); return; }
+      penCatchUp(99);  // the sentence is over and nothing is left to wait for: as quick as it goes
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
   /** Hold the pen for this step: each line waits for its words, then the step waits for the sentence to end. */
   function holdStep(i, narr, end, spoken) {
     const eng = state.engine;
     const mine = (state.cueGen = (state.cueGen || 0) + 1);
+    penCatchUp(false);
     let items = [];
     try { items = state.voice ? stepInkCues(i, narr, eng) : []; } catch (_) { items = []; }
+    if (state.voice) Promise.resolve(spoken).then(() => catchUpAfterSpeech(mine, end), () => {});
     if (!items.length || typeof eng.setLimit !== "function") { eng.holdUntil(end, spoken); return; }
     // The voice may say a slightly different text (math read out in words), so match on how it starts.
     const norm = (x) => String(x || "").toLowerCase().replace(/[^a-z]+/g, "").slice(0, 24);
@@ -3265,6 +3297,13 @@
             : (dur > 0 ? dur * items[k].share : Infinity);
           if (at >= when - 0.15) k += 1; else break;
         }
+      }
+      // Behind: the voice has already named a part the pen hasn't reached yet.
+      if (ours && k > 0) {
+        const st = eng.getState ? eng.getState() : null;
+        let behind = 0;
+        if (st) for (let q = 0; q < k; q++) if (st.t < items[q].t0 - 0.05) behind += 1;
+        penCatchUp(behind);
       }
       if (k >= items.length) { finish(); return; }
       const limit = Math.max(0, items[k].t0 - 0.02);

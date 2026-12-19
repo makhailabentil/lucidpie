@@ -1948,7 +1948,7 @@ function buildFromTutorSteps(steps, styleId, options) {
   let speedMul = 1;
   // Pictures are drawn quicker than handwriting: shapes and arrows at SHAPE_FAST, words in a picture at
   // FIG_WORDS_FAST, colouring in at FILL_FAST (on top of the pen speed of the moment).
-  const SHAPE_FAST = 4, FIG_WORDS_FAST = 2.4, FILL_FAST = 4;
+  const SHAPE_FAST = 3, FIG_WORDS_FAST = 1.8, FILL_FAST = 3;
   const addStroke = (st, pre, v, quick) => {
     v = v * speedMul;
     const p0 = (pend + pre) / speedMul;
