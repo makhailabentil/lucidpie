@@ -156,3 +156,10 @@ def test_different_picture_is_new():
     bp.polish_step({"narration": "x", "lines": [], "visual": {"type": "steps", "items": ["Alpha one", "Beta two", "Gamma three"]}}, state)
     other = bp.polish_step({"narration": "y", "lines": [], "visual": {"type": "steps", "items": ["Delta four", "Epsilon five", "Zeta six"]}}, state)
     assert other["_math"]["id"] == "story2"
+
+
+def test_timeline_reads_in_date_order():
+    import story_figures as SF
+    fig = SF.upgrade({"type": "timeline", "events": [{"when": "1776", "label": "Declaration"}, {"when": "1765", "label": "Stamp Act"},
+                                                     {"when": "1783", "label": "Treaty of Paris"}]})
+    assert [k.split()[0] for k in fig["unit_keys"]] == ["1765", "1776", "1783"]

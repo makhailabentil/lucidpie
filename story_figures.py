@@ -662,6 +662,23 @@ def machine(inputs: Sequence[str], name: str, outputs: Sequence[str]) -> Dict[st
     return fig
 
 
+def _year(when: Any) -> Optional[float]:
+    t = str(when or "")
+    m = re.search(r"(\d{1,4})", t)
+    if not m:
+        return None
+    y = float(m.group(1))
+    return -y if re.search(r"\b(BCE?|B\.C\.)", t, re.I) else y
+
+
+def in_time_order(evs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Earliest on the left. Only reordered when every date has a year in it (a list of stages keeps its order)."""
+    ys = [_year(e.get("when")) for e in evs]
+    if any(y is None for y in ys):
+        return evs
+    return [e for _, _, e in sorted(zip(ys, range(len(evs)), evs), key=lambda z: (z[0], z[1]))]
+
+
 def timeline(events: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
     """Events in time order on a line: a coloured pin with an icon for each, pinned one by one as the tutor
     gets to them. Labels take turns above and below the line so each has room for its words."""
@@ -669,6 +686,7 @@ def timeline(events: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
     n = len(evs)
     if n < 2:
         raise StoryError("a timeline needs 2+ events")
+    evs = in_time_order(evs)
     alt = n >= 4
     lw = min(300.0, (W - 40) / (n / 2 if alt else n) - 16)  # room for each label
     edge = min(lw / 2, (W - 40) / (2 * n)) + 10
