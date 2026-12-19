@@ -501,6 +501,13 @@ def story_pictures(st: Dict[str, Any], state: Dict[str, Any]) -> None:
             SF.unit_cues(pics[0], str(st.get("narration") or ""))
             st["_math"], st["visual"] = pics[0], None
             return
+        # The whole set was already drawn (a recap of all ten amendments): never draw it all again over pages;
+        # the words carry the recap.
+        drawn = {k for r in state.get("story_reg") or [] if r["fig"].get("kind") == "cards" for k in r["keys"]}
+        mine = [SF.norm_key(k) for pic in pics for k in pic.get("unit_keys") or []]
+        if mine and all(k in drawn for k in mine):
+            st["visual"] = None
+            return
         # the first picture keeps the step's words and lines; each later one names its own cards
         first = {k: val for k, val in st.items() if k not in ("check_in", "_before")}
         first["visual"], first["_math"] = None, pics[0]

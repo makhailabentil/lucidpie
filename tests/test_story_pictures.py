@@ -163,3 +163,14 @@ def test_timeline_reads_in_date_order():
     fig = SF.upgrade({"type": "timeline", "events": [{"when": "1776", "label": "Declaration"}, {"when": "1765", "label": "Stamp Act"},
                                                      {"when": "1783", "label": "Treaty of Paris"}]})
     assert [k.split()[0] for k in fig["unit_keys"]] == ["1765", "1776", "1783"]
+
+
+def test_whole_card_set_not_redrawn_for_recap():
+    bp, state = _v4_state()
+    parts = [{"label": f"Amendment {i}", "note": f"right number {i}"} for i in range(1, 11)]
+    v = {"type": "labeled_diagram", "center": "Constitution", "parts": parts}
+    first = bp.polish_step({"narration": "Here are all ten.", "lines": [], "visual": dict(v)}, state)
+    assert first.get("_before")
+    recap = bp.polish_step({"narration": "To sum up, all ten protect you.", "lines": [{"text": "10 rights"}], "visual": dict(v)}, state)
+    assert recap.get("_math") is None and recap.get("visual") is None and not recap.get("_before")
+    assert recap["lines"]

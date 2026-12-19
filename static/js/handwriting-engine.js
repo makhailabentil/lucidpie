@@ -4595,6 +4595,20 @@ function createEngine(canvas, wrap) {
           const bot = top + visH;
           if (tipCssY < top + pad) wrap.scrollTop = Math.max(0, tipCssY - visH * 0.35);
           else if (tipCssY > bot - pad) wrap.scrollTop = Math.max(0, tipCssY - visH * 0.6);
+        } else if (!snapLock) {
+          // A whole page fits: turn to the page the pen is on. One long step can run onto the next page, and the
+          // page used to turn only when a new step began, so the pen wrote on pages the student couldn't see.
+          const ph = pageHeightCss();
+          if (ph > 1) {
+            const scale = canvas.clientHeight / Math.max(H, E.contentHeight || H);
+            const penPage = Math.floor((E.nibY * scale) / ph);
+            // Only at the moment the pen crosses onto a new page (a student who swiped back to reread stays put).
+            if (penPage >= 0 && penPage !== E.penPage) {
+              const crossed = E.penPage != null;
+              E.penPage = penPage;
+              if (crossed && penPage !== currentPageFromScroll()) scrollToPage(penPage, true);
+            }
+          }
         }
       }
     }
