@@ -1,0 +1,113 @@
+"""Story pictures (v4 preview): plain lists, tables and cycles become colourful pictures drawn part by part."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import board_polish as bp  # noqa: E402
+import story_figures as SF  # noqa: E402
+
+AMEND = [["1", "Speech, religion, press"], ["2", "Right to bear arms"], ["3", "No quartering soldiers"],
+         ["4", "No unreasonable searches"], ["5", "Rights in criminal cases"], ["6", "Fair, speedy trial"],
+         ["7", "Jury in civil cases"], ["8", "No cruel punishment"], ["9", "Rights kept by people"],
+         ["10", "Powers left to states"]]
+
+
+def _units(fig):
+    return [it["u"] for it in fig["items"] if it.get("t") == "unit"]
+
+
+def _state(v4=True, q="q"):
+    st = bp.new_stream_state()
+    st["question"], st["fixes_v4"] = q, v4
+    return st
+
+
+def test_each_style_is_drawn_in_parts_with_icons_and_colour():
+    loop = SF.upgrade({"type": "cycle", "stages": ["Evaporation", "Condensation", "Precipitation", "Collection"]})
+    assert loop["kind"] == "loop" and _units(loop) == [0, 1, 2, 3]
+    assert any(it.get("tint") for it in loop["items"])  # colour
+    chain = SF.upgrade({"type": "steps", "items": ["Colonists taxed", "Protests grow", "War", "Independence"]})
+    assert chain["kind"] == "chain" and _units(chain) == [0, 1, 2, 3]
+    vs = SF.upgrade({"type": "table", "headers": ["Feature", "Mitosis", "Meiosis"],
+                     "rows": [["Divisions", "1", "2"], ["Identical?", "yes", "no"]]})
+    assert vs["kind"] == "versus" and _units(vs) == [0, 1, 2]
+    mach = SF.upgrade({"type": "steps", "items": ["IN: sunlight, water and CO2", "Photosynthesis", "OUT: glucose + oxygen"]})
+    assert mach["kind"] == "machine" and mach["unit_keys"] == ["sunlight", "water", "CO2", "Photosynthesis", "glucose", "oxygen"]
+    cards = SF.upgrade({"type": "table", "headers": ["Amendment", "Protects"], "rows": AMEND[:4]})
+    assert cards["kind"] == "cards" and _units(cards) == [0, 1, 2, 3]
+
+
+def test_plain_maths_and_real_structures_keep_their_own_pictures():
+    assert SF.upgrade({"type": "table", "headers": ["x", "y"], "rows": [["-2", "4"], ["-1", "1"], ["0", "0"]]}) is None
+    few = {"type": "labeled_diagram", "center": "H2O", "parts": [{"label": "Bond"}, {"label": "Bond"}, {"label": "Lone pair"}, {"label": "Lone pair"}]}
+    assert SF.upgrade(few) is None  # a structure with a few parts keeps its labelled drawing
+    assert SF.upgrade({"type": "graph", "equation": "y = x^2"}) is None
+
+
+def test_two_sides_go_side_by_side_and_names_with_meanings_become_cards():
+    do = SF.upgrade({"type": "table", "headers": ["Do", "Avoid"], "rows": [["V4R ECG", "Nitroglycerin"], ["IV fluids", "Morphine"]]})
+    assert do["kind"] == "versus"
+    terms = SF.upgrade({"type": "table", "headers": ["Stage", "What changes"], "rows": [["Evaporation", "liquid to gas"], ["Condensation", "gas to liquid"]]})
+    assert terms["kind"] == "cards"
+
+
+def test_icons_match_whole_words_and_never_guess():
+    assert SF.pick_icon("Speech, religion, press") == "speech"  # "religion" is not an "ion"
+    assert SF.pick_icon("Condensation") == "cloud"
+    assert SF.pick_icon("Inferior STEMI") == ""  # nothing fits: no random star
+
+
+def test_the_pen_waits_for_each_part_to_be_named():
+    loop = SF.upgrade({"type": "cycle", "stages": ["Evaporation", "Condensation", "Precipitation", "Collection"]})
+    SF.unit_cues(loop, "First the sun heats the sea: evaporation. Then the vapour cools, condensation. "
+                       "Precipitation falls as rain, and collection gathers it in lakes.")
+    cues = loop["unit_cues"]
+    assert list(cues) == ["0", "1", "2", "3"] and list(cues.values()) == sorted(cues.values())
+    assert loop["cue_of"] > max(cues.values())
+
+
+def test_a_long_set_is_spread_over_pictures_that_name_their_cards_and_count_up():
+    raw = {"narration": "Here are all ten amendments in the Bill of Rights.", "lines": [{"kind": "heading", "text": "Bill of Rights"}],
+           "visual": {"type": "table", "headers": ["Amendment", "Protects"], "rows": AMEND}}
+    out = bp.polish_step(json.loads(json.dumps(raw)), _state(q="the 10 amendments in the bill of rights"))
+    pics = [s["_math"] for s in out["_before"]] + [out["_math"]]
+    assert all(p["kind"] == "cards" for p in pics) and len(pics) >= 2
+    titles = [k.split(" ", 1)[0] for p in pics for k in p["unit_keys"]]
+    assert titles == [r[0] for r in AMEND]  # every amendment, once, in order
+    assert out["_before"][0]["narration"].startswith("Here are all ten") and out["_before"][0]["lines"]
+    assert out["narration"].startswith("Next: Amendment") and "unit_cues" in out["_math"]
+    # the "collected" dots: each picture shows all ten, with the earlier ones filled
+    starts = [sum(1 for it in p["items"] if it.get("t") == "ellipse" and it.get("tint") == "green" and it.get("y") < 60) for p in pics]
+    assert starts[-1] >= len(AMEND)
+
+
+def test_students_keep_todays_pictures_until_v4_is_approved():
+    raw = {"narration": "x", "lines": [], "visual": {"type": "cycle", "stages": ["A b", "C d", "E f"]}}
+    out = bp.polish_step(json.loads(json.dumps(raw)), _state(v4=False))
+    assert out.get("visual") and not out.get("_math")
+
+
+def test_text_always_wraps_into_balanced_lines():
+    assert SF.wrap("No unreasonable searches", 4.3, 288) == ["No unreasonable", "searches"]
+    assert SF.wrap("Fair trial", 4.3, 288) == ["Fair trial"]
+
+
+def test_a_picture_the_words_never_name_gets_a_short_tour():
+    raw = {"narration": "The water cycle is the planet's recycling loop.", "lines": [],
+           "visual": {"type": "cycle", "stages": ["Evaporation", "Condensation", "Precipitation", "Collection"]}}
+    out = bp.polish_step(json.loads(json.dumps(raw)), _state(q="Explain the water cycle"))
+    assert out["narration"].endswith("Round it goes: evaporation, condensation, precipitation, collection, and back to evaporation.")
+    assert list(out["_math"]["unit_cues"]) == ["0", "1", "2", "3"]
+    named = {"narration": "Evaporation lifts water, condensation makes clouds, precipitation brings rain, collection gathers it.",
+             "lines": [], "visual": raw["visual"]}
+    out2 = bp.polish_step(json.loads(json.dumps(named)), _state(q="Explain the water cycle"))
+    assert "Round it goes" not in out2["narration"]  # already said: no tour
+    m = SF.upgrade({"type": "steps", "items": ["IN: sunlight, water", "Photosynthesis", "OUT: glucose, oxygen"]})
+    assert SF.tour(m) == "In go sunlight and water; photosynthesis turns them into glucose and oxygen."

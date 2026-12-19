@@ -254,7 +254,23 @@ _V4_NEW = """PICTURES (the \"visual\" field)
 - A list with a known count (\"the 10 amendments\", \"the 7 continents\", \"the 4 chambers of the heart\"): say EVERY
   item, a few per step, never skipping one, and show the complete list once as a table (one row per item; the
   board splits a long table over two pictures)."""
-VARIANTS["v4"] = VARIANTS["v3"].replace(_V4_OLD, _V4_NEW, 1)
+_V4_STORY = """
+
+STORY PICTURES (what makes a lesson feel alive: the board turns these into colourful pictures with icons, drawn
+part by part while you talk, the way an algebra lesson builds its balance)
+- A set of things to know (the 10 amendments, types of rock, parts of speech, the planets): a table with 2 columns,
+  [name, what it is in at most 5 words]. It becomes a set of cards the student "collects".
+- Two or three things compared: a table with headers [what is compared, Thing A, Thing B(, Thing C)], at most 6 rows,
+  short cells ("yes"/"no" are fine). It becomes a side-by-side with a badge for each thing.
+- A repeating process: cycle, 3-6 stages of 1-2 words. It becomes a loop with an icon per stage.
+- One thing leading to the next (causes of an event, a procedure, a chain of reactions): steps, 2-6 items of at
+  most 5 words. It becomes a chain of numbered dominoes.
+- What goes in, what happens, what comes out (photosynthesis, digestion, a function, a factory): steps with exactly 3
+  items: "IN: a, b, c", the process name, "OUT: x, y". It becomes a machine with arrows in and out.
+- In the step with the picture, SAY each part by name, in order ("first, evaporation... then condensation..."): the
+  pen draws each part as you say it. That is the moment that feels like magic, so never skip it.
+- Each story picture appears ONCE. Later steps point back at it in words; a recap never redraws it."""
+VARIANTS["v4"] = VARIANTS["v3"].replace(_V4_OLD, _V4_NEW, 1) + _V4_STORY
 assert VARIANTS["v4"] != VARIANTS["v3"]
 # Variants with the newer automatic fixes (copy-pictures dropped, long lists split, a drawing limit).
 FIXES_V4 = {"v4"}
@@ -407,7 +423,12 @@ def _line_kind(line: Any) -> str:
 
 def _visual_type(step: Dict[str, Any]) -> Optional[str]:
     v = step.get("visual")
-    return v.get("type") if isinstance(v, dict) else None
+    if isinstance(v, dict):
+        return v.get("type")
+    m = step.get("_math")
+    if isinstance(m, dict) and m.get("type") == "figure" and m.get("kind") in ("cards", "loop", "versus", "chain", "machine"):
+        return f"story_{m['kind']}"  # a story picture the polish made from a plain one
+    return None
 
 
 # Rough board-space units (1 = one handwritten line). Page capacity is the same estimate the board uses.
@@ -847,6 +868,13 @@ def picture_text(v: Any) -> str:
     return json.dumps({k: val for k, val in v.items() if k != "type"}, ensure_ascii=False)[:300]
 
 
+def _story_text(m: Any) -> str:
+    """A story picture (cards, loop, side by side, chain, machine) in words, for the reviewer."""
+    if not isinstance(m, dict) or m.get("type") != "figure" or not m.get("unit_keys"):
+        return ""
+    return f"{m.get('kind')}: " + "; ".join(str(k) for k in m["unit_keys"])
+
+
 def judge(client: Any, model: str, question: str, raws: List[Dict[str, Any]]) -> Dict[str, Any]:
     compact = []
     for i, st in enumerate(raws):
@@ -855,7 +883,7 @@ def judge(client: Any, model: str, question: str, raws: List[Dict[str, Any]]) ->
             "say": str(st.get("narration") or "")[:900],
             "board": [_line_text(x) for x in (st.get("lines") or [])],
             "picture": _visual_type(st),
-            "picture_shows": picture_text(st.get("visual")) or None,
+            "picture_shows": picture_text(st.get("visual")) or _story_text(st.get("_math")) or None,
             "quick_check": (st.get("check_in") or {}).get("prompt") if isinstance(st.get("check_in"), dict) else None,
         })
     try:

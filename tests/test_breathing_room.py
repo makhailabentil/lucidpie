@@ -37,36 +37,37 @@ def test_a_picture_that_only_repeats_the_line_is_dropped():
     assert not out.get("visual") and out["lines"]
     # A real picture (says more than the line) stays.
     raw2 = dict(raw, visual={"type": "cycle", "stages": ["Citrate", "Isocitrate", "Ketoglutarate", "Succinate"]})
-    assert bp.polish_step(raw2, _state())["visual"]["type"] == "cycle"
+    out2 = bp.polish_step(raw2, _state())
+    assert (out2.get("_math") or {}).get("kind") == "loop"  # v4: the real cycle stays, drawn as a story loop
     # Students' current rules (not v4) are unchanged until approved.
     assert bp.polish_step(raw, _state(v4=False)).get("visual")
 
 
 def test_a_long_list_is_split_over_two_pictures_never_cut():
+    # A wide table (no story style fits 3 columns x 10 rows) is split over two pictures, never cut at 6.
+    rows = [[r[0], r[1], "yes"] for r in AMENDMENTS]
     raw = {"narration": "Let's put all ten amendments in one table so you see the whole Bill of Rights.",
            "lines": [{"text": "Bill of Rights = first 10 amendments"}],
-           "visual": {"type": "table", "headers": ["Amendment", "Protects"], "rows": AMENDMENTS}}
+           "visual": {"type": "table", "headers": ["Amendment", "Protects", "Still used"], "rows": rows}}
     out = bp.polish_step(raw, _state())
     first = out["_before"][0]
     assert first["narration"].startswith("Let's put all ten") and first["lines"]
-    rows = first["visual"]["rows"] + out["visual"]["rows"]
-    assert rows == AMENDMENTS
+    assert first["visual"]["rows"] + out["visual"]["rows"] == rows
     assert all(len(p["visual"]["rows"]) <= 6 for p in (first, out))
     assert out["narration"] == "And the rest, 6 to 10." and out["lines"] == []
-    # Both halves are real board tables with every row (the board draws at most 6 rows each).
     for part in (first, out):
         eng = BC.to_engine_step(part, 0, question=_state()["question"])
         assert eng["diagram"]["type"] == "table" and len(eng["diagram"]["rows"]) == len(part["visual"]["rows"])
 
 
-def test_too_many_labelled_parts_become_a_complete_table():
+def test_too_many_labelled_parts_become_a_complete_set_of_cards():
     parts = [{"label": f"Amendment {r[0]}", "note": r[1]} for r in AMENDMENTS]
     raw = {"narration": "Here's the Constitution with its ten amendments around it.", "lines": [],
            "visual": {"type": "labeled_diagram", "center": "U.S. Constitution", "parts": parts}}
     out = bp.polish_step(raw, _state())
-    got = out["_before"][0]["visual"]["rows"] + out["visual"]["rows"]
-    assert out["visual"]["headers"][0] == "Amendment"  # the shared word heads the column
-    assert [r[0] for r in got] == [r[0] for r in AMENDMENTS]
+    pics = [s["_math"] for s in out.get("_before") or []] + [out["_math"]]
+    got = [k.split(" ", 1)[0] for p in pics for k in p["unit_keys"]]
+    assert all(p["kind"] == "cards" for p in pics) and got == [r[0] for r in AMENDMENTS]
 
 
 def test_a_quick_check_step_is_never_split():

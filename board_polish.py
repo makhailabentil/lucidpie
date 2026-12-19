@@ -358,6 +358,10 @@ def polish_step(raw: Dict[str, Any], state: Dict[str, Any]) -> Dict[str, Any]:
     _tidy_notes(st)
     if state.get("fixes_v4"):
         try:
+            story_pictures(st, state)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
             split_long_list(st)
         except Exception:  # noqa: BLE001
             pass
@@ -452,6 +456,8 @@ def split_long_list(st: Dict[str, Any]) -> None:
         rows = seq
     else:
         return
+    first["_start"], first["_total"] = 0, len(rows)
+    second["_start"], second["_total"] = half, len(rows)
     before = {k: val for k, val in st.items() if k not in ("check_in", "_before")}
     before["visual"] = first
     st.setdefault("_before", []).append(before)
@@ -460,6 +466,70 @@ def split_long_list(st: Dict[str, Any]) -> None:
     st["brace"] = None
     st["narration"] = _rest_said(label(rows[half]), label(rows[-1]))
     st.pop("say", None)
+
+
+def story_pictures(st: Dict[str, Any], state: Dict[str, Any]) -> None:
+    """Plain lists, tables, cycles and crowded labelled diagrams become story pictures (cards, a loop, side by
+    side, a chain): colour, icons, drawn part by part as the tutor names each part, like the balance in an
+    algebra lesson. Graphs, maths, drawings and anything already special stay as they are. A long set of cards
+    is spread over a few pictures (each naming its cards, so the pen keeps pace with the voice)."""
+    try:
+        from lucidpie import story_figures as SF  # type: ignore
+    except Exception:  # noqa: BLE001
+        import story_figures as SF  # type: ignore
+    q = str(state.get("question") or "")
+    v = st.get("visual")
+    if not isinstance(v, dict) or st.get("_math"):
+        return
+    items = SF.card_items(v)
+    if items and st.get("check_in"):
+        items = items[:6] if len(items) <= SF.cards_layout(items)[1] else None  # a Quick Check step is never split
+    if items:
+        items = items[:12]
+        cols, per = SF.cards_layout(items)
+        groups = SF.chunks(len(items), per)
+        pics = []
+        for a, b in groups:
+            try:
+                pics.append(SF.cards(items[a:b], start=a, total=len(items), cols=cols))
+            except SF.StoryError:
+                return
+        if len(pics) == 1:
+            SF.unit_cues(pics[0], str(st.get("narration") or ""))
+            st["_math"], st["visual"] = pics[0], None
+            return
+        # the first picture keeps the step's words and lines; each later one names its own cards
+        first = {k: val for k, val in st.items() if k not in ("check_in", "_before")}
+        first["visual"], first["_math"] = None, pics[0]
+        SF.unit_cues(pics[0], str(first.get("narration") or ""))
+        made = [first]
+        for (a, b), pic in zip(groups[1:], pics[1:]):
+            said = "; ".join(f"{it['title']}, {_clip_note(it.get('note'))}" if it.get("note") else str(it["title"])
+                             for it in items[a:b])
+            made.append({"narration": f"Next: {said}.", "lines": [], "visual": None, "_math": pic})
+            SF.unit_cues(pic, made[-1]["narration"])
+        last = made.pop()
+        st.setdefault("_before", []).extend(made)
+        st["narration"], st["lines"], st["visual"], st["_math"] = last["narration"], [], None, last["_math"]
+        st["brace"] = None
+        st.pop("say", None)
+        return
+    fig = SF.upgrade(v, q)
+    if fig:
+        SF.unit_cues(fig, str(st.get("narration") or ""))
+        if not fig.get("unit_cues") and not st.get("check_in"):
+            # The words never name the parts: the tutor tours the picture, so each part appears as it's said.
+            extra = SF.tour(fig)
+            if extra:
+                _set_narration(st, (str(st.get("narration") or "").rstrip() + " " + extra).strip())
+                SF.unit_cues(fig, str(st.get("narration") or ""))
+        st["_math"], st["visual"] = fig, None
+
+
+def _clip_note(s: Any) -> str:
+    t = re.sub(r"\s+", " ", str(s or "")).strip().rstrip(".")
+    return t[:1].lower() + t[1:] if t and not t[:2].isupper() else t
+
 
 FILLER_NOTES = {"key concept", "important", "key point", "calculate", "first step", "second step", "third step",
                 "next step", "final step", "remember", "note", "definition", "example", "formula", "result",
