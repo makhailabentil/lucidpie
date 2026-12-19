@@ -789,7 +789,7 @@ const buildScript = (lesson, styleId, custom) => {
     const travel = quick ? 0.002 : strokes.length === 0 ? 0.3 : 0.02 + Math.min(0.5, dist / 2400);
     st.t0 = cur + p0;
     st.tw = st.t0 + travel;
-    st.t1 = st.tw + Math.max(quick ? 0.004 : 0.05, st.len / v);
+    st.t1 = st.tw + Math.max((quick ? 0.004 : 0.05) / Math.max(1, speedMul), st.len / v);  // a fast pen's short strokes are quick too
     cur = st.t1;
     const n = st.x.length;
     penX = st.x[n - 1];
@@ -1946,6 +1946,9 @@ function buildFromTutorSteps(steps, styleId, options) {
 
   // Per-item pen speed (it.fast): a sketch item can be drawn faster than the rest (a quick triangle, quick words).
   let speedMul = 1;
+  // Pictures are drawn quicker than handwriting: shapes and arrows at SHAPE_FAST, words in a picture at
+  // FIG_WORDS_FAST, colouring in at FILL_FAST (on top of the pen speed of the moment).
+  const SHAPE_FAST = 4, FIG_WORDS_FAST = 2.4, FILL_FAST = 4;
   const addStroke = (st, pre, v, quick) => {
     v = v * speedMul;
     const p0 = (pend + pre) / speedMul;
@@ -1956,7 +1959,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     const travel = (quick ? 0.002 : strokes.length === 0 ? 0.3 : 0.02 + Math.min(0.5, dist / 2400)) / speedMul;
     st.t0 = cur + p0;
     st.tw = st.t0 + travel;
-    st.t1 = st.tw + Math.max(quick ? 0.004 : 0.05, st.len / v);
+    st.t1 = st.tw + Math.max((quick ? 0.004 : 0.05) / Math.max(1, speedMul), st.len / v);  // a fast pen's short strokes are quick too
     cur = st.t1;
     const n = st.x.length;
     penX = st.x[n - 1];
@@ -2218,7 +2221,8 @@ function buildFromTutorSteps(steps, styleId, options) {
     const box = [x0 - pad, y0 - pad, Math.max(24, x1 - x0 + pad * 2), Math.max(24, y1 - y0 + pad * 2)];
     const tWash = cur + 0.05;
     const sizeF = sized ? Math.max(0.22, Math.min(1, Math.sqrt(box[2] * box[3]) / 240)) : 1;
-    const swipes = hold ? planBrushSwipes(box, seedBase + counter * 97, tWash, speedMul / sizeF) : planWashSwipes(box, seedBase + counter * 97, tWash);
+    // Colouring in goes quicker than writing (FILL_FAST): nobody should sit waiting for a box to be coloured.
+    const swipes = hold ? planBrushSwipes(box, seedBase + counter * 97, tWash, (speedMul * FILL_FAST) / sizeF) : planWashSwipes(box, seedBase + counter * 97, tWash);
     washes.push({
       brush: !!hold,
       pts: pts.map((p) => [p[0], p[1]]),
@@ -2588,9 +2592,11 @@ function buildFromTutorSteps(steps, styleId, options) {
       });
       groups.forEach((gr) => { if (gr.length > 1) { const sz = Math.min.apply(null, gr.map(need)); gr.forEach((it) => insideSize.set(it, sz)); } });
     }
+    const sm0 = speedMul;
     (items || []).forEach((it) => {
       if (!it || !it.t) return;
       if (it.t === "unit") { closeUnit(); unitNo = Number(it.u) || 0; unitT0 = cur; return; }
+      speedMul = sm0 * (it.t === "label" ? FIG_WORDS_FAST : it.t === "photo" || it.t === "sketch" ? 1 : SHAPE_FAST);
       const m = mk(it.color);
       if (it.t === "photo") {
         const dest = [X(it.box[0]), Y(it.box[1]), it.box[2] * T.sc, it.box[3] * T.sc];
@@ -2763,6 +2769,7 @@ function buildFromTutorSteps(steps, styleId, options) {
         }
       }
     });
+    speedMul = sm0;
     closeUnit();
   };
   const drawFigure = (diagram, topY, mo) => {
