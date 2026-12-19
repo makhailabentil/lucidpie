@@ -38,6 +38,20 @@ class StoryError(ValueError):
 
 
 # ---------------------------------------------------------------- small shapes
+def IL(text: Any, x: float, y: float, size: float, align: str, maxW: float, color: Optional[str] = None) -> Dict[str, Any]:
+    """A label that sits inside a shape: on a phone it gets smaller rather than run over the shape's lines."""
+    it = L(text, x, y, size, align, maxW, color)
+    it["maxW"] = round(max(24.0, maxW), 1)
+    it["inside"] = True
+    return it
+
+
+def _gw(lines: Sequence[str], w: float) -> List[float]:
+    """Room for each line of one name, in proportion to its length, so when a small screen makes them shrink, all
+    the lines shrink together (not just the longest)."""
+    return [w for _ in lines]  # the board sizes the lines of one name together
+
+
 def unit(k: int) -> Dict[str, Any]:
     return {"t": "unit", "u": k}
 
@@ -206,7 +220,8 @@ def icon_items(name: str, x: float, y: float, size: float = 64, tint: str = "yel
         out.append(Ln((28, 60), (36, 60)))
     elif name == "coin":
         out.append(E(32, 32, 24, t="yellow"))
-        out.append(L("$", 32 * s + x, 42 * s + y, MIN_SIZE + 0.4, "center", 40 * s))
+        out.append(c([(40, 22), (34, 19), (27, 20), (24, 25), (27, 30), (32, 32), (38, 35), (40, 40), (36, 45), (29, 45), (23, 42)], False, None))
+        out.append(Ln((32, 14), (32, 50)))
     elif name == "chart":
         out.append(Ln((8, 8), (8, 56)))
         out.append(Ln((8, 56), (58, 56)))
@@ -413,8 +428,8 @@ def cards(items: Sequence[Dict[str, Any]], *, start: int = 0, total: Optional[in
         y0 = top + r * (ch + gap)
         tint = TINTS[(start + k) % len(TINTS)]
         out.append(unit(k))
-        out.append(wash([(x0 + 4, y0 + 4), (x0 + cw - 4, y0 + 4), (x0 + cw - 4, y0 + head), (x0 + 4, y0 + head)], tint))
         out.extend(edges([(x0, y0), (x0 + cw, y0), (x0 + cw, y0 + ch), (x0, y0 + ch)], True))
+        out.append(wash([(x0 + 4, y0 + 4), (x0 + cw - 4, y0 + 4), (x0 + cw - 4, y0 + head), (x0 + 4, y0 + head)], tint))
         out.append(ln((x0, y0 + head), (x0 + cw, y0 + head)))
         name = str(it.get("icon") or pick_icon(f"{it.get('title')} {it.get('note', '')}", used))
         used.add(name)
@@ -425,13 +440,13 @@ def cards(items: Sequence[Dict[str, Any]], *, start: int = 0, total: Optional[in
         ts = 6.4 if len(tt) <= 4 else (5.0 if tw(tt, 5.0) <= 2 * room else MIN_SIZE)
         tl = wrap(tt, ts, room, 2) if ts < 6 else [tt]
         for j, t in enumerate(tl):
-            out.append(L(t, tx, y0 + (head / 2 + (20 if ts > 6 else 14) if len(tl) == 1 else 40 + j * 42), ts, "center", room))
+            out.append(IL(t, tx, y0 + (head / 2 + (20 if ts > 6 else 14) if len(tl) == 1 else 40 + j * 42), ts, "center", _gw(tl, room)[j]))
         note = _clip(it.get("note") or "", 64)
         if note:
             nl = wrap(note, MIN_SIZE, cw - 28, 2)
             for j, t in enumerate(nl):
                 yy = y0 + head + (body / 2 + 14 if len(nl) == 1 else 46 + j * 46)
-                out.append(L(t, x0 + cw / 2, yy, MIN_SIZE, "center", cw - 24))
+                out.append(IL(t, x0 + cw / 2, yy, MIN_SIZE, "center", _gw(nl, cw - 24)[j]))
         out.append(ell(dx0 + (start + k) * dgap, dy, dr, tint="green"))  # collected
         boxes.append([x0, y0, x0 + cw, y0 + ch])
     if start + n >= total and total >= 3:
@@ -477,7 +492,7 @@ def loop(stages: Sequence[Dict[str, Any]], *, title: str = "") -> Dict[str, Any]
         if name:
             out.extend(icon_items(name, x - 39, y - 39, 78, tint))
         else:
-            out.append(L(str(k + 1), x, y + 22, 6.4, "center", 80))
+            out.append(IL(str(k + 1), x, y + 22, 6.4, "center", 80))
         # the name sits outside the loop, away from the arrows: above the top stage, below the bottom one,
         # beside the ones on the left and right
         out.append(L(_clip(s["name"], 22), x, (y - R - 18) if y < cy - 1 else (y + R + 48), 5.2, "center", 380, INKS.get(tint)))
@@ -520,7 +535,7 @@ def versus(columns: Sequence[str], rows: Sequence[Dict[str, Any]]) -> Dict[str, 
         used.add(name)
         out.extend(icon_items(name, x0 + 14, 14, 62, tint))
         cx_ = x0 + (86 + (cw - 96) / 2 if name else cw / 2)
-        out.append(L(c, cx_, bh / 2 + 12, 5.0, "center", cw - (96 if name else 24)))
+        out.append(IL(c, cx_, bh / 2 + 12, 5.0, "center", cw - (96 if name else 24)))
     y = bh + 18
     out.insert(0, unit(0))
     boxes: List[List[float]] = [[lw, 0, W, bh]]
@@ -545,7 +560,7 @@ def versus(columns: Sequence[str], rows: Sequence[Dict[str, Any]]) -> Dict[str, 
                 vs = 5.2 if len(v.strip()) <= 6 else 4.4
                 lines = wrap(_clip(v, 48), vs, cw - 24, 2)
                 for k, t in enumerate(lines):
-                    out.append(L(t, x0 + cw / 2, y + (rh / 2 + 12 if len(lines) == 1 else 44 + k * 52), vs, "center", cw - 12,
+                    out.append(IL(t, x0 + cw / 2, y + (rh / 2 + 12 if len(lines) == 1 else 44 + k * 52), vs, "center", _gw(lines, cw - 12)[k],
                                  ["blue", "red", "green"][j]))
         y += rh
         if i < len(rows) - 1:
@@ -594,14 +609,14 @@ def chain(items: Sequence[Dict[str, Any]], *, start: int = 0) -> Dict[str, Any]:
         out.extend(edges(shape, True))
         out.append(wash(shape, tint))
         out.append(ell(x0 + 34, y0 + 34, 24, tint="yellow" if tint != "yellow" else "orange"))
-        out.append(L(str(start + k + 1), x0 + 34, y0 + 49, 4.8, "center", 40))
+        out.append(IL(str(start + k + 1), x0 + 34, y0 + 49, 4.8, "center", 40))
         name = str(it.get("icon") or pick_icon(f"{it.get('title')} {it.get('note', '')}", used))
         used.add(name)
         if name:
-            out.extend(icon_items(name, x0 + bw - 74, y0 + 8, 62, tint))
-        tl = wrap(_clip(it["title"], 44), 4.6, bw - 40, 2)
+            out.extend(icon_items(name, x0 + bw - 70, y0 + 8, 54, tint))
+        tl = wrap(_clip(it["title"], 44), 4.6, bw - 56, 2)
         for j, t in enumerate(tl):
-            out.append(L(t, x0 + bw / 2, y0 + (112 if len(tl) == 1 else 98 + j * 44), 4.6, "center", bw - 20))
+            out.append(IL(t, x0 + bw / 2, y0 + (116 if len(tl) == 1 else 104 + j * 42), 4.6, "center", _gw(tl, bw - 44)[j]))
     fig = figure("chain", W, H, out)
     fig["unit_keys"] = [str(i["title"]) for i in items]
     fig["boxes"] = [[x0, y0, x0 + bw, y0 + bh] for x0, y0 in boxes]
@@ -633,12 +648,12 @@ def machine(inputs: Sequence[str], name: str, outputs: Sequence[str]) -> Dict[st
             used.add(nm)
             if left:
                 out.extend(icon_items(nm, 0, y - 28, 56, TINTS[i % 8]))
-                out.append(L(t, 66 if nm else 10, y + 10, MIN_SIZE, "left", 190 if nm else 240))
+                out.append(IL(t, 66 if nm else 10, y + 10, MIN_SIZE, "left", 176 if nm else 226))
                 out.append(arr((252, y), (bx0 - 10, H / 2 + (y - H / 2) * 0.4), "blue", 0, 14))
             else:
                 out.append(arr((bx1 + 10, H / 2 + (y - H / 2) * 0.4), (748, y), "green", 0, 14))
                 out.extend(icon_items(nm, W - 56, y - 28, 56, TINTS[(i + 3) % 8]))
-                out.append(L(t, W - 66 if nm else W - 10, y + 10, MIN_SIZE, "right", 190 if nm else 240))
+                out.append(IL(t, W - 66 if nm else W - 10, y + 10, MIN_SIZE, "right", 176 if nm else 226))
             keys.append(t)
             mboxes.append([0, y - 34, 250, y + 34] if left else [W - 250, y - 34, W, y + 34])
             k += 1
@@ -651,7 +666,7 @@ def machine(inputs: Sequence[str], name: str, outputs: Sequence[str]) -> Dict[st
     out.extend(icon_items("gear", (bx0 + bx1) / 2 - 36, H / 2 - 96, 72, "slate"))
     nl = wrap(_clip(name, 40), 4.6, bx1 - bx0 - 40, 2)
     for j, t in enumerate(nl):
-        out.append(L(t, (bx0 + bx1) / 2, H / 2 + 34 + j * 44, 4.6, "center", bx1 - bx0 - 30))
+        out.append(IL(t, (bx0 + bx1) / 2, H / 2 + (40 if len(nl) == 1 else 20 + j * 46), 4.6, "center", _gw(nl, bx1 - bx0 - 40)[j]))
     keys.append(str(name))
     mboxes.append([bx0, H / 2 - 110, bx1, H / 2 + 110])
     side(outs, False, k + 1)
@@ -712,14 +727,14 @@ def timeline(events: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
         if up:
             out.append(ln((x, ly - 28), (x, ly - 40)))
             top = ly - 60 - 46 * len(lines)
-            out.append(L(when, x, top - 8, 5.0, "center", lw, ink))
+            out.append(IL(when, x, top - 8, 5.0, "center", lw, ink))
             for j, t in enumerate(lines):
-                out.append(L(t, x, top + 44 + j * 46, MIN_SIZE, "center", lw))
+                out.append(IL(t, x, top + 44 + j * 46, MIN_SIZE, "center", _gw(lines, lw)[j]))
             boxes.append([x - lw / 2, top - 50, x + lw / 2, ly + 30])
         else:
-            out.append(L(when, x, ly - 46, 5.0, "center", lw, ink))
+            out.append(IL(when, x, ly - 46, 5.0, "center", lw, ink))
             for j, t in enumerate(lines):
-                out.append(L(t, x, ly + 74 + j * 46, MIN_SIZE, "center", lw))
+                out.append(IL(t, x, ly + 74 + j * 46, MIN_SIZE, "center", _gw(lines, lw)[j]))
             boxes.append([x - lw / 2, ly - 90, x + lw / 2, ly + 74 + 46 * len(lines)])
     fig = figure("timeline_story", W, H, out)
     fig["unit_keys"] = [f"{e.get('when', '')} {e.get('label')}" for e in evs]

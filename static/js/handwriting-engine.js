@@ -2571,6 +2571,23 @@ function buildFromTutorSteps(steps, styleId, options) {
       if (unitNo !== null && cur > unitT0 && outSteps.length) inkTimes.push({ step: outSteps.length - 1, kind: "unit", unit: unitNo, t0: unitT0, t1: cur });
       unitNo = null;
     };
+    // The lines of one name inside a shape (stacked at the same x, same size) are written at one size: the size
+    // the longest line needs to stay inside the shape, so "Stock / Market Crash" never comes out big then small.
+    const insideSize = new Map();
+    {
+      const lab = (items || []).filter((it) => it && it.t === "label" && it.inside);
+      const s0Of = (it) => Math.max((it.size || 4) * T.sc, Math.min(it.size || 4, 2.9 * LS));
+      const need = (it) => {
+        const s0 = s0Of(it), w = (it.maxW || 120) * T.sc - 14, tw0 = labelWidthOf(String(it.text), s0);
+        return tw0 > w && w > 8 ? Math.max(minLabel() * 0.78, (s0 * w) / tw0) : s0;
+      };
+      const groups = [];
+      lab.forEach((it) => {
+        const g = groups.find((gr) => gr.some((o) => Math.abs(o.x - it.x) < 1 && o.size === it.size && (o.align || "center") === (it.align || "center") && Math.abs(o.y - it.y) <= 70));
+        if (g) g.push(it); else groups.push([it]);
+      });
+      groups.forEach((gr) => { if (gr.length > 1) { const sz = Math.min.apply(null, gr.map(need)); gr.forEach((it) => insideSize.set(it, sz)); } });
+    }
     (items || []).forEach((it) => {
       if (!it || !it.t) return;
       if (it.t === "unit") { closeUnit(); unitNo = Number(it.u) || 0; unitT0 = cur; return; }
@@ -2647,13 +2664,14 @@ function buildFromTutorSteps(steps, styleId, options) {
         const payload = it.payload || (it.key && sketchPayloads[it.key]) || null;
         if (payload) playNotebookSketch([X(it.box[0]), Y(it.box[1]), it.box[2] * T.sc, it.box[3] * T.sc], payload);
       } else if (it.t === "curve") {
-        // Demo sketch stroke: a freehand curve, closed ones washed with a Balanced Field tint first.
+        // Demo sketch stroke: a freehand curve. Closed ones are outlined first, then the pen colours them in (as a
+        // person draws a shape: outline, then fill).
         const pp = (it.pts || []).map((p) => [X(p[0]), Y(p[1])]);
         if (pp.length < 2) return;
         if (it.closed && pp.length >= 3) {
           const d = closedDense(pp, 5);
-          if (it.tint) fill(d, it.tint);
           poly(d.concat(d.slice(1, 3)), Object.assign({ kind: 0, w: 2.8, wob: 1.0, pre: 0.12 }, m));
+          if (it.tint) fill(d, it.tint);
         } else {
           poly(pp, Object.assign({ kind: 0, w: 2.8, wob: 1.0, pre: 0.1 }, m));
         }
@@ -2663,7 +2681,6 @@ function buildFromTutorSteps(steps, styleId, options) {
         if (v.length < 3) return;
         counter++;
         const rand = rng(seedBase + 991 + counter * 131);
-        if (it.tint) fill(v, it.tint);
         const vj = v.map((p) => [p[0] + (rand() - 0.5) * 2.2, p[1] + (rand() - 0.5) * 2.2]);
         const seq = [vj[0]];
         for (let i = 0; i < vj.length; i++) {
@@ -2675,6 +2692,7 @@ function buildFromTutorSteps(steps, styleId, options) {
         }
         seq.push([seq[0][0] + (seq[1][0] - seq[0][0]) * 0.18, seq[0][1] + (seq[1][1] - seq[0][1]) * 0.18]);
         poly(seq, Object.assign({ kind: 0, w: 2.8, wob: 0.8, pre: 0.12 }, m));
+        if (it.tint) fill(v, it.tint);  // outline first, then colour it in
       } else if (it.t === "dashed") {
         const a = [X(it.a[0]), Y(it.a[1])], c2 = [X(it.b[0]), Y(it.b[1])];
         const dx = c2[0] - a[0], dy = c2[1] - a[1], l = Math.hypot(dx, dy) || 1;
@@ -2712,18 +2730,21 @@ function buildFromTutorSteps(steps, styleId, options) {
       } else if (it.t === "label") {
         // Figure labels keep the compiler's size: spacing between a label and its note is
         // laid out for it (the phone label scale would push them into each other).
-        const s0 = Math.max((it.size || 4) * T.sc, Math.min(it.size || 4, 2.9 * LS));
+        const s0 = insideSize.has(it) ? insideSize.get(it) : Math.max((it.size || 4) * T.sc, Math.min(it.size || 4, 2.9 * LS));
         // A label lifted to the readable floor gets a box widened by the same factor.
-        const w = (it.maxW || 120) * T.sc * (s0 / Math.max(0.01, (it.size || 4) * T.sc));
+        // Words inside a shape keep to the shape (they get smaller on a small screen instead of running over its lines).
+        const w = (it.maxW || 120) * T.sc * (it.inside ? 1 : (s0 / Math.max(0.01, (it.size || 4) * T.sc)));
         const x = X(it.x), y = Y(it.y);
         const align = it.align || "center";
         const box = align === "left" ? { x0: x - 2, x1: x + w } : align === "right" ? { x0: x - w, x1: x + 2 } : { x0: x - w / 2, x1: x + w / 2 };
         box.y0 = y - 8.1 * s0; box.y1 = y + 3.6 * s0;
         const ax = align === "center" ? x : align === "left" ? box.x0 + 4 : box.x1 - 4;
         let res;
-        if (align === "center") res = placeLabel(String(it.text), ax, y, s0, box, m);
+        // Words inside a shape may go a little under the usual smallest size so they never touch its lines.
+        const lm = it.inside ? Object.assign({}, m, { minSize: minLabel() * 0.78 }) : m;
+        if (align === "center") res = placeLabel(String(it.text), ax, y, s0, box, lm);
         else {
-          res = text(String(it.text), ax, y, s0, Object.assign({ align: align, maxX: box.x1 - 2, minX: box.x0 + 2, fit: true, minSize: minLabel() }, m));
+          res = text(String(it.text), ax, y, s0, Object.assign({ align: align, maxX: box.x1 - 2, minX: box.x0 + 2, fit: true, minSize: it.inside ? minLabel() * 0.78 : minLabel() }, m));
           layout.push({ kind: "label", s: res.s || s0, text: String(it.text), x0: res.x0, y0: y - 8.1 * (res.s || s0), x1: res.x1, y1: y + 3.6 * (res.s || s0), boxX0: box.x0, boxX1: box.x1, boxY0: box.y0, boxY1: box.y1 });
         }
         if (Array.isArray(it.pointer) && res) {
