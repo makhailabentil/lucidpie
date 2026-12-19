@@ -1,0 +1,104 @@
+{
+ "match": [
+  "great depression"
+ ],
+ "prompt": "what caused the great depression",
+ "structured": {
+  "steps": [
+   {
+    "narration": "The Great Depression was a chain reaction. The stock market crash led to bank failures, then business closures, mass unemployment, and less spending, which made everything worse.",
+    "new_page": true,
+    "lines": [
+     {
+      "kind": "heading",
+      "text": "The Great Depression"
+     }
+    ],
+    "visual": {
+     "type": "steps",
+     "items": [
+      "Stock Market Crash",
+      "Bank Failures",
+      "Business Closures",
+      "Mass Unemployment",
+      "Less Spending"
+     ]
+    }
+   },
+   {
+    "narration": "Why did bank failures matter so much? People lost their savings, because there was no deposit insurance yet.",
+    "lines": [],
+    "visual": {
+     "type": "steps",
+     "items": [
+      "Stock Market Crash",
+      "Bank Failures",
+      "Business Closures",
+      "Mass Unemployment",
+      "Less Spending"
+     ]
+    }
+   },
+   {
+    "narration": "With less money around, business closures spread and mass unemployment followed.",
+    "lines": [],
+    "visual": {
+     "type": "steps",
+     "items": [
+      "Stock Market Crash",
+      "Bank Failures",
+      "Business Closures",
+      "Mass Unemployment",
+      "Less Spending"
+     ]
+    }
+   },
+   {
+    "narration": "Quick check before we go on.",
+    "lines": [],
+    "visual": null,
+    "check_in": {
+     "prompt": "What came right after the stock market crash?",
+     "choices": [
+      "Bank failures",
+      "The New Deal",
+      "World War II"
+     ],
+     "answer": "Bank failures"
+    }
+   },
+   {
+    "narration": "And less spending meant even more closures. That's why the chain kept looping downward.",
+    "lines": [
+     {
+      "text": "a downward spiral"
+     }
+    ],
+    "visual": {
+     "type": "steps",
+     "items": [
+      "Stock Market Crash",
+      "Bank Failures",
+      "Business Closures",
+      "Mass Unemployment",
+      "Less Spending"
+     ]
+    }
+   },
+   {
+    "narration": "Recap: one crash set off a whole chain. Nice work following it!",
+    "lines": [],
+    "visual": {
+     "type": "steps",
+     "items": [
+      "Stock Market Crash",
+      "Bank Failures",
+      "Business Closures",
+      "Mass Unemployment",
+      "Less Spending"
+     ]
+    }
+   }
+  ]
+ }
+}

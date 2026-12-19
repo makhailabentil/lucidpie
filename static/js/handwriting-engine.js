@@ -789,7 +789,7 @@ const buildScript = (lesson, styleId, custom) => {
     const travel = quick ? 0.002 : strokes.length === 0 ? 0.3 : 0.02 + Math.min(0.5, dist / 2400);
     st.t0 = cur + p0;
     st.tw = st.t0 + travel;
-    st.t1 = st.tw + Math.max(quick ? 0.004 : 0.05, st.len / v);
+    st.t1 = st.tw + Math.max((quick ? 0.004 : 0.05) / Math.max(1, speedMul), st.len / v);  // a fast pen's short strokes are quick too
     cur = st.t1;
     const n = st.x.length;
     penX = st.x[n - 1];
@@ -1946,6 +1946,9 @@ function buildFromTutorSteps(steps, styleId, options) {
 
   // Per-item pen speed (it.fast): a sketch item can be drawn faster than the rest (a quick triangle, quick words).
   let speedMul = 1;
+  // Pictures are drawn quicker than handwriting: shapes and arrows at SHAPE_FAST, words in a picture at
+  // FIG_WORDS_FAST, colouring in at FILL_FAST (on top of the pen speed of the moment).
+  const SHAPE_FAST = 3, FIG_WORDS_FAST = 1.8, FILL_FAST = 3;
   const addStroke = (st, pre, v, quick) => {
     v = v * speedMul;
     const p0 = (pend + pre) / speedMul;
@@ -1956,7 +1959,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     const travel = (quick ? 0.002 : strokes.length === 0 ? 0.3 : 0.02 + Math.min(0.5, dist / 2400)) / speedMul;
     st.t0 = cur + p0;
     st.tw = st.t0 + travel;
-    st.t1 = st.tw + Math.max(quick ? 0.004 : 0.05, st.len / v);
+    st.t1 = st.tw + Math.max((quick ? 0.004 : 0.05) / Math.max(1, speedMul), st.len / v);  // a fast pen's short strokes are quick too
     cur = st.t1;
     const n = st.x.length;
     penX = st.x[n - 1];
@@ -2218,7 +2221,8 @@ function buildFromTutorSteps(steps, styleId, options) {
     const box = [x0 - pad, y0 - pad, Math.max(24, x1 - x0 + pad * 2), Math.max(24, y1 - y0 + pad * 2)];
     const tWash = cur + 0.05;
     const sizeF = sized ? Math.max(0.22, Math.min(1, Math.sqrt(box[2] * box[3]) / 240)) : 1;
-    const swipes = hold ? planBrushSwipes(box, seedBase + counter * 97, tWash, speedMul / sizeF) : planWashSwipes(box, seedBase + counter * 97, tWash);
+    // Colouring in goes quicker than writing (FILL_FAST): nobody should sit waiting for a box to be coloured.
+    const swipes = hold ? planBrushSwipes(box, seedBase + counter * 97, tWash, (speedMul * FILL_FAST) / sizeF) : planWashSwipes(box, seedBase + counter * 97, tWash);
     washes.push({
       brush: !!hold,
       pts: pts.map((p) => [p[0], p[1]]),
@@ -2571,9 +2575,28 @@ function buildFromTutorSteps(steps, styleId, options) {
       if (unitNo !== null && cur > unitT0 && outSteps.length) inkTimes.push({ step: outSteps.length - 1, kind: "unit", unit: unitNo, t0: unitT0, t1: cur });
       unitNo = null;
     };
+    // The lines of one name inside a shape (stacked at the same x, same size) are written at one size: the size
+    // the longest line needs to stay inside the shape, so "Stock / Market Crash" never comes out big then small.
+    const insideSize = new Map();
+    {
+      const lab = (items || []).filter((it) => it && it.t === "label" && it.inside);
+      const s0Of = (it) => Math.max((it.size || 4) * T.sc, Math.min(it.size || 4, 2.9 * LS));
+      const need = (it) => {
+        const s0 = s0Of(it), w = (it.maxW || 120) * T.sc - 14, tw0 = labelWidthOf(String(it.text), s0);
+        return tw0 > w && w > 8 ? Math.max(minLabel() * 0.78, (s0 * w) / tw0) : s0;
+      };
+      const groups = [];
+      lab.forEach((it) => {
+        const g = groups.find((gr) => gr.some((o) => Math.abs(o.x - it.x) < 1 && o.size === it.size && (o.align || "center") === (it.align || "center") && Math.abs(o.y - it.y) <= 70));
+        if (g) g.push(it); else groups.push([it]);
+      });
+      groups.forEach((gr) => { if (gr.length > 1) { const sz = Math.min.apply(null, gr.map(need)); gr.forEach((it) => insideSize.set(it, sz)); } });
+    }
+    const sm0 = speedMul;
     (items || []).forEach((it) => {
       if (!it || !it.t) return;
       if (it.t === "unit") { closeUnit(); unitNo = Number(it.u) || 0; unitT0 = cur; return; }
+      speedMul = sm0 * (it.t === "label" ? FIG_WORDS_FAST : it.t === "photo" || it.t === "sketch" ? 1 : SHAPE_FAST);
       const m = mk(it.color);
       if (it.t === "photo") {
         const dest = [X(it.box[0]), Y(it.box[1]), it.box[2] * T.sc, it.box[3] * T.sc];
@@ -2647,13 +2670,14 @@ function buildFromTutorSteps(steps, styleId, options) {
         const payload = it.payload || (it.key && sketchPayloads[it.key]) || null;
         if (payload) playNotebookSketch([X(it.box[0]), Y(it.box[1]), it.box[2] * T.sc, it.box[3] * T.sc], payload);
       } else if (it.t === "curve") {
-        // Demo sketch stroke: a freehand curve, closed ones washed with a Balanced Field tint first.
+        // Demo sketch stroke: a freehand curve. Closed ones are outlined first, then the pen colours them in (as a
+        // person draws a shape: outline, then fill).
         const pp = (it.pts || []).map((p) => [X(p[0]), Y(p[1])]);
         if (pp.length < 2) return;
         if (it.closed && pp.length >= 3) {
           const d = closedDense(pp, 5);
-          if (it.tint) fill(d, it.tint);
           poly(d.concat(d.slice(1, 3)), Object.assign({ kind: 0, w: 2.8, wob: 1.0, pre: 0.12 }, m));
+          if (it.tint) fill(d, it.tint);
         } else {
           poly(pp, Object.assign({ kind: 0, w: 2.8, wob: 1.0, pre: 0.1 }, m));
         }
@@ -2663,7 +2687,6 @@ function buildFromTutorSteps(steps, styleId, options) {
         if (v.length < 3) return;
         counter++;
         const rand = rng(seedBase + 991 + counter * 131);
-        if (it.tint) fill(v, it.tint);
         const vj = v.map((p) => [p[0] + (rand() - 0.5) * 2.2, p[1] + (rand() - 0.5) * 2.2]);
         const seq = [vj[0]];
         for (let i = 0; i < vj.length; i++) {
@@ -2675,6 +2698,7 @@ function buildFromTutorSteps(steps, styleId, options) {
         }
         seq.push([seq[0][0] + (seq[1][0] - seq[0][0]) * 0.18, seq[0][1] + (seq[1][1] - seq[0][1]) * 0.18]);
         poly(seq, Object.assign({ kind: 0, w: 2.8, wob: 0.8, pre: 0.12 }, m));
+        if (it.tint) fill(v, it.tint);  // outline first, then colour it in
       } else if (it.t === "dashed") {
         const a = [X(it.a[0]), Y(it.a[1])], c2 = [X(it.b[0]), Y(it.b[1])];
         const dx = c2[0] - a[0], dy = c2[1] - a[1], l = Math.hypot(dx, dy) || 1;
@@ -2712,18 +2736,21 @@ function buildFromTutorSteps(steps, styleId, options) {
       } else if (it.t === "label") {
         // Figure labels keep the compiler's size: spacing between a label and its note is
         // laid out for it (the phone label scale would push them into each other).
-        const s0 = Math.max((it.size || 4) * T.sc, Math.min(it.size || 4, 2.9 * LS));
+        const s0 = insideSize.has(it) ? insideSize.get(it) : Math.max((it.size || 4) * T.sc, Math.min(it.size || 4, 2.9 * LS));
         // A label lifted to the readable floor gets a box widened by the same factor.
-        const w = (it.maxW || 120) * T.sc * (s0 / Math.max(0.01, (it.size || 4) * T.sc));
+        // Words inside a shape keep to the shape (they get smaller on a small screen instead of running over its lines).
+        const w = (it.maxW || 120) * T.sc * (it.inside ? 1 : (s0 / Math.max(0.01, (it.size || 4) * T.sc)));
         const x = X(it.x), y = Y(it.y);
         const align = it.align || "center";
         const box = align === "left" ? { x0: x - 2, x1: x + w } : align === "right" ? { x0: x - w, x1: x + 2 } : { x0: x - w / 2, x1: x + w / 2 };
         box.y0 = y - 8.1 * s0; box.y1 = y + 3.6 * s0;
         const ax = align === "center" ? x : align === "left" ? box.x0 + 4 : box.x1 - 4;
         let res;
-        if (align === "center") res = placeLabel(String(it.text), ax, y, s0, box, m);
+        // Words inside a shape may go a little under the usual smallest size so they never touch its lines.
+        const lm = it.inside ? Object.assign({}, m, { minSize: minLabel() * 0.78 }) : m;
+        if (align === "center") res = placeLabel(String(it.text), ax, y, s0, box, lm);
         else {
-          res = text(String(it.text), ax, y, s0, Object.assign({ align: align, maxX: box.x1 - 2, minX: box.x0 + 2, fit: true, minSize: minLabel() }, m));
+          res = text(String(it.text), ax, y, s0, Object.assign({ align: align, maxX: box.x1 - 2, minX: box.x0 + 2, fit: true, minSize: it.inside ? minLabel() * 0.78 : minLabel() }, m));
           layout.push({ kind: "label", s: res.s || s0, text: String(it.text), x0: res.x0, y0: y - 8.1 * (res.s || s0), x1: res.x1, y1: y + 3.6 * (res.s || s0), boxX0: box.x0, boxX1: box.x1, boxY0: box.y0, boxY1: box.y1 });
         }
         if (Array.isArray(it.pointer) && res) {
@@ -2742,6 +2769,7 @@ function buildFromTutorSteps(steps, styleId, options) {
         }
       }
     });
+    speedMul = sm0;
     closeUnit();
   };
   const drawFigure = (diagram, topY, mo) => {
@@ -2762,7 +2790,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     // Story pictures (cards, loop, side by side, chain, machine) keep their print at the readable floor, so their
     // shapes can't shrink far around it: at most to 85%, else they go to the next page (with their heading).
     // (A loop's names sit outside its circles and a chain's boxes are roomy: they can give a little more.)
-    const story = { cards: 0.85, versus: 0.85, loop: 0.7, chain: 0.75, machine: 0.75 }[diagram.kind];
+    const story = { cards: 0.85, versus: 0.85, loop: 0.7, chain: 0.75, machine: 0.75, timeline_story: 0.75 }[diagram.kind];
     const minFrac = story ? story : headingOnly ? 0.55 : 0.7;
     if (h * sc > room && h * sc * minFrac <= room) sc = room / h;
     const T = { x0: marginX + (avail - w * sc) / 2, y0: topY + 12, sc: sc, page: pageIndex };
@@ -3681,6 +3709,14 @@ function buildFromTutorSteps(steps, styleId, options) {
     return x + w * 2;
   };
 
+  // Circles pointing at parts of a picture already drawn are rubbed out when the tutor moves on, so only the
+  // parts being talked about now are circled.
+  const pointCircles = (sn, box) => {
+    if (!box) return;
+    const ids = [];
+    for (let k = sn.n; k < strokes.length; k++) ids.push(k);
+    if (ids.length) pendingErase.push({ idx: ids, x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1 });
+  };
   let lastInkBottom = null;
   (steps || []).forEach((st, idx) => {
     if (st && st.new_page && !(idx === 0 && atPageTop() && pageIndex === 0 && !lastWrittenNorm)) {
@@ -3880,7 +3916,7 @@ function buildFromTutorSteps(steps, styleId, options) {
     let lineX = marginX, besideBottom = null, besideSkip = -1;
     const BESIDE = { figure: 1, geometry: 1, molecule: 1, axes_curve: 1 };
     // Story pictures (cards, a loop, side by side, a chain, a machine) are made to be read across the page.
-    const STORY = { cards: 1, loop: 1, versus: 1, chain: 1, machine: 1 };
+    const STORY = { cards: 1, loop: 1, versus: 1, chain: 1, machine: 1, timeline_story: 1 };
     const sd = st && st.diagram;
     if (V2 && sd && BESIDE[sd.type] && !(sd.type === "figure" && STORY[sd.kind]) && !sd.keep_cursor && !sd.id && !sd.anchor && !isNotebook &&
         stepLines.filter((l) => !/^_[^_].*_$/.test(String((l && typeof l === "object" ? l.text : l) || "").trim())).length >= 1 &&
@@ -3986,7 +4022,7 @@ function buildFromTutorSteps(steps, styleId, options) {
         const room = usable - pitch * (nLines - 0.45);
         if (h > 0 && top0 + h > pageFloor()) {
           if (h <= room) openFreshPage();
-          else if (dHead.type === "figure" && { cards: 1, loop: 1, versus: 1, chain: 1, machine: 1 }[dHead.kind] && h * 0.85 <= room) { dHead._fit = room / h; openFreshPage(); }
+          else if (dHead.type === "figure" && { cards: 1, loop: 1, versus: 1, chain: 1, machine: 1, timeline_story: 1 }[dHead.kind] && h * 0.85 <= room) { dHead._fit = room / h; openFreshPage(); }
         }
       }
       // A stacked fraction is taller than a line of writing: give it room above and below.
@@ -4163,8 +4199,11 @@ function buildFromTutorSteps(steps, styleId, options) {
         lastDiagramKey = dKey;
         if (diagram.type === "figure" && diagram.anchor && Array.isArray(diagram.full) &&
             !(figAnchors[diagram.anchor] && figAnchors[diagram.anchor].page === pageIndex)) {
-          // The first part of this drawing is on an earlier page: redraw it whole here.
-          diagram = Object.assign({}, diagram, { items: diagram.full, id: diagram.anchor, anchor: null, delta: null });
+          // The first part of this drawing is on an earlier page: redraw it whole here. Circles pointing at parts
+          // of it are drawn after it, so they can be rubbed out when the tutor moves on.
+          const hl = diagram.pointing && Array.isArray(diagram.delta) ? diagram.delta : null;
+          diagram = Object.assign({}, diagram, { items: hl ? diagram.full.slice(0, diagram.full.length - hl.length) : diagram.full,
+            id: diagram.anchor, anchor: null, delta: null, _then: hl });
         }
         const anchorT = diagram.type === "figure" && diagram.anchor ? figAnchors[diagram.anchor] : null;
         let solvePart = null;
@@ -4208,6 +4247,7 @@ function buildFromTutorSteps(steps, styleId, options) {
           const sn = snapshot();
           drawFigureItems(diagram.delta, anchorT, { marker: stepMarker });
           const box = inkBoxSince(sn);
+          if (diagram.pointing) pointCircles(sn, box);
           const parent = blocks.find((bk) => bk.kind === "diagram" && bk.anchor === diagram.anchor && bk.page === pageIndex);
           if (parent && box) {
             parent.x0 = Math.min(parent.x0, box.x0); parent.y0 = Math.min(parent.y0, box.y0);
@@ -4247,6 +4287,11 @@ function buildFromTutorSteps(steps, styleId, options) {
           LS = LS0;
           recordBlock("diagram", placed.box, idx, diagram.type === "figure" ? (diagram.kind || "figure") : diagram.type);
           if (diagram.type === "figure" && diagram.id) blocks[blocks.length - 1].anchor = diagram.id;
+          if (diagram._then && figAnchors[diagram.id]) {
+            const sn = snapshot();
+            drawFigureItems(diagram._then, figAnchors[diagram.id], { marker: stepMarker });
+            pointCircles(sn, inkBoxSince(sn));
+          }
           if (diagram.type === "solve" && diagram._solveId) {
             solveAnchors[diagram._solveId] = { id: diagram._solveId, page: pageIndex, top: lastSolveTop, offset: diagram._off || 0, blocks: blocks.length };
             if (placed.box) blocks[blocks.length - 1].solve = diagram._solveId;
@@ -4578,6 +4623,20 @@ function createEngine(canvas, wrap) {
           const bot = top + visH;
           if (tipCssY < top + pad) wrap.scrollTop = Math.max(0, tipCssY - visH * 0.35);
           else if (tipCssY > bot - pad) wrap.scrollTop = Math.max(0, tipCssY - visH * 0.6);
+        } else if (!snapLock) {
+          // A whole page fits: turn to the page the pen is on. One long step can run onto the next page, and the
+          // page used to turn only when a new step began, so the pen wrote on pages the student couldn't see.
+          const ph = pageHeightCss();
+          if (ph > 1) {
+            const scale = canvas.clientHeight / Math.max(H, E.contentHeight || H);
+            const penPage = Math.floor((E.nibY * scale) / ph);
+            // Only at the moment the pen crosses onto a new page (a student who swiped back to reread stays put).
+            if (penPage >= 0 && penPage !== E.penPage) {
+              const crossed = E.penPage != null;
+              E.penPage = penPage;
+              if (crossed && penPage !== currentPageFromScroll()) scrollToPage(penPage, true);
+            }
+          }
         }
       }
     }

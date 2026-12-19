@@ -111,3 +111,101 @@ def test_a_picture_the_words_never_name_gets_a_short_tour():
     assert "Round it goes" not in out2["narration"]  # already said: no tour
     m = SF.upgrade({"type": "steps", "items": ["IN: sunlight, water", "Photosynthesis", "OUT: glucose, oxygen"]})
     assert SF.tour(m) == "In go sunlight and water; photosynthesis turns them into glucose and oxygen."
+
+
+def _v4_state():
+    import board_polish as bp
+    st = bp.new_stream_state()
+    st["question"] = "q"
+    st["fixes_v4"] = True
+    return bp, st
+
+
+def test_story_picture_drawn_once_then_circled():
+    bp, state = _v4_state()
+    chain = {"type": "steps", "items": ["Stock Market Crash", "Bank Failures", "Business Closures", "Mass Unemployment"]}
+    first = bp.polish_step({"narration": "It was a chain reaction.", "lines": [], "visual": chain}, state)
+    assert first["_math"]["id"] == "story1" and len(first["_math"]["boxes"]) == 4
+    second = bp.polish_step({"narration": "Then business closures led to mass unemployment.", "lines": [], "visual": chain}, state)
+    m = second["_math"]
+    assert m["anchor"] == "story1" and m["pointing"] and "items" not in m
+    assert m["unit_keys"] == ["Business Closures", "Mass Unemployment"]
+    assert len(m["full"]) == len([i for i in first["_math"]["items"] if i.get("t") != "unit"]) + len(m["delta"])
+
+
+def test_repeat_naming_nothing_adds_no_picture():
+    bp, state = _v4_state()
+    loop = {"type": "cycle", "stages": ["Evaporation", "Condensation", "Precipitation", "Collection"]}
+    bp.polish_step({"narration": "Round and round it goes.", "lines": [], "visual": loop}, state)
+    again = bp.polish_step({"narration": "So that is how water keeps moving.", "lines": [], "visual": loop}, state)
+    assert again.get("_math") is None and again.get("visual") is None
+
+
+def test_piece_of_timeline_circles_that_piece():
+    bp, state = _v4_state()
+    ev = [{"when": "1765", "label": "Stamp Act"}, {"when": "1770", "label": "Boston Massacre"},
+          {"when": "1773", "label": "Boston Tea Party"}, {"when": "1775", "label": "Lexington and Concord"}]
+    first = bp.polish_step({"narration": "The road to revolution.", "lines": [], "visual": {"type": "timeline", "events": ev}}, state)
+    assert first["_math"]["kind"] == "timeline_story"
+    part = bp.polish_step({"narration": "A protest over a tax.", "lines": [], "visual": {"type": "timeline", "events": ev[2:]}}, state)
+    assert part["_math"]["anchor"] == "story1" and len(part["_math"]["unit_keys"]) == 2
+
+
+def test_different_picture_is_new():
+    bp, state = _v4_state()
+    bp.polish_step({"narration": "x", "lines": [], "visual": {"type": "steps", "items": ["Alpha one", "Beta two", "Gamma three"]}}, state)
+    other = bp.polish_step({"narration": "y", "lines": [], "visual": {"type": "steps", "items": ["Delta four", "Epsilon five", "Zeta six"]}}, state)
+    assert other["_math"]["id"] == "story2"
+
+
+def test_timeline_reads_in_date_order():
+    import story_figures as SF
+    fig = SF.upgrade({"type": "timeline", "events": [{"when": "1776", "label": "Declaration"}, {"when": "1765", "label": "Stamp Act"},
+                                                     {"when": "1783", "label": "Treaty of Paris"}]})
+    assert [k.split()[0] for k in fig["unit_keys"]] == ["1765", "1776", "1783"]
+
+
+def test_whole_card_set_not_redrawn_for_recap():
+    bp, state = _v4_state()
+    parts = [{"label": f"Amendment {i}", "note": f"right number {i}"} for i in range(1, 11)]
+    v = {"type": "labeled_diagram", "center": "Constitution", "parts": parts}
+    first = bp.polish_step({"narration": "Here are all ten.", "lines": [], "visual": dict(v)}, state)
+    assert first.get("_before")
+    recap = bp.polish_step({"narration": "To sum up, all ten protect you.", "lines": [{"text": "10 rights"}], "visual": dict(v)}, state)
+    assert recap.get("_math") is None and recap.get("visual") is None and not recap.get("_before")
+    assert recap["lines"]
+
+
+def test_recap_table_of_same_cards_not_redrawn():
+    bp, state = _v4_state()
+    notes = ["Speech, religion, press", "Right to bear arms", "No quartering of soldiers", "No unreasonable searches",
+             "Rights in criminal cases", "Right to a speedy trial", "Jury trial in civil cases", "No cruel punishment"]
+    parts = [{"label": f"Amendment {i}", "note": n} for i, n in enumerate(notes, 1)]
+    bp.polish_step({"narration": "Here they are.", "lines": [], "visual": {"type": "labeled_diagram", "center": "C", "parts": parts}}, state)
+    rows = [[str(i), n.replace("Right to a speedy trial", "Fair, speedy trial")] for i, n in enumerate(notes, 1)]
+    recap = bp.polish_step({"narration": "Summary.", "lines": [{"text": "Summary"}],
+                            "visual": {"type": "table", "headers": ["Amendment", "Protects"], "rows": rows}}, state)
+    assert recap.get("_math") is None and recap.get("visual") is None and not recap.get("_before")
+
+
+def test_every_chain_and_card_box_gets_a_corner_picture():
+    import story_figures as SF
+    chain = SF.chain([{"title": t} for t in ["Stock Market Crash", "Bank Failures", "Business Closures", "Mass Unemployment", "Zorbly thing"]])
+    # each box: its outline, then at least one icon shape before its title
+    curves_per_unit = []
+    n = -1
+    for it in chain["items"]:
+        if it.get("t") == "unit":
+            n += 1
+            curves_per_unit.append(0)
+        elif it.get("t") == "curve" and n >= 0:
+            curves_per_unit[n] += 1
+    assert all(c >= 1 for c in curves_per_unit), curves_per_unit
+    u = set()
+    picks = []
+    for t in ["Stock Market Crash", "Bank Failures", "Business Closures", "Mass Unemployment", "Less Spending"]:
+        p = SF.pick_icon(t, u)
+        u.add(p)
+        picks.append(p)
+    assert len(set(picks)) == 5 and "" not in picks
+    assert SF.pick_icon("work done by a force") == ""  # physics "work" is not a job
